@@ -32,7 +32,7 @@ class Runner:
 
 class Fontes(unittest.TestCase):
     def test_fontes_do_coletor(self):
-        self.assertEqual(set(FONTES), {"ptax", "antt_ferrovia", "conab", "maritimo", "selic", "ana"})
+        self.assertEqual(set(FONTES), {"ptax", "antt_ferrovia", "conab", "selic", "ana", "cepea", "imea"})
 
     def test_selic_meta_432_isolada_em_pasta_propria(self):
         cmd = FONTES["selic"].etapas(CTX)[0]
@@ -79,7 +79,7 @@ class Fontes(unittest.TestCase):
     def test_gates_de_carga_so_na_ptax(self):
         gates = {"NIVON_GCP_WRITE_APPROVED": "true", "NIVON_GCP_COST_REVIEWED": "true"}
         self.assertEqual(FONTES["ptax"].env, gates)
-        for nome in ("antt_ferrovia", "conab", "maritimo", "selic", "ana"):
+        for nome in ("antt_ferrovia", "conab", "selic", "ana", "cepea", "imea"):
             self.assertFalse(set(gates) & set(FONTES[nome].env), nome)
 
 
@@ -97,10 +97,15 @@ class Execucao(unittest.TestCase):
         out = executar_fonte(FONTES["ptax"], CTX, runner=lento)
         self.assertEqual((out["status"], out["codigo_saida"]), ("FALHA", 124))
 
-    def test_env_da_fonte_maritima(self):
+    def test_env_e_etapas_agro(self):
         r = Runner()
-        executar_fonte(FONTES["maritimo"], CTX, runner=r)
-        self.assertEqual(r.cmds[0][1]["NIVON_MARITIMO_COLETA_HABILITADA"], "true")
+        executar_fonte(FONTES["imea"], CTX, runner=r)
+        self.assertEqual(r.cmds[0][1]["NIVON_AGRO_STAGING_BIGQUERY_APPROVED"], "true")
+        self.assertNotIn("NIVON_CEPEA_HOMOLOGACAO_APROVADA", r.cmds[0][1])
+        self.assertIn("--staging-bigquery", r.cmds[0][0])
+        cepea = FONTES["cepea"].etapas(CTX)
+        self.assertEqual([c[c.index("--fonte") + 1] for c in cepea], ["CEPEA_SOJA", "CEPEA_MILHO"])
+        self.assertTrue(all("--homologar-cepea" in c and "--bigquery" in c for c in cepea))
 
 
 AGORA = datetime(2026, 10, 28, 17, 15, tzinfo=timezone.utc)
@@ -143,11 +148,11 @@ class Main(unittest.TestCase):
         self.assertEqual(kw["revisao"], "deadbeef")
 
     def test_tudo_ok_retorna_zero_e_subconjunto(self):
-        self.assertEqual(self.rodar(["--fontes", "ptax,maritimo"]), 0)
-        self.assertEqual([x["fonte"] for x in self.registros[0][0]], ["ptax", "maritimo"])
+        self.assertEqual(self.rodar(["--fontes", "ptax,imea"]), 0)
+        self.assertEqual([x["fonte"] for x in self.registros[0][0]], ["ptax", "imea"])
 
     def test_fontes_invalidas_ou_duplicadas(self):
-        for f in ("cepea", "ptax,ptax", ""):
+        for f in ("inexistente", "ptax,ptax", ""):
             with self.subTest(f=f), self.assertRaises(SystemExit):
                 self.rodar(["--fontes", f])
 
@@ -159,11 +164,12 @@ class Main(unittest.TestCase):
 
     def test_so_roda_fontes_vencidas(self):
         ultimas = {"ptax": AGORA - timedelta(hours=6, minutes=1),     # 11:14 -> vencida
-                   "maritimo": AGORA - timedelta(hours=2),            # não vencida
+                   "imea": AGORA - timedelta(hours=2),                # não vencida
                    "conab": AGORA - timedelta(hours=23),              # não vencida
                    "antt_ferrovia": AGORA - timedelta(days=8),        # vencida
                    "selic": AGORA - timedelta(hours=1),               # não vencida
-                   "ana": AGORA - timedelta(hours=1)}                 # não vencida
+                   "ana": AGORA - timedelta(hours=1),                 # não vencida
+                   "cepea": AGORA - timedelta(hours=1)}               # não vencida
         r = Runner()
         self.assertEqual(self.rodar([], runner=r, consultar=lambda p: ultimas), 0)
         self.assertEqual([x["fonte"] for x in self.registros[0][0]], ["ptax", "antt_ferrovia"])
@@ -191,7 +197,7 @@ class Main(unittest.TestCase):
 class Vencimento(unittest.TestCase):
     def test_intervalos_pedidos(self):
         self.assertEqual({n: f.intervalo for n, f in FONTES.items()},
-                         {"ptax": timedelta(hours=6), "maritimo": timedelta(hours=6),
+                         {"ptax": timedelta(hours=6), "imea": timedelta(hours=24), "cepea": timedelta(hours=24),
                           "conab": timedelta(hours=24), "antt_ferrovia": timedelta(days=7),
                           "selic": timedelta(hours=24), "ana": timedelta(hours=24)})
 

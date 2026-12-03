@@ -4,7 +4,8 @@ Fica em `nivon.carga` para não colidir com os subpacotes de `nivon.fontes` (F2)
 
 Cada fonte reaproveita, sem reescrever, o pipeline que já roda no GitHub
 Actions: mesmos módulos e argumentos dos workflows `ptax-bcb-direto-gcp`,
-`antt-ferrovia-gcp`, `conab-gcp-operacao` e `maritimo-gcp-primeiro-lote`.
+`antt-ferrovia-gcp`, `conab-gcp-operacao` e `fontes-agro-gcp`.
+A lista de fontes ativas deve bater com `config/fontes.yaml` (teste).
 Bruto com hash, carga idempotente e readback ficam com esses pipelines.
 """
 from __future__ import annotations
@@ -80,8 +81,23 @@ def _ana(c):
     return [_py("nivon.ana_gcp", "--executar", "--base", c.trabalho / "ana")]
 
 
-def _maritimo(c):
-    return [_py("nivon.maritimo_gcp_job")]
+def _agro(c, fonte, *extra):
+    return _py("scripts.coletar_agro_google_cloud", "--fonte", fonte,
+               "--base", c.trabalho / "agro" / fonte, "--executar", "--gcs", *extra)
+
+
+def _cepea(c):
+    # CEPEA CC BY-NC: direito_uso=uso_interno_ia (config/fontes.yaml); nunca no modo externo.
+    return [_agro(c, f, "--homologar-cepea", "--bigquery") for f in ("CEPEA_SOJA", "CEPEA_MILHO")]
+
+
+def _imea(c):
+    # IMEA entra em staging (agro_publicacoes_staging); não vira canônico sem homologação.
+    return [_agro(c, "IMEA", "--staging-bigquery")]
+
+
+_GATES_AGRO = {"NIVON_AGRO_FONTE_AUTORIZADA": "true", "NIVON_RAW_ARCHIVE_APPROVED": "true",
+               "NIVON_ZERO_COST_BQ_APPROVED": "true"}
 
 
 FONTES = {
@@ -101,8 +117,8 @@ FONTES = {
                                                  "BCB dados abertos SGS, uso proprio com citacao da fonte"}),
     "ana": Fonte("ana", "ANA 4 estações (Itacoatiara, Porto Velho, Itaituba, Santarém) -> nivon_observacoes",
                  _ana, timedelta(hours=24), env={"NIVON_ANA_GCP_WRITE_APPROVED": "true"}),
-    "maritimo": Fonte("maritimo", "Imbituba + PortWatch -> GCS + BigQuery idempotente",
-                      _maritimo, timedelta(hours=6), env={"NIVON_MARITIMO_COLETA_HABILITADA": "true",
-                                      "NIVON_MARITIMO_FONTES": "imbituba",
-                                      "NIVON_PORTWATCH_COLETA_HABILITADA": "true"}),
+    "cepea": Fonte("cepea", "CEPEA soja/milho -> GCS + nivon_observacoes (uso_interno_ia)", _cepea,
+                   timedelta(hours=24), env={**_GATES_AGRO, "NIVON_CEPEA_HOMOLOGACAO_APROVADA": "true"}),
+    "imea": Fonte("imea", "IMEA cotações MT -> GCS + agro_publicacoes_staging", _imea,
+                  timedelta(hours=24), env={**_GATES_AGRO, "NIVON_AGRO_STAGING_BIGQUERY_APPROVED": "true"}),
 }

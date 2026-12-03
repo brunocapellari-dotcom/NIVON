@@ -1,0 +1,631 @@
+{
+  "versao": 1,
+  "modo_distribuicao": "interno",
+  "_doc": "Catálogo único do NIVON (JSON válido como YAML 1.2). modo_distribuicao: interno exibe tudo; externo oculta direito_uso=uso_interno_ia. situacao: ativa (no coletor) | em_construcao (código existe) | pendente (sem código).",
+  "direitos_exibiveis_externo": [
+    "aberto_oficial",
+    "autorizado",
+    "informado_bruno"
+  ],
+  "fontes": {
+    "bcb": {
+      "nome": "Banco Central (PTAX, Selic)",
+      "direito_uso": "aberto_oficial",
+      "situacao": "ativa",
+      "coletor": [
+        "ptax",
+        "selic"
+      ],
+      "intervalo_h": 6,
+      "backfill_desde": "2015-01-01",
+      "segredos": [],
+      "series": {
+        "ptax_venda": {
+          "unidade": "BRL/USD",
+          "rotulo": "Dólar PTAX (venda)"
+        },
+        "selic_meta": {
+          "unidade": "% a.a.",
+          "rotulo": "Selic meta Copom"
+        }
+      }
+    },
+    "dolar_fechamento": {
+      "nome": "Dólar comercial fechamento 17h (D-1)",
+      "direito_uso": "uso_interno_ia",
+      "situacao": "pendente",
+      "coletor": null,
+      "intervalo_h": 24,
+      "backfill_desde": "2015-01-01",
+      "segredos": [],
+      "series": {
+        "usd_brl_17h": {
+          "unidade": "BRL/USD",
+          "rotulo": "Dólar comercial 17h"
+        }
+      },
+      "nota": "dado de mercado; fonte pública sem licença de redistribuição"
+    },
+    "cbot": {
+      "nome": "CBOT via Yahoo Finance (ZS, ZC, ZW)",
+      "direito_uso": "uso_interno_ia",
+      "situacao": "pendente",
+      "coletor": null,
+      "intervalo_h": 24,
+      "backfill_desde": "2015-01-01",
+      "segredos": [],
+      "series": {
+        "soja_c1": {
+          "unidade": "US¢/bu",
+          "rotulo": "Soja CBOT 1º"
+        },
+        "soja_c2": {
+          "unidade": "US¢/bu",
+          "rotulo": "Soja CBOT 2º"
+        },
+        "milho_c1": {
+          "unidade": "US¢/bu",
+          "rotulo": "Milho CBOT 1º"
+        },
+        "milho_c2": {
+          "unidade": "US¢/bu",
+          "rotulo": "Milho CBOT 2º"
+        },
+        "trigo_c1": {
+          "unidade": "US¢/bu",
+          "rotulo": "Trigo CBOT 1º"
+        },
+        "trigo_c2": {
+          "unidade": "US¢/bu",
+          "rotulo": "Trigo CBOT 2º"
+        }
+      },
+      "nota": "Yahoo não autoriza redistribuição; 2º contrato exige código do vencimento e regra de rolagem"
+    },
+    "ice": {
+      "nome": "ICE US via Yahoo Finance (KC, CT, SB)",
+      "direito_uso": "uso_interno_ia",
+      "situacao": "pendente",
+      "coletor": null,
+      "intervalo_h": 24,
+      "backfill_desde": "2015-01-01",
+      "segredos": [],
+      "series": {
+        "cafe_c1": {
+          "unidade": "US¢/lb",
+          "rotulo": "Café ICE 1º"
+        },
+        "cafe_c2": {
+          "unidade": "US¢/lb",
+          "rotulo": "Café ICE 2º"
+        },
+        "algodao_c1": {
+          "unidade": "US¢/lb",
+          "rotulo": "Algodão ICE 1º"
+        },
+        "algodao_c2": {
+          "unidade": "US¢/lb",
+          "rotulo": "Algodão ICE 2º"
+        },
+        "acucar_c1": {
+          "unidade": "US¢/lb",
+          "rotulo": "Açúcar ICE 1º"
+        },
+        "acucar_c2": {
+          "unidade": "US¢/lb",
+          "rotulo": "Açúcar ICE 2º"
+        }
+      },
+      "nota": "idem CBOT"
+    },
+    "brent": {
+      "nome": "Petróleo Brent (BZ=F)",
+      "direito_uso": "uso_interno_ia",
+      "situacao": "pendente",
+      "coletor": null,
+      "intervalo_h": 24,
+      "backfill_desde": "2015-01-01",
+      "segredos": [],
+      "series": {
+        "brent_c1": {
+          "unidade": "US$/bbl",
+          "rotulo": "Brent"
+        }
+      }
+    },
+    "b3": {
+      "nome": "B3 (etanol hidratado, DI futuro)",
+      "direito_uso": "uso_interno_ia",
+      "situacao": "pendente",
+      "coletor": null,
+      "intervalo_h": 24,
+      "backfill_desde": "2015-01-01",
+      "segredos": [],
+      "series": {
+        "etanol": {
+          "unidade": "R$/m³",
+          "rotulo": "Etanol B3"
+        },
+        "di_futuro": {
+          "unidade": "% a.a.",
+          "rotulo": "DI futuro"
+        }
+      }
+    },
+    "imea": {
+      "nome": "IMEA",
+      "direito_uso": "autorizado",
+      "situacao": "ativa",
+      "coletor": [
+        "imea"
+      ],
+      "intervalo_h": 24,
+      "backfill_desde": "2015-01-01",
+      "segredos": [],
+      "series": {
+        "soja_sorriso": {
+          "unidade": "R$/sc",
+          "rotulo": "Soja Sorriso"
+        },
+        "milho_sorriso": {
+          "unidade": "R$/sc",
+          "rotulo": "Milho Sorriso"
+        },
+        "algodao_pluma": {
+          "unidade": "R$/@",
+          "rotulo": "Algodão em pluma MT"
+        },
+        "paridade_soja_mt": {
+          "unidade": "R$/sc",
+          "rotulo": "Paridade exportação MT"
+        },
+        "comercializacao": {
+          "unidade": "%",
+          "rotulo": "Comercialização MT"
+        }
+      },
+      "nota": "autorizado por decisão do Bruno em 03/12/2026; termos formais a arquivar"
+    },
+    "cepea": {
+      "nome": "CEPEA/ESALQ",
+      "direito_uso": "uso_interno_ia",
+      "situacao": "ativa",
+      "coletor": [
+        "cepea"
+      ],
+      "intervalo_h": 24,
+      "backfill_desde": "2015-01-01",
+      "segredos": [],
+      "series": {
+        "soja_paranagua": {
+          "unidade": "R$/sc",
+          "rotulo": "Soja Paranaguá (CEPEA)"
+        },
+        "milho_campinas": {
+          "unidade": "R$/sc",
+          "rotulo": "Milho Campinas (CEPEA)"
+        },
+        "acucar_cristal": {
+          "unidade": "R$/sc",
+          "rotulo": "Açúcar cristal (CEPEA)"
+        },
+        "premio_paranagua": {
+          "unidade": "US¢/bu",
+          "rotulo": "Prêmio exportação Paranaguá"
+        }
+      },
+      "nota": "CC BY-NC 4.0: nunca no modo externo"
+    },
+    "noticias": {
+      "nome": "RSS Notícias Agrícolas, Canal Rural, Agrolink, MAPA",
+      "direito_uso": "uso_interno_ia",
+      "situacao": "pendente",
+      "coletor": null,
+      "intervalo_h": 24,
+      "backfill_desde": null,
+      "segredos": [],
+      "series": {
+        "manchetes": {
+          "unidade": null,
+          "rotulo": "Top 8 manchetes"
+        }
+      },
+      "nota": "só título + link; sem histórico público"
+    },
+    "ana": {
+      "nome": "ANA HidroWebService",
+      "direito_uso": "aberto_oficial",
+      "situacao": "ativa",
+      "coletor": [
+        "ana"
+      ],
+      "intervalo_h": 24,
+      "backfill_desde": "2015-01-01",
+      "segredos": [
+        "nivon-ana-identificador",
+        "nivon-ana-senha"
+      ],
+      "series": {
+        "cota_16030000": {
+          "unidade": "cm",
+          "rotulo": "Cota Itacoatiara",
+          "estacao": "16030000"
+        },
+        "cota_15400000": {
+          "unidade": "cm",
+          "rotulo": "Cota Porto Velho",
+          "estacao": "15400000"
+        },
+        "cota_17730000": {
+          "unidade": "cm",
+          "rotulo": "Cota Itaituba",
+          "estacao": "17730000"
+        },
+        "cota_17900000": {
+          "unidade": "cm",
+          "rotulo": "Cota Santarém",
+          "estacao": "17900000"
+        }
+      }
+    },
+    "clima": {
+      "nome": "INMET / Open-Meteo / CPTEC",
+      "direito_uso": "aberto_oficial",
+      "situacao": "em_construcao",
+      "coletor": null,
+      "intervalo_h": 24,
+      "backfill_desde": "2015-01-01",
+      "segredos": [],
+      "series": {
+        "chuva_7d": {
+          "unidade": "mm",
+          "rotulo": "Chuva acumulada 7 dias"
+        },
+        "chuva_15d": {
+          "unidade": "mm",
+          "rotulo": "Chuva acumulada 15 dias"
+        },
+        "janela_operacional": {
+          "unidade": null,
+          "rotulo": "Janelas operacionais"
+        }
+      }
+    },
+    "rodovias": {
+      "nome": "DNIT / PRF (BR-163, BR-364)",
+      "direito_uso": "aberto_oficial",
+      "situacao": "pendente",
+      "coletor": null,
+      "intervalo_h": 24,
+      "backfill_desde": null,
+      "segredos": [],
+      "series": {
+        "alertas": {
+          "unidade": null,
+          "rotulo": "Interdições e pontos críticos"
+        }
+      }
+    },
+    "portos": {
+      "nome": "Autoridades portuárias (line-up)",
+      "direito_uso": "aberto_oficial",
+      "situacao": "em_construcao",
+      "coletor": null,
+      "intervalo_h": 24,
+      "backfill_desde": null,
+      "segredos": [],
+      "series": {
+        "navios": {
+          "unidade": "navios",
+          "rotulo": "Navios (fundeados+atracados+aguardando)"
+        },
+        "tonelagem": {
+          "unidade": "t",
+          "rotulo": "Tonelagem programada"
+        },
+        "espera_media": {
+          "unidade": "dias",
+          "rotulo": "Tempo médio de espera"
+        }
+      },
+      "nota": "código no AgroLogMT (5 portos); Rio Grande sem código; sem histórico público"
+    },
+    "secex": {
+      "nome": "MDIC Comex Stat",
+      "direito_uso": "aberto_oficial",
+      "situacao": "em_construcao",
+      "coletor": null,
+      "intervalo_h": 168,
+      "backfill_desde": "2015-01-01",
+      "segredos": [],
+      "series": {
+        "media_diaria_embarque": {
+          "unidade": "t/dia",
+          "rotulo": "Média diária embarcada"
+        }
+      }
+    },
+    "anp": {
+      "nome": "ANP Levantamento de Preços",
+      "direito_uso": "aberto_oficial",
+      "situacao": "em_construcao",
+      "coletor": null,
+      "intervalo_h": 168,
+      "backfill_desde": "2015-01-01",
+      "segredos": [],
+      "series": {
+        "diesel_s10": {
+          "unidade": "R$/L",
+          "rotulo": "Diesel S-10"
+        },
+        "diesel_s500": {
+          "unidade": "R$/L",
+          "rotulo": "Diesel S-500"
+        }
+      }
+    },
+    "fretes": {
+      "nome": "Fretes rodoviários (Bruno + ANTT + concessionárias)",
+      "direito_uso": "informado_bruno",
+      "situacao": "em_construcao",
+      "coletor": null,
+      "intervalo_h": 168,
+      "backfill_desde": null,
+      "segredos": [],
+      "series": {
+        "frete_mercado": {
+          "unidade": "R$/t",
+          "rotulo": "Frete mercado"
+        },
+        "piso_antt": {
+          "unidade": "R$/t",
+          "rotulo": "Piso mínimo ANTT"
+        },
+        "pedagio_eixo": {
+          "unidade": "R$/eixo",
+          "rotulo": "Pedágio por eixo"
+        }
+      },
+      "nota": "frete de mercado informado pelo Bruno; piso ANTT calculado da tabela vigente; pedágio das concessionárias"
+    },
+    "conab": {
+      "nome": "Conab",
+      "direito_uso": "aberto_oficial",
+      "situacao": "ativa",
+      "coletor": [
+        "conab"
+      ],
+      "intervalo_h": 24,
+      "backfill_desde": "2015-01-01",
+      "segredos": [],
+      "series": {
+        "progresso_safra": {
+          "unidade": "%",
+          "rotulo": "Plantio/colheita Brasil"
+        },
+        "levantamento": {
+          "unidade": "t",
+          "rotulo": "Levantamento de safra"
+        }
+      }
+    },
+    "deral": {
+      "nome": "DERAL/SEAB-PR",
+      "direito_uso": "aberto_oficial",
+      "situacao": "pendente",
+      "coletor": null,
+      "intervalo_h": 168,
+      "backfill_desde": "2015-01-01",
+      "segredos": [],
+      "series": {
+        "progresso_pr": {
+          "unidade": "%",
+          "rotulo": "Plantio/colheita PR"
+        }
+      }
+    },
+    "usda": {
+      "nome": "USDA (NASS Crop Progress, FAS Export Sales, WASDE)",
+      "direito_uso": "aberto_oficial",
+      "situacao": "pendente",
+      "coletor": null,
+      "intervalo_h": 168,
+      "backfill_desde": "2015-01-01",
+      "segredos": [
+        "agrobr-usda-api-key"
+      ],
+      "series": {
+        "crop_progress": {
+          "unidade": "%",
+          "rotulo": "Crop Progress EUA"
+        },
+        "export_sales": {
+          "unidade": "t",
+          "rotulo": "Vendas exportação EUA"
+        },
+        "wasde": {
+          "unidade": "t",
+          "rotulo": "WASDE"
+        }
+      },
+      "nota": "código no AgroLogMT; Crop Progress exige chave NASS"
+    },
+    "argentina": {
+      "nome": "Bolsa de Cereales de Buenos Aires (PAS)",
+      "direito_uso": "autorizado",
+      "situacao": "pendente",
+      "coletor": null,
+      "intervalo_h": 168,
+      "backfill_desde": "2015-01-01",
+      "segredos": [],
+      "series": {
+        "progresso_ar": {
+          "unidade": "%",
+          "rotulo": "Plantio/colheita Argentina"
+        }
+      },
+      "nota": "termos a confirmar"
+    },
+    "antt": {
+      "nome": "ANTT (SIADE ferroviário, MDF-e, tarifa-teto)",
+      "direito_uso": "aberto_oficial",
+      "situacao": "ativa",
+      "coletor": [
+        "antt_ferrovia"
+      ],
+      "intervalo_h": 168,
+      "backfill_desde": "2006-01-01",
+      "segredos": [],
+      "series": {
+        "tu_rondonopolis_santos": {
+          "unidade": "t",
+          "rotulo": "TU Rondonópolis→Santos"
+        },
+        "mdfe_mt": {
+          "unidade": "t",
+          "rotulo": "Fluxo rodoviário MT (MDF-e)"
+        }
+      }
+    }
+  },
+  "boletim": {
+    "disparo_brt": "07:30",
+    "coleta_ate_brt": "06:30",
+    "contingencia": "ultimo_valido_com_etiqueta",
+    "etiqueta_contingencia": "Atualizado em {dd}/{mm}",
+    "modulos": {
+      "resumo_mercado": {
+        "dias": [
+          "seg",
+          "ter",
+          "qua",
+          "qui",
+          "sex"
+        ],
+        "itens": [
+          "cbot.*",
+          "ice.*",
+          "imea.soja_sorriso",
+          "imea.milho_sorriso",
+          "imea.algodao_pluma",
+          "imea.paridade_soja_mt",
+          "cepea.soja_paranagua",
+          "cepea.milho_campinas",
+          "cepea.acucar_cristal",
+          "cepea.premio_paranagua",
+          "dolar_fechamento.usd_brl_17h",
+          "bcb.ptax_venda",
+          "brent.brent_c1",
+          "b3.etanol",
+          "bcb.selic_meta",
+          "b3.di_futuro"
+        ]
+      },
+      "noticias": {
+        "dias": [
+          "seg",
+          "ter",
+          "qua",
+          "qui",
+          "sex"
+        ],
+        "itens": [
+          "noticias.manchetes"
+        ]
+      },
+      "hidrologia": {
+        "dias": [
+          "seg",
+          "ter",
+          "qua",
+          "qui",
+          "sex"
+        ],
+        "itens": [
+          "ana.*"
+        ]
+      },
+      "clima": {
+        "dias": [
+          "seg",
+          "qui"
+        ],
+        "itens": [
+          "clima.*"
+        ]
+      },
+      "rodovias": {
+        "dias": [
+          "seg"
+        ],
+        "itens": [
+          "rodovias.*"
+        ]
+      },
+      "portos": {
+        "dias": [
+          "ter"
+        ],
+        "itens": [
+          "portos.*"
+        ]
+      },
+      "exportacao": {
+        "dias": [
+          "ter"
+        ],
+        "itens": [
+          "secex.media_diaria_embarque"
+        ]
+      },
+      "combustiveis": {
+        "dias": [
+          "ter"
+        ],
+        "itens": [
+          "anp.*"
+        ]
+      },
+      "fretes": {
+        "dias": [
+          "ter"
+        ],
+        "itens": [
+          "fretes.*"
+        ]
+      },
+      "safra_brasil": {
+        "dias": [
+          "qua"
+        ],
+        "itens": [
+          "conab.progresso_safra",
+          "imea.comercializacao",
+          "deral.progresso_pr"
+        ]
+      },
+      "safra_eua_argentina": {
+        "dias": [
+          "sex"
+        ],
+        "itens": [
+          "usda.crop_progress",
+          "usda.export_sales",
+          "argentina.progresso_ar"
+        ]
+      }
+    },
+    "especial_mensal": {
+      "dia": 15,
+      "regra": "dia 15 ou 1º dia útil após o levantamento Conab, o que vier depois",
+      "itens": [
+        "imea.comercializacao",
+        "usda.wasde",
+        "conab.levantamento",
+        "secex.media_diaria_embarque",
+        "anp.diesel_s10",
+        "antt.*"
+      ]
+    }
+  }
+}
