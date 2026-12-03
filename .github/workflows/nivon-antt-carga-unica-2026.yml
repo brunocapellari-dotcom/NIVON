@@ -7,7 +7,7 @@ on:
   pull_request:
     paths:
       - '.github/workflows/nivon-antt-carga-unica-2026.yml'
-      - 'src/nivon/antt_gcp_piloto_2026.py'
+      - 'src/nivon/experimental/antt_gcp_piloto_2026.py'
       - 'tests/test_antt_gcp_piloto_2026.py'
   workflow_dispatch:
     inputs:
@@ -93,7 +93,7 @@ jobs:
             --destino "$RUNNER_TEMP/antt-stage" --live --usar-url-verificada-contingencia
       - name: Executar unica carga de ate 2MB/10000 registros e reconciliar
         run: |
-          python -m nivon.antt_gcp_piloto_2026 \
+          python -m nivon.experimental.antt_gcp_piloto_2026 \
             --staging "$RUNNER_TEMP/antt-stage" \
             --projeto "$NIVON_PROJETO" \
             --dataset "$NIVON_DATASET" \

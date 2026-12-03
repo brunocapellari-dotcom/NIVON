@@ -4,7 +4,7 @@ on:
     branches: [feat/antaq-hidrovia-produtos-20261023]
     paths:
       - '.github/workflows/antaq-hidrovia-detalhe.yml'
-      - 'src/nivon/antaq_replica_detalhe.py'
+      - 'src/nivon/experimental/antaq_replica_detalhe.py'
       - 'tests/test_antaq_replica_detalhe.py'
   workflow_dispatch:
 
@@ -62,7 +62,7 @@ jobs:
           python - <<'PY'
           import json
           from huggingface_hub import HfApi,hf_hub_download
-          from nivon.antaq_replica_detalhe import resumo_parquets,resumo_agro,soma_carga_unica_2025
+          from nivon.experimental.antaq_replica_detalhe import resumo_parquets,resumo_agro,soma_carga_unica_2025
           repo='vinicius-souza/antaq'
           rev=HfApi().dataset_info(repo_id=repo).sha
           def get(table):

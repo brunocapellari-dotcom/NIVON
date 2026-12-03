@@ -9,7 +9,7 @@ import argparse
 import json
 from pathlib import Path
 
-CATALOGO = Path(__file__).resolve().parents[2] / "config" / "catalogo_integracoes_github_20261026.json"
+CATALOGO = Path(__file__).resolve().parents[3] / "config" / "catalogo_integracoes_github_20261026.json"
 
 class ErroCatalogo(ValueError):
     pass

@@ -3,7 +3,7 @@ name: NIVON - Testar bootstrap de tabelas GCP sem nuvem
 on:
   pull_request:
     paths:
-      - 'src/nivon/bootstrap_tabelas_gcp.py'
+      - 'src/nivon/experimental/bootstrap_tabelas_gcp.py'
       - 'tests/test_bootstrap_tabelas_gcp.py'
       - '.github/workflows/ci-bootstrap-tabelas-gcp.yml'
   push:
@@ -29,5 +29,5 @@ jobs:
         run: python -m unittest discover -s tests -p 'test_bootstrap_tabelas_gcp.py' -v
       - name: Confirmar plano seguro sem ADC
         run: |
-          python -m nivon.bootstrap_tabelas_gcp --projeto nivon-data \
+          python -m nivon.experimental.bootstrap_tabelas_gcp --projeto nivon-data \
             --dataset nivon_raw --bucket nivon-data-raw-2026

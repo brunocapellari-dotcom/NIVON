@@ -11,8 +11,8 @@ import json
 from pathlib import Path
 import unicodedata
 
-from .antt_rodovia_rgi_gcp import PROJECT, DATASET
-from .transporte_multimodal import ErroTransporte
+from ..antt_rodovia_rgi_gcp import PROJECT, DATASET
+from ..transporte_multimodal import ErroTransporte
 
 POLOS = (
     ("MT_RONDONOPOLIS_FERRO","Rondonópolis","MT"),

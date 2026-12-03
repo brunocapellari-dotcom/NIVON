@@ -91,7 +91,7 @@ jobs:
             diagnostico|grafo|firecrawl|pageindex|hindsight|paperclip) ;;
             *) echo 'CAPACIDADE_NAO_PERMITIDA'; exit 2 ;;
           esac
-          python -m nivon.integracoes_ia.pilotos \
+          python -m nivon.experimental.integracoes_ia.pilotos \
             --capacidade "$NIVON_CAPACIDADE" \
             --origem "$NIVON_ORIGEM" \
             --pergunta "$NIVON_PERGUNTA" \

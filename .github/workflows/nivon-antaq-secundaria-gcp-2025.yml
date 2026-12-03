@@ -3,7 +3,7 @@ name: NIVON - Hidrovia secundaria 2025 no BigQuery
 on:
   pull_request:
     paths:
-      - 'src/nivon/antaq_secundaria_gcp_2025.py'
+      - 'src/nivon/experimental/antaq_secundaria_gcp_2025.py'
       - 'tests/test_antaq_secundaria_gcp_2025.py'
       - 'tests/test_antaq_secundaria_workflow_policy.py'
       - '.github/workflows/nivon-antaq-secundaria-gcp-2025.yml'
@@ -11,7 +11,7 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/nivon-antaq-secundaria-gcp-2025.yml'
-      - 'src/nivon/antaq_secundaria_gcp_2025.py'
+      - 'src/nivon/experimental/antaq_secundaria_gcp_2025.py'
       - 'tests/test_antaq_secundaria_workflow_policy.py'
   workflow_dispatch:
     inputs:
@@ -41,7 +41,7 @@ jobs:
         env:
           PYTHONPATH: src
         run: |
-          python -m compileall -q src/nivon/antaq_secundaria_gcp_2025.py
+          python -m compileall -q src/nivon/experimental/antaq_secundaria_gcp_2025.py
           python -m unittest discover -s tests -p 'test_antaq_secundaria_gcp_2025.py' -v
           python -m unittest discover -s tests -p 'test_antaq_replica_detalhe.py' -v
           python -m unittest discover -s tests -p 'test_antaq_secundaria_workflow_policy.py' -v
@@ -70,7 +70,7 @@ jobs:
           from tempfile import TemporaryDirectory
           from datetime import datetime,timezone
           import json
-          from nivon.antaq_secundaria_gcp_2025 import baixar_revisao_fixada,preparar_lote
+          from nivon.experimental.antaq_secundaria_gcp_2025 import baixar_revisao_fixada,preparar_lote
           with TemporaryDirectory(prefix='nivon-antaq-readonly-') as tmp:
               arquivos=baixar_revisao_fixada(tmp)
               rows,plano=preparar_lote(
@@ -122,7 +122,7 @@ jobs:
           test "$NIVON_PROJETO" = 'nivon-data'
           test "$NIVON_DATASET" = 'nivon_raw'
           python - <<'PY'
-          from nivon.antaq_secundaria_gcp_2025 import HF_COMMIT,PROJECT,DATASET,ARQUIVOS
+          from nivon.experimental.antaq_secundaria_gcp_2025 import HF_COMMIT,PROJECT,DATASET,ARQUIVOS
           assert PROJECT=='nivon-data' and DATASET=='nivon_raw'
           assert len(HF_COMMIT)==40 and set(ARQUIVOS)=={'hidrovia','carga'}
           PY
@@ -138,7 +138,7 @@ jobs:
           python -m pip install --disable-pip-version-check --quiet 'duckdb>=1.2,<2' 'huggingface_hub>=0.30,<2' 'google-cloud-bigquery>=3,<4'
       - name: Obter parquets de revisao FIXA e gravar so tabela separada
         run: |
-          python -m nivon.antaq_secundaria_gcp_2025 \
+          python -m nivon.experimental.antaq_secundaria_gcp_2025 \
             --live --aceitar-fonte-terceira --permitir-criar-tabela \
             --saida "$RUNNER_TEMP/antaq-terceiro-2025-prova.json"
       - name: Registrar auditoria da origem e lacuna oficial

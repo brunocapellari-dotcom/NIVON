@@ -13,9 +13,9 @@ import argparse
 import json
 import os
 
-from .preflight_gcp_fontes import validar_config, verificar_nuvem
-from .agro_staging_bigquery import verificar_ou_criar_tabela
-from .carga_bigquery_fontes import ErroCargaBigQuery
+from ..preflight_gcp_fontes import validar_config, verificar_nuvem
+from ..agro_staging_bigquery import verificar_ou_criar_tabela
+from ..carga_bigquery_fontes import ErroCargaBigQuery
 
 
 class ErroAtivacaoGCP(ValueError):

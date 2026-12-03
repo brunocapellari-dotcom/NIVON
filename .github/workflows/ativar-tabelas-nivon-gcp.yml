@@ -112,7 +112,7 @@ jobs:
           set -euo pipefail
           args=(--projeto "$NIVON_BQ_PROJECT" --dataset "$NIVON_BQ_DATASET" --bucket "$NIVON_GCS_BUCKET" --executar-preflight)
           if [[ "$NIVON_APLICAR" == 'true' ]]; then args+=(--aplicar); fi
-          python -m nivon.bootstrap_tabelas_gcp "${args[@]}" | tee estado-tabelas.json
+          python -m nivon.experimental.bootstrap_tabelas_gcp "${args[@]}" | tee estado-tabelas.json
       - name: Registrar diagnóstico do bootstrap
         if: success()
         run: |

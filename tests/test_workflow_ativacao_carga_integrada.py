@@ -51,7 +51,7 @@ class TestAtivacaoCloudIntegra(unittest.TestCase):
     def test_reutiliza_coletores_sem_pipeline_paralelo(self):
         y=self.yaml
         for cmd in (
-            "python -m nivon.bootstrap_tabelas_gcp",
+            "python -m nivon.experimental.bootstrap_tabelas_gcp",
             "python -m nivon.sgs11_gcp --executar",
             "python scripts/coletar_agro_google_cloud.py",
             "--staging-bigquery",

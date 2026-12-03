@@ -15,7 +15,7 @@ class TestReadOnly2025(unittest.TestCase):
         self.assertIn("gravacoes_realizadas",s)
         self.assertIn("jobs_bigquery_criados",s)
         # Nenhum dos módulos de escrita deve ser invocado diretamente.
-        for unsafe in ("nivon.antt_gcp_piloto_2026","nivon.antt_gcp_pipeline",
+        for unsafe in ("nivon.experimental.antt_gcp_piloto_2026","nivon.antt_gcp_pipeline",
                        "nivon.antt_bigquery", "nivon.antt_gcs",
                        "--permitir-criar-tabela","--confirmar-piloto-2026",
                        "load_table_from_json", "CREATE TABLE"):

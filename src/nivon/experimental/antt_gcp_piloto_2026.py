@@ -11,10 +11,10 @@ import json
 from pathlib import Path
 import sys
 
-from .antt_bigquery import DestinoBQ, gravar_bigquery
-from .antt_gcp_preparar_piloto import preparar_piloto
-from .antt_gcs import arquivar_gcs
-from .transporte_multimodal import ErroTransporte
+from ..antt_bigquery import DestinoBQ, gravar_bigquery
+from ..antt_gcp_preparar_piloto import preparar_piloto
+from ..antt_gcs import arquivar_gcs
+from ..transporte_multimodal import ErroTransporte
 
 ANUALIDADE = 2026
 LIMITE_BRUTO_BYTES = 2_000_000

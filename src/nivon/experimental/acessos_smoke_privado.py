@@ -73,7 +73,7 @@ def _usda(*, opener=None) -> dict:
 
 
 def _ana(*, transport=None) -> dict:
-    from .ana_hidrowebservice import (
+    from ..ana_hidrowebservice import (
         ErroANAAPI, construir_login, credenciais_ambiente,
         efetuar_request, extrair_token, construir_consulta_adotada,
         normalizar_adotada,
@@ -118,7 +118,7 @@ def _ana(*, transport=None) -> dict:
 
 def _inmet(*, transport=None) -> dict:
     from pathlib import Path
-    from .inmet_bdmep import ErroBDMEP, link_privado_do_ambiente, receber_bdmep
+    from ..inmet_bdmep import ErroBDMEP, link_privado_do_ambiente, receber_bdmep
     try:
         link_privado_do_ambiente()
     except ErroBDMEP:
@@ -149,13 +149,13 @@ def preflight(fonte: str) -> dict:
             if not 20 <= len(key) <= 256 or any(c.isspace() for c in key):
                 return _status(fonte, "SEGREDO_INDISPONIVEL")
         elif fonte == "ana":
-            from .ana_hidrowebservice import credenciais_ambiente, ErroANAAPI
+            from ..ana_hidrowebservice import credenciais_ambiente, ErroANAAPI
             try:
                 credenciais_ambiente()
             except ErroANAAPI:
                 return _status(fonte, "SEGREDO_INDISPONIVEL")
         else:
-            from .inmet_bdmep import link_privado_do_ambiente, ErroBDMEP
+            from ..inmet_bdmep import link_privado_do_ambiente, ErroBDMEP
             try:
                 link_privado_do_ambiente()
             except ErroBDMEP:

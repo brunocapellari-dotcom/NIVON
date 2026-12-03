@@ -28,6 +28,6 @@ jobs:
         env:
           PYTHONPATH: src
         run: |
-          python -m nivon.acessos_smoke_privado --fonte usda
-          python -m nivon.acessos_smoke_privado --fonte ana
-          python -m nivon.acessos_smoke_privado --fonte inmet
+          python -m nivon.experimental.acessos_smoke_privado --fonte usda
+          python -m nivon.experimental.acessos_smoke_privado --fonte ana
+          python -m nivon.experimental.acessos_smoke_privado --fonte inmet

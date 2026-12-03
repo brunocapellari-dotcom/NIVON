@@ -10,9 +10,9 @@ import argparse
 import json
 import os
 
-from .auditoria_gcp_readonly import auditar
-from .preflight_gcp_fontes import verificar_nuvem, validar_config
-from .agro_staging_bigquery import verificar_ou_criar_tabela
+from ..auditoria_gcp_readonly import auditar
+from ..preflight_gcp_fontes import verificar_nuvem, validar_config
+from ..agro_staging_bigquery import verificar_ou_criar_tabela
 
 ALVOS = ("canonico", "agro", "ambas")
 APROVACOES_COMUNS = ("NIVON_ZERO_COST_BQ_APPROVED",)

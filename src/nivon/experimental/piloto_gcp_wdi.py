@@ -11,13 +11,13 @@ import os
 import tempfile
 from pathlib import Path
 
-from .preflight_gcp_fontes import validar_config, verificar_nuvem
-from .coletores_agro_ibge_wdi import coletar_wdi
-from .ingestao_fontes_reais import exportar_jsonl
-from .arquivo_raw_gcs import arquivar_gcs
-from .lote_cloud_recuperavel import arquivar_stage
-from .carga_bigquery_fontes import executar_carga
-from .verificacao_cloud_fontes import verificar_publicacao
+from ..preflight_gcp_fontes import validar_config, verificar_nuvem
+from ..coletores_agro_ibge_wdi import coletar_wdi
+from ..ingestao_fontes_reais import exportar_jsonl
+from ..arquivo_raw_gcs import arquivar_gcs
+from ..lote_cloud_recuperavel import arquivar_stage
+from ..carga_bigquery_fontes import executar_carga
+from ..verificacao_cloud_fontes import verificar_publicacao
 
 FONTE="WORLD_BANK_AGRO_INDICADORES"
 INDICADOR="AG.YLD.CREL.KG"

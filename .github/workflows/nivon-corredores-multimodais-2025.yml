@@ -3,7 +3,7 @@ on:
   pull_request:
     paths:
       - '.github/workflows/nivon-corredores-multimodais-2025.yml'
-      - 'src/nivon/corredores_multimodais_2025.py'
+      - 'src/nivon/experimental/corredores_multimodais_2025.py'
       - 'tests/test_corredores_multimodais_2025.py'
   workflow_dispatch:
 
@@ -66,7 +66,7 @@ jobs:
           python -m pip install --disable-pip-version-check --quiet 'google-cloud-bigquery>=3,<4'
       - name: Consultar 2025 sem somar universos
         run: |
-          python -m nivon.corredores_multimodais_2025 \
+          python -m nivon.experimental.corredores_multimodais_2025 \
             --saida "$RUNNER_TEMP/corredores_multimodais_2025.json"
       - name: Registrar evidencias por polo
         run: |

@@ -1,6 +1,6 @@
 """Bootstrap GCP: ordem dos gates, criação controlada e verificação readback."""
 import unittest
-from nivon.bootstrap_tabelas_bq import executar_bootstrap, ErroBootstrap
+from nivon.experimental.bootstrap_tabelas_bq import executar_bootstrap, ErroBootstrap
 
 BASE={"projeto":"nivon-data","dataset":"nivon_raw","bucket":"nivon-data-raw-2026"}
 GATES={

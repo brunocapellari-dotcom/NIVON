@@ -2,7 +2,7 @@ name: NIVON - Contratos de integrações IA (offline)
 on:
   pull_request:
     paths:
-      - 'src/nivon/integracoes_ia/**'
+      - 'src/nivon/experimental/integracoes_ia/**'
       - 'tests/test_integracoes_ia.py'
       - 'tests/test_integracoes_ia_pilotos.py'
       - '.github/workflows/nivon-integracoes-ia-ci.yml'
@@ -11,7 +11,7 @@ on:
   push:
     branches: [main]
     paths:
-      - 'src/nivon/integracoes_ia/**'
+      - 'src/nivon/experimental/integracoes_ia/**'
       - 'tests/test_integracoes_ia.py'
       - 'tests/test_integracoes_ia_pilotos.py'
       - '.github/workflows/nivon-integracoes-ia-ci.yml'
@@ -38,7 +38,7 @@ jobs:
           python -m unittest discover -s tests -p 'test_integracoes_ia_pilotos.py' -v
       - name: Verificar sintaxe offline das integrações
         run: |
-          python -m compileall -q src/nivon/integracoes_ia
+          python -m compileall -q src/nivon/experimental/integracoes_ia
           node --check scripts/nivon_magnitude_piloto.mjs
       - name: Gerar grafo real do codigo e estado das integracoes
         env:
@@ -47,8 +47,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/nivon-integracoes-evidencias"
-          python -m nivon.integracoes_ia.cli grafo-local src/nivon > "$RUNNER_TEMP/nivon-integracoes-evidencias/grafo-python.json"
-          python -m nivon.integracoes_ia.cli diagnostico > "$RUNNER_TEMP/nivon-integracoes-evidencias/diagnostico.json"
+          python -m nivon.experimental.integracoes_ia.cli grafo-local src/nivon > "$RUNNER_TEMP/nivon-integracoes-evidencias/grafo-python.json"
+          python -m nivon.experimental.integracoes_ia.cli diagnostico > "$RUNNER_TEMP/nivon-integracoes-evidencias/diagnostico.json"
           python - <<'PY'
           import hashlib
           import json

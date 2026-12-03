@@ -10,7 +10,7 @@ on:
       - 'src/nivon/maritimo_cloud_storage.py'
       - 'src/nivon/maritimo_gcp_job.py'
       - 'src/nivon/maritimo_replay_gcp.py'
-      - 'src/nivon/maritimo_portwatch_backfill.py'
+      - 'src/nivon/experimental/maritimo_portwatch_backfill.py'
       - 'infra/google_cloud/**'
       - 'pyproject.toml'
       - 'tests/test_lineup_portos.py'

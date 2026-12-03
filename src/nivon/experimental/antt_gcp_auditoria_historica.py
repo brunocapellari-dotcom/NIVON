@@ -12,8 +12,8 @@ import json
 from pathlib import Path
 import sys
 
-from .antt_bigquery import DestinoBQ
-from .transporte_multimodal import ErroTransporte
+from ..antt_bigquery import DestinoBQ
+from ..transporte_multimodal import ErroTransporte
 
 # Tuplas ano, registros OD, toneladas uteis observados/conciliados nos jobs.
 BASELINE = (

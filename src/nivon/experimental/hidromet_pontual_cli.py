@@ -1,8 +1,8 @@
 """Executor único de consulta pontual NIVON; por padrão SEM rede.
 
 Exemplos (somente após habilitação e revisão de termos):
- python -m nivon.hidromet_pontual_cli --fonte nasa_power --latitude -12.5 --longitude -55.7 --inicio 2026-10-01 --fim 2026-10-02 --live
- python -m nivon.hidromet_pontual_cli --fonte glofas --latitude -12.5 --longitude -55.7 --dias 3 --live
+ python -m nivon.experimental.hidromet_pontual_cli --fonte nasa_power --latitude -12.5 --longitude -55.7 --inicio 2026-10-01 --fim 2026-10-02 --live
+ python -m nivon.experimental.hidromet_pontual_cli --fonte glofas --latitude -12.5 --longitude -55.7 --dias 3 --live
 Só imprime agregados sanitizados, jamais payload original nem token.
 """
 from __future__ import annotations
@@ -12,8 +12,8 @@ import json
 from .hidromet_publico_global import (
     ErroHidrometPublico, consultar_nasa_power, consultar_openmeteo, consultar_glofas,
 )
-from .inmet_estacoes_publicas import ErroCatalogoINMET, consultar_catalogo
-from .cptec_previsao_brasilapi import ErroPrevisaoCPTEC, consultar_previsao
+from ..inmet_estacoes_publicas import ErroCatalogoINMET, consultar_catalogo
+from ..cptec_previsao_brasilapi import ErroPrevisaoCPTEC, consultar_previsao
 from .cemaden_ped import ErroCemaden, consultar_acumulados
 
 _FONTES=("inmet_estacoes","cptec_brasilapi","nasa_power","openmeteo","glofas","cemaden")

@@ -3,7 +3,7 @@ on:
   pull_request:
     paths:
       - 'src/nivon/terminal_web.py'
-      - 'src/nivon/diagnostico_terminal_cloudrun.py'
+      - 'src/nivon/experimental/diagnostico_terminal_cloudrun.py'
       - 'tests/test_diagnostico_terminal_cloudrun.py'
       - 'src/nivon/terminal_snapshot_gcs.py'
       - 'tests/test_terminal_snapshot_gcs.py'
@@ -159,7 +159,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python -m nivon.diagnostico_terminal_cloudrun --descobrir-candidatos > "$RUNNER_TEMP/nivon-preflight-terminal.json"
+          python -m nivon.experimental.diagnostico_terminal_cloudrun --descobrir-candidatos > "$RUNNER_TEMP/nivon-preflight-terminal.json"
           python - <<'PY'
           import json,os
           from pathlib import Path

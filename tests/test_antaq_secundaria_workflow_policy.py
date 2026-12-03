@@ -49,7 +49,7 @@ class TestWorkflowReplicaANTAQ(unittest.TestCase):
 
     def test_replicacao_nunca_e_fonte_oficial(self):
         self.assertIn("DERIVADO_DE_TERCEIRO_NAO_HOMOLOGADO",
-                      (ROOT/"src/nivon/antaq_secundaria_gcp_2025.py").read_text(encoding="utf-8"))
+                      (ROOT/"src/nivon/experimental/antaq_secundaria_gcp_2025.py").read_text(encoding="utf-8"))
         self.assertIn("NÃO é total oficial homologado",self.escrita)
         self.assertIn("não",self.escrita.lower())
 
