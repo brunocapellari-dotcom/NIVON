@@ -15,6 +15,7 @@ import hashlib
 import importlib
 import json
 import os
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
@@ -73,8 +74,13 @@ def coletar(mod, *, agora: datetime, env=None, abridor=None, espera=None) -> dic
         raise ErroFonte("adaptador sem pedidos para hoje")
     extra = {} if espera is None else {"espera": espera}
     fila, total = list(pedidos), len(pedidos)
+    pausa = getattr(mod, "PAUSA_S", 0)  # espaçamento entre pedidos ao mesmo provedor (limite de taxa)
+    primeiro = True
     while fila:
         p = fila.pop(0)
+        if pausa and not primeiro:
+            (espera or time.sleep)(pausa)
+        primeiro = False
         try:
             raw, mime = baixar(p, mod.HOSTS, abridor=abridor, **extra)
             respostas.append({"chave": p.chave, "url": url_publica(p.url), "mime": mime,

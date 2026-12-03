@@ -54,7 +54,7 @@ class _Redirecionador(HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-def baixar(pedido: Pedido, hosts: frozenset[str], *, abridor=None, tentativas: int = 3,
+def baixar(pedido: Pedido, hosts: frozenset[str], *, abridor=None, tentativas: int = 4,
            espera=time.sleep) -> tuple[bytes, str]:
     """GET/POST HTTPS em host permitido. Repete só em 429/5xx/erro de rede. Devolve (bytes, mime)."""
     p = urlsplit(pedido.url)
@@ -78,6 +78,11 @@ def baixar(pedido: Pedido, hosts: frozenset[str], *, abridor=None, tentativas: i
             ultimo = exc.code
             if exc.code not in (429, 500, 502, 503, 504):
                 break
+            if exc.code == 429 and n + 1 < tentativas:
+                # limite de taxa: respeita Retry-After (teto 60 s) ou recua mais que nos 5xx
+                pedido_espera = str((exc.headers or {}).get("Retry-After", "")).strip()
+                espera(min(int(pedido_espera), 60) if pedido_espera.isdigit() else 15 * (n + 1))
+                continue
         except (URLError, TimeoutError, ConnectionError) as exc:
             ultimo = type(exc).__name__
         if n + 1 < tentativas:

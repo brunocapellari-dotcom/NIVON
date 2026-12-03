@@ -77,7 +77,8 @@ class Base(unittest.TestCase):
         esperas = []
         with self.assertRaises(ErroFonte) as c:
             baixar(Pedido("x", url, ("application/json",)), b3.HOSTS, abridor=ab, espera=esperas.append)
-        self.assertEqual((len(ab.urls), esperas, c.exception.codigo), (3, [3, 6], 429))
+        # 429 = limite de taxa: 4 tentativas com recuo longo (15, 30, 45 s) quando não há Retry-After
+        self.assertEqual((len(ab.urls), esperas, c.exception.codigo), (4, [15, 30, 45], 429))
 
     def test_obs_contrato(self):
         o = obs(fonte="b3", serie="b3.etanol", entidade="ETHF27", referencia=date(2026, 12, 2),

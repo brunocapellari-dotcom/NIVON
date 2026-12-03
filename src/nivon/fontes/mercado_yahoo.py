@@ -19,6 +19,7 @@ from nivon.fontes.base import ErroFonte, Pedido, decimal, obs
 NOME = "mercado"
 DATASET = "MERCADO_YAHOO_FUTUROS"
 HOSTS = frozenset({"query1.finance.yahoo.com", "query2.finance.yahoo.com"})
+PAUSA_S = 2  # Yahoo devolve 429 com rajadas; 20 pedidos espaçados ~40 s
 URL = "https://query1.finance.yahoo.com/v8/finance/chart/{s}?range={r}&interval={i}"
 MESES = "FGHJKMNQUVXZ"
 SP = ZoneInfo("America/Sao_Paulo")
