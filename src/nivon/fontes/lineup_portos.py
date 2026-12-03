@@ -1,7 +1,7 @@
 """Line-up nos portos (páginas oficiais da autoridade portuária), por fluxo e produto.
 
 Produtos do boletim:
-  exportação  soja, milho, farelo de soja
+  exportação  soja, milho, farelo de soja, DDG/DDGS (farelo de milho), açúcar
   importação  fertilizantes (ureia, KCl, MAP/DAP, sulfato/nitrato de amônio, NPK...) e diesel
 Fila = navios ainda não atracados:
   Santos (SPA, "navios esperados")      -> Operaç EMB = exportação, DESC = importação
@@ -35,7 +35,7 @@ URLS = {
 }
 HOSTS = frozenset({"www.portodesantos.com.br", "www.appaweb.appa.pr.gov.br"})
 INDISPONIVEIS = ("itaqui", "vila_do_conde", "santarem", "rio_grande")
-PRODUTOS = {"exportacao": ("soja", "milho", "farelo_soja"), "importacao": ("fertilizantes", "diesel")}
+PRODUTOS = {"exportacao": ("soja", "milho", "farelo_soja", "ddgs", "acucar"), "importacao": ("fertilizantes", "diesel")}
 _FERT_SIGLAS = {"ureia", "map", "dap", "kcl", "npk", "tsp", "ssp", "superfosfato", "adubo", "adubos"}
 SECOES_APPA = {"PROGRAMADOS", "AO LARGO", "ESPERADOS"}
 TONS_MAX = Decimal("400000")
@@ -47,15 +47,19 @@ def pedidos(agora: datetime, env=None) -> list[Pedido]:
 
 
 def produto(mercadoria: str, fluxo: str) -> str | None:
-    """Classifica pela palavra inteira (evita BIODIESEL -> diesel, FARELO DE MILHO -> milho)."""
+    """Classifica pela palavra inteira (evita BIODIESEL -> diesel; FARELO DE MILHO vai para ddgs)."""
     t = set(chave(mercadoria).split("_"))
     if fluxo == "exportacao":
         if "soja" in t and "farelo" in t:
             return "farelo_soja"
         if "soja" in t and not t & {"oleo", "farelo"}:
             return "soja"
-        if "milho" in t and "farelo" not in t:
+        if t & {"ddg", "ddgs"} or ("milho" in t and "farelo" in t):
+            return "ddgs"  # DDG/DDGS e farelo de milho
+        if "milho" in t:
             return "milho"
+        if t & {"acucar", "acucares"}:
+            return "acucar"
         return None
     if fluxo == "importacao":
         if "diesel" in t:

@@ -350,12 +350,14 @@
           "rotulo": "Espera média desde a chegada, por porto/fluxo/produto"
         }
       },
-      "nota": "Entidade = porto|fluxo|produto. Exportação: soja, milho, farelo de soja. Importação: fertilizantes e diesel. Santos (SPA) e Paranaguá (APPA). Itaqui, Vila do Conde, Santarém e Rio Grande sem consulta pública em 2026-12; não contornados.",
+      "nota": "Entidade = porto|fluxo|produto. Exportação: soja, milho, farelo de soja, DDG/DDGS (farelo de milho) e açúcar. Importação: fertilizantes e diesel. Santos (SPA) e Paranaguá (APPA). Itaqui, Vila do Conde, Santarém e Rio Grande sem consulta pública em 2026-12; não contornados.",
       "produtos": {
         "exportacao": [
           "soja",
           "milho",
-          "farelo_soja"
+          "farelo_soja",
+          "ddgs",
+          "acucar"
         ],
         "importacao": [
           "fertilizantes",

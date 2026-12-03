@@ -109,7 +109,12 @@ class Lineup(unittest.TestCase):
         self.assertEqual(P("FARELO DE SOJA", "exportacao"), "farelo_soja")
         self.assertEqual(P("SOJA EM GRÃOS", "exportacao"), "soja")
         self.assertEqual(P("MILHO A GRANEL", "exportacao"), "milho")
-        self.assertIsNone(P("FARELO DE MILHO - DDGS", "exportacao"))
+        self.assertEqual(P("FARELO DE MILHO - DDGS", "exportacao"), "ddgs")
+        self.assertEqual(P("DDG A GRANEL", "exportacao"), "ddgs")
+        self.assertEqual(P("FARELO DE MILHO", "exportacao"), "ddgs")
+        self.assertEqual(P("AÇÚCAR", "exportacao"), "acucar")
+        self.assertEqual(P("ACUCAR A GRANEL", "exportacao"), "acucar")
+        self.assertEqual(P("OUTS.ACUCARES", "exportacao"), "acucar")
         self.assertIsNone(P("ÓLEO DE SOJA", "exportacao"))
         self.assertIsNone(P("SOJA", "importacao"))
         for fert in ("FERTILIZANTES", "UREIA", "MAP", "CLORETOS DE POTASSIO", "SULFATO DE AMONIO",
@@ -132,6 +137,8 @@ class Lineup(unittest.TestCase):
             ("F", "30/11/2026 06:00:00", "DESC", "FERTILIZANTES", "45000", "TERMAG"),
             ("G", "02/12/2026 06:00:00", "DESC", "OLEO DIESEL", "40000", "ALAMOA"),
             ("H", "02/12/2026", "EMB", "OLEO DIESEL", "25000", "ALAMOA"),
+            ("I", "02/12/2026 06:00:00", "EMB", "ACUCAR A GRANEL", "50000", "RUMO"),
+            ("J", "02/12/2026 06:00:00", "EMB", "DDGS", "30000", "T19"),
         ])
         r = por_id(lineup_portos.normalizar(self.PS["santos"], raw, AGORA))
         k = lambda serie, e: r[f"portos.{serie}|santos|{e}|2026-12-03"]["valor"]
@@ -145,6 +152,8 @@ class Lineup(unittest.TestCase):
         self.assertEqual(k("espera_media", "importacao|fertilizantes"), "3.0")
         self.assertEqual((k("navios", "importacao|diesel"), k("tonelagem", "importacao|diesel")), ("1", "40000"))
         self.assertEqual(r["portos.navios|santos|exportacao|milho|2026-12-03"]["natureza"], "INFERIDO")
+        self.assertEqual((k("navios", "exportacao|acucar"), k("tonelagem", "exportacao|acucar")), ("1", "50000"))
+        self.assertEqual(k("navios", "exportacao|ddgs"), "1")
         self.assertFalse(any("|importacao|milho|" in i for i in r))
 
     def test_appa_secoes_e_sentido(self):
