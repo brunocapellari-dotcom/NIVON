@@ -1,32 +1,51 @@
 {
-  "versao": 2,
+  "versao": 3,
   "_doc": "6 rotas do boletim. Frete de mercado: R$/t informado pelo Bruno (classe INFORMADO), independe do veículo. Piso ANTT e pedágio: calculados em R$/t para os 3 veículos de granel, a partir da tabela oficial ANTT vigente (coeficientes por nº de eixos), da distância e da tarifa por eixo das concessionárias. Campos NULL = pendentes; nunca estimados.",
   "piso_antt": {
     "resolucao": null,
     "url": null,
     "data_documento": null,
     "tipo_carga": "granel_solido",
-    "nota": "coeficientes CCD (R$/km) e CC (R$) da tabela oficial ANTT vigente, por nº de eixos; capacidade de carga líquida em toneladas"
+    "nota": "coeficientes CCD (R$/km) e CC (R$) da tabela oficial ANTT vigente, por nº de eixos. R$/t usa a carga líquida usual (caçamba ou graneleiro), nunca o PBTC."
   },
   "veiculos_antt": {
     "carreta_6_eixos": {
       "rotulo": "Carreta 6 eixos",
       "eixos": 6,
-      "capacidade_t": null,
+      "pbtc_t": null,
+      "capacidade_liquida_t": {
+        "cacamba": null,
+        "graneleiro": null
+      },
+      "fonte_capacidade": null,
       "ccd_rs_km": null,
       "cc_rs": null
     },
     "bitrem_7_eixos": {
       "rotulo": "Bitrem 7 eixos",
       "eixos": 7,
-      "capacidade_t": null,
+      "pbtc_t": null,
+      "capacidade_liquida_t": {
+        "cacamba": null,
+        "graneleiro": null
+      },
+      "fonte_capacidade": null,
       "ccd_rs_km": null,
       "cc_rs": null
     },
     "rodotrem_9_eixos": {
       "rotulo": "Rodotrem 9 eixos",
       "eixos": 9,
-      "capacidade_t": null,
+      "pbtc_t": 74,
+      "capacidade_liquida_t": {
+        "cacamba": 47,
+        "graneleiro": 49
+      },
+      "fonte_capacidade": {
+        "fonte": "informado_bruno",
+        "data": "2026-12-03",
+        "nota": "carga líquida usual praticada pelo carregador, não o PBTC"
+      },
       "ccd_rs_km": null,
       "cc_rs": null
     }

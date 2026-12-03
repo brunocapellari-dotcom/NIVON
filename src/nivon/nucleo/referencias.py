@@ -34,52 +34,71 @@ def cotas_ana(caminho=COTAS) -> dict:
     return d
 
 
+VEICULOS = {"carreta_6_eixos", "bitrem_7_eixos", "rodotrem_9_eixos"}
+CARROCERIAS = ("cacamba", "graneleiro")
+
+
 def fretes(caminho=FRETES) -> dict:
     d = _ler(caminho)
     if len(d["rotas"]) != 6:
         raise ErroReferencia("o boletim exige exatamente 6 rotas")
     if set(d["veiculos_antt"]) != VEICULOS:
         raise ErroReferencia("o piso ANTT cobre exatamente carreta 6, bitrem 7 e rodotrem 9 eixos")
-    preenchido = any(v[k] is not None for v in d["veiculos_antt"].values() for k in ("ccd_rs_km", "cc_rs"))
     p = d["piso_antt"]
-    if preenchido and not (p["resolucao"] and p["url"] and p["data_documento"]):
-        raise ErroReferencia("coeficientes ANTT sem resolução, URL e data")
+    for nome, v in d["veiculos_antt"].items():
+        if set(v["capacidade_liquida_t"]) != set(CARROCERIAS):
+            raise ErroReferencia(f"{nome}: capacidade por carroceria deve ter {CARROCERIAS}")
+        caps = [c for c in v["capacidade_liquida_t"].values() if c is not None]
+        if caps and not (v["fonte_capacidade"] and v["fonte_capacidade"].get("fonte")
+                         and v["fonte_capacidade"].get("data")):
+            raise ErroReferencia(f"{nome}: capacidade sem fonte e data")
+        if v["pbtc_t"] is not None and any(c >= v["pbtc_t"] for c in caps):
+            raise ErroReferencia(f"{nome}: carga líquida não pode igualar ou passar o PBTC")
+        if (v["ccd_rs_km"] is not None or v["cc_rs"] is not None) and not (
+                p["resolucao"] and p["url"] and p["data_documento"]):
+            raise ErroReferencia("coeficientes ANTT sem resolução, URL e data")
     return d
-
-
-VEICULOS = {"carreta_6_eixos", "bitrem_7_eixos", "rodotrem_9_eixos"}
 
 
 def _dec(x):
     return Decimal(str(x))
 
 
-def piso_antt_rs_t(rota_id: str, veiculo: str, ref: dict | None = None) -> Decimal | None:
-    """Piso mínimo (R$/t) = (CCD × km + CC) / capacidade do veículo. None se algum insumo oficial faltar."""
+def _capacidade(v, carroceria):
+    if carroceria not in CARROCERIAS:
+        raise ErroReferencia(f"carroceria desconhecida: {carroceria}")
+    return v["capacidade_liquida_t"][carroceria]
+
+
+def piso_antt_rs_t(rota_id: str, veiculo: str, carroceria: str, ref: dict | None = None) -> Decimal | None:
+    """Piso mínimo (R$/t) = (CCD × km + CC) / carga líquida usual. None se algum insumo faltar."""
     ref = ref or fretes()
     km = ref["rotas"][rota_id]["distancia_km"]
     v = ref["veiculos_antt"][veiculo]
-    if None in (km, v["ccd_rs_km"], v["cc_rs"], v["capacidade_t"]):
+    cap = _capacidade(v, carroceria)
+    if None in (km, v["ccd_rs_km"], v["cc_rs"], cap):
         return None
     total = _dec(v["ccd_rs_km"]) * _dec(km) + _dec(v["cc_rs"])
-    return (total / _dec(v["capacidade_t"])).quantize(Decimal("0.01"))
+    return (total / _dec(cap)).quantize(Decimal("0.01"))
 
 
-def pedagio_rs_t(rota_id: str, veiculo: str, ref: dict | None = None) -> Decimal | None:
-    """Pedágio (R$/t) = tarifa por eixo da rota × eixos / capacidade. None se faltar insumo."""
+def pedagio_rs_t(rota_id: str, veiculo: str, carroceria: str, ref: dict | None = None) -> Decimal | None:
+    """Pedágio (R$/t) = tarifa por eixo da rota × eixos / carga líquida usual. None se faltar insumo."""
     ref = ref or fretes()
     tarifa = ref["rotas"][rota_id]["pedagio_rs_eixo"]
     v = ref["veiculos_antt"][veiculo]
-    if None in (tarifa, v["capacidade_t"]):
+    cap = _capacidade(v, carroceria)
+    if None in (tarifa, cap):
         return None
-    return (_dec(tarifa) * v["eixos"] / _dec(v["capacidade_t"])).quantize(Decimal("0.01"))
+    return (_dec(tarifa) * v["eixos"] / _dec(cap)).quantize(Decimal("0.01"))
 
 
 def custos_rota(rota_id: str, ref: dict | None = None) -> dict[str, dict]:
-    """Piso ANTT e pedágio em R$/t para os 3 veículos da rota."""
+    """Piso ANTT e pedágio em R$/t por veículo e carroceria."""
     ref = ref or fretes()
-    return {v: {"piso_antt_rs_t": piso_antt_rs_t(rota_id, v, ref),
-                "pedagio_rs_t": pedagio_rs_t(rota_id, v, ref)} for v in sorted(VEICULOS)}
+    return {v: {c: {"piso_antt_rs_t": piso_antt_rs_t(rota_id, v, c, ref),
+                    "pedagio_rs_t": pedagio_rs_t(rota_id, v, c, ref)} for c in CARROCERIAS}
+            for v in sorted(VEICULOS)}
 
 
 def ler_entrada_fretes(conteudo: bytes, ref: dict | None = None) -> list[dict]:

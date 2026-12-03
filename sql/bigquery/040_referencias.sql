@@ -15,7 +15,9 @@ CREATE TABLE IF NOT EXISTS `${PROJECT_ID}.nivon_silver.fretes_rotas` (
 -- Frete de mercado é R$/t (independe do veículo); piso ANTT e pedágio saem por veículo.
 CREATE TABLE IF NOT EXISTS `${PROJECT_ID}.nivon_silver.fretes_veiculos_antt` (
   veiculo STRING NOT NULL,                         -- carreta_6_eixos | bitrem_7_eixos | rodotrem_9_eixos
-  eixos INT64 NOT NULL, capacidade_t NUMERIC,
+  eixos INT64 NOT NULL, pbtc_t NUMERIC,
+  capacidade_cacamba_t NUMERIC, capacidade_graneleiro_t NUMERIC,  -- carga líquida usual, não o PBTC
+  fonte_capacidade STRING, data_capacidade DATE,
   ccd_rs_km NUMERIC, cc_rs NUMERIC,                -- NULL até a tabela oficial ANTT ser registrada
   resolucao STRING, url STRING, data_documento DATE,
   versao_config STRING NOT NULL, carregado_em TIMESTAMP NOT NULL
