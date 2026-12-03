@@ -87,7 +87,69 @@
         "classe": "ESTIMADO"
       },
       "pedagio_rs_eixo": null,
-      "fonte_pedagio": null
+      "fonte_pedagio": null,
+      "pedagio": {
+        "trajeto": [
+          "Sorriso/MT",
+          "Lucas do Rio Verde/MT",
+          "Nova Mutum/MT",
+          "Jangada/MT",
+          "Jaciara/MT",
+          "Rondonópolis/MT"
+        ],
+        "pracas": [
+          {
+            "id_sem_parar": "F137",
+            "concessao": "rota-do-oeste",
+            "praca": 8,
+            "nome": "P8 (BR-163/MT km 664.45)"
+          },
+          {
+            "id_sem_parar": "F136",
+            "concessao": "rota-do-oeste",
+            "praca": 7,
+            "nome": "P7 (BR-163/MT km 586.9)"
+          },
+          {
+            "id_sem_parar": "F145",
+            "concessao": "rota-do-oeste",
+            "praca": 6,
+            "nome": "P6 (BR-364/MT km 579.1)"
+          },
+          {
+            "id_sem_parar": "F144",
+            "concessao": "rota-do-oeste",
+            "praca": 5,
+            "nome": "P5 (BR-364/MT km 479.1)"
+          },
+          {
+            "id_sem_parar": "F143",
+            "concessao": "rota-do-oeste",
+            "praca": 4,
+            "nome": "P4 (BR-364/MT km 383.1)"
+          },
+          {
+            "id_sem_parar": "F142",
+            "concessao": "rota-do-oeste",
+            "praca": 3,
+            "nome": "P3 (BR-364/MT km 316.55)"
+          },
+          {
+            "id_sem_parar": "F141",
+            "concessao": "rota-do-oeste",
+            "praca": 2,
+            "nome": "P2 (BR-364/MT km 214.4)"
+          }
+        ],
+        "rodovias_estaduais_sem_cobertura": [
+          "MT-010",
+          "MT-060",
+          "MT-270",
+          "MT-344",
+          "MT-383"
+        ],
+        "revisao": "pendente_bruno"
+      }
     },
     "sorriso_santos": {
       "origem": "Sorriso/MT",
@@ -100,7 +162,132 @@
         "classe": "ESTIMADO"
       },
       "pedagio_rs_eixo": null,
-      "fonte_pedagio": null
+      "fonte_pedagio": null,
+      "pedagio": {
+        "trajeto": [
+          "Sorriso/MT",
+          "Lucas do Rio Verde/MT",
+          "Nova Mutum/MT",
+          "Jangada/MT",
+          "Jaciara/MT",
+          "Rondonópolis/MT",
+          "Santos/SP"
+        ],
+        "pracas": [
+          {
+            "id_sem_parar": "F137",
+            "concessao": "rota-do-oeste",
+            "praca": 8,
+            "nome": "P8 (BR-163/MT km 664.45)"
+          },
+          {
+            "id_sem_parar": "F136",
+            "concessao": "rota-do-oeste",
+            "praca": 7,
+            "nome": "P7 (BR-163/MT km 586.9)"
+          },
+          {
+            "id_sem_parar": "F145",
+            "concessao": "rota-do-oeste",
+            "praca": 6,
+            "nome": "P6 (BR-364/MT km 579.1)"
+          },
+          {
+            "id_sem_parar": "F144",
+            "concessao": "rota-do-oeste",
+            "praca": 5,
+            "nome": "P5 (BR-364/MT km 479.1)"
+          },
+          {
+            "id_sem_parar": "F143",
+            "concessao": "rota-do-oeste",
+            "praca": 4,
+            "nome": "P4 (BR-364/MT km 383.1)"
+          },
+          {
+            "id_sem_parar": "F142",
+            "concessao": "rota-do-oeste",
+            "praca": 3,
+            "nome": "P3 (BR-364/MT km 316.55)"
+          },
+          {
+            "id_sem_parar": "F141",
+            "concessao": "rota-do-oeste",
+            "praca": 2,
+            "nome": "P2 (BR-364/MT km 214.4)"
+          },
+          {
+            "id_sem_parar": "S115",
+            "concessao": "artesp",
+            "praca": null,
+            "nome": "Catiguá (SP-310/SP km 398.5)"
+          },
+          {
+            "id_sem_parar": "S114",
+            "concessao": "artesp",
+            "praca": null,
+            "nome": "Agulha (SP-310/SP km 346.404)"
+          },
+          {
+            "id_sem_parar": "S113",
+            "concessao": "artesp",
+            "praca": null,
+            "nome": "Araraquara (SP-310/SP km 282.4)"
+          },
+          {
+            "id_sem_parar": "S112",
+            "concessao": "artesp",
+            "praca": null,
+            "nome": "Itirapina (SP-310/SP km 217)"
+          },
+          {
+            "id_sem_parar": "S111",
+            "concessao": "artesp",
+            "praca": null,
+            "nome": "Rio Claro (SP-310/SP km 181.3)"
+          },
+          {
+            "id_sem_parar": "S123",
+            "concessao": "artesp",
+            "praca": null,
+            "nome": "Nova Odessa (SP-330/SP km 117.71)"
+          },
+          {
+            "id_sem_parar": "S150",
+            "concessao": "artesp",
+            "praca": null,
+            "nome": "Itupeva (SP-348/SP km 77.43)"
+          },
+          {
+            "id_sem_parar": "S148",
+            "concessao": "artesp",
+            "praca": null,
+            "nome": "Caieiras (SP-348/SP km 36.2)"
+          },
+          {
+            "id_sem_parar": "S002",
+            "concessao": "artesp",
+            "praca": null,
+            "nome": "Bandeirantes (SP-021/SP km 3.63)"
+          },
+          {
+            "id_sem_parar": "S010",
+            "concessao": "artesp",
+            "praca": null,
+            "nome": "Imigrantes (SP-021/SP km 70)"
+          }
+        ],
+        "rodovias_estaduais_sem_cobertura": [
+          "MS-306",
+          "MT-010",
+          "MT-060",
+          "MT-100",
+          "MT-270",
+          "MT-344",
+          "MT-383"
+        ],
+        "revisao": "pendente_bruno"
+      }
     },
     "sorriso_paranagua": {
       "origem": "Sorriso/MT",
@@ -113,7 +300,146 @@
         "classe": "ESTIMADO"
       },
       "pedagio_rs_eixo": null,
-      "fonte_pedagio": null
+      "fonte_pedagio": null,
+      "pedagio": {
+        "trajeto": [
+          "Sorriso/MT",
+          "Lucas do Rio Verde/MT",
+          "Nova Mutum/MT",
+          "Jangada/MT",
+          "Jaciara/MT",
+          "Rondonópolis/MT",
+          "Paranaguá/PR"
+        ],
+        "pracas": [
+          {
+            "id_sem_parar": "F137",
+            "concessao": "rota-do-oeste",
+            "praca": 8,
+            "nome": "P8 (BR-163/MT km 664.45)"
+          },
+          {
+            "id_sem_parar": "F136",
+            "concessao": "rota-do-oeste",
+            "praca": 7,
+            "nome": "P7 (BR-163/MT km 586.9)"
+          },
+          {
+            "id_sem_parar": "F145",
+            "concessao": "rota-do-oeste",
+            "praca": 6,
+            "nome": "P6 (BR-364/MT km 579.1)"
+          },
+          {
+            "id_sem_parar": "F144",
+            "concessao": "rota-do-oeste",
+            "praca": 5,
+            "nome": "P5 (BR-364/MT km 479.1)"
+          },
+          {
+            "id_sem_parar": "F143",
+            "concessao": "rota-do-oeste",
+            "praca": 4,
+            "nome": "P4 (BR-364/MT km 383.1)"
+          },
+          {
+            "id_sem_parar": "F142",
+            "concessao": "rota-do-oeste",
+            "praca": 3,
+            "nome": "P3 (BR-364/MT km 316.55)"
+          },
+          {
+            "id_sem_parar": "F141",
+            "concessao": "rota-do-oeste",
+            "praca": 2,
+            "nome": "P2 (BR-364/MT km 214.4)"
+          },
+          {
+            "id_sem_parar": "F135",
+            "concessao": "rota-do-oeste",
+            "praca": 1,
+            "nome": "P1 (BR-163/MT km 33.6)"
+          },
+          {
+            "id_sem_parar": "F134",
+            "concessao": "motiva-pantanal",
+            "praca": 9,
+            "nome": "P9-Sonora (BR-163/MS km 819.2)"
+          },
+          {
+            "id_sem_parar": "F133",
+            "concessao": "motiva-pantanal",
+            "praca": 8,
+            "nome": "P8-Rio Verde (BR-163/MS km 704.3)"
+          },
+          {
+            "id_sem_parar": "F132",
+            "concessao": "motiva-pantanal",
+            "praca": 7,
+            "nome": "P7-São Gabriel (BR-163/MS km 605)"
+          },
+          {
+            "id_sem_parar": "F131",
+            "concessao": "motiva-pantanal",
+            "praca": 6,
+            "nome": "P6-Jaraguari (BR-163/MS km 533.8)"
+          },
+          {
+            "id_sem_parar": "F130",
+            "concessao": "motiva-pantanal",
+            "praca": 5,
+            "nome": "P5-Campo Grande (BR-163/MS km 431.8)"
+          },
+          {
+            "id_sem_parar": "F096",
+            "concessao": "pr-vias",
+            "praca": 3,
+            "nome": "P03 ORTIGUEIRA (BR-376/PR km 316.35)"
+          },
+          {
+            "id_sem_parar": "F097",
+            "concessao": "pr-vias",
+            "praca": 4,
+            "nome": "P04 IMBAÚ (BR-376/PR km 370.95)"
+          },
+          {
+            "id_sem_parar": "F098",
+            "concessao": "pr-vias",
+            "praca": 5,
+            "nome": "P05 TIBAGI (BR-376/PR km 448.55)"
+          },
+          {
+            "id_sem_parar": "F099",
+            "concessao": "pr-vias",
+            "praca": 6,
+            "nome": "P06 WITMARSUM (BR-376/PR km 529.85)"
+          },
+          {
+            "id_sem_parar": "F081",
+            "concessao": "via-araucaria",
+            "praca": 1,
+            "nome": "P01 São Luiz do Purunã (BR-277/PR km 140)"
+          },
+          {
+            "id_sem_parar": "F080",
+            "concessao": "epr-litoral-pioneiro",
+            "praca": 1,
+            "nome": "P01 SÃO JOSÉ DOS PINHAIS (BR-277/PR km 60.25)"
+          }
+        ],
+        "rodovias_estaduais_sem_cobertura": [
+          "MS-134",
+          "MS-276",
+          "MS-480",
+          "MT-010",
+          "MT-060",
+          "MT-270",
+          "MT-344",
+          "MT-383",
+          "PR-182"
+        ],
+        "revisao": "pendente_bruno"
+      }
     },
     "sorriso_uberaba": {
       "origem": "Sorriso/MT",
@@ -126,7 +452,90 @@
         "classe": "ESTIMADO"
       },
       "pedagio_rs_eixo": null,
-      "fonte_pedagio": null
+      "fonte_pedagio": null,
+      "pedagio": {
+        "trajeto": [
+          "Sorriso/MT",
+          "Lucas do Rio Verde/MT",
+          "Nova Mutum/MT",
+          "Jangada/MT",
+          "Jaciara/MT",
+          "Rondonópolis/MT",
+          "Uberaba/MG"
+        ],
+        "pracas": [
+          {
+            "id_sem_parar": "F137",
+            "concessao": "rota-do-oeste",
+            "praca": 8,
+            "nome": "P8 (BR-163/MT km 664.45)"
+          },
+          {
+            "id_sem_parar": "F136",
+            "concessao": "rota-do-oeste",
+            "praca": 7,
+            "nome": "P7 (BR-163/MT km 586.9)"
+          },
+          {
+            "id_sem_parar": "F145",
+            "concessao": "rota-do-oeste",
+            "praca": 6,
+            "nome": "P6 (BR-364/MT km 579.1)"
+          },
+          {
+            "id_sem_parar": "F144",
+            "concessao": "rota-do-oeste",
+            "praca": 5,
+            "nome": "P5 (BR-364/MT km 479.1)"
+          },
+          {
+            "id_sem_parar": "F143",
+            "concessao": "rota-do-oeste",
+            "praca": 4,
+            "nome": "P4 (BR-364/MT km 383.1)"
+          },
+          {
+            "id_sem_parar": "F142",
+            "concessao": "rota-do-oeste",
+            "praca": 3,
+            "nome": "P3 (BR-364/MT km 316.55)"
+          },
+          {
+            "id_sem_parar": "F141",
+            "concessao": "rota-do-oeste",
+            "praca": 2,
+            "nome": "P2 (BR-364/MT km 214.4)"
+          },
+          {
+            "id_sem_parar": "F061",
+            "concessao": "ecovias-do-cerrado",
+            "praca": 2,
+            "nome": "P2 - MONTE ALEGRE (BR-365/MG km 704.12)"
+          },
+          {
+            "id_sem_parar": "F060",
+            "concessao": "ecovias-do-cerrado",
+            "praca": 1,
+            "nome": "P1 - UBERLÂNDIA (BR-365/MG km 646)"
+          },
+          {
+            "id_sem_parar": "F045",
+            "concessao": "eco050",
+            "praca": 5,
+            "nome": "UBERABA (BR-050/MG km 104.98)"
+          }
+        ],
+        "rodovias_estaduais_sem_cobertura": [
+          "GO-452",
+          "MT-010",
+          "MT-060",
+          "MT-100",
+          "MT-270",
+          "MT-344",
+          "MT-383"
+        ],
+        "revisao": "pendente_bruno"
+      }
     },
     "sinop_miritituba": {
       "origem": "Sinop/MT",
@@ -139,7 +548,35 @@
         "classe": "ESTIMADO"
       },
       "pedagio_rs_eixo": null,
-      "fonte_pedagio": null
+      "fonte_pedagio": null,
+      "pedagio": {
+        "trajeto": [
+          "Sinop/MT",
+          "Miritituba/PA"
+        ],
+        "pracas": [
+          {
+            "id_sem_parar": "F139",
+            "concessao": "via-brasil",
+            "praca": 1,
+            "nome": "P1 - Claúdia (BR-163/MT km 897)"
+          },
+          {
+            "id_sem_parar": "F140",
+            "concessao": "via-brasil",
+            "praca": 2,
+            "nome": "P2 - Guarantã do Norte (BR-163/MT km 1089.45)"
+          },
+          {
+            "id_sem_parar": "F163",
+            "concessao": "via-brasil",
+            "praca": 3,
+            "nome": "P3 - Trairão (BR-163/PA km 636.015)"
+          }
+        ],
+        "rodovias_estaduais_sem_cobertura": [],
+        "revisao": "pendente_bruno"
+      }
     },
     "sapezal_porto_velho": {
       "origem": "Sapezal/MT",
@@ -152,7 +589,59 @@
         "classe": "ESTIMADO"
       },
       "pedagio_rs_eixo": null,
-      "fonte_pedagio": null
+      "fonte_pedagio": null,
+      "pedagio": {
+        "trajeto": [
+          "Sapezal/MT",
+          "Porto Velho/RO"
+        ],
+        "pracas": [],
+        "rodovias_estaduais_sem_cobertura": [
+          "MT-235",
+          "RO-471"
+        ],
+        "revisao": "pendente_bruno"
+      }
+    }
+  },
+  "pedagio": {
+    "_doc": "Pedágio R$/eixo por rota = soma das tarifas oficiais ANTT (linha 6 eixos rodagem dupla ÷ 6) das praças do trajeto. Praças por rota: base aberta Sem Parar (CC BY 4.0) cruzada com o trajeto OSRM pelo tronco BR-163/364; praça sem tarifa automática (ARTESP bloqueia coletores) ou rota sem praça = pedágio None (nunca 0).",
+    "sem_parar_csv": "https://raw.githubusercontent.com/Sem-Parar/SEM-PARAR-PEDAGIOS/main/dados/pracas-de-pedagio.csv",
+    "licenca_sem_parar": "CC BY 4.0 - Sem Parar Instituição de Pagamento Ltda.",
+    "derivado_em": "2026-12-03",
+    "concessoes": {
+      "eco050": {
+        "nome": "Ecovias Minas Goiás",
+        "url": "https://www.gov.br/antt/pt-br/assuntos/rodovias/concessionarias/lista-de-concessoes/eco050/tarifas-de-pedagio"
+      },
+      "ecovias-do-cerrado": {
+        "nome": "Ecovias Cerrado",
+        "url": "https://www.gov.br/antt/pt-br/assuntos/rodovias/concessionarias/lista-de-concessoes/ecovias-do-cerrado/tarifas-de-pedagio"
+      },
+      "epr-litoral-pioneiro": {
+        "nome": "EPR Litoral Pioneiro",
+        "url": "https://www.gov.br/antt/pt-br/assuntos/rodovias/concessionarias/lista-de-concessoes/epr-litoral-pioneiro/tarifas-de-pedagio"
+      },
+      "motiva-pantanal": {
+        "nome": "Motiva Pantanal",
+        "url": "https://www.gov.br/antt/pt-br/assuntos/rodovias/concessionarias/lista-de-concessoes/motiva-pantanal/tarifas-de-pedagio"
+      },
+      "pr-vias": {
+        "nome": "Motiva Paraná",
+        "url": "https://www.gov.br/antt/pt-br/assuntos/rodovias/concessionarias/lista-de-concessoes/pr-vias/tarifas-de-pedagio"
+      },
+      "rota-do-oeste": {
+        "nome": "Nova Rota do Oeste",
+        "url": "https://www.gov.br/antt/pt-br/assuntos/rodovias/concessionarias/lista-de-concessoes/rota-do-oeste/tarifas-de-pedagio"
+      },
+      "via-araucaria": {
+        "nome": "Via Araucária",
+        "url": "https://www.gov.br/antt/pt-br/assuntos/rodovias/concessionarias/lista-de-concessoes/via-araucaria/tarifas-de-pedagio"
+      },
+      "via-brasil": {
+        "nome": "Via Brasil BR-163",
+        "url": "https://www.gov.br/antt/pt-br/assuntos/rodovias/concessionarias/lista-de-concessoes/via-brasil/tarifas-de-pedagio"
+      }
     }
   }
 }

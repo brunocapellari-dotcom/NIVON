@@ -61,6 +61,18 @@ def fretes(caminho=FRETES) -> dict:
             raise ErroReferencia(f"{rid}: distância sem fonte, data e classe")
         if r["pedagio_rs_eixo"] is not None and not _fonte_ok(r.get("fonte_pedagio")):
             raise ErroReferencia(f"{rid}: pedágio sem fonte, data e classe")
+        pg = r.get("pedagio")
+        if not isinstance(pg, dict) or not pg.get("trajeto") or not isinstance(pg.get("pracas"), list):
+            raise ErroReferencia(f"{rid}: pedágio sem trajeto e lista de praças")
+        ids = [x["id_sem_parar"] for x in pg["pracas"]]
+        if len(ids) != len(set(ids)):
+            raise ErroReferencia(f"{rid}: praça de pedágio repetida no trajeto")
+        for x in pg["pracas"]:
+            if x["concessao"] == "artesp":
+                if x["praca"] is not None:
+                    raise ErroReferencia(f"{rid}: praça ARTESP sem tarifa automática deve ter praca=None")
+            elif x["concessao"] not in d["pedagio"]["concessoes"] or not isinstance(x["praca"], int):
+                raise ErroReferencia(f"{rid}: praça {x['id_sem_parar']} sem concessão ANTT/número válidos")
     return d
 
 

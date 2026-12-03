@@ -508,7 +508,7 @@
           "rotulo": "Pedágio por tonelada (por veículo)"
         }
       },
-      "nota": "Piso ANTT calculado com os coeficientes da portaria vigente, conferidos a cada coleta no texto oficial (anttlegis). Pedágio por rota fica None até a tarifa por eixo de cada praça ser cadastrada em config/fretes_rotas.yaml (dados abertos ANTT não publicam tarifa por praça)."
+      "nota": "Piso ANTT calculado com os coeficientes da portaria vigente, conferidos a cada coleta no texto oficial (anttlegis). Pedágio automático: praças de cada rota (base aberta Sem Parar, CC BY 4.0, conferida a cada coleta) x tarifa oficial ANTT da linha 6 eixos ÷ 6. Rota com praça de SP (ARTESP bloqueia coletores) ou sem praça mapeada fica None, nunca soma parcial. Trajetos e praças: config/fretes_rotas.yaml (revisão do Bruno pendente)."
     },
     "conab": {
       "nome": "Conab",
