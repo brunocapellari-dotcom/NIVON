@@ -12,6 +12,8 @@ Fonte de verdade para decisões do proprietário durante a reorganização. Regi
 | 26/10/2026 | Repositório público somente com código e dados sintéticos, além de documentação publicável. | Não publicar credenciais, dados privados ou bases reais sem direitos de redistribuição. |
 | 26/10/2026 | Reorganização em cinco frentes, Claude na direção técnica e Bruno nas decisões de merge e produção. | Fechamentos de PRs e exclusões de branches exigem `APROVADO`; execução segregada por arquivos. |
 | 26/10/2026 | Alvo de simplificação: no máximo seis workflows, oito variáveis, um terminal IAP e um coletor Cloud Run Job. | Critérios-alvo até verificação da `main` e do ambiente, não estado atual. |
+| 03/12/2026 | Aprovado o Relatório de Alinhamento (`docs/RELATORIO_ALINHAMENTO_20261203.md`): escopo = Boletim Diário + IA preditiva (7/15/30 dias). | `modo_distribuicao` interno/externo em `config/fontes.yaml`; prêmio Paranaguá `uso_interno_ia`; cotas ANA em `config/cotas_referencia_ana.yaml`; bucket em São Paulo; alerta de orçamento R$ 1; backfill 5–10 anos só das séries do boletim e alvos da IA; teste de IAM **não** é afrouxado. |
+| 03/12/2026 | Produção agendada no Cloud Scheduler + Cloud Run Job; GitHub Actions só para CI e verificações (≤ 6 workflows, ≤ 8 variáveis). | Branch `feat/refatoracao-arquitetura-nivon`: 4 workflows, 8 variáveis, verificados por `tests/test_workflows_politica.py`. Código da ponte Neon removido; desligar/apagar o projeto Neon continua decisão do dono. |
 
 ## Decisões futuras
 Usar formato `AAAA-MM-DD — decisão — responsável — motivação — impactos — evidência/PR — status`. Nenhum plano de executor substitui autorização do proprietário.

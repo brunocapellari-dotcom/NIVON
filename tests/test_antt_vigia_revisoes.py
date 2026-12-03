@@ -42,19 +42,7 @@ class FakeClient:
 
 
 class VigiaTest(unittest.TestCase):
-    def test_workflow_limita_retry_e_nao_homologa_fonte_invalida(self):
-        from pathlib import Path
-        workflow=(Path(__file__).resolve().parents[1]/
-                  ".github/workflows/antt-vigia-revisoes-gcp.yml").read_text()
-        self.assertIn("for tentativa in range(1,4)",workflow)
-        self.assertIn("CSV_OU_CKAN_INVALIDO_APOS_TRES_TENTATIVAS",workflow)
-        self.assertIn("FONTE_ANTT_INDISPONIVEL_PARA_COMPARACAO",workflow)
-        self.assertIn("ANTT_FONTE_NAO_VERIFICAVEL_ALERTA",workflow)
-        self.assertIn("'bigquery_verificado_nesta_rodada':False",workflow)
-        self.assertIn("if erro not in recuperaveis:",workflow)
-        self.assertIn("ACESSO_OU_CONTRATO_BLOQUEADO",workflow)
-        self.assertNotIn("ANTT_ACESSO_BLOQUEADO','schema",workflow)
-        self.assertIn("VIGIA_BQ_FALHOU_SEM_COMPROVANTE",workflow)
+    def test_consulta_bq_tem_limite_de_bytes(self):
         self.assertIn("maximum_bytes_billed",__import__(
             "inspect").getsource(_consulta_bq))
 
