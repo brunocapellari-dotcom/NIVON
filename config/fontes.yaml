@@ -445,6 +445,28 @@
         }
       }
     },
+    "anec": {
+      "nome": "ANEC Shipment Flow (embarques de grãos, dados Cargonave)",
+      "direito_uso": "uso_interno_ia",
+      "situacao": "ativa",
+      "coletor": [
+        "anec"
+      ],
+      "intervalo_h": 24,
+      "backfill_desde": "2026-01-01",
+      "segredos": [],
+      "series": {
+        "embarque_semanal": {
+          "unidade": "t",
+          "rotulo": "Embarques semanais por porto (ANEC)"
+        },
+        "embarque_mensal": {
+          "unidade": "t",
+          "rotulo": "Embarques mensais por produto (ANEC)"
+        }
+      },
+      "nota": "PDF semanal público da biblioteca anec.com.br; termos de uso não explícitos, uso interno autorizado pelo Bruno em 03/12/2026. Semana corrente e mês com * = programação de navios (PROJETADO). Publicação irregular no site novo."
+    },
     "anp": {
       "nome": "ANP Levantamento de Preços",
       "direito_uso": "aberto_oficial",
@@ -784,7 +806,9 @@
         ],
         "itens": [
           "secex.media_diaria_embarque",
-          "secex.exportacao_t"
+          "secex.exportacao_t",
+          "anec.embarque_semanal",
+          "anec.embarque_mensal"
         ]
       },
       "combustiveis": {

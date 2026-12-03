@@ -41,6 +41,7 @@ ADAPTADORES = {
     "fretes": "nivon.fontes.fretes",
     "argentina": "nivon.fontes.argentina",
     "brent_eia": "nivon.fontes.brent_eia",
+    "anec": "nivon.fontes.anec",
 }
 
 

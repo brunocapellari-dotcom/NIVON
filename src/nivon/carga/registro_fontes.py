@@ -101,6 +101,7 @@ _FONTES_BOLETIM = {
     "fretes": ("Piso ANTT e pedágio R$/t das 6 rotas (portaria conferida na fonte)", 168),
     "argentina": ("MAGyP Informe Semanal: avance de siembra/cosecha Argentina", 24),
     "brent_eia": ("EIA Brent spot (FRED DCOILBRENTEU): reserva do Brent BZ=F", 24),
+    "anec": ("ANEC Shipment Flow: embarques semanais por porto e mensais por produto", 24),
 }
 
 
