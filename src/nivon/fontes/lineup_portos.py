@@ -12,7 +12,9 @@ Fontes oficiais (autoridade portuária) -> séries portos.*:
                                            suspensa, grava portos.consulta_disponivel = 0; quando a
                                            tabela voltar, é lida pelos cabeçalhos (navio/carga/quantidade)
 Fonte de agência marítima (terceiro, uso interno) -> séries portos_agencia.*, nunca misturadas:
-  Vila do Conde e Santarém (Serveporto, line-up público) -> OPERATION LOADING/DISCHARGE; vazio =
+  Vila do Conde (complexo de Barcarena: berços públicos TGS da CDP e TUPs Hidrovias, Unitapajós,
+  TGPM, Mega Logística) e Santarém (Serveporto, line-up público). Linhas de Outeiro (Belém) que
+  aparecem na página de Vila do Conde viram o porto "outeiro". OPERATION LOADING/DISCHARGE; vazio =
   fluxo inferido pelo produto (grãos/açúcar = exportação; fertilizante/diesel = importação).
   Não atracado = BERTHING ainda no futuro. Line-up sem nenhuma data nos últimos 30 dias é tratado
   como desatualizado (consulta_disponivel = 0), nunca como fila vazia.
@@ -186,7 +188,9 @@ def _navios_serveporto(html: str, agora: datetime) -> list[dict] | None:
         atracacao = _data(r["berthing"])
         if c is None or not r["vessel"] or (atracacao is not None and atracacao <= hoje):
             continue  # fora do boletim, ou já atracado
-        out.append({"navio": r["vessel"], "fluxo": c[0], "mercadoria": r["cargo"],
+        terminal = r.get("port_berth", "")
+        out.append({"navio": r["vessel"], "fluxo": c[0], "mercadoria": r["cargo"], "terminal": terminal,
+                    "porto": "outeiro" if chave(terminal).startswith("outeiro") else None,
                     "toneladas": _toneladas_br(r["quantity"]), "chegada": _data(r["arrival"]),
                     "situacao": "esperado" if not r.get("operation") else chave(r["operation"])})
     return out
@@ -247,25 +251,28 @@ def normalizar(pedido: Pedido, raw: bytes, agora: datetime) -> list[dict]:
                              else "line-up desatualizado")})
     if navios is None:
         return [disponivel]  # ausência registrada; nunca vira fila vazia
-    grupos: dict[tuple[str, str], list[dict]] = {(f, p): [] for f, ps in PRODUTOS.items() for p in ps}
+    portos = [porto] + sorted({n["porto"] for n in navios if n.get("porto")} - {porto})
+    grupos: dict[tuple[str, str, str], list[dict]] = {
+        (pt, f, p): [] for pt in portos for f, ps in PRODUTOS.items() for p in ps}
     for n in navios:
         p = produto(n["mercadoria"], n["fluxo"])
         if p:
-            grupos[(n["fluxo"], p)].append(n)
+            grupos[(n.get("porto") or porto, n["fluxo"], p)].append(n)
     regs = [disponivel]
-    for (fluxo, prod), ns in grupos.items():
+    for (porto_n, fluxo, prod), ns in grupos.items():
         tons = [n["toneladas"] for n in ns if n["toneladas"] is not None]
         esperas = [Decimal((agora_sp - n["chegada"]).total_seconds()) / 86400
                    for n in ns if n["chegada"] and n["chegada"] <= agora_sp]
         esperas = [e for e in esperas if e <= ESPERA_MAX_DIAS]
-        extra = {"porto": porto, "fluxo": fluxo, "produto": prod, "data_coleta": agora.isoformat(),
+        extra = {"porto": porto_n, "fluxo": fluxo, "produto": prod, "data_coleta": agora.isoformat(),
                  "mercadorias": sorted({n["mercadoria"][:60] for n in ns}),
+                 "terminais": sorted({n["terminal"][:40] for n in ns if n.get("terminal")}),
                  "navios_com_peso": len(tons), "navios_chegados": len(esperas),
                  "situacoes": sorted({n["situacao"] for n in ns}),
                  "origem": origem, "url": pedido.url,
                  "metodo": "fila não atracada no line-up publicado",
                  "conteudo": "UNTRUSTED_EXTERNAL"}
-        ent = f"{porto}|{fluxo}|{prod}"
+        ent = f"{porto_n}|{fluxo}|{prod}"
         regs.append(obs(fonte=fonte, serie=f"{fonte}.navios", entidade=ent, referencia=ref,
                         valor=len(ns), unidade="navios", natureza="INFERIDO", extra=extra))
         regs.append(obs(fonte=fonte, serie=f"{fonte}.tonelagem", entidade=ent, referencia=ref,

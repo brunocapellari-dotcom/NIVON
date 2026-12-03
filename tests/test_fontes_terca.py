@@ -218,6 +218,22 @@ class Lineup(unittest.TestCase):
         self.assertFalse(any(i.startswith("portos.") for i in r))  # agência nunca vira série oficial
         self.assertEqual(r["portos_agencia.navios|santarem|exportacao|milho|2026-12-03"]["campos"]["origem"], "agencia")
 
+    def test_vila_do_conde_terminais_e_outeiro_separado(self):
+        raw = ("<html><table><tr><th>PORT / BERTH</th><th>VESSEL</th><th>CARGO</th><th>QUANTITY</th>"
+               "<th>OPERATION</th><th>ARRIVAL</th><th>BERTHING</th><th>SAILING</th></tr>"
+               "<tr><td>HIDROVIAS BERTH 01</td><td>A</td><td>CORN</td><td>60.000</td><td></td>"
+               "<td>01/12/2026</td><td>06/12/2026</td><td>09/12/2026</td></tr>"
+               "<tr><td>UNITAPAJÓS</td><td>B</td><td>CORN</td><td>65.000</td><td></td>"
+               "<td>02/12/2026</td><td>10/12/2026</td><td>12/12/2026</td></tr>"
+               "<tr><td>OUTEIRO</td><td>C</td><td>Soja</td><td>30.000</td><td></td>"
+               "<td>02/12/2026</td><td>07/12/2026</td><td>09/12/2026</td></tr></table></html>").encode()
+        r = por_id(lineup_portos.normalizar(self.PS["vila_do_conde"], raw, AGORA))
+        milho = r["portos_agencia.navios|vila_do_conde|exportacao|milho|2026-12-03"]
+        self.assertEqual(milho["valor"], "2")
+        self.assertEqual(milho["campos"]["terminais"], ["HIDROVIAS BERTH 01", "UNITAPAJÓS"])
+        self.assertEqual(r["portos_agencia.navios|vila_do_conde|exportacao|soja|2026-12-03"]["valor"], "0")
+        self.assertEqual(r["portos_agencia.navios|outeiro|exportacao|soja|2026-12-03"]["valor"], "1")
+
     def test_serveporto_desatualizado_nao_vira_fila_vazia(self):
         raw = serveporto([("Viola", "Corn", "45.000", "", "03/02/2017", "03/02/2017", "08/02/2017")])
         r = lineup_portos.normalizar(self.PS["vila_do_conde"], raw, AGORA)
