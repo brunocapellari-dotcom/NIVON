@@ -1,5 +1,6 @@
 """Secex (ComexStat), ANP diesel e line-up de portos com dados artificiais."""
 import json
+from decimal import Decimal
 import unittest
 from datetime import datetime, timezone
 
@@ -258,6 +259,49 @@ class Lineup(unittest.TestCase):
         self.assertEqual(r["portos.consulta_disponivel|itaqui|2026-12-03"]["valor"], "1")
         with self.assertRaises(ErroFonte):
             lineup_portos.normalizar(self.PS["itaqui"], b"<html>layout novo</html>", AGORA)
+
+    SFS = """Programação de Navios
+Atualizado dia 03 - 12 - 2026 - 05:30
+Navios Atracados
+Pasta Navios IMO DUV LOA Boca Calado Berço Agência Chegada na barra Atracação ETS Operador Movimentação Produto Previsão (t.)
+29584 DESERT OASIS 9543782 055310/2026 193,07 32,26 7,03 101 SEAPORT 19/11/2026 23:10 03/12/2026 15:52 05/12/2026 11:00 ZPORT CARGA MILHO 57.000,000
+Navios Fundeados Internamente
+Pasta Navios IMO DUV LOA Boca Calado Fundeadouro Agência Chegada na barra Fundeio ETS Operador Produto Previsão (t.)
+29562 IONIC PLEIONE 9785354 054687/2026 228,90 35,00 12,80 F3 ALPHAMAR 21/11/2026 09:18 03/12/2026 10:32 A/C ZPORT CARGA MILHO 69.714,285
+Navios Fundeados na Barra de São francisco do Sul
+Pasta Navios na Barra IMO DUV LOA Boca Calado Berço Agência Anúncio Chegada na Barra Operador Movimentação Produto Previsão (t.)
+29574 FEDERAL TYNE 9658903 054362/2026 189,99 32,26 11,20 102 CARGONAVE 30/10/2026 09:12 20/11/2026 06:00 LOGIMODAL DESCARGA URÉIA - FER / IND 44.140,000
+29610 ANNE 9593294 056222/2026 190,00 32,26 7,10 101 LITORAL 21/11/2026 15:23 01/12/2026 06:00 LITORAL CARGA MILHO 50.000,000
+29552 BERGE RYSY 1049285 050940/2026 199,99 32,24 10,27 201 MASTER 03/11/2026 16:06 16/11/2026 14:54 SEATRADE DESCARGA BOBINAS DE AÇO 41.452,740
+Navios Anunciados para o Berços 101
+Pasta Navios Esperados IMO DUV LOA Boca Calado Berço Agência Tipo Anúncio ETA Operador Movimentação Produto Previsão (t.)
+29596 MYTIKAS 1025992 055252/2026 228,90 32,26 7,00 101 LITORAL GRANELEIRO 16/11/2026 09:44 05/12/2026 11:00 LITORAL CARGA SOJA 68.000,000
+CAPE AGULHAS 1096226 179,99 32,00 A/C 201 SEATRADE CARGA GERAL 13/11/2026 17:44 10/12/2026 11:00 SEATRADE CARGA MADEIRA 15.000,000
+Navios Desatracados
+Pasta Navios Desatracados IMO DUV LOA Boca Calado Berço Agência Chegada na Barra Atracação Desatracação Operador Movimentação Produto Previsão (t.)
+29562 IONIC PLEIONE 9785354 054687/2026 228,90 35,00 12,80 101 ALPHAMAR 21/11/2026 09:18 28/11/2026 05:34 03/12/2026 09:10 ZPORT CARGA MILHO 69.714,285
+"""
+
+    def test_sfs_pdf_secoes_fila_e_desatracado(self):
+        ns = {n["navio"]: n for n in lineup_portos.ler_texto_sfs(self.SFS, AGORA)}
+        self.assertNotIn("DESERT OASIS", ns)    # atracado
+        self.assertNotIn("IONIC PLEIONE", ns)   # aparece como desatracado
+        self.assertEqual((ns["ANNE"]["fluxo"], ns["ANNE"]["toneladas"]), ("exportacao", Decimal("50000.000")))
+        self.assertEqual(ns["ANNE"]["chegada"].day, 1)            # chegada na barra, não o anúncio
+        self.assertEqual(ns["MYTIKAS"]["chegada"].day, 5)         # ETA
+        self.assertEqual(ns["CAPE AGULHAS"]["mercadoria"], "MADEIRA")  # "CARGA GERAL" do tipo não confunde
+        self.assertEqual(ns["FEDERAL TYNE"]["fluxo"], "importacao")
+        self.assertEqual(lineup_portos.classificar(ns["FEDERAL TYNE"]["mercadoria"], "DISCHARGE"),
+                         ("importacao", "fertilizantes"))
+
+    def test_sfs_desatualizado_e_sem_secoes(self):
+        velho = self.SFS.replace("03 - 12 - 2026", "20 - 11 - 2026")
+        self.assertIsNone(lineup_portos.ler_texto_sfs(velho, AGORA))
+        with self.assertRaises(ErroFonte):
+            lineup_portos.ler_texto_sfs("Atualizado dia 03 - 12 - 2026 - 05:30\nNavios Atracados\n", AGORA)
+        with self.assertRaises(ErroFonte):
+            lineup_portos.ler_texto_sfs("sem data", AGORA)
+        self.assertEqual(self.PS["sao_francisco_do_sul"].aceitar, ("application/pdf",))
 
     def test_pagina_sem_tabela_falha_fechado(self):
         with self.assertRaises(ErroFonte):

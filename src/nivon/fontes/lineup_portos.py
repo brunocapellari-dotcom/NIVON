@@ -8,6 +8,10 @@ Fila = navios ainda não atracados.
 Fontes oficiais (autoridade portuária) -> séries portos.*:
   Santos (SPA, "navios esperados")      -> Operaç EMB = exportação, DESC = importação
   Paranaguá (APPA, line-up retroativo)  -> seções PROGRAMADOS, AO LARGO e ESPERADOS, Sentido Exp/Imp
+  São Francisco do Sul (APSFS, PDF "Programação de Navios", URL fixa) -> seções Fundeados
+                                           Internamente, Fundeados na Barra e Anunciados; Movimentação
+                                           CARGA/DESCARGA; atracados e desatracados ficam fora. PDF com
+                                           "Atualizado dia" há mais de 7 dias = desatualizado.
   Itaqui (EMAP, "navios esperados")     -> monitorada: enquanto a EMAP mantiver o aviso de consulta
                                            suspensa, grava portos.consulta_disponivel = 0; quando a
                                            tabela voltar, é lida pelos cabeçalhos (navio/carga/quantidade)
@@ -27,10 +31,13 @@ Sem fonte utilizável em 2026-12 (não contornadas):
   CDP oficial (Vila do Conde/Santarém)  site em página temporária; consulta pública do SCAP aponta para
                                         IP em HTTP sem TLS (fora da política de transporte)
   Itaqui por agência                    Serveporto São Luís parada em 2017; APEM só lista atracados sem carga
-  Rio Grande (Portos RS)                relatório exige sessão do Portoweb e redireciona para HTTP sem TLS
+  Rio Grande (Portos RS)                Portoweb rebaixa todo acesso HTTPS para HTTP (301), inclusive o
+                                        usuário público; terminais e praticagem sem line-up público
 """
 from __future__ import annotations
 
+import io
+import re
 from datetime import datetime, timedelta
 from decimal import Decimal
 from zoneinfo import ZoneInfo
@@ -47,11 +54,15 @@ URLS = {
                "navegacao-e-movimento-de-navios/navios-esperados-carga/", "oficial"),
     "paranagua": ("https://www.appaweb.appa.pr.gov.br/appaweb/pesquisa.aspx?WCI=relLineUpRetroativo", "oficial"),
     "itaqui": ("https://www.portodoitaqui.com.br/porto-agora/navios/esperados", "oficial"),
+    "sao_francisco_do_sul": ("https://www.portosaofrancisco.com.br/public/uploads/pdfs/lineup.pdf", "oficial"),
     "vila_do_conde": ("https://serveporto.com.br/atuacao/vila-do-conde-pa/", "agencia"),
     "santarem": ("https://serveporto.com.br/atuacao/santarem-pa/", "agencia"),
 }
 HOSTS = frozenset({"www.portodesantos.com.br", "www.appaweb.appa.pr.gov.br", "www.portodoitaqui.com.br",
-                   "serveporto.com.br"})
+                   "serveporto.com.br", "www.portosaofrancisco.com.br"})
+MIME = {"sao_francisco_do_sul": ("application/pdf",)}
+SFS_FRESCOR_DIAS = 7
+SFS_PAGINAS_MAX = 20
 SERIE = {"oficial": "portos", "agencia": "portos_agencia"}
 AVISO_ITAQUI = "consulta de navios voltara em breve"
 FRESCOR_DIAS = 30
@@ -67,7 +78,8 @@ ESPERA_MAX_DIAS = 90  # chegada mais antiga que isso é registro esquecido na p�
 
 
 def pedidos(agora: datetime, env=None) -> list[Pedido]:
-    return [Pedido(p, u, ("text/html",), contexto={"porto": p, "origem": o}) for p, (u, o) in URLS.items()]
+    return [Pedido(p, u, MIME.get(p, ("text/html",)), contexto={"porto": p, "origem": o})
+            for p, (u, o) in URLS.items()]
 
 
 def produto(mercadoria: str, fluxo: str) -> str | None:
@@ -220,6 +232,64 @@ def _navios_itaqui(html: str) -> list[dict] | None:
     raise ErroFonte("Itaqui: sem aviso de suspensão e sem tabela de navios (layout mudou)")
 
 
+_SFS_SECOES = (("desatracados", "fora"), ("atracados", "fora"), ("fundeados internamente", "fundeado_interno"),
+               ("fundeados na barra", "fundeado_barra"), ("anunciados", "anunciado"))
+_SFS_LINHA = re.compile(r"^(?:\d{5}\s+)?(?P<navio>.+?)\s+(?P<imo>\d{7})\s+(?P<meio>.*)\s"
+                        r"(?P<mov>DESCARGA|CARGA)\s+(?P<produto>.+?)\s+(?P<t>[\d.]+,\d{3})\s*$")
+_DATAHORA = re.compile(r"\d{2}/\d{2}/\d{4} \d{2}:\d{2}")
+
+
+def ler_texto_sfs(texto: str, agora: datetime) -> list[dict] | None:
+    """Texto do PDF da APSFS -> navios na fila. None = PDF desatualizado."""
+    m = re.search(r"Atualizado dia (\d{2}) - (\d{2}) - (\d{4}) - (\d{2}):(\d{2})", texto)
+    if not m:
+        raise ErroFonte("São Francisco do Sul: data de atualização ausente no PDF")
+    d, mes, a, h, mi = map(int, m.groups())
+    atualizado = datetime(a, mes, d, h, mi, tzinfo=SP)
+    if atualizado < agora.astimezone(SP) - timedelta(days=SFS_FRESCOR_DIAS):
+        return None
+    secao, fora, fila, viu = None, set(), {}, set()
+    for bruta in texto.splitlines():
+        linha = " ".join(bruta.split())
+        baixa = chave(linha).replace("_", " ")
+        for marca, nome in _SFS_SECOES:
+            if baixa.startswith("navios " + marca):
+                secao = nome
+                viu.add(nome)
+                break
+        else:
+            r = _SFS_LINHA.match(linha)
+            if not r or secao is None:
+                continue
+            navio = r["navio"].strip()
+            if secao == "fora":
+                fora.add(navio)
+                continue
+            datas = [_data(x) for x in _DATAHORA.findall(r["meio"])]
+            chegada = {"fundeado_interno": datas[0] if datas else None,
+                       "fundeado_barra": datas[1] if len(datas) > 1 else None,
+                       "anunciado": datas[1] if len(datas) > 1 else None}[secao]
+            fluxo = "exportacao" if r["mov"] == "CARGA" else "importacao"
+            fila.setdefault(navio, {"navio": navio, "fluxo": fluxo, "mercadoria": r["produto"],
+                                    "toneladas": _toneladas_br(r["t"]), "chegada": chegada,
+                                    "situacao": secao})
+    if not {"fundeado_barra", "anunciado"} <= viu:
+        raise ErroFonte(f"São Francisco do Sul: seções ausentes no PDF (vistas: {sorted(viu)})")
+    return [n for nome, n in fila.items() if nome not in fora]  # atracado/desatracado sai da fila
+
+
+def _texto_pdf(raw: bytes) -> str:
+    import pypdf  # extra "pdf" da imagem do coletor
+
+    try:
+        leitor = pypdf.PdfReader(io.BytesIO(raw))
+        if len(leitor.pages) > SFS_PAGINAS_MAX:
+            raise ErroFonte("PDF com páginas demais")
+        return "\n".join(p.extract_text(extraction_mode="layout") for p in leitor.pages)
+    except pypdf.errors.PdfReadError as exc:
+        raise ErroFonte(f"PDF inválido: {exc}") from exc
+
+
 def _toneladas_br(texto: str) -> Decimal | None:
     """Quantidade em formato brasileiro ('71.423' = 71.423 t; vírgula = decimal)."""
     t = (texto or "").lower().replace("tons.", "").replace("t", "").strip()
@@ -239,6 +309,8 @@ def normalizar(pedido: Pedido, raw: bytes, agora: datetime) -> list[dict]:
         navios = _navios_appa(html)
     elif porto == "itaqui":
         navios = _navios_itaqui(html)
+    elif porto == "sao_francisco_do_sul":
+        navios = ler_texto_sfs(_texto_pdf(raw), agora)
     else:
         navios = _navios_serveporto(html, agora)
     agora_sp = agora.astimezone(SP)
@@ -247,7 +319,7 @@ def normalizar(pedido: Pedido, raw: bytes, agora: datetime) -> list[dict]:
                      valor=0 if navios is None else 1, unidade="0/1",
                      extra={"porto": porto, "url": pedido.url, "data_coleta": agora.isoformat(),
                             "motivo": None if navios is not None else
-                            ("consulta suspensa pela autoridade portuária" if origem == "oficial"
+                            ("consulta suspensa pela autoridade portuária" if porto == "itaqui"
                              else "line-up desatualizado")})
     if navios is None:
         return [disponivel]  # ausência registrada; nunca vira fila vazia

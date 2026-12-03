@@ -354,7 +354,7 @@
           "rotulo": "Consulta oficial de line-up disponível"
         }
       },
-      "nota": "Entidade = porto|fluxo|produto. Exportação: soja, milho, farelo de soja, DDG/DDGS (farelo de milho) e açúcar. Importação: fertilizantes e diesel. Oficiais: Santos (SPA), Paranaguá (APPA) e Itaqui (EMAP, consulta suspensa em 2026-12: monitorada por consulta_disponivel). CDP oficial e Rio Grande sem consulta pública utilizável; não contornados.",
+      "nota": "Entidade = porto|fluxo|produto. Exportação: soja, milho, farelo de soja, DDG/DDGS (farelo de milho) e açúcar. Importação: fertilizantes e diesel. Oficiais: Santos (SPA), Paranaguá (APPA), São Francisco do Sul (APSFS, PDF de programação) e Itaqui (EMAP, consulta suspensa em 2026-12: monitorada por consulta_disponivel). Rio Grande: Portoweb só responde em HTTP sem TLS; CDP oficial fora do ar. Não contornados.",
       "produtos": {
         "exportacao": [
           "soja",
