@@ -1,0 +1,110 @@
+# Produção pelo Google Cloud Shell — coletor + agendador
+
+Para o dono do projeto `nivon-data`, executar no [Cloud Shell](https://shell.cloud.google.com/?project=nivon-data).
+Todos os scripts são idempotentes: podem ser rodados de novo sem recriar nada. Nenhum deles concede Owner/Editor nem torna recurso público.
+
+Nada aqui pede que você cole segredo no terminal visível: o passo 3 lê os valores sem eco.
+
+## 0. Projeto e clone
+
+```bash
+gcloud config set project nivon-data
+cd ~ && (test -d NIVON || git clone https://github.com/brunocapellari-dotcom/NIVON.git)
+cd ~/NIVON && git fetch origin && git checkout feat/refatoracao-arquitetura-nivon && git pull --ff-only
+git status --short   # precisa sair vazio: o deploy recusa árvore com alterações locais
+```
+
+Depois do merge na `main`, troque `feat/refatoracao-arquitetura-nivon` por `main`.
+
+## 1. Alerta de orçamento de R$ 1,00
+
+```bash
+CONTA=$(gcloud billing projects describe nivon-data --format='value(billingAccountName)' | cut -d/ -f2)
+gcloud billing accounts describe "$CONTA" --format='value(currencyCode)'   # deve mostrar BRL
+gcloud services enable billingbudgets.googleapis.com --project=nivon-data
+gcloud billing budgets list --billing-account="$CONTA" --format='value(displayName)' | grep -qx 'NIVON R$1' ||
+gcloud billing budgets create --billing-account="$CONTA" --display-name='NIVON R$1' \
+  --budget-amount=1.00BRL --filter-projects=projects/nivon-data \
+  --threshold-rule=percent=0.5 --threshold-rule=percent=0.9 --threshold-rule=percent=1.0 \
+  --threshold-rule=percent=1.0,basis=forecasted-spend
+```
+
+Se a moeda da conta não for BRL, troque `1.00BRL` pelo valor equivalente na moeda mostrada (o Google recusa moeda diferente da conta). O orçamento **avisa** por e-mail aos administradores de faturamento; ele não desliga nada.
+
+## 2. Preparação única (APIs, SA com permissões mínimas, tabelas)
+
+```bash
+bash scripts/preparar_coletor_gcp.sh
+```
+
+Cria, se faltar:
+- repositório Docker `nivon`, com limpeza que mantém as 3 últimas imagens;
+- SA `nivon-coletor-de-dados`, com `bigquery.jobUser` no projeto, `dataEditor` só em `nivon_core` e `nivon_raw`, e `objectAdmin` só no bucket `nivon-data-raw-2026`;
+- as tabelas `saude_fontes`, `ptax_quotes`, `agro_fonte_stage`, `nivon_observacoes` e `agro_publicacoes_staging`;
+- os datasets `nivon_silver`, `nivon_gold` e `nivon_ia`, com as tabelas do boletim e da Feature Store. A SA **não** recebe escrita nesses três datasets por enquanto.
+
+## 3. Segredos (ANA e USDA) no Secret Manager
+
+```bash
+bash scripts/preparar_segredos_coletor.sh
+```
+
+O script pede `NIVON_ANA_IDENTIFICADOR`, `NIVON_ANA_SENHA` e `AGROBR_USDA_API_KEY`, que são os mesmos valores dos secrets do GitHub. A digitação não aparece na tela. Enter vazio mantém o valor atual. Só a SA do coletor recebe acesso de leitura, segredo por segredo.
+
+## 4. Deploy do coletor e do Cloud Scheduler
+
+```bash
+NIVON_COLETOR_ARTIFACT_REPO=nivon \
+NIVON_COLETOR_SA=nivon-coletor-de-dados@nivon-data.iam.gserviceaccount.com \
+bash scripts/deploy_coletor_job.sh
+```
+
+O script:
+- gera a imagem no Cloud Build, com o commit atual como tag;
+- publica o Cloud Run Job `nivon-coletor` (1 CPU, 1 GiB, sem novas tentativas, limite de 50 min);
+- cria ou atualiza o agendador `nivon-coletor-horario` com `15 6,8,9,17,23 * * *` UTC, ou seja, 03h15, 05h15, 06h15, 14h15 e 20h15 em Brasília.
+
+As três primeiras janelas terminam antes do corte das 06h30 do boletim. Cada execução roda apenas as fontes vencidas: ptax, selic, ana, conab, antt_ferrovia, cepea e imea.
+
+## 5. Primeira execução e verificação
+
+```bash
+gcloud run jobs execute nivon-coletor --region=southamerica-east1 --wait
+bq query --use_legacy_sql=false --location=southamerica-east1 '
+SELECT fonte, status, etapa_falha, codigo_saida, ROUND(duracao_s,1) AS s, revisao, inicio
+FROM `nivon-data.nivon_core.saude_fontes`
+WHERE DATE(inicio) >= DATE_SUB(CURRENT_DATE(), INTERVAL 1 DAY)
+ORDER BY inicio DESC, fonte'
+bq query --use_legacy_sql=false --location=southamerica-east1 '
+SELECT fonte, serie, MAX(data_referencia) AS ultima_ref, COUNT(*) AS linhas
+FROM `nivon-data.nivon_raw.nivon_observacoes`
+WHERE data_referencia >= DATE_SUB(CURRENT_DATE(), INTERVAL 30 DAY)
+GROUP BY fonte, serie ORDER BY fonte, serie'
+gcloud scheduler jobs describe nivon-coletor-horario --location=southamerica-east1 --format='value(state,schedule,timeZone)'
+```
+
+Um `status = FALHA` em `saude_fontes` mostra a etapa e o código de saída, sem expor credencial. Os logs completos ficam em:
+
+```bash
+gcloud logging read 'resource.type="cloud_run_job" AND resource.labels.job_name="nivon-coletor"' \
+  --limit=50 --freshness=1d --format='value(timestamp,textPayload)'
+```
+
+Uma execução `OK` **não** prova que o dado está fresco. O frescor de cada série é a última `data_referencia` da segunda consulta.
+
+## 6. Opcional: conferir o WIF do GitHub (somente leitura)
+
+```bash
+bash scripts/verificar_wif_github.sh
+```
+
+Imprime `WIF_ESCOPO_REPO_E_MAIN_OK` se o provedor `github-actions` só aceita este repositório na `main`. Se não aceitar, o script para sem alterar nada. As variáveis que ele imprime são as usadas pelo workflow `auditoria-gcp-readonly.yml`.
+
+## Parar ou reverter
+
+```bash
+gcloud scheduler jobs pause nivon-coletor-horario --location=southamerica-east1    # para o agendamento
+gcloud scheduler jobs resume nivon-coletor-horario --location=southamerica-east1   # retoma
+```
+
+Para voltar a uma imagem anterior, faça checkout do commit desejado e rode o passo 4 de novo.
