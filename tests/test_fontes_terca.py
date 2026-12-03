@@ -94,6 +94,13 @@ def appa(secoes):
     return (out + "</html>").encode()
 
 
+def serveporto(linhas):
+    cab = ("<tr><th>PORT / BERTH</th><th>VESSEL</th><th>CARGO</th><th>QUANTITY</th><th>OPERATION</th>"
+           "<th>ARRIVAL</th><th>BERTHING</th><th>SAILING</th><th>AGENCY</th></tr>")
+    corpo = "".join("<tr><td></td>" + "".join(f"<td>{c}</td>" for c in l) + "<td>X</td></tr>" for l in linhas)
+    return f"<html><table>{cab}{corpo}</table></html>".encode()
+
+
 class Lineup(unittest.TestCase):
     PS = {p.chave: p for p in lineup_portos.pedidos(AGORA)}
 
@@ -177,6 +184,64 @@ class Lineup(unittest.TestCase):
         self.assertEqual(k("espera_media", "importacao|diesel"), "2.0")
         campos = r["portos.navios|paranagua|importacao|fertilizantes|2026-12-03"]["campos"]
         self.assertEqual(campos["mercadorias"], ["CLORETO DE POTASSIO", "UREIA"])
+
+    def test_classificar_ingles_e_fluxo_inferido(self):
+        C = lineup_portos.classificar
+        self.assertEqual(C("Corn", "LOADING"), ("exportacao", "milho"))
+        self.assertEqual(C("CORN"), ("exportacao", "milho"))
+        self.assertEqual(C("soy"), ("exportacao", "soja"))
+        self.assertEqual(C("Soybean Meal"), ("exportacao", "farelo_soja"))
+        self.assertEqual(C("Corn Meal", "LOADING"), ("exportacao", "ddgs"))
+        self.assertEqual(C("NPS 03-30", "DISCHARGE"), ("importacao", "fertilizantes"))
+        self.assertEqual(C("Amsul + Urea"), ("importacao", "fertilizantes"))
+        self.assertEqual(C("MOP"), ("importacao", "fertilizantes"))
+        self.assertEqual(C("Gasoline / Diesel", "DISCHARGE"), ("importacao", "diesel"))
+        self.assertIsNone(C("LIVE CATTLE"))
+        self.assertIsNone(C("Bauxite"))
+        self.assertIsNone(C("Corn", "DISCHARGE"))  # milho descarregado não é exportação
+
+    def test_serveporto_fila_nao_atracada_e_serie_separada(self):
+        raw = serveporto([
+            ("Cycladic Spire", "Corn", "30.000", "LOADING", "01/12/2026", "05/12/2026", "08/12/2026"),
+            ("Aurelia", "Corn", "35.000", "LOADING", "07/12/2026", "", ""),
+            ("Ja atracado", "Corn", "40.000", "LOADING", "25/11/2026", "28/11/2026", "05/12/2026"),
+            ("Occitan", "NPS 03-30", "26.279", "DISCHARGE", "30/11/2026", "08/12/2026", "13/12/2026"),
+            ("Boi", "LIVE CATTLE", "5.000 heads", "", "02/12/2026", "06/12/2026", "07/12/2026"),
+        ])
+        r = por_id(lineup_portos.normalizar(self.PS["santarem"], raw, AGORA))
+        k = lambda serie, e: r[f"portos_agencia.{serie}|santarem|{e}|2026-12-03"]["valor"]
+        self.assertEqual(k("navios", "exportacao|milho"), "2")
+        self.assertEqual(k("tonelagem", "exportacao|milho"), "65000")
+        self.assertEqual(k("espera_media", "exportacao|milho"), "2.2")  # 01/12 00h -> 03/12 06h
+        self.assertEqual(k("tonelagem", "importacao|fertilizantes"), "26279")
+        self.assertEqual(r["portos_agencia.consulta_disponivel|santarem|2026-12-03"]["valor"], "1")
+        self.assertFalse(any(i.startswith("portos.") for i in r))  # agência nunca vira série oficial
+        self.assertEqual(r["portos_agencia.navios|santarem|exportacao|milho|2026-12-03"]["campos"]["origem"], "agencia")
+
+    def test_serveporto_desatualizado_nao_vira_fila_vazia(self):
+        raw = serveporto([("Viola", "Corn", "45.000", "", "03/02/2017", "03/02/2017", "08/02/2017")])
+        r = lineup_portos.normalizar(self.PS["vila_do_conde"], raw, AGORA)
+        self.assertEqual(len(r), 1)
+        self.assertEqual((r[0]["campos"]["serie"], r[0]["valor"], r[0]["campos"]["motivo"]),
+                         ("portos_agencia.consulta_disponivel", "0", "line-up desatualizado"))
+        with self.assertRaises(ErroFonte):
+            lineup_portos.normalizar(self.PS["santarem"], b"<html>nada</html>", AGORA)
+
+    def test_itaqui_suspenso_e_retorno_da_tabela(self):
+        aviso = "<html><p>A consulta de navios voltará em breve.</p></html>".encode()
+        r = lineup_portos.normalizar(self.PS["itaqui"], aviso, AGORA)
+        self.assertEqual([(x["identidade"], x["valor"]) for x in r],
+                         [("portos.consulta_disponivel|itaqui|2026-12-03", "0")])
+        tabela = ("<table><tr><th>Berço</th><th>Navio</th><th>Carga</th><th>Quantidade</th><th>ETA</th></tr>"
+                  "<tr><td>103</td><td>N1</td><td>SOJA</td><td>66.000</td><td>01/12/2026 06:00</td></tr>"
+                  "<tr><td>106</td><td>N2</td><td>FERTILIZANTES</td><td>30.000</td><td>02/12/2026 06:00</td></tr>"
+                  "</table>").encode()
+        r = por_id(lineup_portos.normalizar(self.PS["itaqui"], tabela, AGORA))
+        self.assertEqual(r["portos.tonelagem|itaqui|exportacao|soja|2026-12-03"]["valor"], "66000")
+        self.assertEqual(r["portos.navios|itaqui|importacao|fertilizantes|2026-12-03"]["valor"], "1")
+        self.assertEqual(r["portos.consulta_disponivel|itaqui|2026-12-03"]["valor"], "1")
+        with self.assertRaises(ErroFonte):
+            lineup_portos.normalizar(self.PS["itaqui"], b"<html>layout novo</html>", AGORA)
 
     def test_pagina_sem_tabela_falha_fechado(self):
         with self.assertRaises(ErroFonte):

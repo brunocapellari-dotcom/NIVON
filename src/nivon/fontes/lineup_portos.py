@@ -1,24 +1,35 @@
-"""Line-up nos portos (páginas oficiais da autoridade portuária), por fluxo e produto.
+"""Line-up nos portos, por fluxo e produto.
 
 Produtos do boletim:
   exportação  soja, milho, farelo de soja, DDG/DDGS (farelo de milho), açúcar
   importação  fertilizantes (ureia, KCl, MAP/DAP, sulfato/nitrato de amônio, NPK...) e diesel
-Fila = navios ainda não atracados:
+Fila = navios ainda não atracados.
+
+Fontes oficiais (autoridade portuária) -> séries portos.*:
   Santos (SPA, "navios esperados")      -> Operaç EMB = exportação, DESC = importação
   Paranaguá (APPA, line-up retroativo)  -> seções PROGRAMADOS, AO LARGO e ESPERADOS, Sentido Exp/Imp
+  Itaqui (EMAP, "navios esperados")     -> monitorada: enquanto a EMAP mantiver o aviso de consulta
+                                           suspensa, grava portos.consulta_disponivel = 0; quando a
+                                           tabela voltar, é lida pelos cabeçalhos (navio/carga/quantidade)
+Fonte de agência marítima (terceiro, uso interno) -> séries portos_agencia.*, nunca misturadas:
+  Vila do Conde e Santarém (Serveporto, line-up público) -> OPERATION LOADING/DISCHARGE; vazio =
+  fluxo inferido pelo produto (grãos/açúcar = exportação; fertilizante/diesel = importação).
+  Não atracado = BERTHING ainda no futuro. Line-up sem nenhuma data nos últimos 30 dias é tratado
+  como desatualizado (consulta_disponivel = 0), nunca como fila vazia.
 Diesel só conta na importação (embarque de diesel em Santos é cabotagem/redistribuição).
 Por porto, fluxo e produto: nº de navios, toneladas previstas e espera média (dias desde a
 chegada à barra, só navios que já chegaram). Agregados calculados aqui -> INFERIDO.
 Fila vazia é dado (0 navios); página sem as tabelas esperadas é falha (fail-closed).
 
-Indisponíveis em 2026-12 (não contornados, ficam fora dos pedidos até voltarem):
-  Itaqui (EMAP)            "A consulta de navios voltará em breve" (portodoitaqui.com.br)
-  Vila do Conde/Santarém   site da CDP em página temporária; programação de navios retirada
-  Rio Grande (Portos RS)   relatório exige sessão do Portoweb e redireciona para HTTP sem TLS
+Sem fonte utilizável em 2026-12 (não contornadas):
+  CDP oficial (Vila do Conde/Santarém)  site em página temporária; consulta pública do SCAP aponta para
+                                        IP em HTTP sem TLS (fora da política de transporte)
+  Itaqui por agência                    Serveporto São Luís parada em 2017; APEM só lista atracados sem carga
+  Rio Grande (Portos RS)                relatório exige sessão do Portoweb e redireciona para HTTP sem TLS
 """
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
@@ -28,37 +39,48 @@ from nivon.fontes.html_tabelas import chave, registros, tabelas
 NOME = "portos"
 DATASET = "LINEUP_PORTOS_GRAOS_INSUMOS"
 SP = ZoneInfo("America/Sao_Paulo")
+# porto -> (url, origem)
 URLS = {
     "santos": ("https://www.portodesantos.com.br/informacoes-operacionais/operacoes-portuarias/"
-               "navegacao-e-movimento-de-navios/navios-esperados-carga/"),
-    "paranagua": "https://www.appaweb.appa.pr.gov.br/appaweb/pesquisa.aspx?WCI=relLineUpRetroativo",
+               "navegacao-e-movimento-de-navios/navios-esperados-carga/", "oficial"),
+    "paranagua": ("https://www.appaweb.appa.pr.gov.br/appaweb/pesquisa.aspx?WCI=relLineUpRetroativo", "oficial"),
+    "itaqui": ("https://www.portodoitaqui.com.br/porto-agora/navios/esperados", "oficial"),
+    "vila_do_conde": ("https://serveporto.com.br/atuacao/vila-do-conde-pa/", "agencia"),
+    "santarem": ("https://serveporto.com.br/atuacao/santarem-pa/", "agencia"),
 }
-HOSTS = frozenset({"www.portodesantos.com.br", "www.appaweb.appa.pr.gov.br"})
-INDISPONIVEIS = ("itaqui", "vila_do_conde", "santarem", "rio_grande")
+HOSTS = frozenset({"www.portodesantos.com.br", "www.appaweb.appa.pr.gov.br", "www.portodoitaqui.com.br",
+                   "serveporto.com.br"})
+SERIE = {"oficial": "portos", "agencia": "portos_agencia"}
+AVISO_ITAQUI = "consulta de navios voltara em breve"
+FRESCOR_DIAS = 30
 PRODUTOS = {"exportacao": ("soja", "milho", "farelo_soja", "ddgs", "acucar"), "importacao": ("fertilizantes", "diesel")}
-_FERT_SIGLAS = {"ureia", "map", "dap", "kcl", "npk", "tsp", "ssp", "superfosfato", "adubo", "adubos"}
+_FERT_SIGLAS = {"ureia", "map", "dap", "kcl", "npk", "nps", "tsp", "ssp", "superfosfato", "adubo", "adubos",
+                "urea", "mop", "gmop", "sam", "amsul", "fertilizer", "fertilizers", "potash"}
+_SOJA = {"soja", "soy", "soya", "soybean", "soybeans", "sojas"}
+_MILHO = {"milho", "corn", "maize"}
+_FARELO = {"farelo", "meal"}
 SECOES_APPA = {"PROGRAMADOS", "AO LARGO", "ESPERADOS"}
 TONS_MAX = Decimal("400000")
 ESPERA_MAX_DIAS = 90  # chegada mais antiga que isso é registro esquecido na página, não fila
 
 
 def pedidos(agora: datetime, env=None) -> list[Pedido]:
-    return [Pedido(p, u, ("text/html",), contexto={"porto": p}) for p, u in URLS.items()]
+    return [Pedido(p, u, ("text/html",), contexto={"porto": p, "origem": o}) for p, (u, o) in URLS.items()]
 
 
 def produto(mercadoria: str, fluxo: str) -> str | None:
     """Classifica pela palavra inteira (evita BIODIESEL -> diesel; FARELO DE MILHO vai para ddgs)."""
     t = set(chave(mercadoria).split("_"))
     if fluxo == "exportacao":
-        if "soja" in t and "farelo" in t:
+        if (t & _SOJA and t & _FARELO) or "sbm" in t:
             return "farelo_soja"
-        if "soja" in t and not t & {"oleo", "farelo"}:
+        if t & _SOJA and not t & {"oleo", "oil"}:
             return "soja"
-        if t & {"ddg", "ddgs"} or ("milho" in t and "farelo" in t):
+        if t & {"ddg", "ddgs"} or (t & _MILHO and t & _FARELO):
             return "ddgs"  # DDG/DDGS e farelo de milho
-        if "milho" in t:
+        if t & _MILHO:
             return "milho"
-        if t & {"acucar", "acucares"}:
+        if t & {"acucar", "acucares", "sugar"}:
             return "acucar"
         return None
     if fluxo == "importacao":
@@ -68,6 +90,17 @@ def produto(mercadoria: str, fluxo: str) -> str | None:
                 or (t & {"cloreto", "cloretos"} and "potassio" in t)
                 or (t & {"sulfato", "nitrato"} and "amonio" in t)):
             return "fertilizantes"
+    return None
+
+
+def classificar(mercadoria: str, operacao: str = "") -> tuple[str, str] | None:
+    """(fluxo, produto). Sem operação informada, o fluxo vem do produto (só os do boletim)."""
+    fluxo = {"loading": "exportacao", "load": "exportacao", "discharge": "importacao",
+             "discharging": "importacao"}.get(chave(operacao))
+    for f in ((fluxo,) if fluxo else ("exportacao", "importacao")):
+        p = produto(mercadoria, f)
+        if p:
+            return f, p
     return None
 
 
@@ -133,18 +166,93 @@ def _navios_appa(html: str) -> list[dict]:
     return out
 
 
+def _navios_serveporto(html: str, agora: datetime) -> list[dict] | None:
+    """None = line-up desatualizado (nenhuma data nos últimos FRESCOR_DIAS dias nem futura)."""
+    exig = {"vessel", "cargo", "quantity", "arrival", "berthing"}
+    regs = next((r for r in (registros(t, exig) for t in tabelas(html)) if r), None)
+    if regs is None:
+        if any(exig <= {chave(c) for c in l} for t in tabelas(html) for l in t.linhas):
+            regs = []
+        else:
+            raise ErroFonte("Serveporto: tabela de line-up não encontrada")
+    hoje = agora.astimezone(SP).replace(hour=0, minute=0, second=0, microsecond=0)
+    datas = [d for r in regs for d in (_data(r.get("arrival", "")), _data(r.get("berthing", "")),
+                                         _data(r.get("sailing", ""))) if d]
+    if not datas or max(datas) < hoje - timedelta(days=FRESCOR_DIAS):
+        return None
+    out = []
+    for r in regs:
+        c = classificar(r["cargo"], r.get("operation", ""))
+        atracacao = _data(r["berthing"])
+        if c is None or not r["vessel"] or (atracacao is not None and atracacao <= hoje):
+            continue  # fora do boletim, ou já atracado
+        out.append({"navio": r["vessel"], "fluxo": c[0], "mercadoria": r["cargo"],
+                    "toneladas": _toneladas_br(r["quantity"]), "chegada": _data(r["arrival"]),
+                    "situacao": "esperado" if not r.get("operation") else chave(r["operation"])})
+    return out
+
+
+def _navios_itaqui(html: str) -> list[dict] | None:
+    """None = consulta suspensa pela EMAP. Tabela, quando voltar, é lida pelos cabeçalhos."""
+    if AVISO_ITAQUI in chave(html).replace("_", " "):
+        return None
+    alias = {"embarcacao": "navio", "vessel": "navio", "mercadoria": "carga", "produto": "carga",
+             "cargo": "carga", "qtd": "quantidade", "quantity": "quantidade", "peso": "quantidade",
+             "eta": "chegada", "arrival": "chegada", "previsao_de_chegada": "chegada",
+             "operacao": "operacao", "operation": "operacao"}
+    exig = {"navio", "carga", "quantidade"}
+    for t in tabelas(html):
+        regs = registros(t, exig, alias=lambda k: alias.get(k, k))
+        if not regs:
+            continue
+        out = []
+        for r in regs:
+            c = classificar(r["carga"], r.get("operacao", ""))
+            if c and r["navio"]:
+                out.append({"navio": r["navio"], "fluxo": c[0], "mercadoria": r["carga"],
+                            "toneladas": _toneladas_br(r["quantidade"]), "chegada": _data(r.get("chegada", "")),
+                            "situacao": "esperado"})
+        return out
+    raise ErroFonte("Itaqui: sem aviso de suspensão e sem tabela de navios (layout mudou)")
+
+
+def _toneladas_br(texto: str) -> Decimal | None:
+    """Quantidade em formato brasileiro ('71.423' = 71.423 t; vírgula = decimal)."""
+    t = (texto or "").lower().replace("tons.", "").replace("t", "").strip()
+    v = decimal(t, decimal_br=True) if t else None
+    if v is not None and not Decimal(0) <= v <= TONS_MAX:
+        raise ErroFonte(f"tonelagem fora da faixa: {texto!r}")
+    return v
+
+
 def normalizar(pedido: Pedido, raw: bytes, agora: datetime) -> list[dict]:
-    porto = pedido.contexto["porto"]
+    porto, origem = pedido.contexto["porto"], pedido.contexto["origem"]
     html = raw.decode("utf-8", errors="replace")
-    navios = _navios_santos(html) if porto == "santos" else _navios_appa(html)
+    fonte = SERIE[origem]
+    if porto == "santos":
+        navios = _navios_santos(html)
+    elif porto == "paranagua":
+        navios = _navios_appa(html)
+    elif porto == "itaqui":
+        navios = _navios_itaqui(html)
+    else:
+        navios = _navios_serveporto(html, agora)
     agora_sp = agora.astimezone(SP)
     ref = agora_sp.date()
+    disponivel = obs(fonte=fonte, serie=f"{fonte}.consulta_disponivel", entidade=porto, referencia=ref,
+                     valor=0 if navios is None else 1, unidade="0/1",
+                     extra={"porto": porto, "url": pedido.url, "data_coleta": agora.isoformat(),
+                            "motivo": None if navios is not None else
+                            ("consulta suspensa pela autoridade portuária" if origem == "oficial"
+                             else "line-up desatualizado")})
+    if navios is None:
+        return [disponivel]  # ausência registrada; nunca vira fila vazia
     grupos: dict[tuple[str, str], list[dict]] = {(f, p): [] for f, ps in PRODUTOS.items() for p in ps}
     for n in navios:
         p = produto(n["mercadoria"], n["fluxo"])
         if p:
             grupos[(n["fluxo"], p)].append(n)
-    regs = []
+    regs = [disponivel]
     for (fluxo, prod), ns in grupos.items():
         tons = [n["toneladas"] for n in ns if n["toneladas"] is not None]
         esperas = [Decimal((agora_sp - n["chegada"]).total_seconds()) / 86400
@@ -154,15 +262,16 @@ def normalizar(pedido: Pedido, raw: bytes, agora: datetime) -> list[dict]:
                  "mercadorias": sorted({n["mercadoria"][:60] for n in ns}),
                  "navios_com_peso": len(tons), "navios_chegados": len(esperas),
                  "situacoes": sorted({n["situacao"] for n in ns}),
-                 "metodo": "fila não atracada na página oficial",
+                 "origem": origem, "url": pedido.url,
+                 "metodo": "fila não atracada no line-up publicado",
                  "conteudo": "UNTRUSTED_EXTERNAL"}
         ent = f"{porto}|{fluxo}|{prod}"
-        regs.append(obs(fonte="portos", serie="portos.navios", entidade=ent, referencia=ref,
+        regs.append(obs(fonte=fonte, serie=f"{fonte}.navios", entidade=ent, referencia=ref,
                         valor=len(ns), unidade="navios", natureza="INFERIDO", extra=extra))
-        regs.append(obs(fonte="portos", serie="portos.tonelagem", entidade=ent, referencia=ref,
+        regs.append(obs(fonte=fonte, serie=f"{fonte}.tonelagem", entidade=ent, referencia=ref,
                         valor=sum(tons) if tons else (0 if not ns else None), unidade="t",
                         natureza="INFERIDO", extra=extra))
-        regs.append(obs(fonte="portos", serie="portos.espera_media", entidade=ent, referencia=ref,
+        regs.append(obs(fonte=fonte, serie=f"{fonte}.espera_media", entidade=ent, referencia=ref,
                         valor=(sum(esperas) / len(esperas)).quantize(Decimal("0.1")) if esperas else None,
                         unidade="dias", natureza="INFERIDO", extra=extra))
     return regs

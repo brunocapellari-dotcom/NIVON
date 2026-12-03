@@ -348,9 +348,13 @@
         "espera_media": {
           "unidade": "dias",
           "rotulo": "Espera média desde a chegada, por porto/fluxo/produto"
+        },
+        "consulta_disponivel": {
+          "unidade": "0/1",
+          "rotulo": "Consulta oficial de line-up disponível"
         }
       },
-      "nota": "Entidade = porto|fluxo|produto. Exportação: soja, milho, farelo de soja, DDG/DDGS (farelo de milho) e açúcar. Importação: fertilizantes e diesel. Santos (SPA) e Paranaguá (APPA). Itaqui, Vila do Conde, Santarém e Rio Grande sem consulta pública em 2026-12; não contornados.",
+      "nota": "Entidade = porto|fluxo|produto. Exportação: soja, milho, farelo de soja, DDG/DDGS (farelo de milho) e açúcar. Importação: fertilizantes e diesel. Oficiais: Santos (SPA), Paranaguá (APPA) e Itaqui (EMAP, consulta suspensa em 2026-12: monitorada por consulta_disponivel). CDP oficial e Rio Grande sem consulta pública utilizável; não contornados.",
       "produtos": {
         "exportacao": [
           "soja",
@@ -364,6 +368,49 @@
           "diesel"
         ]
       }
+    },
+    "portos_agencia": {
+      "nome": "Agência marítima Serveporto (line-up público de Vila do Conde e Santarém)",
+      "direito_uso": "uso_interno_ia",
+      "situacao": "ativa",
+      "coletor": [
+        "portos"
+      ],
+      "intervalo_h": 12,
+      "backfill_desde": null,
+      "segredos": [],
+      "series": {
+        "navios": {
+          "unidade": "navios",
+          "rotulo": "Navios na fila (agência), por porto/fluxo/produto"
+        },
+        "tonelagem": {
+          "unidade": "t",
+          "rotulo": "Toneladas na fila (agência), por porto/fluxo/produto"
+        },
+        "espera_media": {
+          "unidade": "dias",
+          "rotulo": "Espera média (agência), por porto/fluxo/produto"
+        },
+        "consulta_disponivel": {
+          "unidade": "0/1",
+          "rotulo": "Line-up da agência atualizado"
+        }
+      },
+      "produtos": {
+        "exportacao": [
+          "soja",
+          "milho",
+          "farelo_soja",
+          "ddgs",
+          "acucar"
+        ],
+        "importacao": [
+          "fertilizantes",
+          "diesel"
+        ]
+      },
+      "nota": "Substituto da CDP oficial (fora do ar). Fonte de terceiro, mantida separada das séries oficiais e restrita ao uso interno até confirmar termos de uso com a Serveporto. Line-up sem datas nos últimos 30 dias é tratado como desatualizado."
     },
     "secex": {
       "nome": "MDIC Comex Stat",
@@ -687,7 +734,12 @@
           "ter"
         ],
         "itens": [
-          "portos.*"
+          "portos.navios",
+          "portos.tonelagem",
+          "portos.espera_media",
+          "portos_agencia.navios",
+          "portos_agencia.tonelagem",
+          "portos_agencia.espera_media"
         ]
       },
       "exportacao": {
