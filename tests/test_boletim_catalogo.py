@@ -29,7 +29,7 @@ def test_pronto_exige_codigo_e_direitos_resolvidos():
     for x in _itens():
         if x["status"] == "pronto":
             assert x["codigo_existente"], x["id"]
-            assert not any(t in x["direitos"] for t in ("verificar", "nao_comercial", "licenca_paga")), x["id"]
+            assert not any(t in x["direitos"] for t in ("verificar",)), x["id"]
 
 
 def test_codigo_existente_aponta_para_arquivo_real():

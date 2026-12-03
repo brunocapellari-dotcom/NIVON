@@ -12,7 +12,7 @@
       "fonte": "CME Group",
       "acesso": "licenca_mercado",
       "codigo_existente": null,
-      "direitos": "licenca_paga",
+      "direitos": "uso_pessoal_sem_redistribuicao",
       "coleta_ate_brt": "06:00",
       "status": "gap"
     },
@@ -24,7 +24,7 @@
       "fonte": "ICE Futures US",
       "acesso": "licenca_mercado",
       "codigo_existente": null,
-      "direitos": "licenca_paga",
+      "direitos": "uso_pessoal_sem_redistribuicao",
       "coleta_ate_brt": "06:00",
       "status": "gap"
     },
@@ -84,7 +84,7 @@
       "fonte": "BCB PTAX (oficial); fechamento 17h = dado de mercado",
       "acesso": "api_publica",
       "codigo_existente": "scripts/ptax_bcb_bigquery_direto.py",
-      "direitos": "livre_oficial (PTAX); licenca_paga (fechamento de mercado)",
+      "direitos": "livre_oficial (PTAX); uso_pessoal_sem_redistribuicao (fechamento de mercado)",
       "coleta_ate_brt": "06:00",
       "status": "parcial"
     },
@@ -96,7 +96,7 @@
       "fonte": "B3",
       "acesso": "licenca_mercado",
       "codigo_existente": null,
-      "direitos": "licenca_paga",
+      "direitos": "uso_pessoal_sem_redistribuicao",
       "coleta_ate_brt": "06:00",
       "status": "gap"
     },
@@ -340,5 +340,6 @@
       "coleta_ate_brt": "06:00",
       "status": "parcial"
     }
-  ]
+  ],
+  "uso": "proprio: sem venda nem redistribuicao (decisao do Bruno, 03/12/2026)"
 }
