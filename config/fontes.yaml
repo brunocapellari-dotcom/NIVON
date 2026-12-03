@@ -327,7 +327,7 @@
       "nota": "Sem fonte oficial estruturada de interdições acessível (DNIT fora do ar em 2026-12; PRF publica só acidentes). Pendente."
     },
     "portos": {
-      "nome": "Autoridades portuárias (line-up)",
+      "nome": "Autoridades portuárias (line-up por fluxo e produto)",
       "direito_uso": "aberto_oficial",
       "situacao": "ativa",
       "coletor": [
@@ -339,18 +339,29 @@
       "series": {
         "navios": {
           "unidade": "navios",
-          "rotulo": "Navios na fila de exportação (não atracados)"
+          "rotulo": "Navios na fila (não atracados), por porto/fluxo/produto"
         },
         "tonelagem": {
           "unidade": "t",
-          "rotulo": "Tonelagem programada"
+          "rotulo": "Toneladas previstas na fila, por porto/fluxo/produto"
         },
         "espera_media": {
           "unidade": "dias",
-          "rotulo": "Tempo médio de espera"
+          "rotulo": "Espera média desde a chegada, por porto/fluxo/produto"
         }
       },
-      "nota": "Santos (SPA) e Paranaguá (APPA). Itaqui, Vila do Conde, Santarém e Rio Grande sem consulta pública em 2026-12; não contornados."
+      "nota": "Entidade = porto|fluxo|produto. Exportação: soja, milho, farelo de soja. Importação: fertilizantes e diesel. Santos (SPA) e Paranaguá (APPA). Itaqui, Vila do Conde, Santarém e Rio Grande sem consulta pública em 2026-12; não contornados.",
+      "produtos": {
+        "exportacao": [
+          "soja",
+          "milho",
+          "farelo_soja"
+        ],
+        "importacao": [
+          "fertilizantes",
+          "diesel"
+        ]
+      }
     },
     "secex": {
       "nome": "MDIC Comex Stat",

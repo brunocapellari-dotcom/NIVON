@@ -104,42 +104,70 @@ class Lineup(unittest.TestCase):
         self.assertEqual(chave("Cheg/Arrival d/m/y"), "cheg_arrival_d_m_y")
         self.assertEqual(registros(t[0], {"a"}), [{"a": "1", "b": "2"}])
 
-    def test_produto(self):
-        self.assertEqual(lineup_portos.produto("FARELO DE SOJA"), "farelo_soja")
-        self.assertEqual(lineup_portos.produto("ÓLEO DE SOJA"), "oleo_soja")
-        self.assertEqual(lineup_portos.produto("SOJA EM GRÃOS"), "soja")
-        self.assertEqual(lineup_portos.produto("AÇÚCAR VHP"), "acucar")
-        self.assertIsNone(lineup_portos.produto("FERTILIZANTES"))
+    def test_produto_por_fluxo(self):
+        P = lineup_portos.produto
+        self.assertEqual(P("FARELO DE SOJA", "exportacao"), "farelo_soja")
+        self.assertEqual(P("SOJA EM GRÃOS", "exportacao"), "soja")
+        self.assertEqual(P("MILHO A GRANEL", "exportacao"), "milho")
+        self.assertIsNone(P("FARELO DE MILHO - DDGS", "exportacao"))
+        self.assertIsNone(P("ÓLEO DE SOJA", "exportacao"))
+        self.assertIsNone(P("SOJA", "importacao"))
+        for fert in ("FERTILIZANTES", "UREIA", "MAP", "CLORETOS DE POTASSIO", "SULFATO DE AMONIO",
+                     "NITRATO DE AMONIO", "ADUBOS OU FERTILIZANTES C/NITR", "FERTILIZ.MINER.QUIM.C/NITROGEN",
+                     "SUPERFOSFATO SIMPLES"):
+            self.assertEqual(P(fert, "importacao"), "fertilizantes", fert)
+        self.assertEqual(P("OLEO DIESEL", "importacao"), "diesel")
+        self.assertIsNone(P("BIODIESEL E SUAS MISTURAS", "importacao"))
+        self.assertIsNone(P("SODA CAUSTICA", "importacao"))
+        self.assertIsNone(P("OLEO DIESEL", "exportacao"))  # cabotagem não entra
+        self.assertIsNone(P("GASOLINAS", "importacao"))
 
-    def test_santos_so_embarque_e_espera(self):
+    def test_santos_fluxo_por_operacao_e_espera(self):
         raw = santos([
             ("A", "01/12/2026 06:00:00", "EMB", "MILHO A GRANEL", "60000", "T1"),
             ("B", "05/12/2026", "EMB", "MILHO A GRANEL", "70000", "T1"),
             ("C", "01/12/2026", "DESC", "MILHO A GRANEL", "10000", "T2"),
             ("D", "01/12/2026", "EMB DESC", "SOJA A GRANEL SOJA", "1 2", "T3"),
             ("E", "01/01/2024", "EMB", "SOJA A GRANEL", "50000", "T3"),
+            ("F", "30/11/2026 06:00:00", "DESC", "FERTILIZANTES", "45000", "TERMAG"),
+            ("G", "02/12/2026 06:00:00", "DESC", "OLEO DIESEL", "40000", "ALAMOA"),
+            ("H", "02/12/2026", "EMB", "OLEO DIESEL", "25000", "ALAMOA"),
         ])
         r = por_id(lineup_portos.normalizar(self.PS["santos"], raw, AGORA))
-        self.assertEqual(r["portos.navios|santos|milho|2026-12-03"]["valor"], "2")
-        self.assertEqual(r["portos.tonelagem|santos|milho|2026-12-03"]["valor"], "130000")
-        self.assertEqual(r["portos.espera_media|santos|milho|2026-12-03"]["valor"], "2.0")
-        self.assertEqual(r["portos.navios|santos|soja|2026-12-03"]["valor"], "1")
-        self.assertIsNone(r["portos.espera_media|santos|soja|2026-12-03"]["valor"])  # chegada de 2024 = lixo
-        self.assertEqual(r["portos.navios|santos|cafe|2026-12-03"]["valor"], "0")
-        self.assertEqual(r["portos.navios|santos|milho|2026-12-03"]["natureza"], "INFERIDO")
+        k = lambda serie, e: r[f"portos.{serie}|santos|{e}|2026-12-03"]["valor"]
+        self.assertEqual(k("navios", "exportacao|milho"), "2")
+        self.assertEqual(k("tonelagem", "exportacao|milho"), "130000")
+        self.assertEqual(k("espera_media", "exportacao|milho"), "2.0")
+        self.assertEqual(k("navios", "exportacao|soja"), "1")
+        self.assertIsNone(k("espera_media", "exportacao|soja"))  # chegada de 2024 = lixo
+        self.assertEqual(k("navios", "exportacao|farelo_soja"), "0")
+        self.assertEqual(k("tonelagem", "importacao|fertilizantes"), "45000")
+        self.assertEqual(k("espera_media", "importacao|fertilizantes"), "3.0")
+        self.assertEqual((k("navios", "importacao|diesel"), k("tonelagem", "importacao|diesel")), ("1", "40000"))
+        self.assertEqual(r["portos.navios|santos|exportacao|milho|2026-12-03"]["natureza"], "INFERIDO")
+        self.assertFalse(any("|importacao|milho|" in i for i in r))
 
-    def test_appa_secoes_exportacao(self):
+    def test_appa_secoes_e_sentido(self):
         raw = appa({
-            "PROGRAMADOS": [("N1", "Exp", "SOJA EM GRAOS", "", "60.000,000 Tons.")],
+            "PROGRAMADOS": [("N1", "Exp", "SOJA", "", "60.000,000 Tons."),
+                            ("N6", "Imp", "UREIA", "", "35.000,000 Tons.")],
             "AO LARGO": [("N2", "Exp", "FARELO DE SOJA", "29/11/2026 06:00", "40.000,000 Tons."),
-                         ("N3", "Imp", "FERTILIZANTES", "29/11/2026 06:00", "30.000,000 Tons.")],
-            "ESPERADOS": [("N4", "Exp", "SOJA EM GRAOS", "", "66.000,000 Tons.")],
-            "ATRACADOS": [("N5", "Exp", "SOJA EM GRAOS", "20/11/2026 06:00", "70.000,000 Tons.")],
+                         ("N3", "Imp", "CLORETO DE POTASSIO", "29/11/2026 06:00", "30.000,000 Tons."),
+                         ("N7", "Imp", "OLEO DIESEL", "01/12/2026 06:00", "22.000,000 Tons."),
+                         ("N8", "Imp/Exp", "CONTÊINERES", "01/12/2026 06:00", "600 Movs.")],
+            "ESPERADOS": [("N4", "Exp", "SOJA", "", "66.000,000 Tons.")],
+            "ATRACADOS": [("N5", "Exp", "SOJA", "20/11/2026 06:00", "70.000,000 Tons.")],
         })
         r = por_id(lineup_portos.normalizar(self.PS["paranagua"], raw, AGORA))
-        self.assertEqual(r["portos.navios|paranagua|soja|2026-12-03"]["valor"], "2")
-        self.assertEqual(r["portos.tonelagem|paranagua|soja|2026-12-03"]["valor"], "126000.000")
-        self.assertEqual(r["portos.espera_media|paranagua|farelo_soja|2026-12-03"]["valor"], "4.0")
+        k = lambda serie, e: r[f"portos.{serie}|paranagua|{e}|2026-12-03"]["valor"]
+        self.assertEqual(k("navios", "exportacao|soja"), "2")
+        self.assertEqual(k("tonelagem", "exportacao|soja"), "126000.000")
+        self.assertEqual(k("espera_media", "exportacao|farelo_soja"), "4.0")
+        self.assertEqual(k("navios", "importacao|fertilizantes"), "2")
+        self.assertEqual(k("tonelagem", "importacao|fertilizantes"), "65000.000")
+        self.assertEqual(k("espera_media", "importacao|diesel"), "2.0")
+        campos = r["portos.navios|paranagua|importacao|fertilizantes|2026-12-03"]["campos"]
+        self.assertEqual(campos["mercadorias"], ["CLORETO DE POTASSIO", "UREIA"])
 
     def test_pagina_sem_tabela_falha_fechado(self):
         with self.assertRaises(ErroFonte):
