@@ -91,17 +91,28 @@ def montar(d: date, observacoes: list[dict], *, fontes_ok_hoje: set[str], modo: 
             ult = _ultimas(observacoes, serie, d)
             atual = ult[0] if ult else None
             contingencia = atual is not None and meta["fonte"] not in fontes_ok_hoje
+            exibida, meta_exibida, reserva = serie, meta, False
+            fb = meta.get("fallback")
+            if fb and (atual is None or contingencia) and config.exibivel(fb, modo, dados):
+                # Reserva identificada: só quando a primária falta hoje e a reserva é mais recente.
+                ult_fb = _ultimas(observacoes, fb, d)
+                if ult_fb and (atual is None or ult_fb[0]["data_referencia"] > atual["data_referencia"]):
+                    ult, atual, exibida, meta_exibida, reserva = ult_fb, ult_fb[0], fb, todas[fb], True
+                    contingencia = True
             variacao = _variacao(atual["valor"], ult[1]["valor"]) if len(ult) == 2 else None
+            ref = atual["data_referencia"] if atual else None
+            rotulo_etq = (f"Reserva: {meta_exibida['rotulo']} de {ref.day:02d}/{ref.month:02d}" if reserva
+                          else etiqueta.format(dd=f"{ref.day:02d}", mm=f"{ref.month:02d}") if contingencia
+                          else None)
             itens.append({
                 "data_edicao": d, "modulo": modulo, "item": serie, "rotulo": meta["rotulo"],
                 "valor": _num(atual["valor"]) if atual else None, "unidade": meta["unidade"],
                 "variacao_pct": variacao, "cor": cor(variacao),
-                "data_referencia": atual["data_referencia"] if atual else None,
+                "data_referencia": ref,
                 "contingencia": contingencia,
-                "etiqueta": (etiqueta.format(dd=f"{atual['data_referencia'].day:02d}",
-                                             mm=f"{atual['data_referencia'].month:02d}")
-                             if contingencia else None),
-                "fonte": meta["fonte"], "direito_uso": meta["direito_uso"],
+                "etiqueta": rotulo_etq,
+                "serie_exibida": exibida, "reserva": reserva,
+                "fonte": meta_exibida["fonte"], "direito_uso": meta_exibida["direito_uso"],
             })
     return itens
 

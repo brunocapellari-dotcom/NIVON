@@ -7,7 +7,7 @@ from datetime import date, datetime, timezone
 
 from nivon.carga import executar_fonte as ex
 from nivon.carga.registro_fontes import FONTES
-from nivon.fontes import antt_ferrovia, argentina, bcb, cepea, conab, fretes, imea
+from nivon.fontes import antt_ferrovia, argentina, bcb, brent_eia, cepea, conab, fretes, imea
 from nivon.fontes.base import ErroFonte, Pedido
 from nivon.nucleo import config, referencias
 
@@ -356,6 +356,32 @@ class Argentina(unittest.TestCase):
         u, d = argentina.escolher_pdf(html, AGORA)
         self.assertEqual(d, date(2026, 12, 3))
         self.assertTrue(u.startswith("https://www.magyp.gob.ar/") and "%20" in u and " " not in u)
+
+
+class BrentEia(unittest.TestCase):
+    CSV = b"observation_date,DCOILBRENTEU\n2026-11-26,98.14\n2026-11-27,.\n2026-11-30,99.13\n"
+
+    def test_spot_serie_propria_e_feriado_ausente(self):
+        regs = brent_eia.ler_csv(self.CSV, AGORA)
+        self.assertEqual([(r["campos"]["serie"], r["referencia"], r["valor"]) for r in regs],
+                         [("brent_eia.brent_spot", "2026-11-26", "98.14"), ("brent_eia.brent_spot", "2026-11-30", "99.13")])
+        self.assertEqual(regs[0]["natureza"], "OBSERVADO")
+
+    def test_layout_faixa_e_data_futura(self):
+        for corpo in (b"DATE,VALUE\n2026-11-26,98\n", b"observation_date,DCOILBRENTEU\n2026-11-26,900\n",
+                      b"observation_date,DCOILBRENTEU\n2026-12-09,98\n", b"observation_date,DCOILBRENTEU\n2026-11-27,.\n"):
+            with self.assertRaises(ErroFonte):
+                brent_eia.ler_csv(corpo, AGORA)
+
+    def test_catalogo_fallback_validado(self):
+        dados = json.loads(json.dumps(config.carregar()))
+        self.assertEqual(config.series(dados)["brent.brent_c1"]["fallback"], "brent_eia.brent_spot")
+        dados["fontes"]["brent"]["series"]["brent_c1"]["fallback"] = "brent.brent_c1"
+        with self.assertRaises(config.ErroCatalogo):
+            config.validar(dados)
+        dados["fontes"]["brent"]["series"]["brent_c1"]["fallback"] = "bcb.ptax_venda"  # outra unidade
+        with self.assertRaises(config.ErroCatalogo):
+            config.validar(dados)
 
 
 class Ana(unittest.TestCase):

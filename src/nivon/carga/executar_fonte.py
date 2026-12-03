@@ -40,6 +40,7 @@ ADAPTADORES = {
     "antt_boletim": "nivon.fontes.antt_ferrovia",
     "fretes": "nivon.fontes.fretes",
     "argentina": "nivon.fontes.argentina",
+    "brent_eia": "nivon.fontes.brent_eia",
 }
 
 

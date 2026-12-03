@@ -138,9 +138,28 @@
       "series": {
         "brent_c1": {
           "unidade": "US$/bbl",
-          "rotulo": "Brent"
+          "rotulo": "Brent",
+          "fallback": "brent_eia.brent_spot"
         }
       }
+    },
+    "brent_eia": {
+      "nome": "EIA Brent spot FOB Europa (RBRTE, via FRED)",
+      "direito_uso": "aberto_oficial",
+      "situacao": "ativa",
+      "coletor": [
+        "brent_eia"
+      ],
+      "intervalo_h": 24,
+      "backfill_desde": "2015-01-01",
+      "segredos": [],
+      "series": {
+        "brent_spot": {
+          "unidade": "US$/bbl",
+          "rotulo": "Brent spot (EIA)"
+        }
+      },
+      "nota": "Reserva do Brent BZ=F (Yahoo). Spot, não contrato futuro; atraso de 1-2 dias úteis. Só aparece no boletim quando o Brent do dia falta, sempre com etiqueta de reserva."
     },
     "b3": {
       "nome": "B3 (etanol hidratado, DI futuro)",

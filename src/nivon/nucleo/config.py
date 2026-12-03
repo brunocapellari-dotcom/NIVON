@@ -83,6 +83,17 @@ def validar(dados: dict) -> None:
             raise ErroCatalogo(f"{fid}: situacao inválida")
         if f["situacao"] == "ativa" and not f.get("coletor"):
             raise ErroCatalogo(f"{fid}: fonte ativa sem coletor")
+    todas = series(dados)
+    for sid, s in todas.items():
+        fb = s.get("fallback")
+        if fb is None:
+            continue
+        if fb not in todas or fb == sid:
+            raise ErroCatalogo(f"{sid}: fallback {fb!r} não é série do catálogo")
+        if todas[fb]["fonte"] == s["fonte"] or todas[fb]["unidade"] != s["unidade"]:
+            raise ErroCatalogo(f"{sid}: fallback deve ser de outra fonte e mesma unidade")
+        if todas[fb].get("fallback"):
+            raise ErroCatalogo(f"{sid}: fallback em cadeia não permitido ({fb})")
     bol = dados["boletim"]
     for nome, m in bol["modulos"].items():
         if not m["dias"] or any(d not in DIAS for d in m["dias"]):

@@ -100,6 +100,7 @@ _FONTES_BOLETIM = {
     "antt_boletim": ("ANTT SIADE: TU mensal Rondonópolis <-> Baixada Santista por produto", 168),
     "fretes": ("Piso ANTT e pedágio R$/t das 6 rotas (portaria conferida na fonte)", 168),
     "argentina": ("MAGyP Informe Semanal: avance de siembra/cosecha Argentina", 24),
+    "brent_eia": ("EIA Brent spot (FRED DCOILBRENTEU): reserva do Brent BZ=F", 24),
 }
 
 

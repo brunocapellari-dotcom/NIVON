@@ -79,5 +79,36 @@ class Montagem(unittest.TestCase):
         self.assertIsNone(self.item(itens, "ana.cota_16030000")["valor"])
 
 
+class ReservaBrent(unittest.TestCase):
+    """Brent spot EIA só substitui o BZ=F quando ele falta, sempre identificado."""
+    SPOT = [obs("brent_eia.brent_spot", date(2026, 12, 3), "97.00"),
+            obs("brent_eia.brent_spot", date(2026, 12, 4), "98.00")]
+
+    def brent(self, observacoes, ok):
+        return next(i for i in b.montar(SEG, observacoes, fontes_ok_hoje=ok, modo="interno")
+                    if i["item"] == "brent.brent_c1")
+
+    def test_primaria_do_dia_prevalece(self):
+        i = self.brent(self.SPOT + [obs("brent.brent_c1", date(2026, 12, 4), "63.10")], {"brent", "brent_eia"})
+        self.assertEqual((i["valor"], i["reserva"], i["serie_exibida"], i["etiqueta"]),
+                         (Decimal("63.10"), False, "brent.brent_c1", None))
+
+    def test_primaria_ausente_usa_reserva_com_etiqueta(self):
+        i = self.brent(self.SPOT, {"brent_eia"})
+        self.assertEqual((i["valor"], i["reserva"], i["serie_exibida"], i["fonte"]),
+                         (Decimal("98.00"), True, "brent_eia.brent_spot", "brent_eia"))
+        self.assertEqual(i["etiqueta"], "Reserva: Brent spot (EIA) de 04/12")
+        self.assertEqual(i["variacao_pct"], Decimal("1.03"))  # variação dentro da própria reserva
+
+    def test_primaria_atrasada_so_troca_se_reserva_mais_recente(self):
+        velho = [obs("brent.brent_c1", date(2026, 12, 4), "63.10")]
+        i = self.brent(self.SPOT + velho, {"brent_eia"})  # Yahoo falhou hoje; reserva também é de 04/12
+        self.assertEqual((i["valor"], i["reserva"], i["etiqueta"]), (Decimal("63.10"), False, "Atualizado em 04/12"))
+
+    def test_sem_nenhuma_fica_sem_dado(self):
+        i = self.brent([], set())
+        self.assertEqual((i["valor"], i["reserva"]), (None, False))
+
+
 if __name__ == "__main__":
     unittest.main()

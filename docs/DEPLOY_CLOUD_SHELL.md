@@ -64,7 +64,7 @@ O script:
 - publica o Cloud Run Job `nivon-coletor` (1 CPU, 1 GiB, sem novas tentativas, limite de 50 min);
 - cria ou atualiza o agendador `nivon-coletor-horario` com `15 6,8,9,17,23 * * *` UTC, ou seja, 03h15, 05h15, 06h15, 14h15 e 20h15 em Brasília.
 
-As três primeiras janelas terminam antes do corte das 06h30 do boletim. Cada execução roda apenas as fontes vencidas (intervalo de cada uma em `src/nivon/carga/registro_fontes.py`): ptax, ana, conab, antt_ferrovia e os adaptadores do boletim (mercado, b3, noticias, clima, portos, secex, anp, deral, usda, bcb, cepea, imea, conab_boletim, antt_boletim, fretes e argentina).
+As três primeiras janelas terminam antes do corte das 06h30 do boletim. Cada execução roda apenas as fontes vencidas (intervalo de cada uma em `src/nivon/carga/registro_fontes.py`): ptax, ana, conab, antt_ferrovia e os adaptadores do boletim (mercado, b3, noticias, clima, portos, secex, anp, deral, usda, bcb, cepea, imea, conab_boletim, antt_boletim, fretes, argentina e brent_eia).
 
 ## 5. Primeira execução e verificação
 
