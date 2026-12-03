@@ -126,6 +126,9 @@ class Yahoo(unittest.TestCase):
                    contexto={"tipo": "continuo", "serie": "brent.brent_c1", "fonte": "brent", "unidade": "US$/bbl"})
         regs = y.normalizar(p, chart([(utc(2026, 12, 2, 5), 63.1)], tz="America/New_York"), AGORA)
         self.assertEqual((regs[0]["campos"]["serie"], regs[0]["valor"]), ("brent.brent_c1", "63.1"))
+        # float32 do Yahoo não vira ruído no boletim (270.3500061035156 -> 270.35)
+        regs = y.normalizar(p, chart([(utc(2026, 12, 2, 5), 270.3500061035156)], tz="America/New_York"), AGORA)
+        self.assertEqual(regs[0]["valor"], "270.35")
 
     def test_erro_yahoo(self):
         p = Pedido("x", "https://query1.finance.yahoo.com/x", ("application/json",), contexto={"tipo": "continuo"})

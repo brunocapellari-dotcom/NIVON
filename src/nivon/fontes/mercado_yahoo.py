@@ -88,7 +88,9 @@ def _barras(r: dict):
         raise ErroFonte("Yahoo: séries de tempo e preço com tamanhos diferentes")
     for i, t in enumerate(ts):
         v = vol[i] if i < len(vol) else None
-        yield datetime.fromtimestamp(t, timezone.utc), decimal(fech[i]), v
+        # Yahoo serializa float32 (270.3500061...): 4 casas cobrem o tick de todos os contratos
+        p = fech[i]
+        yield datetime.fromtimestamp(t, timezone.utc), (None if p is None else decimal(round(float(p), 4))), v
 
 
 def _diarias(r: dict, agora: datetime) -> list[tuple[date, object, object]]:
