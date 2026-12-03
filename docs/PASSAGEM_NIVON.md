@@ -4,6 +4,8 @@
 
 ---
 
+> **Produto principal (03/12/2026):** Boletim Diário de Inteligência de Mercado e Logística, enviado às 07h30. Especificação, situação de cada fonte e desenho do coletor novo em [`docs/BOLETIM_ESPECIFICACAO.md`](BOLETIM_ESPECIFICACAO.md).
+
 ## 1. O que é o NIVON
 
 Plataforma **privada** de inteligência de mercado, indústria e logística do agronegócio e de granéis do Brasil, com foco inicial em **Mato Grosso**. Ela coleta dados oficiais (preços, câmbio, safra, transporte ferroviário, rodoviário, hidroviário e portos), guarda tudo com proveniência no Google Cloud e mostra ao Bruno, **no celular**, o estado atualizado com data de referência e frescor de cada fonte. Depois do primeiro funcionamento, entram tendências e análises.
@@ -104,7 +106,7 @@ O repositório não responde a estas perguntas. Combine com o Bruno antes de ava
 | Registro das 4 fontes (reaproveita os pipelines existentes) | `src/nivon/carga/registro_fontes.py` |
 | Imagem do coletor | `infra/google_cloud/Dockerfile.coletor`, `cloudbuild.coletor.yaml` |
 | Preparação única do GCP (APIs, repositório Docker, SA, permissões, datasets, tabelas) | `scripts/preparar_coletor_gcp.sh` |
-| Deploy do Job + Scheduler (3x/dia: 11:15, 17:15 e 23:15 UTC) | `scripts/deploy_coletor_job.sh` |
+| Deploy do Job + Scheduler (06:15, 08:15, 09:15, 17:15 e 23:15 UTC; as três primeiras antes do boletim das 07h30) | `scripts/deploy_coletor_job.sh` |
 | Tabela de saúde | `database/bigquery/nivon_saude_fontes.sql` → `nivon_core.saude_fontes` |
 | Terminal privado (ferrovia ANTT, `/healthz`, `/api/v1/ferrovia`) | `src/nivon/terminal_web.py`, `infra/google_cloud/Dockerfile.terminal` |
 | Monitor das rotinas do GitHub Actions | `src/nivon/monitor_p0_workflows.py` |
@@ -120,7 +122,7 @@ O repositório não responde a estas perguntas. Combine com o Bruno antes de ava
 
 **Com falha recorrente:** CONAB → Neon, ponte privada PTAX → GCP e "P0 — Saúde real das fontes". Investigar depois do coletor; não bloqueiam a primeira meta.
 
-**Repositório:** branches sem PR aberta foram arquivadas em tags `arquivo/<nome>` e apagadas em 23/11; para recuperar uma, `git fetch origin tag arquivo/<nome>` e crie a branch a partir da tag.
+**Repositório:** 319 branches antigas, sem PR aberta, aguardam arquivamento. Rodar uma vez, num clone com permissão de push: `bash scripts/arquivar_branches.sh` (simulação) e depois `bash scripts/arquivar_branches.sh --executar`. O script cria uma tag `arquivo/<nome>` para cada branch, confere que as tags existem no GitHub e só então apaga as branches. Recuperar uma: `git fetch origin tag arquivo/<nome> && git switch -c <nome> arquivo/<nome>`.
 
 **Coletor `nivon-coletor`:** o job existe no Cloud Run. A última execução conhecida falhou na CONAB (pasta privada), problema corrigido na `main` pela #339. **Ainda não há evidência de uma execução com as 4 fontes em OK.** Esse é o próximo marco.
 
@@ -130,8 +132,8 @@ O repositório não responde a estas perguntas. Combine com o Bruno antes de ava
 
 | PR | O que é | Situação |
 |---|---|---|
-| #336 | CI único + script de IAM para deploy pelo GitHub (F5) | **2 ajustes**: `roles/bigquery.jobUser` para a conta WIF; no bucket `nivon-data_cloudbuild`, `storage.objectAdmin` + `storage.legacyBucketReader` no lugar de `objectCreator`. Depois, trazer a `main` e aceitar o `pypdf` 6.21.4 |
-| #343 | Deploy do coletor via GitHub Actions (WIF, ambiente `producao`) | **1 ajuste**: `--suppress-logs` no `gcloud builds submit` de `deploy_coletor_job.sh` |
+| #336 | CI único + script de IAM para deploy pelo GitHub (F5) | Ajustes aplicados em 23/11 (`bigquery.jobUser` para a conta WIF; `objectAdmin` + `legacyBucketReader` no bucket de build; `pypdf` 6.21.4). CI verde. **Pronta para merge**; depois rodar `scripts/conceder_deploy_github.sh` uma vez no Cloud Shell |
+| #343 | Deploy do coletor via GitHub Actions (WIF, ambiente `producao`) | Ajuste `--suppress-logs` aplicado em 23/11. CI verde. **Pronta para merge, depois da #336** e do script de IAM |
 | #324 | Terminal privado com IAP (M1) | Aberta desde 26/10; base para a F3 |
 | #335, #246 | Catálogo de fontes; controles de auditoria | Rascunhos, fora do caminho crítico |
 
@@ -141,8 +143,8 @@ Os pareceres detalhados estão nos comentários de cada PR.
 
 1. **Coletor rodando com as 4 fontes em OK.** No Cloud Shell do `nivon-data`: `git pull`, `bash scripts/preparar_coletor_gcp.sh`, depois o comando de deploy que ele imprime e, por fim, `gcloud run jobs execute nivon-coletor --region=southamerica-east1 --wait`. Conferir `nivon_core.saude_fontes`; se alguma fonte aparecer em `FALHA`, a coluna `etapa_falha` diz qual módulo corrigir. Lacuna conhecida: a PTAX não preserva o bruto OData byte a byte.
 2. ~~Mesclar #340 → #341 → #337~~ — feito em 23/11.
-3. **Ajustar a #336**, mesclar e rodar uma vez `scripts/conceder_deploy_github.sh` (IAM mínimo para o deploy via WIF). Criar o ambiente `producao` no GitHub.
-4. **Ajustar a #343** e mesclar. A partir daí, o deploy e a execução do coletor podem ser feitos pelo GitHub Actions, sem depender do Cloud Shell.
+3. **Mesclar a #336** (já ajustada) e rodar uma vez `scripts/conceder_deploy_github.sh` (IAM mínimo para o deploy via WIF). Criar o ambiente `producao` no GitHub.
+4. **Mesclar a #343** (já ajustada). A partir daí, o deploy e a execução do coletor podem ser feitos pelo GitHub Actions, sem depender do Cloud Shell.
 5. **Terminal (F3):** ler `nivon_core.saude_fontes` e as datas de referência de cada fonte (`ptax_quotes.reference_date`, a view ferroviária, `nivon_raw.agro_fonte_stage`, as tabelas marítimas) e mostrar no celular status, última execução OK, data de referência e frescor, separados. Em seguida, deploy no Cloud Run com IAP e acesso só do Bruno.
 6. **Sete dias seguidos** sem intervenção, comprovados pela `saude_fontes`.
 7. Só depois disso: lock de dependências com hash e Ruff (F2), núcleo `nucleo/` (PR 0 da F2), novas fontes, tendências e análises.
@@ -151,4 +153,4 @@ Os pareceres detalhados estão nos comentários de cada PR.
 
 ## 7. O que é decisão do Bruno
 
-Merge na `main`; deploy; qualquer concessão de IAM; custos, orçamento e cotas; variáveis `*_APPROVED`; acesso ao terminal; licença e direitos de uso de fontes; apagar branches (as antigas já foram arquivadas em tags `arquivo/<nome>`).
+Merge na `main`; deploy; qualquer concessão de IAM; custos, orçamento e cotas; variáveis `*_APPROVED`; acesso ao terminal; licença e direitos de uso de fontes; apagar branches (usar `scripts/arquivar_branches.sh`, que arquiva em tags antes de apagar; já aprovado pelo Bruno em 23/11).
