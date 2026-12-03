@@ -70,6 +70,11 @@ def _conab(c):
     ]
 
 
+def _selic(c):
+    # Meta Selic Copom (SGS 432) -> nivon_observacoes, com RAW por SHA no GCS e readback.
+    return [_py("nivon.sgs11_gcp", "--executar", "--serie", 432, "--base", c.trabalho / "sgs432")]
+
+
 def _maritimo(c):
     return [_py("nivon.maritimo_gcp_job")]
 
@@ -83,6 +88,12 @@ FONTES = {
                            _antt, timedelta(days=7)),
     "conab": Fonte("conab", "CONAB XLSX oficiais -> GCS por SHA + BigQuery só novos", _conab,
                    timedelta(hours=24)),
+    "selic": Fonte("selic", "Meta Selic BCB SGS 432 -> nivon_observacoes (boletim)", _selic,
+                   timedelta(hours=24), env={"NIVON_SGS11_GCP_WRITE_APPROVED": "true",
+                                             "NIVON_RAW_ARCHIVE_APPROVED": "true",
+                                             "NIVON_ZERO_COST_BQ_APPROVED": "true",
+                                             "NIVON_SGS11_EVIDENCIA_USO":
+                                                 "BCB dados abertos SGS, uso proprio com citacao da fonte"}),
     "maritimo": Fonte("maritimo", "Imbituba + PortWatch -> GCS + BigQuery idempotente",
                       _maritimo, timedelta(hours=6), env={"NIVON_MARITIMO_COLETA_HABILITADA": "true",
                                       "NIVON_MARITIMO_FONTES": "imbituba",

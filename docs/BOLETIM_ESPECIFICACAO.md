@@ -74,9 +74,9 @@ O coletor atual (`src/nivon/carga/registro_fontes.py`) tem 4 fontes escritas à 
 
 1. **Catálogo como fonte da necessidade:** `config/boletim_catalogo.v1.json` diz, para cada item, o módulo, a frequência, a fonte, o horário-limite e os direitos. Um item com `status: pronto` exige código existente e direitos resolvidos; o teste bloqueia o contrário.
 2. **Um adaptador por fonte, com contrato único:** cada adaptador recebe o contexto e devolve linhas com `fonte`, `serie`, `valor`, `unidade`, `data_referencia`, `data_publicacao`, `data_coleta`, `classe` (OBSERVADO etc.) e o hash do bruto. O adaptador reaproveita os módulos que já existem em vez de reescrevê-los.
-3. **Tabela única para o boletim:** `nivon_core.boletim_series` (idempotente por fonte+serie+data_referencia), mais `saude_fontes`, que já existe.
+3. **Tabela única para o boletim:** `nivon_raw.nivon_observacoes`, que já existe no código (`sql/bigquery/002_observacoes_fontes_reais.sql`). A carga é idempotente por dataset_id+identidade+fingerprint, guarda revisões e tem RAW por SHA no GCS. A saúde de cada fonte fica em `saude_fontes`.
 4. **Agenda por janela:** o Cloud Scheduler roda o coletor às 03h30, 05h00 e 06h00 BRT, e cada execução coleta só o que está vencido. Fontes mensais e semanais só rodam nos seus dias.
-5. **Montador do boletim (etapa seguinte):** às 06h30, lê `boletim_series`, aplica a grade do dia e a regra "último dado válido (Atualizado em DD/MM)" e gera o boletim.
+5. **Montador do boletim (etapa seguinte):** às 06h30, lê `nivon_observacoes`, aplica a grade do dia e a regra "último dado válido (Atualizado em DD/MM)" e gera o boletim.
 
 ## Ordem de construção proposta
 

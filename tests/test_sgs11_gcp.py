@@ -40,6 +40,30 @@ class Abridor:
         return self.response
 
 
+class TestSGSMetaSelic(unittest.TestCase):
+    def test_serie_432_meta_anual_unidade_propria(self):
+        from nivon.sgs11_gcp import url_serie
+        out=normalizar(b'[{"data":"22/10/2026","valor":"15,00"}]',coletado_em=NOW,serie=432)
+        r=out[0]
+        self.assertEqual(r["valor"],"15.00")
+        self.assertEqual(r["unidade"],"PERCENTUAL_AO_ANO")
+        self.assertEqual(r["identidade"],"BCB_SGS432|2026-10-22")
+        self.assertEqual(r["campos"]["codigo_serie"],432)
+        self.assertNotIn("nao_equivale_a_meta_selic_anual",r["campos"])
+        self.assertIn("bcdata.sgs.432/",url_serie(432))
+
+    def test_meta_anual_acima_da_faixa_diaria_rejeitada_na_serie_11(self):
+        with self.assertRaises(ErroSGSCloud):
+            normalizar(b'[{"data":"22/10/2026","valor":"15,00"}]',coletado_em=NOW,serie=11)
+
+    def test_serie_fora_da_lista_rejeitada(self):
+        from nivon.sgs11_gcp import url_serie
+        with self.assertRaises(ErroSGSCloud):
+            url_serie(1)
+        with self.assertRaises(ErroSGSCloud):
+            normalizar(JSON_OFICIAL,coletado_em=NOW,serie=1)
+
+
 class TestSGS11GoogleCloud(unittest.TestCase):
     def test_parser_bcb_dado_diario_serie11(self):
         out=normalizar(JSON_OFICIAL,coletado_em=NOW)

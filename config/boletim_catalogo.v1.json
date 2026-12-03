@@ -119,7 +119,7 @@
       "item": "Selic e DI futuro",
       "fonte": "BCB SGS 432 (Selic); B3 ajustes DI",
       "acesso": "api_publica",
-      "codigo_existente": "src/nivon/sgs11_gcp.py (padrão SGS)",
+      "codigo_existente": "src/nivon/sgs11_gcp.py (Selic meta SGS 432 no coletor; DI futuro sem código)",
       "direitos": "livre_oficial (Selic); verificar_termos (B3 DI)",
       "coleta_ate_brt": "06:00",
       "status": "parcial"

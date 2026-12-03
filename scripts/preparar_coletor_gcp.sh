@@ -93,6 +93,8 @@ criar_tabela() {  # $1 = SQL versionado, $2 = tabela esperada, $3 = dataset do p
 criar_tabela database/bigquery/nivon_saude_fontes.sql nivon_core.saude_fontes nivon_core
 criar_tabela database/bigquery/nivon_ptax_schema.sql nivon_core.ptax_quotes nivon_core
 criar_tabela sql/bigquery/002_agro_fontes_staging.sql nivon_raw.agro_fonte_stage nivon_raw
+# Tabela canônica do boletim (Selic e próximas fontes): exigida pelo preflight_gcp_fontes.
+criar_tabela sql/bigquery/002_observacoes_fontes_reais.sql nivon_raw.nivon_observacoes nivon_raw
 
 printf '\nPREPARACAO_CONCLUIDA. Próximo passo, no mesmo terminal:\n\n'
 echo "  NIVON_COLETOR_ARTIFACT_REPO=$REPO NIVON_COLETOR_SA=$SA bash scripts/deploy_coletor_job.sh"
