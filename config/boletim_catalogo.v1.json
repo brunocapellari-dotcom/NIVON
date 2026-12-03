@@ -213,12 +213,13 @@
       "modulo": "fretes_custos",
       "frequencia": "ter",
       "item": "Frete mercado 6 rotas (Sorriso→Rondonópolis/Santos/Paranaguá/Uberaba, Sinop→Miritituba, Sapezal→Porto Velho) + var. semanal",
-      "fonte": "a definir (IMEA, SIFRECA/ESALQ-LOG ou pesquisa própria)",
-      "acesso": "a_definir",
+      "fonte": "Bruno (informado manualmente)",
+      "acesso": "entrada_manual",
       "codigo_existente": null,
-      "direitos": "licenca_paga ou dado próprio",
+      "direitos": "dado_proprio",
       "coleta_ate_brt": "06:00",
-      "status": "gap"
+      "status": "gap",
+      "classe": "INFORMADO"
     },
     {
       "id": "piso_antt_pedagio",

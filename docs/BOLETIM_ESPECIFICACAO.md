@@ -44,7 +44,7 @@ Como o boletim é de uso próprio e não é redistribuído, a maior parte dos bl
 | CBOT, ICE, B3 (etanol, DI), dólar de fechamento | Sem licença de redistribuição; usar cotação atrasada de fonte pública que permita uso pessoal e respeitar os termos e limites de acesso do site. Nunca repassar o boletim a terceiros. |
 | IMEA, Agritempo, Bolsa de Cereales, prêmio | Consulta para uso próprio; respeitar os termos e não burlar login ou bloqueio. |
 | Notícias RSS | Título + link. |
-| Fretes de mercado | Continua sem fonte oficial gratuita: frete do IMEA, SIFRECA (pago) ou levantamento próprio. |
+| Fretes de mercado | Informados pelo Bruno (classe INFORMADO, nunca OBSERVADO), com data de referência de cada cotação. |
 
 Se um dia o boletim for compartilhado com terceiros ou vendido, esta tabela precisa ser revista antes do envio.
 
@@ -68,5 +68,10 @@ O coletor atual (`src/nivon/carga/registro_fontes.py`) tem 4 fontes escritas à 
 ## Decisões pendentes do Bruno
 
 1. Canal do envio das 07h30: WhatsApp, e-mail, PDF ou terminal web.
-2. Fonte dos fretes de mercado: SIFRECA paga, IMEA ou pesquisa própria.
-3. Chaves gratuitas a criar em nome do NIVON: ANA HidroWebService, USDA NASS, USDA FAS e EIA.
+2. Formato de envio dos fretes pelo Bruno (planilha ou mensagem semanal).
+
+## Credenciais
+
+Já existem como secrets do GitHub: `NIVON_ANA_IDENTIFICADOR`, `NIVON_ANA_SENHA` e `AGROBR_USDA_API_KEY` (USDA FAS: PSD e Export Sales). O Cloud Run não lê secrets do GitHub. O dono copia os valores uma vez para o Secret Manager com `scripts/preparar_segredos_coletor.sh`, que pede cada valor sem exibi-lo.
+
+Ainda não encontrados no repositório: chave NOAA, chave USDA NASS (Crop Progress) e chave EIA (Brent).
