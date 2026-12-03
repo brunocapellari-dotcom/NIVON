@@ -32,7 +32,7 @@ for par in NIVON_ANA_IDENTIFICADOR=nivon-ana-identificador NIVON_ANA_SENHA=nivon
   fi
 done
 # Sem segredo visível (ausente ou conta de deploy sem leitura): não passa flag e o job
-# mantém os segredos já montados; nunca usa --clear-secrets.
+# mantém os segredos já montados (nunca limpa segredos do job).
 ARG_SEGREDOS=()
 if ((${#SEGREDOS[@]})); then ARG_SEGREDOS=(--set-secrets="$(IFS=,; echo "${SEGREDOS[*]}")"); fi
 IMAGE="$R-docker.pkg.dev/$P/$REPO/$JOB:$REV"
