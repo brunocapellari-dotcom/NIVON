@@ -5,7 +5,7 @@ O catálogo legível por máquina está em `config/boletim_catalogo.v1.json` e �
 
 ## Produto
 
-- Público: tradings e transportadoras.
+- Uso: **próprio** (decisão do Bruno, 03/12/2026). O boletim não é vendido nem redistribuído a terceiros. O formato segue o de um boletim para tradings e transportadoras.
 - Envio diário às **07h30 (Brasília)**. Toda coleta precisa estar concluída até 06h30, deixando uma hora de folga.
 - Regra visual: variação % positiva em verde e negativa em vermelho.
 - Contingência: se uma fonte falhar, mostrar o último dado válido com `(Atualizado em DD/MM)`. Ausência de dado nunca vira zero.
@@ -34,20 +34,19 @@ O catálogo legível por máquina está em `config/boletim_catalogo.v1.json` e �
 - **Há código, mas fora do coletor:** CEPEA, Secex/ComexStat, diesel ANP, ANA (falta configurar as 4 estações), INMET, CPTEC e MDF-e. O IMEA só tem validação, sem coleta.
 - **Sem código:** CBOT, ICE, etanol B3, DI futuro, Brent, notícias RSS, prêmio, paridade, line-up dos 6 portos, DNIT/PRF, Agritempo, fretes de mercado, piso ANTT/pedágio, DERAL, USDA (Crop Progress, Export Sales, WASDE) e Bolsa de Cereales.
 
-## Bloqueios de direitos (antes de vender o boletim)
+## Direitos de uso (uso próprio, sem venda)
 
-O boletim é um produto comercial. Por isso, várias fontes não podem ser republicadas sem licença:
+Como o boletim é de uso próprio e não é redistribuído, a maior parte dos bloqueios comerciais deixa de se aplicar. Restam estes cuidados:
 
-| Fonte | Situação |
+| Fonte | Situação para uso próprio |
 |---|---|
-| CBOT (CME), ICE, etanol B3, DI futuro B3, dólar de fechamento 17h | Dado de bolsa: a redistribuição exige licença paga de market data. Sites gratuitos (Yahoo, Investing) não autorizam republicar. |
-| CEPEA | Licença CC BY-NC 4.0, que proíbe uso comercial. É preciso autorização do CEPEA ou ficar sem esse dado. |
-| IMEA, Agritempo, Bolsa de Cereales, prêmio de Paranaguá | Termos de uso a verificar; pedir autorização por escrito. |
-| CPTEC via BrasilAPI | Agregador declarado não comercial; usar a fonte primária. |
-| Notícias RSS | Publicar somente título + link, nunca o texto. |
-| Fretes de mercado | Não há fonte oficial gratuita. Opções: SIFRECA/ESALQ-LOG (paga), frete do IMEA (termos) ou pesquisa própria com transportadoras. |
+| CEPEA (CC BY-NC 4.0) | Permitido, com citação da fonte. Se o boletim for usado para fechar negócios de uma empresa, confirmar se isso conta como uso comercial. |
+| CBOT, ICE, B3 (etanol, DI), dólar de fechamento | Sem licença de redistribuição; usar cotação atrasada de fonte pública que permita uso pessoal e respeitar os termos e limites de acesso do site. Nunca repassar o boletim a terceiros. |
+| IMEA, Agritempo, Bolsa de Cereales, prêmio | Consulta para uso próprio; respeitar os termos e não burlar login ou bloqueio. |
+| Notícias RSS | Título + link. |
+| Fretes de mercado | Continua sem fonte oficial gratuita: frete do IMEA, SIFRECA (pago) ou levantamento próprio. |
 
-Fontes oficiais livres, sem bloqueio de direitos: PTAX/Selic (BCB), ANA, INMET, ANP, ComexStat, Conab, DERAL, ANTT, DNIT/PRF, autoridades portuárias e USDA (NASS, FAS e OCE; algumas APIs exigem chave gratuita).
+Se um dia o boletim for compartilhado com terceiros ou vendido, esta tabela precisa ser revista antes do envio.
 
 ## Desenho do coletor novo
 
@@ -64,12 +63,10 @@ O coletor atual (`src/nivon/carga/registro_fontes.py`) tem 4 fontes escritas à 
 1. Fontes oficiais livres que faltam no diário: ANA (4 estações), Selic SGS, Brent EIA, notícias RSS (título + link). Elas fecham Hidrologia e parte do Resumo de Mercado sem custo de licença.
 2. Terça: ANP diesel, ComexStat, piso ANTT/pedágio e line-up dos portos (um porto por PR).
 3. Sexta e dia 15: USDA (Crop Progress, Export Sales, WASDE), Conab, DERAL e ANTT, que já existem.
-4. Fontes com licença (CBOT, ICE, B3, CEPEA, IMEA, fretes), depois da decisão comercial do Bruno.
+4. Cotações de bolsa (CBOT, ICE, B3), CEPEA, IMEA e fretes, com fonte pública que permita uso pessoal.
 
 ## Decisões pendentes do Bruno
 
 1. Canal do envio das 07h30: WhatsApp, e-mail, PDF ou terminal web.
-2. Orçamento de licença de market data (CBOT/ICE/B3) ou boletim sem esses preços.
-3. Pedir autorização ao CEPEA e ao IMEA ou retirar esses itens.
-4. Fonte dos fretes de mercado: SIFRECA paga, IMEA ou pesquisa própria.
-5. Chaves gratuitas a criar em nome do NIVON: ANA HidroWebService, USDA NASS, USDA FAS e EIA.
+2. Fonte dos fretes de mercado: SIFRECA paga, IMEA ou pesquisa própria.
+3. Chaves gratuitas a criar em nome do NIVON: ANA HidroWebService, USDA NASS, USDA FAS e EIA.
