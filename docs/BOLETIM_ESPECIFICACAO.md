@@ -34,6 +34,26 @@ O catálogo legível por máquina está em `config/boletim_catalogo.v1.json` e �
 - **Há código, mas fora do coletor:** CEPEA, Secex/ComexStat, diesel ANP, ANA (falta configurar as 4 estações), INMET, CPTEC e MDF-e. O IMEA só tem validação, sem coleta.
 - **Sem código:** CBOT, ICE, etanol B3, DI futuro, Brent, notícias RSS, prêmio, paridade, line-up dos 6 portos, DNIT/PRF, Agritempo, fretes de mercado, piso ANTT/pedágio, DERAL, USDA (Crop Progress, Export Sales, WASDE) e Bolsa de Cereales.
 
+### Código que já existe fora da `main` do NIVON (levantado em 03/12/2026)
+
+Antes de escrever qualquer coletor, reaproveitar estes. Nenhum roda em produção hoje.
+
+| Item do boletim | Onde já existe | Status lá |
+|---|---|---|
+| Line-up Santos, Paranaguá, Vila do Conde (Barcarena), Santarém, Itaqui | AgroLogMT `collector/official_lineup_html.py`, `official_lineup_pdf.py`, `lineup_normalizer.py`, `config/maritime_lineup_sources.v1.json` | gated (Rio Grande ausente) |
+| USDA Crop Progress (milho, soja, algodão, trigo) | AgroLogMT `collector/nass_quickstats*.py` | gated |
+| WASDE | AgroLogMT `collector/usda_wasde.py` | gated |
+| USDA Export Sales, PSD | AgroLogMT registry `usda_fas_export_sales`, `usda_fas_psd` | gated |
+| ANA HidroWeb | AgroLogMT `collector/ana_hidrowebservice.py`, `p0_adapters.py` | gated |
+| INMET, CPTEC | AgroLogMT `collector/inmet_daily.py`, `cptec_forecast.py` | planned |
+| ANP diesel | AgroLogMT registry `anp_diesel`; branches NIVON `anp_resumo_lpc.py` | gated |
+| Selic | branches NIVON `bcb_sgs_selic.py` | não integrado à main |
+| Notícias | branches NIVON `coleta_web.py`, `historico_noticias.py` | não integrado à main |
+| NOAA, FRED (Brent), EIA, NASS (chaves) | branches NIVON `fontes_abertas_lote.py` | só consulta pontual |
+| Brent, Bolsa de Cereales, NOAA CPC | AgroLogMT registry | planned, sem código |
+
+Sem código em lugar nenhum: CBOT, ICE, B3 (etanol, DI), prêmio, paridade, DNIT/PRF, piso ANTT/pedágio, Rio Grande.
+
 ## Direitos de uso (uso próprio, sem venda)
 
 Como o boletim é de uso próprio e não é redistribuído, a maior parte dos bloqueios comerciais deixa de se aplicar. Restam estes cuidados:
