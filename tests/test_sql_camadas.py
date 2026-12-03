@@ -9,7 +9,7 @@ CAMADAS = ["010_silver_observacoes.sql", "020_gold_boletim.sql", "030_ia_feature
 class DDL(unittest.TestCase):
     def test_ausencia_nunca_zero_e_particao_com_filtro(self):
         for nome in CAMADAS:
-            sql = (RAIZ / "sql/bigquery" / nome).read_text()
+            sql = re.sub(r"--[^\n]*", "", (RAIZ / "sql/bigquery" / nome).read_text())
             self.assertNotRegex(sql, r"(?i)DEFAULT\s+0", nome)
             for bloco in re.split(r";\s*\n", sql):
                 if "PARTITION BY" in bloco:
