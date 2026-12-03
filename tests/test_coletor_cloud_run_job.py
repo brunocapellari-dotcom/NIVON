@@ -277,6 +277,7 @@ class Artefatos(unittest.TestCase):
         self.assertIn('CRON="${NIVON_COLETOR_CRON:-15 6,8,9,17,23 * * *}"', t)
         # credencial só por Secret Manager, nunca em --set-env-vars
         self.assertIn("--set-secrets=", t)
+        self.assertNotIn("--clear-secrets", t)  # nunca apaga segredos já montados no job
         env_linha = [l for l in t.splitlines() if "--set-env-vars" in l][0]
         self.assertNotIn("SENHA", env_linha)
 

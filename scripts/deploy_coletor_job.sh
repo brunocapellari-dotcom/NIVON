@@ -30,7 +30,9 @@ for par in NIVON_ANA_IDENTIFICADOR=nivon-ana-identificador NIVON_ANA_SENHA=nivon
     echo "AVISO: segredo ${par#*=} ausente; fonte correspondente vai falhar até ser criado"
   fi
 done
-ARG_SEGREDOS=(--clear-secrets)
+# Sem segredo visível (ausente ou conta de deploy sem leitura): não passa flag e o job
+# mantém os segredos já montados; nunca usa --clear-secrets.
+ARG_SEGREDOS=()
 if ((${#SEGREDOS[@]})); then ARG_SEGREDOS=(--set-secrets="$(IFS=,; echo "${SEGREDOS[*]}")"); fi
 IMAGE="$R-docker.pkg.dev/$P/$REPO/$JOB:$REV"
 gcloud builds submit . --project="$P" --region="$R" \
