@@ -1,0 +1,123 @@
+"""Executor comum dos adaptadores `nivon.fontes.*` -> nivon_observacoes.
+
+Uma execução = um RAW combinado (envelope JSON com os bytes exatos de cada
+resposta em base64 e o SHA-256 de cada uma) -> cadeia_observacoes (GCS, stage,
+MERGE, readback). Falha de um pedido não descarta os demais; o código de saída
+indica PARCIAL/FALHA para aparecer em saude_fontes.
+
+Uso: python -m nivon.carga.executar_fonte --fonte mercado --base DIR --executar
+"""
+from __future__ import annotations
+
+import argparse
+import base64
+import hashlib
+import importlib
+import json
+import os
+from datetime import datetime, timezone
+from pathlib import Path
+
+from nivon.carga import cadeia_observacoes
+from nivon.fontes.base import ErroFonte, baixar
+
+ADAPTADORES = {
+    "mercado": "nivon.fontes.mercado_yahoo",
+    "b3": "nivon.fontes.b3_ajustes",
+    "noticias": "nivon.fontes.noticias_rss",
+    "secex": "nivon.fontes.comexstat",
+    "anp": "nivon.fontes.anp_lpc",
+    "clima": "nivon.fontes.clima_open_meteo",
+    "portos": "nivon.fontes.lineup_portos",
+    "usda": "nivon.fontes.usda",
+    "argentina": "nivon.fontes.bolsa_cereales",
+    "deral": "nivon.fontes.deral",
+    "rodovias": "nivon.fontes.rodovias",
+}
+
+
+def adaptador(nome: str):
+    if nome not in ADAPTADORES:
+        raise ErroFonte(f"fonte sem adaptador: {nome}")
+    return importlib.import_module(ADAPTADORES[nome])
+
+
+def envelope(nome: str, agora: datetime, respostas: list[dict]) -> bytes:
+    return json.dumps({"fonte": nome, "coletado_em": agora.isoformat(), "respostas": respostas},
+                      ensure_ascii=False, sort_keys=True).encode()
+
+
+def coletar(mod, *, agora: datetime, env=None, abridor=None, espera=None) -> dict:
+    """Baixa e normaliza todos os pedidos. Não toca a nuvem."""
+    env = os.environ if env is None else env
+    respostas, registros, falhas = [], [], {}
+    pedidos = mod.pedidos(agora, env)
+    if not pedidos:
+        raise ErroFonte("adaptador sem pedidos para hoje")
+    extra = {} if espera is None else {"espera": espera}
+    for p in pedidos:
+        try:
+            raw, mime = baixar(p, mod.HOSTS, abridor=abridor, **extra)
+            respostas.append({"chave": p.chave, "url": p.url, "mime": mime,
+                              "sha256": hashlib.sha256(raw).hexdigest(),
+                              "base64": base64.b64encode(raw).decode()})
+            registros.extend(mod.normalizar(p, raw, agora))
+        except ErroFonte as exc:
+            if exc.codigo == 404 and p.contexto.get("opcional"):
+                continue  # ex.: contrato futuro já vencido; ausência esperada, não falha
+            falhas[p.chave] = f"ErroFonte: {exc}"[:300]
+        except (ValueError, KeyError, IndexError, TypeError) as exc:
+            falhas[p.chave] = f"{type(exc).__name__}: {exc}"[:300]
+    if hasattr(mod, "consolidar"):
+        registros = mod.consolidar(registros, agora)
+    return {"respostas": respostas, "registros": registros, "falhas": falhas,
+            "pedidos": len(pedidos)}
+
+
+def executar(nome: str, *, base, projeto, dataset, bucket, agora=None, env=None,
+             abridor=None, preflight=None, espera=None, **etapas) -> dict:
+    mod = adaptador(nome)
+    cadeia_observacoes.preflight(projeto=projeto, dataset=dataset, bucket=bucket,
+                                 checker=preflight, erro=ErroFonte)
+    tempo = (agora or datetime.now(timezone.utc)).astimezone(timezone.utc)
+    c = coletar(mod, agora=tempo, env=env, abridor=abridor, espera=espera)
+    resultado = None
+    if c["registros"]:
+        resultado = cadeia_observacoes.carregar(
+            base=Path(base), projeto=projeto, dataset=dataset, bucket=bucket,
+            dataset_id=mod.DATASET, origem=c["respostas"][0]["url"].split("?")[0],
+            raw=envelope(nome, tempo, c["respostas"]), tipo="application/json",
+            registros=c["registros"], coletado_em=tempo, nome_stage=f"{nome}.jsonl",
+            erro=ErroFonte, **etapas)
+    if c["falhas"]:
+        status = "PARCIAL" if c["respostas"] else "FALHA"
+    else:
+        status = "OK" if c["registros"] else "SEM_DADO_NOVO"
+    return {"fonte": nome, "status": status, "dataset_id": mod.DATASET,
+            "pedidos": c["pedidos"], "registros": len(c["registros"]),
+            "falhas": c["falhas"], "carga": resultado, "publicacao_externa": False}
+
+
+def main(argv=None) -> int:
+    p = argparse.ArgumentParser(description="NIVON: adaptador de fonte -> nivon_observacoes")
+    p.add_argument("--fonte", required=True, choices=sorted(ADAPTADORES))
+    p.add_argument("--base", required=True)
+    p.add_argument("--executar", action="store_true")
+    a = p.parse_args(argv)
+    mod = adaptador(a.fonte)
+    if not a.executar:
+        pedidos = mod.pedidos(datetime.now(timezone.utc), os.environ)
+        print(json.dumps({"status": "PLANO_SEM_REDE", "fonte": a.fonte, "dataset_id": mod.DATASET,
+                          "pedidos": [x.chave for x in pedidos]}, ensure_ascii=False))
+        return 0
+    env = os.environ
+    if env.get("NIVON_FONTES_BOLETIM_WRITE_APPROVED") != "true":
+        raise PermissionError("gate de escrita das fontes do boletim fechado")
+    r = executar(a.fonte, base=a.base, projeto=env.get("NIVON_BQ_PROJECT"),
+                 dataset=env.get("NIVON_BQ_DATASET"), bucket=env.get("NIVON_GCS_BUCKET"))
+    print(json.dumps(r, ensure_ascii=False, indent=2, default=str))
+    return 0 if r["status"] in ("OK", "SEM_DADO_NOVO") else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
