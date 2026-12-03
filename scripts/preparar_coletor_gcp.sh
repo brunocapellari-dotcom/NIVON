@@ -95,6 +95,19 @@ criar_tabela database/bigquery/nivon_ptax_schema.sql nivon_core.ptax_quotes nivo
 criar_tabela sql/bigquery/002_agro_fontes_staging.sql nivon_raw.agro_fonte_stage nivon_raw
 # Tabela canônica do boletim (Selic e próximas fontes): exigida pelo preflight_gcp_fontes.
 criar_tabela sql/bigquery/002_observacoes_fontes_reais.sql nivon_raw.nivon_observacoes nivon_raw
+# IMEA no coletor grava em staging (não canônico).
+criar_tabela sql/bigquery/003_agro_publicacoes_staging.sql nivon_raw.agro_publicacoes_staging nivon_raw
+
+# Camadas do Relatório de Alinhamento (Silver, Gold/boletim, IA). Só estrutura:
+# a SA do coletor NÃO recebe escrita aqui; a concessão vem na etapa que popular cada camada.
+for ds in nivon_silver nivon_gold nivon_ia; do
+  bq show --format=none "$P:$ds" >/dev/null 2>&1 ||
+    bq mk --dataset --location="$LOCAL_BQ" --description="NIVON $ds" "$P:$ds"
+done
+criar_tabela sql/bigquery/010_silver_observacoes.sql nivon_silver.observacoes nivon_silver
+criar_tabela sql/bigquery/020_gold_boletim.sql nivon_gold.boletim_itens nivon_gold
+criar_tabela sql/bigquery/030_ia_feature_store.sql nivon_ia.features nivon_ia
+criar_tabela sql/bigquery/040_referencias.sql nivon_silver.cotas_referencia_ana nivon_silver
 
 printf '\nPREPARACAO_CONCLUIDA. Próximo passo, no mesmo terminal:\n\n'
 echo "  NIVON_COLETOR_ARTIFACT_REPO=$REPO NIVON_COLETOR_SA=$SA bash scripts/deploy_coletor_job.sh"

@@ -1,0 +1,70 @@
+{
+  "versao": 1,
+  "_doc": "6 rotas do boletim. Frete de mercado: informado pelo Bruno (classe INFORMADO). Piso ANTT: calculado pela tabela vigente (Resolução ANTT) com distância e veículo padrão. Pedágio: tarifas das concessionárias por eixo. Campos NULL = pendentes; nunca estimados.",
+  "veiculo_padrao": {
+    "tipo": null,
+    "eixos": null,
+    "capacidade_t": null,
+    "nota": "decisão do Bruno: rodotrem 9 eixos ou bitrem 7 eixos"
+  },
+  "piso_antt": {
+    "resolucao": null,
+    "tipo_carga": "granel_solido",
+    "ccd_rs_km": null,
+    "cc_rs": null,
+    "nota": "coeficientes da tabela oficial ANTT vigente para o nº de eixos do veículo padrão"
+  },
+  "entrada_fretes": {
+    "gcs": "gs://nivon-data-raw-2026/entrada/fretes/AAAA-MM-DD.csv",
+    "colunas": [
+      "rota_id",
+      "data_referencia",
+      "frete_mercado_rs_t",
+      "informante"
+    ]
+  },
+  "rotas": {
+    "sorriso_rondonopolis": {
+      "origem": "Sorriso/MT",
+      "destino": "Rondonópolis/MT",
+      "distancia_km": null,
+      "pedagio_rs_eixo": null,
+      "fonte_pedagio": null
+    },
+    "sorriso_santos": {
+      "origem": "Sorriso/MT",
+      "destino": "Santos/SP",
+      "distancia_km": null,
+      "pedagio_rs_eixo": null,
+      "fonte_pedagio": null
+    },
+    "sorriso_paranagua": {
+      "origem": "Sorriso/MT",
+      "destino": "Paranaguá/PR",
+      "distancia_km": null,
+      "pedagio_rs_eixo": null,
+      "fonte_pedagio": null
+    },
+    "sorriso_uberaba": {
+      "origem": "Sorriso/MT",
+      "destino": "Uberaba/MG",
+      "distancia_km": null,
+      "pedagio_rs_eixo": null,
+      "fonte_pedagio": null
+    },
+    "sinop_miritituba": {
+      "origem": "Sinop/MT",
+      "destino": "Miritituba/PA",
+      "distancia_km": null,
+      "pedagio_rs_eixo": null,
+      "fonte_pedagio": null
+    },
+    "sapezal_porto_velho": {
+      "origem": "Sapezal/MT",
+      "destino": "Porto Velho/RO",
+      "distancia_km": null,
+      "pedagio_rs_eixo": null,
+      "fonte_pedagio": null
+    }
+  }
+}
