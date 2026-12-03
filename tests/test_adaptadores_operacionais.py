@@ -143,7 +143,7 @@ class AdaptadoresTests(unittest.TestCase):
                     inicio="2026-10-23T09:00:00Z",fim="2026-10-23T11:00:00Z",
                     as_of=AS_OF,limite=3)
             with sqlite3.connect(arq) as conn:
-                conn.execute("UPDATE maritime_ais SET payload_sha256=? LIMIT 1",("f"*64,))
+                conn.execute("UPDATE maritime_ais SET payload_sha256=? WHERE rowid=(SELECT rowid FROM maritime_ais LIMIT 1)",("f"*64,))
             with self.assertRaises(ErroMotor):
                 ler_replay_ais_sqlite(banco=arq,porto_id="SANTOS",
                     inicio="2026-10-23T09:00:00Z",fim="2026-10-23T11:00:00Z",

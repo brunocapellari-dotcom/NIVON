@@ -106,7 +106,7 @@ O repositório não responde a estas perguntas. Combine com o Bruno antes de ava
 | Registro das 4 fontes (reaproveita os pipelines existentes) | `src/nivon/carga/registro_fontes.py` |
 | Imagem do coletor | `infra/google_cloud/Dockerfile.coletor`, `cloudbuild.coletor.yaml` |
 | Preparação única do GCP (APIs, repositório Docker, SA, permissões, datasets, tabelas) | `scripts/preparar_coletor_gcp.sh` |
-| Deploy do Job + Scheduler (3x/dia: 11:15, 17:15 e 23:15 UTC) | `scripts/deploy_coletor_job.sh` |
+| Deploy do Job + Scheduler (06:15, 08:15, 09:15, 17:15 e 23:15 UTC; as três primeiras antes do boletim das 07h30) | `scripts/deploy_coletor_job.sh` |
 | Tabela de saúde | `database/bigquery/nivon_saude_fontes.sql` → `nivon_core.saude_fontes` |
 | Terminal privado (ferrovia ANTT, `/healthz`, `/api/v1/ferrovia`) | `src/nivon/terminal_web.py`, `infra/google_cloud/Dockerfile.terminal` |
 | Monitor das rotinas do GitHub Actions | `src/nivon/monitor_p0_workflows.py` |

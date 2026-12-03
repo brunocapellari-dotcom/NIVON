@@ -31,8 +31,14 @@ class Runner:
 
 
 class Fontes(unittest.TestCase):
-    def test_quatro_fontes_da_primeira_meta(self):
-        self.assertEqual(set(FONTES), {"ptax", "antt_ferrovia", "conab", "maritimo"})
+    def test_fontes_do_coletor(self):
+        self.assertEqual(set(FONTES), {"ptax", "antt_ferrovia", "conab", "maritimo", "selic", "ana"})
+
+    def test_selic_meta_432_isolada_em_pasta_propria(self):
+        cmd = FONTES["selic"].etapas(CTX)[0]
+        self.assertEqual(cmd[2], "nivon.sgs11_gcp")
+        self.assertEqual(cmd[cmd.index("--serie") + 1], "432")
+        self.assertIn("--executar", cmd)
 
     def test_modulos_existem_no_repositorio(self):
         for f in FONTES.values():
@@ -73,7 +79,7 @@ class Fontes(unittest.TestCase):
     def test_gates_de_carga_so_na_ptax(self):
         gates = {"NIVON_GCP_WRITE_APPROVED": "true", "NIVON_GCP_COST_REVIEWED": "true"}
         self.assertEqual(FONTES["ptax"].env, gates)
-        for nome in ("antt_ferrovia", "conab", "maritimo"):
+        for nome in ("antt_ferrovia", "conab", "maritimo", "selic", "ana"):
             self.assertFalse(set(gates) & set(FONTES[nome].env), nome)
 
 
@@ -132,7 +138,7 @@ class Main(unittest.TestCase):
         code = self.rodar([], runner=r)
         self.assertEqual(code, 1)
         resultados, kw = self.registros[0]
-        self.assertEqual([x["status"] for x in resultados], ["FALHA", "OK", "OK", "OK"])
+        self.assertEqual([x["status"] for x in resultados], ["FALHA"] + ["OK"] * (len(FONTES) - 1))
         self.assertEqual(kw["execucao_id"], "nivon-coletor-abc12")
         self.assertEqual(kw["revisao"], "deadbeef")
 
@@ -155,7 +161,9 @@ class Main(unittest.TestCase):
         ultimas = {"ptax": AGORA - timedelta(hours=6, minutes=1),     # 11:14 -> vencida
                    "maritimo": AGORA - timedelta(hours=2),            # não vencida
                    "conab": AGORA - timedelta(hours=23),              # não vencida
-                   "antt_ferrovia": AGORA - timedelta(days=8)}        # vencida
+                   "antt_ferrovia": AGORA - timedelta(days=8),        # vencida
+                   "selic": AGORA - timedelta(hours=1),               # não vencida
+                   "ana": AGORA - timedelta(hours=1)}                 # não vencida
         r = Runner()
         self.assertEqual(self.rodar([], runner=r, consultar=lambda p: ultimas), 0)
         self.assertEqual([x["fonte"] for x in self.registros[0][0]], ["ptax", "antt_ferrovia"])
@@ -172,19 +180,20 @@ class Main(unittest.TestCase):
         def quebrada(projeto):
             raise RuntimeError("BigQuery indisponível")
         self.assertEqual(self.rodar([], consultar=quebrada), 0)
-        self.assertEqual(len(self.registros[0][0]), 4)
+        self.assertEqual(len(self.registros[0][0]), len(FONTES))
 
     def test_forcar_ignora_intervalo(self):
         ultimas = {n: AGORA for n in FONTES}
         self.assertEqual(self.rodar(["--forcar"], consultar=lambda p: ultimas), 0)
-        self.assertEqual(len(self.registros[0][0]), 4)
+        self.assertEqual(len(self.registros[0][0]), len(FONTES))
 
 
 class Vencimento(unittest.TestCase):
     def test_intervalos_pedidos(self):
         self.assertEqual({n: f.intervalo for n, f in FONTES.items()},
                          {"ptax": timedelta(hours=6), "maritimo": timedelta(hours=6),
-                          "conab": timedelta(hours=24), "antt_ferrovia": timedelta(days=7)})
+                          "conab": timedelta(hours=24), "antt_ferrovia": timedelta(days=7),
+                          "selic": timedelta(hours=24), "ana": timedelta(hours=24)})
 
     def test_folga_da_agenda_tres_vezes_ao_dia(self):
         # Execução anterior começou 11:15:40; a próxima checagem é 17:15:10.
@@ -265,7 +274,18 @@ class Artefatos(unittest.TestCase):
             self.assertNotIn(proibido, t)
         self.assertIn("NIVON_COLETOR_HABILITADO=true", t)
         self.assertIn("TABELA_SAUDE_AUSENTE", t)
-        self.assertIn('CRON="${NIVON_COLETOR_CRON:-15 11,17,23 * * *}"', t)
+        self.assertIn('CRON="${NIVON_COLETOR_CRON:-15 6,8,9,17,23 * * *}"', t)
+        # credencial só por Secret Manager, nunca em --set-env-vars
+        self.assertIn("--set-secrets=", t)
+        env_linha = [l for l in t.splitlines() if "--set-env-vars" in l][0]
+        self.assertNotIn("SENHA", env_linha)
+
+    def test_agenda_termina_antes_do_boletim(self):
+        # Boletim às 07:30 Brasília (10:30 UTC): ao menos uma execução até 09:30 UTC.
+        t = (RAIZ / "scripts/deploy_coletor_job.sh").read_text()
+        cron = t.split('NIVON_COLETOR_CRON:-')[1].split('}')[0].split()
+        minuto, horas = int(cron[0]), [int(h) for h in cron[1].split(",")]
+        self.assertTrue(any(h * 60 + minuto <= 9 * 60 + 30 for h in horas))
 
     def test_preparacao_minima_e_idempotente(self):
         t = (RAIZ / "scripts/preparar_coletor_gcp.sh").read_text()

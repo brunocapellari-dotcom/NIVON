@@ -119,7 +119,7 @@
       "item": "Selic e DI futuro",
       "fonte": "BCB SGS 432 (Selic); B3 ajustes DI",
       "acesso": "api_publica",
-      "codigo_existente": "src/nivon/sgs11_gcp.py (padrão SGS)",
+      "codigo_existente": "src/nivon/sgs11_gcp.py (Selic meta SGS 432 no coletor; DI futuro sem código)",
       "direitos": "livre_oficial (Selic); verificar_termos (B3 DI)",
       "coleta_ate_brt": "06:00",
       "status": "parcial"
@@ -143,7 +143,7 @@
       "item": "Cota rios: 16030000 Itacoatiara, 15400000 Porto Velho, 17730000 Itaituba, 17900000 Santarém",
       "fonte": "ANA HidroWebService",
       "acesso": "api_credencial_gratuita",
-      "codigo_existente": "src/nivon/ana_hidrowebservice.py (cliente pronto, sem estações do boletim)",
+      "codigo_existente": "src/nivon/ana_gcp.py (4 estações no coletor; credenciais via Secret Manager)",
       "direitos": "livre_oficial",
       "coleta_ate_brt": "06:00",
       "status": "parcial"
