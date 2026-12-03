@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Deploy do Cloud Run Job nivon-coletor + Cloud Scheduler 3x/dia (07:15, 13:15, 19:15 MT).
+# Deploy do Cloud Run Job nivon-coletor + Cloud Scheduler.
+# Agenda padrão (UTC): 06:15, 08:15, 09:15 = 03:15, 05:15, 06:15 Brasília, antes do
+# boletim das 07:30; 17:15 e 23:15 mantêm PTAX/marítimo atualizados no restante do dia.
 # Executar pelo DONO no Cloud Shell do projeto nivon-data, na raiz do clone,
 # depois de scripts/preparar_coletor_gcp.sh. Cada fonte só roda se estiver vencida.
 # Não concede IAM amplo, não cria buckets/datasets, não torna nada público.
@@ -11,20 +13,32 @@ REPO="${NIVON_COLETOR_ARTIFACT_REPO:?Informe o repositório Docker EXISTENTE (Ar
 SA="${NIVON_COLETOR_SA:-nivon-coletor-de-dados@nivon-data.iam.gserviceaccount.com}"
 DATASET="${NIVON_BQ_DATASET:-nivon_raw}"
 BUCKET="${NIVON_GCS_BUCKET:-nivon-data-raw-2026}"
-CRON="${NIVON_COLETOR_CRON:-15 11,17,23 * * *}"
+CRON="${NIVON_COLETOR_CRON:-15 6,8,9,17,23 * * *}"
 [[ "$(gcloud config get-value project 2>/dev/null)" == "$P" ]] || { echo "PROJETO_ATIVO_NAO_E_$P"; exit 3; }
 [[ "$REPO" =~ ^[a-z][a-z0-9-]{1,62}$ ]] || { echo REPOSITORIO_INVALIDO; exit 3; }
 [[ "$SA" =~ ^[a-z][a-z0-9-]{4,28}[a-z0-9]@nivon-data\.iam\.gserviceaccount\.com$ ]] || { echo SA_INVALIDA; exit 3; }
 REV=$(git rev-parse --short=12 HEAD)
 [[ -z "$(git status --porcelain)" ]] || { echo ARVORE_COM_ALTERACOES_LOCAIS; exit 3; }
 bq show --format=none "$P:nivon_core.saude_fontes" || { echo TABELA_SAUDE_AUSENTE; exit 3; }
+# Credenciais vêm do Secret Manager (scripts/preparar_segredos_coletor.sh), nunca de env em texto.
+# Só monta segredo de fonte ativa no coletor e que já existe; fonte sem credencial falha e aparece em saude_fontes.
+SEGREDOS=()
+for par in NIVON_ANA_IDENTIFICADOR=nivon-ana-identificador NIVON_ANA_SENHA=nivon-ana-senha; do
+  if gcloud secrets describe "${par#*=}" --project="$P" >/dev/null 2>&1; then
+    SEGREDOS+=("${par}:latest")
+  else
+    echo "AVISO: segredo ${par#*=} ausente; fonte correspondente vai falhar até ser criado"
+  fi
+done
+ARG_SEGREDOS=(--clear-secrets)
+if ((${#SEGREDOS[@]})); then ARG_SEGREDOS=(--set-secrets="$(IFS=,; echo "${SEGREDOS[*]}")"); fi
 IMAGE="$R-docker.pkg.dev/$P/$REPO/$JOB:$REV"
 gcloud builds submit . --project="$P" --region="$R" \
   --config=infra/google_cloud/cloudbuild.coletor.yaml --substitutions="_IMAGE_URI=$IMAGE"
 gcloud run jobs deploy "$JOB" --project="$P" --region="$R" --image="$IMAGE" \
   --service-account="$SA" --tasks=1 --max-retries=0 --task-timeout=50m \
   --cpu=1 --memory=1Gi \
-  --labels=nivon-component=coletor,managed-by=cloud-shell \
+  --labels=nivon-component=coletor,managed-by=cloud-shell "${ARG_SEGREDOS[@]}" \
   --set-env-vars="NIVON_COLETOR_HABILITADO=true,NIVON_BQ_PROJECT=$P,NIVON_BQ_DATASET=$DATASET,NIVON_GCS_BUCKET=$BUCKET,NIVON_REVISAO=$REV"
 # Scheduler chama a API do Cloud Run com a própria SA do job (run.invoker só neste job).
 gcloud run jobs add-iam-policy-binding "$JOB" --project="$P" --region="$R" \

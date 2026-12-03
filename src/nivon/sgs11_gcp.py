@@ -13,18 +13,13 @@ import argparse
 import json
 import os
 import re
-import tempfile
-from datetime import date, datetime, timezone
+from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from urllib.request import Request, HTTPRedirectHandler, build_opener
 
-from .ingestao_fontes_reais import gravar_lote, exportar_jsonl
-from .arquivo_raw_gcs import arquivar_gcs
-from .lote_cloud_recuperavel import arquivar_stage
-from .carga_bigquery_fontes import executar_carga
-from .verificacao_cloud_fontes import verificar_publicacao
-from .preflight_gcp_fontes import verificar_nuvem
+from .carga import cadeia_observacoes
+from .carga.cadeia_observacoes import carregar
 
 # Séries SGS aceitas (lista fechada). Cada uma mantém unidade e faixa próprias;
 # a taxa diária (11) nunca é convertida em meta anual (432) nem vice-versa.
@@ -151,74 +146,31 @@ def executar_lote(*, base: str | Path, projeto: str, dataset: str, bucket: str,
                   agora: datetime | None = None, abridor=None, preflight=None, serie: int = 11,
                   raw_upload=None, stage_upload=None, bq_load=None, verificacao=None) -> dict:
     """E2E único e verificável. Apenas sucesso com retorno do verificador pós-carga."""
+    preflight_fn = preflight
     if executar is not True or not OPERACOES <= set(autorizacoes):
         raise PermissionError("BCB SGS11: execução e operações não aprovadas")
     if not isinstance(evidencia, str) or len(evidencia.strip()) < 10:
         raise PermissionError("BCB SGS11: referência de direitos/uso ausente")
-    base = Path(base)
-    if base.is_symlink():
-        raise ErroSGSCloud("diretório de trabalho não pode ser symlink")
     # Sempre validar a infraestrutura real ANTES de baixar a fonte.
-    checker = preflight or verificar_nuvem
-    pre = checker(projeto=projeto, dataset=dataset, bucket=bucket)
-    if pre.get("tabela_validada") is not True or pre.get("bucket_existe") is not True:
-        raise ErroSGSCloud("destino GCP sem tabela particionada e bucket verificados")
+    cadeia_observacoes.preflight(projeto=projeto, dataset=dataset, bucket=bucket,
+                                 checker=preflight_fn, erro=ErroSGSCloud)
     tempo = agora or datetime.now(timezone.utc)
     if not isinstance(tempo, datetime) or tempo.utcoffset() is None:
         raise ErroSGSCloud("timestamp de execução deve ter fuso")
     tempo = tempo.astimezone(timezone.utc)
     if serie not in SERIES:
         raise ErroSGSCloud("série SGS fora da lista aceita")
-    dataset_id = SERIES[serie]["dataset"]
     raw = coletar_http(abridor=abridor, serie=serie)
     records = normalizar(raw, coletado_em=tempo, serie=serie)
-    ledger = base / "fontes_reais.sqlite"
-    raw_dir = base / "raw"
-    registro = gravar_lote(
-        banco=ledger, diretorio_bruto=raw_dir,
-        dataset_id=dataset_id, origem=url_serie(serie), raw=raw, tipo="application/json",
-        coletado_em=tempo.isoformat(), registros=records, estado="NORMALIZED",
-    )
-    archive = (raw_upload or arquivar_gcs)(
-        banco=ledger, raw_dir=raw_dir, bucket=bucket, executar=True,
-        fonte_dataset=dataset_id, snapshot_ids=[registro["snapshot_id"]])
-    if archive.get("executado") is not True:
-        raise ErroSGSCloud("armazenamento RAW GCS não confirmado")
-    arquivo = base / f"sgs{serie}_stage.jsonl"
-    export = exportar_jsonl(
-        banco=ledger, destino=arquivo,
-        dataset_id=dataset_id, snapshot_ids=[registro["snapshot_id"]])
-    if export["observacoes"] < 1:
-        raise ErroSGSCloud("sem observações exportadas, não gerar sucesso artificial")
-    stage = (stage_upload or arquivar_stage)(
-        banco=ledger, arquivo_jsonl=arquivo, bucket=bucket,
-        projeto=projeto, dataset=dataset, executar=True)
-    if stage.get("executado") is not True:
-        raise ErroSGSCloud("stage/manifesto GCS não comprovado")
-    carga = (bq_load or executar_carga)(
-        arquivo=arquivo, project_id=projeto, dataset_id=dataset, executar=True)
-    if carga.get("executado") is not True:
-        raise ErroSGSCloud("MERGE BigQuery não confirmado")
-    conferido = (verificacao or verificar_publicacao)(
-        banco=ledger, raw_dir=raw_dir, bucket=bucket,
-        arquivo_jsonl=arquivo, project_id=projeto, dataset_id=dataset,
-        executar=True)
-    if conferido.get("executado") is not True or (
-            conferido.get("amostras_bigquery_confirmadas", 0) < 1):
-        raise ErroSGSCloud("pós-carga não provou RAW e dados no BigQuery")
-    return {
-        "status": "GCS_BIGQUERY_CONFERIDOS",
-        "dataset_id": dataset_id,
-        "observacoes": export["observacoes"],
-        "novas_observacoes_locais": registro["novas_observacoes"],
-        "snapshot_id": registro["snapshot_id"],
-        "sha256_original": registro["sha256"],
-        "manifesto_sha256": stage["manifesto_sha256"],
-        "bigquery_executado": True,
-        "bigquery_amostras_conferidas": conferido["amostras_bigquery_confirmadas"],
-        "publicacao_externa": False,
-        "taxa_equivale_meta_selic_anual": serie == 432,
-    }
+    resultado = carregar(
+        base=base, projeto=projeto, dataset=dataset, bucket=bucket,
+        dataset_id=SERIES[serie]["dataset"], origem=url_serie(serie), raw=raw,
+        tipo="application/json", registros=records, coletado_em=tempo,
+        nome_stage=f"sgs{serie}_stage.jsonl", erro=ErroSGSCloud,
+        raw_upload=raw_upload, stage_upload=stage_upload, bq_load=bq_load,
+        verificacao=verificacao)
+    return {"status": "GCS_BIGQUERY_CONFERIDOS", **resultado,
+            "taxa_equivale_meta_selic_anual": serie == 432}
 
 
 def main(argv=None) -> int:
