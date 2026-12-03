@@ -4,6 +4,8 @@
 
 ---
 
+> **Produto principal (03/12/2026):** Boletim Diário de Inteligência de Mercado e Logística, enviado às 07h30. Especificação, situação de cada fonte e desenho do coletor novo em [`docs/BOLETIM_ESPECIFICACAO.md`](BOLETIM_ESPECIFICACAO.md).
+
 ## 1. O que é o NIVON
 
 Plataforma **privada** de inteligência de mercado, indústria e logística do agronegócio e de granéis do Brasil, com foco inicial em **Mato Grosso**. Ela coleta dados oficiais (preços, câmbio, safra, transporte ferroviário, rodoviário, hidroviário e portos), guarda tudo com proveniência no Google Cloud e mostra ao Bruno, **no celular**, o estado atualizado com data de referência e frescor de cada fonte. Depois do primeiro funcionamento, entram tendências e análises.
