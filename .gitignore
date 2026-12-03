@@ -1,2 +1,4 @@
 # Arquivos de credencial temporaria gerados pelo GitHub Actions OIDC
 gha-creds-*.json
+__pycache__/
+*.pyc
