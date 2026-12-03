@@ -28,13 +28,30 @@ class Fretes(unittest.TestCase):
         self.assertEqual(set(r.fretes()["rotas"]), {"sorriso_rondonopolis", "sorriso_santos", "sorriso_paranagua",
                                                     "sorriso_uberaba", "sinop_miritituba", "sapezal_porto_velho"})
 
+    def test_tres_veiculos_antt(self):
+        v = r.fretes()["veiculos_antt"]
+        self.assertEqual({k: x["eixos"] for k, x in v.items()},
+                         {"carreta_6_eixos": 6, "bitrem_7_eixos": 7, "rodotrem_9_eixos": 9})
+
     def test_piso_none_sem_insumo_oficial_e_calculo_com_insumos(self):
-        self.assertIsNone(r.piso_antt_rs_t("sorriso_santos"))
+        self.assertIsNone(r.piso_antt_rs_t("sorriso_santos", "rodotrem_9_eixos"))
+        self.assertEqual(r.custos_rota("sorriso_santos")["bitrem_7_eixos"],
+                         {"piso_antt_rs_t": None, "pedagio_rs_t": None})
         ref = r.fretes()
-        ref["rotas"]["sorriso_santos"]["distancia_km"] = 2000
-        ref["piso_antt"].update(ccd_rs_km=7.5, cc_rs=500)
-        ref["veiculo_padrao"]["capacidade_t"] = 50
-        self.assertEqual(r.piso_antt_rs_t("sorriso_santos", ref), Decimal("310.00"))
+        ref["rotas"]["sorriso_santos"].update(distancia_km=2000, pedagio_rs_eixo=100)
+        ref["veiculos_antt"]["rodotrem_9_eixos"].update(ccd_rs_km=7.5, cc_rs=500, capacidade_t=50)
+        self.assertEqual(r.piso_antt_rs_t("sorriso_santos", "rodotrem_9_eixos", ref), Decimal("310.00"))
+        self.assertEqual(r.pedagio_rs_t("sorriso_santos", "rodotrem_9_eixos", ref), Decimal("18.00"))
+        self.assertIsNone(r.piso_antt_rs_t("sorriso_santos", "bitrem_7_eixos", ref))
+
+    def test_coeficiente_sem_resolucao_recusado(self):
+        import json, tempfile
+        d = r.fretes()
+        d["veiculos_antt"]["bitrem_7_eixos"]["ccd_rs_km"] = 6.0
+        with tempfile.NamedTemporaryFile("w", suffix=".yaml", delete=False) as f:
+            json.dump(d, f)
+        with self.assertRaises(r.ErroReferencia):
+            r.fretes(f.name)
 
     def test_entrada_csv_vazio_vira_none(self):
         csv = b"rota_id,data_referencia,frete_mercado_rs_t,informante\n" \

@@ -108,6 +108,7 @@ criar_tabela sql/bigquery/010_silver_observacoes.sql nivon_silver.observacoes ni
 criar_tabela sql/bigquery/020_gold_boletim.sql nivon_gold.boletim_itens nivon_gold
 criar_tabela sql/bigquery/030_ia_feature_store.sql nivon_ia.features nivon_ia
 criar_tabela sql/bigquery/040_referencias.sql nivon_silver.cotas_referencia_ana nivon_silver
+bq show --format=none "$P:nivon_silver.fretes_veiculos_antt"
 
 printf '\nPREPARACAO_CONCLUIDA. Próximo passo, no mesmo terminal:\n\n'
 echo "  NIVON_COLETOR_ARTIFACT_REPO=$REPO NIVON_COLETOR_SA=$SA bash scripts/deploy_coletor_job.sh"

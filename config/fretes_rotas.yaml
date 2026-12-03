@@ -1,18 +1,35 @@
 {
-  "versao": 1,
-  "_doc": "6 rotas do boletim. Frete de mercado: informado pelo Bruno (classe INFORMADO). Piso ANTT: calculado pela tabela vigente (Resolução ANTT) com distância e veículo padrão. Pedágio: tarifas das concessionárias por eixo. Campos NULL = pendentes; nunca estimados.",
-  "veiculo_padrao": {
-    "tipo": null,
-    "eixos": null,
-    "capacidade_t": null,
-    "nota": "decisão do Bruno: rodotrem 9 eixos ou bitrem 7 eixos"
-  },
+  "versao": 2,
+  "_doc": "6 rotas do boletim. Frete de mercado: R$/t informado pelo Bruno (classe INFORMADO), independe do veículo. Piso ANTT e pedágio: calculados em R$/t para os 3 veículos de granel, a partir da tabela oficial ANTT vigente (coeficientes por nº de eixos), da distância e da tarifa por eixo das concessionárias. Campos NULL = pendentes; nunca estimados.",
   "piso_antt": {
     "resolucao": null,
+    "url": null,
+    "data_documento": null,
     "tipo_carga": "granel_solido",
-    "ccd_rs_km": null,
-    "cc_rs": null,
-    "nota": "coeficientes da tabela oficial ANTT vigente para o nº de eixos do veículo padrão"
+    "nota": "coeficientes CCD (R$/km) e CC (R$) da tabela oficial ANTT vigente, por nº de eixos; capacidade de carga líquida em toneladas"
+  },
+  "veiculos_antt": {
+    "carreta_6_eixos": {
+      "rotulo": "Carreta 6 eixos",
+      "eixos": 6,
+      "capacidade_t": null,
+      "ccd_rs_km": null,
+      "cc_rs": null
+    },
+    "bitrem_7_eixos": {
+      "rotulo": "Bitrem 7 eixos",
+      "eixos": 7,
+      "capacidade_t": null,
+      "ccd_rs_km": null,
+      "cc_rs": null
+    },
+    "rodotrem_9_eixos": {
+      "rotulo": "Rodotrem 9 eixos",
+      "eixos": 9,
+      "capacidade_t": null,
+      "ccd_rs_km": null,
+      "cc_rs": null
+    }
   },
   "entrada_fretes": {
     "gcs": "gs://nivon-data-raw-2026/entrada/fretes/AAAA-MM-DD.csv",

@@ -379,14 +379,18 @@
         },
         "piso_antt": {
           "unidade": "R$/t",
-          "rotulo": "Piso mínimo ANTT"
+          "rotulo": "Piso mínimo ANTT (carreta 6, bitrem 7, rodotrem 9 eixos)"
+        },
+        "pedagio_t": {
+          "unidade": "R$/t",
+          "rotulo": "Pedágio por tonelada (por veículo)"
         },
         "pedagio_eixo": {
           "unidade": "R$/eixo",
           "rotulo": "Pedágio por eixo"
         }
       },
-      "nota": "frete de mercado informado pelo Bruno; piso ANTT calculado da tabela vigente; pedágio das concessionárias"
+      "nota": "frete de mercado R$/t informado pelo Bruno (independe do veículo); piso ANTT e pedágio em R$/t para os 3 veículos de config/fretes_rotas.yaml"
     },
     "conab": {
       "nome": "Conab",
