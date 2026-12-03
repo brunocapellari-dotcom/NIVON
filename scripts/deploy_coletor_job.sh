@@ -23,8 +23,10 @@ bq show --format=none "$P:nivon_core.saude_fontes" || { echo TABELA_SAUDE_AUSENT
 # Credenciais vêm do Secret Manager (scripts/preparar_segredos_coletor.sh), nunca de env em texto.
 # Só monta segredo de fonte ativa no coletor e que já existe; fonte sem credencial falha e aparece em saude_fontes.
 SEGREDOS=()
-for par in NIVON_ANA_IDENTIFICADOR=nivon-ana-identificador NIVON_ANA_SENHA=nivon-ana-senha; do
-  if gcloud secrets describe "${par#*=}" --project="$P" >/dev/null 2>&1; then
+for par in NIVON_ANA_IDENTIFICADOR=nivon-ana-identificador NIVON_ANA_SENHA=nivon-ana-senha \
+           AGROBR_USDA_API_KEY=agrobr-usda-api-key NIVON_NASS_API_KEY=nivon-nass-api-key; do
+  # Exige versão habilitada: segredo criado sem valor quebraria o --set-secrets ...:latest.
+  if gcloud secrets versions describe latest --secret="${par#*=}" --project="$P" >/dev/null 2>&1; then
     SEGREDOS+=("${par}:latest")
   else
     echo "AVISO: segredo ${par#*=} ausente; fonte correspondente vai falhar até ser criado"

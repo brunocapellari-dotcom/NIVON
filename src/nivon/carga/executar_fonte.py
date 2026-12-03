@@ -17,6 +17,7 @@ import json
 import os
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from nivon.carga import cadeia_observacoes
 from nivon.fontes.base import ErroFonte, baixar
@@ -30,9 +31,7 @@ ADAPTADORES = {
     "clima": "nivon.fontes.clima_open_meteo",
     "portos": "nivon.fontes.lineup_portos",
     "usda": "nivon.fontes.usda",
-    "argentina": "nivon.fontes.bolsa_cereales",
     "deral": "nivon.fontes.deral",
-    "rodovias": "nivon.fontes.rodovias",
 }
 
 
@@ -40,6 +39,16 @@ def adaptador(nome: str):
     if nome not in ADAPTADORES:
         raise ErroFonte(f"fonte sem adaptador: {nome}")
     return importlib.import_module(ADAPTADORES[nome])
+
+
+_PARAMS_SECRETOS = {"key", "api_key", "apikey", "token", "access_token"}
+
+
+def url_publica(url: str) -> str:
+    """Remove da URL parâmetros de credencial antes de gravar no RAW, na origem ou em log."""
+    p = urlsplit(url)
+    q = [(k, v) for k, v in parse_qsl(p.query, keep_blank_values=True) if k.lower() not in _PARAMS_SECRETOS]
+    return urlunsplit((p.scheme, p.netloc, p.path, urlencode(q), ""))
 
 
 def envelope(nome: str, agora: datetime, respostas: list[dict]) -> bytes:
@@ -58,7 +67,7 @@ def coletar(mod, *, agora: datetime, env=None, abridor=None, espera=None) -> dic
     for p in pedidos:
         try:
             raw, mime = baixar(p, mod.HOSTS, abridor=abridor, **extra)
-            respostas.append({"chave": p.chave, "url": p.url, "mime": mime,
+            respostas.append({"chave": p.chave, "url": url_publica(p.url), "mime": mime,
                               "sha256": hashlib.sha256(raw).hexdigest(),
                               "base64": base64.b64encode(raw).decode()})
             registros.extend(mod.normalizar(p, raw, agora))

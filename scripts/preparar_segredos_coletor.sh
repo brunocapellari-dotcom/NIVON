@@ -9,7 +9,7 @@ set -euo pipefail
 P=nivon-data
 SA="nivon-coletor-de-dados@$P.iam.gserviceaccount.com"
 # Mesmos nomes dos secrets do GitHub (workflow acessos-privados.yml).
-SEGREDOS=(NIVON_ANA_IDENTIFICADOR NIVON_ANA_SENHA AGROBR_USDA_API_KEY)
+SEGREDOS=(NIVON_ANA_IDENTIFICADOR NIVON_ANA_SENHA AGROBR_USDA_API_KEY NIVON_NASS_API_KEY)
 
 [[ "$(gcloud config get-value project 2>/dev/null)" == "$P" ]] || {
   echo "Projeto ativo não é $P. Rode: gcloud config set project $P"; exit 3; }

@@ -49,7 +49,7 @@ Cria, se faltar:
 bash scripts/preparar_segredos_coletor.sh
 ```
 
-O script pede `NIVON_ANA_IDENTIFICADOR`, `NIVON_ANA_SENHA` e `AGROBR_USDA_API_KEY`, que são os mesmos valores dos secrets do GitHub. A digitação não aparece na tela. Enter vazio mantém o valor atual. Só a SA do coletor recebe acesso de leitura, segredo por segredo.
+O script pede `NIVON_ANA_IDENTIFICADOR`, `NIVON_ANA_SENHA` e `AGROBR_USDA_API_KEY`, que são os mesmos valores dos secrets do GitHub, e `NIVON_NASS_API_KEY` (chave gratuita do NASS QuickStats, em https://quickstats.nass.usda.gov/api, para o Crop Progress). Sem a chave do NASS, só o Crop Progress falha e isso aparece em `saude_fontes`; Export Sales e WASDE usam a chave do USDA. A digitação não aparece na tela. Enter vazio mantém o valor atual. Só a SA do coletor recebe acesso de leitura, segredo por segredo.
 
 ## 4. Deploy do coletor e do Cloud Scheduler
 

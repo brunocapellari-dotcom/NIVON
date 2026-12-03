@@ -96,6 +96,26 @@ def _imea(c):
     return [_agro(c, "IMEA", "--staging-bigquery")]
 
 
+def _boletim(nome):
+    """Adaptadores de src/nivon/fontes via nivon.carga.executar_fonte (RAW por SHA -> nivon_observacoes)."""
+    return lambda c: [_py("nivon.carga.executar_fonte", "--fonte", nome, "--base", c.trabalho / nome, "--executar")]
+
+
+_GATE_BOLETIM = {"NIVON_FONTES_BOLETIM_WRITE_APPROVED": "true"}
+# nome -> (descrição, intervalo mínimo entre coletas)
+_FONTES_BOLETIM = {
+    "mercado": ("CBOT/ICE 1º e 2º contratos, Brent e dólar 17h (Yahoo chart) -> nivon_observacoes", 5),
+    "b3": ("B3 ajustes DI, etanol e milho -> nivon_observacoes", 5),
+    "noticias": ("Notícias RSS Top 8 com sentimento e tags -> nivon_observacoes", 1),
+    "clima": ("Previsão de chuva 7/15 dias em 10 municípios de MT (Open-Meteo)", 12),
+    "portos": ("Line-up de exportação Santos e Paranaguá", 12),
+    "secex": ("Secex/ComexStat exportação mensal do agro", 24),
+    "anp": ("ANP diesel S10/S500 por UF (semanal)", 24),
+    "deral": ("DERAL-PR situação das lavouras (semanal)", 24),
+    "usda": ("USDA Export Sales, WASDE (PSD) e Crop Progress", 24),
+}
+
+
 _GATES_AGRO = {"NIVON_AGRO_FONTE_AUTORIZADA": "true", "NIVON_RAW_ARCHIVE_APPROVED": "true",
                "NIVON_ZERO_COST_BQ_APPROVED": "true"}
 
@@ -122,3 +142,5 @@ FONTES = {
     "imea": Fonte("imea", "IMEA cotações MT -> GCS + agro_publicacoes_staging", _imea,
                   timedelta(hours=24), env={**_GATES_AGRO, "NIVON_AGRO_STAGING_BIGQUERY_APPROVED": "true"}),
 }
+FONTES.update({n: Fonte(n, desc, _boletim(n), timedelta(hours=h), env=dict(_GATE_BOLETIM))
+               for n, (desc, h) in _FONTES_BOLETIM.items()})

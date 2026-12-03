@@ -33,9 +33,11 @@
     "dolar_fechamento": {
       "nome": "Dólar comercial fechamento 17h (D-1)",
       "direito_uso": "uso_interno_ia",
-      "situacao": "pendente",
-      "coletor": null,
-      "intervalo_h": 24,
+      "situacao": "ativa",
+      "coletor": [
+        "mercado"
+      ],
+      "intervalo_h": 5,
       "backfill_desde": "2015-01-01",
       "segredos": [],
       "series": {
@@ -49,9 +51,11 @@
     "cbot": {
       "nome": "CBOT via Yahoo Finance (ZS, ZC, ZW)",
       "direito_uso": "uso_interno_ia",
-      "situacao": "pendente",
-      "coletor": null,
-      "intervalo_h": 24,
+      "situacao": "ativa",
+      "coletor": [
+        "mercado"
+      ],
+      "intervalo_h": 5,
       "backfill_desde": "2015-01-01",
       "segredos": [],
       "series": {
@@ -85,9 +89,11 @@
     "ice": {
       "nome": "ICE US via Yahoo Finance (KC, CT, SB)",
       "direito_uso": "uso_interno_ia",
-      "situacao": "pendente",
-      "coletor": null,
-      "intervalo_h": 24,
+      "situacao": "ativa",
+      "coletor": [
+        "mercado"
+      ],
+      "intervalo_h": 5,
       "backfill_desde": "2015-01-01",
       "segredos": [],
       "series": {
@@ -121,9 +127,11 @@
     "brent": {
       "nome": "Petróleo Brent (BZ=F)",
       "direito_uso": "uso_interno_ia",
-      "situacao": "pendente",
-      "coletor": null,
-      "intervalo_h": 24,
+      "situacao": "ativa",
+      "coletor": [
+        "mercado"
+      ],
+      "intervalo_h": 5,
       "backfill_desde": "2015-01-01",
       "segredos": [],
       "series": {
@@ -136,9 +144,11 @@
     "b3": {
       "nome": "B3 (etanol hidratado, DI futuro)",
       "direito_uso": "uso_interno_ia",
-      "situacao": "pendente",
-      "coletor": null,
-      "intervalo_h": 24,
+      "situacao": "ativa",
+      "coletor": [
+        "b3"
+      ],
+      "intervalo_h": 5,
       "backfill_desde": "2015-01-01",
       "segredos": [],
       "series": {
@@ -149,6 +159,10 @@
         "di_futuro": {
           "unidade": "% a.a.",
           "rotulo": "DI futuro"
+        },
+        "milho_b3": {
+          "unidade": "R$/sc",
+          "rotulo": "Milho B3 (vencimento mais próximo)"
         }
       }
     },
@@ -219,9 +233,11 @@
     "noticias": {
       "nome": "RSS Notícias Agrícolas, Canal Rural, Agrolink, MAPA",
       "direito_uso": "uso_interno_ia",
-      "situacao": "pendente",
-      "coletor": null,
-      "intervalo_h": 24,
+      "situacao": "ativa",
+      "coletor": [
+        "noticias"
+      ],
+      "intervalo_h": 1,
       "backfill_desde": null,
       "segredos": [],
       "series": {
@@ -269,11 +285,13 @@
       }
     },
     "clima": {
-      "nome": "INMET / Open-Meteo / CPTEC",
+      "nome": "Open-Meteo (previsão, 10 municípios de MT)",
       "direito_uso": "aberto_oficial",
-      "situacao": "em_construcao",
-      "coletor": null,
-      "intervalo_h": 24,
+      "situacao": "ativa",
+      "coletor": [
+        "clima"
+      ],
+      "intervalo_h": 12,
       "backfill_desde": "2015-01-01",
       "segredos": [],
       "series": {
@@ -285,11 +303,12 @@
           "unidade": "mm",
           "rotulo": "Chuva acumulada 15 dias"
         },
-        "janela_operacional": {
-          "unidade": null,
-          "rotulo": "Janelas operacionais"
+        "dias_secos_7d": {
+          "unidade": "dias",
+          "rotulo": "Dias secos (<2 mm) nos próximos 7 dias (janela operacional)"
         }
-      }
+      },
+      "nota": "Previsão = PROJETADO. Plano gratuito da Open-Meteo é para uso não comercial; distribuição externa paga exige plano comercial."
     },
     "rodovias": {
       "nome": "DNIT / PRF (BR-163, BR-364)",
@@ -304,20 +323,23 @@
           "unidade": null,
           "rotulo": "Interdições e pontos críticos"
         }
-      }
+      },
+      "nota": "Sem fonte oficial estruturada de interdições acessível (DNIT fora do ar em 2026-12; PRF publica só acidentes). Pendente."
     },
     "portos": {
       "nome": "Autoridades portuárias (line-up)",
       "direito_uso": "aberto_oficial",
-      "situacao": "em_construcao",
-      "coletor": null,
-      "intervalo_h": 24,
+      "situacao": "ativa",
+      "coletor": [
+        "portos"
+      ],
+      "intervalo_h": 12,
       "backfill_desde": null,
       "segredos": [],
       "series": {
         "navios": {
           "unidade": "navios",
-          "rotulo": "Navios (fundeados+atracados+aguardando)"
+          "rotulo": "Navios na fila de exportação (não atracados)"
         },
         "tonelagem": {
           "unidade": "t",
@@ -328,29 +350,41 @@
           "rotulo": "Tempo médio de espera"
         }
       },
-      "nota": "código no AgroLogMT (5 portos); Rio Grande sem código; sem histórico público"
+      "nota": "Santos (SPA) e Paranaguá (APPA). Itaqui, Vila do Conde, Santarém e Rio Grande sem consulta pública em 2026-12; não contornados."
     },
     "secex": {
       "nome": "MDIC Comex Stat",
       "direito_uso": "aberto_oficial",
-      "situacao": "em_construcao",
-      "coletor": null,
-      "intervalo_h": 168,
+      "situacao": "ativa",
+      "coletor": [
+        "secex"
+      ],
+      "intervalo_h": 24,
       "backfill_desde": "2015-01-01",
       "segredos": [],
       "series": {
         "media_diaria_embarque": {
           "unidade": "t/dia",
           "rotulo": "Média diária embarcada"
+        },
+        "exportacao_t": {
+          "unidade": "t",
+          "rotulo": "Exportação mensal (t)"
+        },
+        "exportacao_usd": {
+          "unidade": "US$ FOB",
+          "rotulo": "Exportação mensal (US$ FOB)"
         }
       }
     },
     "anp": {
       "nome": "ANP Levantamento de Preços",
       "direito_uso": "aberto_oficial",
-      "situacao": "em_construcao",
-      "coletor": null,
-      "intervalo_h": 168,
+      "situacao": "ativa",
+      "coletor": [
+        "anp"
+      ],
+      "intervalo_h": 24,
       "backfill_desde": "2015-01-01",
       "segredos": [],
       "series": {
@@ -416,43 +450,112 @@
     "deral": {
       "nome": "DERAL/SEAB-PR",
       "direito_uso": "aberto_oficial",
-      "situacao": "pendente",
-      "coletor": null,
-      "intervalo_h": 168,
+      "situacao": "ativa",
+      "coletor": [
+        "deral"
+      ],
+      "intervalo_h": 24,
       "backfill_desde": "2015-01-01",
       "segredos": [],
       "series": {
-        "progresso_pr": {
+        "plantada": {
           "unidade": "%",
-          "rotulo": "Plantio/colheita PR"
+          "rotulo": "Área plantada PR"
+        },
+        "colhida": {
+          "unidade": "%",
+          "rotulo": "Área colhida PR"
+        },
+        "cond_boa": {
+          "unidade": "%",
+          "rotulo": "Condição boa PR"
+        },
+        "cond_media": {
+          "unidade": "%",
+          "rotulo": "Condição média PR"
+        },
+        "cond_ruim": {
+          "unidade": "%",
+          "rotulo": "Condição ruim PR"
         }
       }
     },
     "usda": {
-      "nome": "USDA (NASS Crop Progress, FAS Export Sales, WASDE)",
+      "nome": "USDA (FAS Export Sales, FAS PSD/WASDE, NASS Crop Progress)",
       "direito_uso": "aberto_oficial",
-      "situacao": "pendente",
-      "coletor": null,
-      "intervalo_h": 168,
+      "situacao": "ativa",
+      "coletor": [
+        "usda"
+      ],
+      "intervalo_h": 24,
       "backfill_desde": "2015-01-01",
       "segredos": [
-        "agrobr-usda-api-key"
+        "agrobr-usda-api-key",
+        "nivon-nass-api-key"
       ],
       "series": {
         "crop_progress": {
           "unidade": "%",
-          "rotulo": "Crop Progress EUA"
+          "rotulo": "Crop Progress EUA (estágio)"
+        },
+        "crop_condition": {
+          "unidade": "%",
+          "rotulo": "Condição das lavouras EUA"
         },
         "export_sales": {
           "unidade": "t",
-          "rotulo": "Vendas exportação EUA"
+          "rotulo": "Vendas líquidas semanais EUA"
         },
-        "wasde": {
+        "embarques_semana": {
           "unidade": "t",
-          "rotulo": "WASDE"
+          "rotulo": "Embarques semanais EUA"
+        },
+        "compromissos_safra": {
+          "unidade": "t",
+          "rotulo": "Compromissos de exportação na safra"
+        },
+        "vendas_pendentes": {
+          "unidade": "t",
+          "rotulo": "Vendas a embarcar"
+        },
+        "vendas_proxima_safra": {
+          "unidade": "t",
+          "rotulo": "Vendas líquidas da próxima safra"
+        },
+        "wasde_producao": {
+          "unidade": "mil t",
+          "rotulo": "WASDE produção"
+        },
+        "wasde_exportacao": {
+          "unidade": "mil t",
+          "rotulo": "WASDE exportação"
+        },
+        "wasde_importacao": {
+          "unidade": "mil t",
+          "rotulo": "WASDE importação"
+        },
+        "wasde_esmagamento": {
+          "unidade": "mil t",
+          "rotulo": "WASDE esmagamento"
+        },
+        "wasde_consumo_domestico": {
+          "unidade": "mil t",
+          "rotulo": "WASDE consumo doméstico"
+        },
+        "wasde_estoque_final": {
+          "unidade": "mil t",
+          "rotulo": "WASDE estoque final"
+        },
+        "wasde_area_colhida": {
+          "unidade": "mil ha",
+          "rotulo": "WASDE área colhida"
+        },
+        "wasde_produtividade": {
+          "unidade": "t/ha",
+          "rotulo": "WASDE produtividade"
         }
       },
-      "nota": "código no AgroLogMT; Crop Progress exige chave NASS"
+      "nota": "ESR e PSD com chave api.data.gov (agrobr-usda-api-key); Crop Progress com chave NASS QuickStats (nivon-nass-api-key)."
     },
     "argentina": {
       "nome": "Bolsa de Cereales de Buenos Aires (PAS)",
@@ -468,7 +571,7 @@
           "rotulo": "Plantio/colheita Argentina"
         }
       },
-      "nota": "termos a confirmar"
+      "nota": "Bolsa de Cereales responde 403 a coletores identificados; não contornado. Requer autorização/acesso formal."
     },
     "antt": {
       "nome": "ANTT (SIADE ferroviário, MDF-e, tarifa-teto)",
@@ -579,7 +682,8 @@
           "ter"
         ],
         "itens": [
-          "secex.media_diaria_embarque"
+          "secex.media_diaria_embarque",
+          "secex.exportacao_t"
         ]
       },
       "combustiveis": {
@@ -605,7 +709,9 @@
         "itens": [
           "conab.progresso_safra",
           "imea.comercializacao",
-          "deral.progresso_pr"
+          "deral.plantada",
+          "deral.colhida",
+          "deral.cond_boa"
         ]
       },
       "safra_eua_argentina": {
@@ -614,6 +720,7 @@
         ],
         "itens": [
           "usda.crop_progress",
+          "usda.crop_condition",
           "usda.export_sales",
           "argentina.progresso_ar"
         ]
@@ -624,7 +731,7 @@
       "regra": "dia 15 ou 1º dia útil após o levantamento Conab, o que vier depois",
       "itens": [
         "imea.comercializacao",
-        "usda.wasde",
+        "usda.wasde_*",
         "conab.levantamento",
         "secex.media_diaria_embarque",
         "anp.diesel_s10",

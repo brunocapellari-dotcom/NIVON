@@ -32,7 +32,9 @@ class Runner:
 
 class Fontes(unittest.TestCase):
     def test_fontes_do_coletor(self):
-        self.assertEqual(set(FONTES), {"ptax", "antt_ferrovia", "conab", "selic", "ana", "cepea", "imea"})
+        self.assertEqual(set(FONTES), {"ptax", "antt_ferrovia", "conab", "selic", "ana", "cepea", "imea",
+                                       "mercado", "b3", "noticias", "clima", "portos", "secex", "anp",
+                                       "deral", "usda"})
 
     def test_selic_meta_432_isolada_em_pasta_propria(self):
         cmd = FONTES["selic"].etapas(CTX)[0]
@@ -170,6 +172,8 @@ class Main(unittest.TestCase):
                    "selic": AGORA - timedelta(hours=1),               # não vencida
                    "ana": AGORA - timedelta(hours=1),                 # não vencida
                    "cepea": AGORA - timedelta(hours=1)}               # não vencida
+        ultimas.update({n: AGORA for n in ("mercado", "b3", "noticias", "clima", "portos", "secex",
+                                           "anp", "deral", "usda")})  # acabaram de rodar
         r = Runner()
         self.assertEqual(self.rodar([], runner=r, consultar=lambda p: ultimas), 0)
         self.assertEqual([x["fonte"] for x in self.registros[0][0]], ["ptax", "antt_ferrovia"])
@@ -199,7 +203,18 @@ class Vencimento(unittest.TestCase):
         self.assertEqual({n: f.intervalo for n, f in FONTES.items()},
                          {"ptax": timedelta(hours=6), "imea": timedelta(hours=24), "cepea": timedelta(hours=24),
                           "conab": timedelta(hours=24), "antt_ferrovia": timedelta(days=7),
-                          "selic": timedelta(hours=24), "ana": timedelta(hours=24)})
+                          "selic": timedelta(hours=24), "ana": timedelta(hours=24),
+                          "mercado": timedelta(hours=5), "b3": timedelta(hours=5), "noticias": timedelta(hours=1),
+                          "clima": timedelta(hours=12), "portos": timedelta(hours=12),
+                          "secex": timedelta(hours=24), "anp": timedelta(hours=24),
+                          "deral": timedelta(hours=24), "usda": timedelta(hours=24)})
+
+    def test_fontes_do_boletim_usam_executor_com_gate(self):
+        for n in ("mercado", "b3", "noticias", "clima", "portos", "secex", "anp", "deral", "usda"):
+            cmd = FONTES[n].etapas(CTX)[0]
+            self.assertEqual(cmd[2:5], ["nivon.carga.executar_fonte", "--fonte", n])
+            self.assertEqual(cmd[-1], "--executar")
+            self.assertEqual(FONTES[n].env, {"NIVON_FONTES_BOLETIM_WRITE_APPROVED": "true"})
 
     def test_folga_da_agenda_tres_vezes_ao_dia(self):
         # Execução anterior começou 11:15:40; a próxima checagem é 17:15:10.
