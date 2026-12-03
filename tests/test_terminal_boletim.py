@@ -15,7 +15,7 @@ def obs(serie, d, valor, situacao="VALIDO"):
 class Grade(unittest.TestCase):
     def test_dias(self):
         self.assertIn("clima", b.modulos_do_dia(SEG))
-        self.assertIn("rodovias", b.modulos_do_dia(SEG))
+        self.assertNotIn("rodovias", b.modulos_do_dia(SEG))  # retirado do boletim (Bruno, 03/12/2026)
         self.assertIn("fretes", b.modulos_do_dia(TER))
         self.assertIn("safra_brasil", b.modulos_do_dia(QUA))
         self.assertIn("safra_eua_argentina", b.modulos_do_dia(SEX))

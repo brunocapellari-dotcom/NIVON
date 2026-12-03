@@ -22,6 +22,10 @@ from nivon.fontes.base import ErroFonte, Pedido, decimal, obs
 NOME = "usda"
 DATASET = "USDA_ESR_PSD_CROP_PROGRESS"
 HOSTS = frozenset({"api.fas.usda.gov", "quickstats.nass.usda.gov"})
+SERIES = frozenset({"usda.export_sales", "usda.embarques_semana", "usda.compromissos_safra", "usda.vendas_pendentes",
+                    "usda.vendas_proxima_safra", "usda.crop_progress", "usda.crop_condition",
+                    *(f"usda.wasde_{a}" for a in ("area_colhida", "producao", "importacao", "exportacao", "esmagamento",
+                                                  "consumo_domestico", "estoque_final", "produtividade"))})
 FAS = "https://api.fas.usda.gov/api"
 NASS = "https://quickstats.nass.usda.gov/api/api_GET/"
 JSON = ("application/json",)

@@ -28,6 +28,7 @@ FEEDS = {
     "agencia_brasil_economia": "https://agenciabrasil.ebc.com.br/rss/economia/feed.xml",
 }
 HOSTS = frozenset(urlsplit(u).hostname for u in FEEDS.values())
+SERIES = frozenset({"noticias.manchetes"})
 MIME = ("application/rss+xml", "application/xml", "text/xml", "application/atom+xml")
 JANELA = timedelta(hours=36)
 TOP = 8

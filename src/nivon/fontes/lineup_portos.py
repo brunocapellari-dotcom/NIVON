@@ -60,6 +60,8 @@ URLS = {
 }
 HOSTS = frozenset({"www.portodesantos.com.br", "www.appaweb.appa.pr.gov.br", "www.portodoitaqui.com.br",
                    "serveporto.com.br", "www.portosaofrancisco.com.br"})
+SERIES = frozenset({f"{f}.{s}" for f in ("portos", "portos_agencia")
+                    for s in ("consulta_disponivel", "navios", "tonelagem", "espera_media")})
 MIME = {"sao_francisco_do_sul": ("application/pdf",)}
 SFS_FRESCOR_DIAS = 7
 SFS_PAGINAS_MAX = 20

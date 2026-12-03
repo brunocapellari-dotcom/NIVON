@@ -71,29 +71,9 @@ def _conab(c):
     ]
 
 
-def _selic(c):
-    # Meta Selic Copom (SGS 432) -> nivon_observacoes, com RAW por SHA no GCS e readback.
-    return [_py("nivon.sgs11_gcp", "--executar", "--serie", 432, "--base", c.trabalho / "sgs432")]
-
-
 def _ana(c):
     # Cotas das 4 estações do boletim; credenciais via Secret Manager (--set-secrets no deploy).
     return [_py("nivon.ana_gcp", "--executar", "--base", c.trabalho / "ana")]
-
-
-def _agro(c, fonte, *extra):
-    return _py("scripts.coletar_agro_google_cloud", "--fonte", fonte,
-               "--base", c.trabalho / "agro" / fonte, "--executar", "--gcs", *extra)
-
-
-def _cepea(c):
-    # CEPEA CC BY-NC: direito_uso=uso_interno_ia (config/fontes.yaml); nunca no modo externo.
-    return [_agro(c, f, "--homologar-cepea", "--bigquery") for f in ("CEPEA_SOJA", "CEPEA_MILHO")]
-
-
-def _imea(c):
-    # IMEA entra em staging (agro_publicacoes_staging); não vira canônico sem homologação.
-    return [_agro(c, "IMEA", "--staging-bigquery")]
 
 
 def _boletim(nome):
@@ -108,18 +88,23 @@ _FONTES_BOLETIM = {
     "b3": ("B3 ajustes DI, etanol e milho -> nivon_observacoes", 5),
     "noticias": ("Notícias RSS Top 8 com sentimento e tags -> nivon_observacoes", 1),
     "clima": ("Previsão de chuva 7/15 dias em 10 municípios de MT (Open-Meteo)", 12),
-    "portos": ("Line-up de exportação Santos e Paranaguá", 12),
+    "portos": ("Line-up de 6 portos por fluxo e produto (oficial + agência)", 12),
     "secex": ("Secex/ComexStat exportação mensal do agro", 24),
     "anp": ("ANP diesel S10/S500 por UF (semanal)", 24),
     "deral": ("DERAL-PR situação das lavouras (semanal)", 24),
     "usda": ("USDA Export Sales, WASDE (PSD) e Crop Progress", 24),
+    "bcb": ("BCB PTAX venda (Olinda) e meta Selic (SGS 432)", 6),
+    "cepea": ("CEPEA soja Paranaguá, milho ESALQ/B3, açúcar cristal e prêmio implícito", 24),
+    "imea": ("IMEA preços Sorriso, pluma, paridade, comercialização e frete de grãos", 24),
+    "conab_boletim": ("Conab levantamento mensal (Brasil/MT) e progresso semanal por UF", 24),
+    "antt_boletim": ("ANTT SIADE: TU mensal Rondonópolis <-> Baixada Santista por produto", 168),
+    "fretes": ("Piso ANTT e pedágio R$/t das 6 rotas (portaria conferida na fonte)", 168),
+    "argentina": ("MAGyP Informe Semanal: avance de siembra/cosecha Argentina", 24),
 }
 
 
-_GATES_AGRO = {"NIVON_AGRO_FONTE_AUTORIZADA": "true", "NIVON_RAW_ARCHIVE_APPROVED": "true",
-               "NIVON_ZERO_COST_BQ_APPROVED": "true"}
-
-
+# selic, cepea e imea legados foram substituídos pelos adaptadores bcb, cepea e imea
+# (mesmas fontes, gravando as séries do catálogo lidas pelo boletim).
 FONTES = {
     # O script só carrega com os dois gates; ficam restritos à fonte ptax no job implantado.
     "ptax": Fonte("ptax", "PTAX BCB -> nivon_core.ptax_quotes (MERGE por quote_id)", _ptax,
@@ -129,18 +114,8 @@ FONTES = {
                            _antt, timedelta(days=7)),
     "conab": Fonte("conab", "CONAB XLSX oficiais -> GCS por SHA + BigQuery só novos", _conab,
                    timedelta(hours=24)),
-    "selic": Fonte("selic", "Meta Selic BCB SGS 432 -> nivon_observacoes (boletim)", _selic,
-                   timedelta(hours=24), env={"NIVON_SGS11_GCP_WRITE_APPROVED": "true",
-                                             "NIVON_RAW_ARCHIVE_APPROVED": "true",
-                                             "NIVON_ZERO_COST_BQ_APPROVED": "true",
-                                             "NIVON_SGS11_EVIDENCIA_USO":
-                                                 "BCB dados abertos SGS, uso proprio com citacao da fonte"}),
     "ana": Fonte("ana", "ANA 4 estações (Itacoatiara, Porto Velho, Itaituba, Santarém) -> nivon_observacoes",
                  _ana, timedelta(hours=24), env={"NIVON_ANA_GCP_WRITE_APPROVED": "true"}),
-    "cepea": Fonte("cepea", "CEPEA soja/milho -> GCS + nivon_observacoes (uso_interno_ia)", _cepea,
-                   timedelta(hours=24), env={**_GATES_AGRO, "NIVON_CEPEA_HOMOLOGACAO_APROVADA": "true"}),
-    "imea": Fonte("imea", "IMEA cotações MT -> GCS + agro_publicacoes_staging", _imea,
-                  timedelta(hours=24), env={**_GATES_AGRO, "NIVON_AGRO_STAGING_BIGQUERY_APPROVED": "true"}),
 }
 FONTES.update({n: Fonte(n, desc, _boletim(n), timedelta(hours=h), env=dict(_GATE_BOLETIM))
                for n, (desc, h) in _FONTES_BOLETIM.items()})

@@ -149,7 +149,7 @@ def ler_entrada_fretes(conteudo: bytes, ref: dict | None = None) -> list[dict]:
             raise ErroReferencia(f"valor inválido em {rota}") from exc
         if valor is not None and valor <= 0:
             raise ErroReferencia(f"frete não positivo em {rota}")
-        out.append({"serie": "fretes.frete_mercado", "entidade": rota, "data_referencia": d,
+        out.append({"serie": "fretes_informados.frete_mercado", "entidade": rota, "data_referencia": d,
                     "valor": valor, "unidade": "R$/t", "classe": "INFORMADO",
                     "direito_uso": "informado_bruno", "informante": (lin["informante"] or "").strip() or None})
     return out

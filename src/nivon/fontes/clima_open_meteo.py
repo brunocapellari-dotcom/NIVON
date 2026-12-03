@@ -18,6 +18,7 @@ from nivon.fontes.base import ErroFonte, Pedido, decimal, obs
 NOME = "clima"
 DATASET = "CLIMA_PREVISAO_MT"
 HOSTS = frozenset({"api.open-meteo.com"})
+SERIES = frozenset({"clima.chuva_7d", "clima.chuva_15d", "clima.dias_secos_7d"})
 SP = ZoneInfo("America/Sao_Paulo")
 # município -> (lat, lon) da sede (IBGE)
 MUNICIPIOS = {

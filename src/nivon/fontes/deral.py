@@ -17,6 +17,7 @@ from nivon.fontes.html_tabelas import chave
 NOME = "deral"
 DATASET = "DERAL_SITUACAO_LAVOURAS_PR"
 HOSTS = frozenset({"www.agricultura.pr.gov.br"})
+SERIES = frozenset({f"deral.{s}" for s in ("plantada", "colhida", "cond_boa", "cond_media", "cond_ruim")})
 URL = "https://www.agricultura.pr.gov.br/system/files/publico/Safras/PC.xls"
 _CULTURA = re.compile(r"^(soja|milho|feijao|trigo)(?:_(\d)a?_safra)?$")
 COLUNAS = {"plantada": "plantada", "colhida": "colhida", "ruim": "cond_ruim", "media": "cond_media",

@@ -17,6 +17,7 @@ from nivon.fontes.base import ErroFonte, Pedido, decimal, obs
 NOME = "b3"
 DATASET = "B3_AJUSTES_FUTUROS"
 HOSTS = frozenset({"cotacao.b3.com.br"})
+SERIES = frozenset({"b3.etanol", "b3.di_futuro", "b3.milho_b3"})
 URL = "https://cotacao.b3.com.br/mds/api/v1/DerivativeQuotation/{a}"
 ATIVOS = {
     "DI1": ("di", "% a.a."),

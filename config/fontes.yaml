@@ -14,7 +14,7 @@
       "situacao": "ativa",
       "coletor": [
         "ptax",
-        "selic"
+        "bcb"
       ],
       "intervalo_h": 6,
       "backfill_desde": "2015-01-01",
@@ -28,7 +28,8 @@
           "unidade": "% a.a.",
           "rotulo": "Selic meta Copom"
         }
-      }
+      },
+      "nota": "PTAX venda (Olinda, boletim de fechamento) e meta Selic (SGS 432, só dias até hoje) pelo adaptador bcb; o coletor ptax segue alimentando nivon_core.ptax_quotes."
     },
     "dolar_fechamento": {
       "nome": "Dólar comercial fechamento 17h (D-1)",
@@ -196,9 +197,13 @@
         "comercializacao": {
           "unidade": "%",
           "rotulo": "Comercialização MT"
+        },
+        "frete_graos": {
+          "unidade": "R$/t",
+          "rotulo": "Frete de grãos IMEA (rota)"
         }
       },
-      "nota": "autorizado por decisão do Bruno em 03/12/2026; termos formais a arquivar"
+      "nota": "autorizado por decisão do Bruno em 03/12/2026; termos formais a arquivar. API pública do app IMEA (api1.imea.com.br). Frete IMEA cobre Sorriso→Rondonópolis/Santos/Paranaguá e Sapezal→Porto Velho; demais rotas IMEA ficam com entidade própria."
     },
     "cepea": {
       "nome": "CEPEA/ESALQ",
@@ -212,23 +217,23 @@
       "segredos": [],
       "series": {
         "soja_paranagua": {
-          "unidade": "R$/sc",
+          "unidade": "R$/sc 60 kg",
           "rotulo": "Soja Paranaguá (CEPEA)"
         },
         "milho_campinas": {
-          "unidade": "R$/sc",
-          "rotulo": "Milho Campinas (CEPEA)"
+          "unidade": "R$/sc 60 kg",
+          "rotulo": "Milho ESALQ/B3 Campinas (CEPEA)"
         },
         "acucar_cristal": {
-          "unidade": "R$/sc",
+          "unidade": "R$/sc 50 kg",
           "rotulo": "Açúcar cristal (CEPEA)"
         },
         "premio_paranagua": {
           "unidade": "US¢/bu",
-          "rotulo": "Prêmio exportação Paranaguá"
+          "rotulo": "Prêmio implícito Paranaguá (CEPEA US$ − CBOT)"
         }
       },
-      "nota": "CC BY-NC 4.0: nunca no modo externo"
+      "nota": "CC BY-NC 4.0: nunca no modo externo. Prêmio = INFERIDO: CEPEA Paranaguá em US$/sc convertido para US¢/bu menos CBOT ZS=F do mesmo dia (prêmio implícito do físico no porto, não cotação FOB)."
     },
     "noticias": {
       "nome": "RSS Notícias Agrícolas, Canal Rural, Agrolink, MAPA",
@@ -309,22 +314,6 @@
         }
       },
       "nota": "Previsão = PROJETADO. Plano gratuito da Open-Meteo é para uso não comercial; distribuição externa paga exige plano comercial."
-    },
-    "rodovias": {
-      "nome": "DNIT / PRF (BR-163, BR-364)",
-      "direito_uso": "aberto_oficial",
-      "situacao": "pendente",
-      "coletor": null,
-      "intervalo_h": 24,
-      "backfill_desde": null,
-      "segredos": [],
-      "series": {
-        "alertas": {
-          "unidade": null,
-          "rotulo": "Interdições e pontos críticos"
-        }
-      },
-      "nota": "Sem fonte oficial estruturada de interdições acessível (DNIT fora do ar em 2026-12; PRF publica só acidentes). Pendente."
     },
     "portos": {
       "nome": "Autoridades portuárias (line-up por fluxo e produto)",
@@ -459,18 +448,16 @@
       }
     },
     "fretes": {
-      "nome": "Fretes rodoviários (Bruno + ANTT + concessionárias)",
-      "direito_uso": "informado_bruno",
-      "situacao": "em_construcao",
-      "coletor": null,
+      "nome": "Fretes rodoviários: piso ANTT e pedágio (R$/t)",
+      "direito_uso": "aberto_oficial",
+      "situacao": "ativa",
+      "coletor": [
+        "fretes"
+      ],
       "intervalo_h": 168,
       "backfill_desde": null,
       "segredos": [],
       "series": {
-        "frete_mercado": {
-          "unidade": "R$/t",
-          "rotulo": "Frete mercado"
-        },
         "piso_antt": {
           "unidade": "R$/t",
           "rotulo": "Piso mínimo ANTT (carreta 6, bitrem 7, rodotrem 9 eixos)"
@@ -478,20 +465,17 @@
         "pedagio_t": {
           "unidade": "R$/t",
           "rotulo": "Pedágio por tonelada (por veículo)"
-        },
-        "pedagio_eixo": {
-          "unidade": "R$/eixo",
-          "rotulo": "Pedágio por eixo"
         }
       },
-      "nota": "frete de mercado R$/t informado pelo Bruno (independe do veículo); piso ANTT e pedágio em R$/t para os 3 veículos de config/fretes_rotas.yaml"
+      "nota": "Piso ANTT calculado com os coeficientes da portaria vigente, conferidos a cada coleta no texto oficial (anttlegis). Pedágio por rota fica None até a tarifa por eixo de cada praça ser cadastrada em config/fretes_rotas.yaml (dados abertos ANTT não publicam tarifa por praça)."
     },
     "conab": {
       "nome": "Conab",
       "direito_uso": "aberto_oficial",
       "situacao": "ativa",
       "coletor": [
-        "conab"
+        "conab",
+        "conab_boletim"
       ],
       "intervalo_h": 24,
       "backfill_desde": "2015-01-01",
@@ -499,13 +483,22 @@
       "series": {
         "progresso_safra": {
           "unidade": "%",
-          "rotulo": "Plantio/colheita Brasil"
+          "rotulo": "Plantio/colheita por UF (Conab)"
         },
         "levantamento": {
-          "unidade": "t",
-          "rotulo": "Levantamento de safra"
+          "unidade": "mil t",
+          "rotulo": "Produção estimada (levantamento Conab)"
+        },
+        "area": {
+          "unidade": "mil ha",
+          "rotulo": "Área estimada (levantamento Conab)"
+        },
+        "produtividade": {
+          "unidade": "kg/ha",
+          "rotulo": "Produtividade estimada (levantamento Conab)"
         }
-      }
+      },
+      "nota": "conab_boletim lê o XLSX do levantamento mensal e a planilha semanal plantio-e-colheita (links descobertos nas páginas-índice); o coletor conab legado segue com o histórico."
     },
     "deral": {
       "nome": "DERAL/SEAB-PR",
@@ -618,27 +611,30 @@
       "nota": "ESR e PSD com chave api.data.gov (agrobr-usda-api-key); Crop Progress com chave NASS QuickStats (nivon-nass-api-key)."
     },
     "argentina": {
-      "nome": "Bolsa de Cereales de Buenos Aires (PAS)",
-      "direito_uso": "autorizado",
-      "situacao": "pendente",
-      "coletor": null,
-      "intervalo_h": 168,
+      "nome": "MAGyP Estimaciones Agrícolas (Informe Semanal oficial)",
+      "direito_uso": "aberto_oficial",
+      "situacao": "ativa",
+      "coletor": [
+        "argentina"
+      ],
+      "intervalo_h": 24,
       "backfill_desde": "2015-01-01",
       "segredos": [],
       "series": {
         "progresso_ar": {
           "unidade": "%",
-          "rotulo": "Plantio/colheita Argentina"
+          "rotulo": "Plantio/colheita Argentina (MAGyP)"
         }
       },
-      "nota": "Bolsa de Cereales responde 403 a coletores identificados; não contornado. Requer autorização/acesso formal."
+      "nota": "Substitui a Bolsa de Cereales (403 a coletores identificados). Avance de siembra/cosecha nacional (TOTAL PAÍS) do PDF semanal do Ministério; entidade = cultura|siembra/cosecha."
     },
     "antt": {
-      "nome": "ANTT (SIADE ferroviário, MDF-e, tarifa-teto)",
+      "nome": "ANTT (SIADE ferroviário)",
       "direito_uso": "aberto_oficial",
       "situacao": "ativa",
       "coletor": [
-        "antt_ferrovia"
+        "antt_ferrovia",
+        "antt_boletim"
       ],
       "intervalo_h": 168,
       "backfill_desde": "2006-01-01",
@@ -646,13 +642,42 @@
       "series": {
         "tu_rondonopolis_santos": {
           "unidade": "t",
-          "rotulo": "TU Rondonópolis→Santos"
-        },
+          "rotulo": "TU ferrovia Rondonópolis ↔ Baixada Santista (por produto)"
+        }
+      },
+      "nota": "antt_boletim soma por mês o CSV Produção Origem Destino (dados.antt.gov.br): exportação Rondonópolis→Baixada Santista (soja, milho, farelo, açúcar) e importação Baixada→Rondonópolis (fertilizantes) e Replan→Rondonópolis (diesel)."
+    },
+    "antt_mdfe": {
+      "nome": "ANTT MDF-e (movimentação rodoviária de cargas)",
+      "direito_uso": "aberto_oficial",
+      "situacao": "pendente",
+      "coletor": null,
+      "intervalo_h": 720,
+      "backfill_desde": null,
+      "segredos": [],
+      "series": {
         "mdfe_mt": {
           "unidade": "t",
           "rotulo": "Fluxo rodoviário MT (MDF-e)"
         }
-      }
+      },
+      "nota": "Só publicado em painel Power BI (sem CSV nos dados abertos). Não usamos a API interna do Power BI. Caminhos: exportação manual mensal do painel para gs://.../entrada/antt_mdfe/ (ingestão em nivon.antt_mdfe_volumes) ou pedido via LAI (Fala.BR) de série mensal por UF."
+    },
+    "fretes_informados": {
+      "nome": "Frete de mercado informado pelo Bruno",
+      "direito_uso": "informado_bruno",
+      "situacao": "em_construcao",
+      "coletor": null,
+      "intervalo_h": 168,
+      "backfill_desde": null,
+      "segredos": [],
+      "series": {
+        "frete_mercado": {
+          "unidade": "R$/t",
+          "rotulo": "Frete mercado"
+        }
+      },
+      "nota": "CSV em gs://nivon-data-raw-2026/entrada/fretes/ (contrato em config/fretes_rotas.yaml). Necessário só para Sorriso→Uberaba e Sinop→Miritituba; as outras 4 rotas têm frete IMEA (imea.frete_graos)."
     }
   },
   "boletim": {
@@ -721,14 +746,6 @@
           "clima.*"
         ]
       },
-      "rodovias": {
-        "dias": [
-          "seg"
-        ],
-        "itens": [
-          "rodovias.*"
-        ]
-      },
       "portos": {
         "dias": [
           "ter"
@@ -764,7 +781,9 @@
           "ter"
         ],
         "itens": [
-          "fretes.*"
+          "fretes.*",
+          "imea.frete_graos",
+          "fretes_informados.frete_mercado"
         ]
       },
       "safra_brasil": {
@@ -773,6 +792,7 @@
         ],
         "itens": [
           "conab.progresso_safra",
+          "conab.levantamento",
           "imea.comercializacao",
           "deral.plantada",
           "deral.colhida",

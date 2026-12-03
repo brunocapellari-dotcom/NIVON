@@ -16,6 +16,7 @@ from nivon.fontes.base import ErroFonte, Pedido, decimal, obs
 NOME = "secex"
 DATASET = "SECEX_COMEXSTAT_EXPORTACAO"
 HOSTS = frozenset({"api-comexstat.mdic.gov.br"})
+SERIES = frozenset({"secex.media_diaria_embarque", "secex.exportacao_t", "secex.exportacao_usd"})
 BASE = "https://api-comexstat.mdic.gov.br"
 PRODUTOS = {
     "12019000": "soja", "10059010": "milho", "23040010": "farelo_soja", "23040090": "farelo_soja",

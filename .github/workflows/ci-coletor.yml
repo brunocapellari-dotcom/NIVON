@@ -39,7 +39,7 @@ jobs:
           set -euo pipefail
           docker build --file infra/google_cloud/Dockerfile.coletor --tag nivon-coletor:ci .
           docker run --rm --network none --entrypoint python nivon-coletor:ci -c \
-            'import nivon.carga.coletor, nivon.carga.registro_fontes, nivon.carga.executar_fonte, nivon.fontes.mercado_yahoo, nivon.fontes.b3_ajustes, nivon.fontes.noticias_rss, nivon.fontes.comexstat, nivon.fontes.anp_lpc, nivon.fontes.lineup_portos, nivon.fontes.clima_open_meteo, nivon.fontes.deral, nivon.fontes.usda, xlrd, pypdf, scripts.ptax_bcb_bigquery_direto, nivon.antt_gcp_pipeline, nivon.conab_incremental, nivon.maritimo_gcp_job, google.cloud.bigquery; print("COLETOR_OFFLINE_IMPORT_OK")'
+            'import nivon.carga.coletor, nivon.carga.registro_fontes, nivon.carga.executar_fonte, nivon.fontes.mercado_yahoo, nivon.fontes.b3_ajustes, nivon.fontes.noticias_rss, nivon.fontes.comexstat, nivon.fontes.anp_lpc, nivon.fontes.lineup_portos, nivon.fontes.clima_open_meteo, nivon.fontes.deral, nivon.fontes.usda, nivon.fontes.bcb, nivon.fontes.cepea, nivon.fontes.imea, nivon.fontes.conab, nivon.fontes.antt_ferrovia, nivon.fontes.fretes, nivon.fontes.argentina, xlrd, pypdf, openpyxl, scripts.ptax_bcb_bigquery_direto, nivon.antt_gcp_pipeline, nivon.conab_incremental, nivon.maritimo_gcp_job, google.cloud.bigquery; print("COLETOR_OFFLINE_IMPORT_OK")'
           test "$(docker run --rm --network none --entrypoint id nivon-coletor:ci -u)" = 65532
           set +e
           docker run --rm --network none nivon-coletor:ci

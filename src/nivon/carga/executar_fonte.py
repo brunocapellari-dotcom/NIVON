@@ -32,6 +32,13 @@ ADAPTADORES = {
     "portos": "nivon.fontes.lineup_portos",
     "usda": "nivon.fontes.usda",
     "deral": "nivon.fontes.deral",
+    "bcb": "nivon.fontes.bcb",
+    "cepea": "nivon.fontes.cepea",
+    "imea": "nivon.fontes.imea",
+    "conab_boletim": "nivon.fontes.conab",
+    "antt_boletim": "nivon.fontes.antt_ferrovia",
+    "fretes": "nivon.fontes.fretes",
+    "argentina": "nivon.fontes.argentina",
 }
 
 
@@ -41,6 +48,7 @@ def adaptador(nome: str):
     return importlib.import_module(ADAPTADORES[nome])
 
 
+MAX_PEDIDOS = 200
 _PARAMS_SECRETOS = {"key", "api_key", "apikey", "token", "access_token"}
 
 
@@ -64,13 +72,22 @@ def coletar(mod, *, agora: datetime, env=None, abridor=None, espera=None) -> dic
     if not pedidos:
         raise ErroFonte("adaptador sem pedidos para hoje")
     extra = {} if espera is None else {"espera": espera}
-    for p in pedidos:
+    fila, total = list(pedidos), len(pedidos)
+    while fila:
+        p = fila.pop(0)
         try:
             raw, mime = baixar(p, mod.HOSTS, abridor=abridor, **extra)
             respostas.append({"chave": p.chave, "url": url_publica(p.url), "mime": mime,
                               "sha256": hashlib.sha256(raw).hexdigest(),
                               "base64": base64.b64encode(raw).decode()})
             registros.extend(mod.normalizar(p, raw, agora))
+            # Página-índice -> arquivo da edição atual (link muda a cada publicação).
+            # Os novos pedidos passam pelo mesmo `baixar` (HTTPS e HOSTS do adaptador).
+            novos = list(mod.seguintes(p, raw, agora)) if hasattr(mod, "seguintes") else []
+            if total + len(novos) > MAX_PEDIDOS:
+                raise ErroFonte(f"pedidos derivados acima do limite ({MAX_PEDIDOS})")
+            fila.extend(novos)
+            total += len(novos)
         except ErroFonte as exc:
             if exc.codigo == 404 and p.contexto.get("opcional"):
                 continue  # ex.: contrato futuro já vencido; ausência esperada, não falha
@@ -80,7 +97,7 @@ def coletar(mod, *, agora: datetime, env=None, abridor=None, espera=None) -> dic
     if hasattr(mod, "consolidar"):
         registros = mod.consolidar(registros, agora)
     return {"respostas": respostas, "registros": registros, "falhas": falhas,
-            "pedidos": len(pedidos)}
+            "pedidos": total}
 
 
 def executar(nome: str, *, base, projeto, dataset, bucket, agora=None, env=None,

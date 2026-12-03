@@ -156,9 +156,9 @@ class ChaveNuncaNoRaw(unittest.TestCase):
         c = coletar(Mod, agora=AGORA, env={"NIVON_NASS_API_KEY": "SEGREDO123"}, abridor=Abridor())
         self.assertNotIn("SEGREDO123", json.dumps(c["respostas"]))
 
-    def test_adaptadores_sem_fonte_inacessivel(self):
-        self.assertNotIn("argentina", ADAPTADORES)
+    def test_rodovias_fora_e_argentina_pelo_magyp(self):
         self.assertNotIn("rodovias", ADAPTADORES)
+        self.assertEqual(ADAPTADORES["argentina"], "nivon.fontes.argentina")  # MAGyP, não Bolsa de Cereales
 
 
 if __name__ == "__main__":

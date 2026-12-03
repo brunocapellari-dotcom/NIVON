@@ -30,17 +30,18 @@ class Runner:
         return subprocess.CompletedProcess(cmd, 0)
 
 
+BOLETIM = ("mercado", "b3", "noticias", "clima", "portos", "secex", "anp", "deral", "usda", "bcb", "cepea", "imea", "conab_boletim", "antt_boletim", "fretes", "argentina")
+
+
 class Fontes(unittest.TestCase):
     def test_fontes_do_coletor(self):
-        self.assertEqual(set(FONTES), {"ptax", "antt_ferrovia", "conab", "selic", "ana", "cepea", "imea",
-                                       "mercado", "b3", "noticias", "clima", "portos", "secex", "anp",
-                                       "deral", "usda"})
+        self.assertEqual(set(FONTES), {"ptax", "antt_ferrovia", "conab", "ana", *BOLETIM})
 
-    def test_selic_meta_432_isolada_em_pasta_propria(self):
-        cmd = FONTES["selic"].etapas(CTX)[0]
-        self.assertEqual(cmd[2], "nivon.sgs11_gcp")
-        self.assertEqual(cmd[cmd.index("--serie") + 1], "432")
-        self.assertIn("--executar", cmd)
+    def test_legados_substituidos_pelos_adaptadores(self):
+        # selic/cepea/imea legados deram lugar aos adaptadores bcb/cepea/imea (séries do catálogo)
+        self.assertNotIn("selic", FONTES)
+        for n in ("cepea", "imea"):
+            self.assertEqual(FONTES[n].etapas(CTX)[0][2], "nivon.carga.executar_fonte")
 
     def test_modulos_existem_no_repositorio(self):
         for f in FONTES.values():
@@ -81,7 +82,7 @@ class Fontes(unittest.TestCase):
     def test_gates_de_carga_so_na_ptax(self):
         gates = {"NIVON_GCP_WRITE_APPROVED": "true", "NIVON_GCP_COST_REVIEWED": "true"}
         self.assertEqual(FONTES["ptax"].env, gates)
-        for nome in ("antt_ferrovia", "conab", "selic", "ana", "cepea", "imea"):
+        for nome in ("antt_ferrovia", "conab", "ana", *BOLETIM):
             self.assertFalse(set(gates) & set(FONTES[nome].env), nome)
 
 
@@ -99,15 +100,11 @@ class Execucao(unittest.TestCase):
         out = executar_fonte(FONTES["ptax"], CTX, runner=lento)
         self.assertEqual((out["status"], out["codigo_saida"]), ("FALHA", 124))
 
-    def test_env_e_etapas_agro(self):
+    def test_env_do_adaptador_so_tem_o_gate_do_boletim(self):
         r = Runner()
         executar_fonte(FONTES["imea"], CTX, runner=r)
-        self.assertEqual(r.cmds[0][1]["NIVON_AGRO_STAGING_BIGQUERY_APPROVED"], "true")
-        self.assertNotIn("NIVON_CEPEA_HOMOLOGACAO_APROVADA", r.cmds[0][1])
-        self.assertIn("--staging-bigquery", r.cmds[0][0])
-        cepea = FONTES["cepea"].etapas(CTX)
-        self.assertEqual([c[c.index("--fonte") + 1] for c in cepea], ["CEPEA_SOJA", "CEPEA_MILHO"])
-        self.assertTrue(all("--homologar-cepea" in c and "--bigquery" in c for c in cepea))
+        self.assertEqual(r.cmds[0][1]["NIVON_FONTES_BOLETIM_WRITE_APPROVED"], "true")
+        self.assertNotIn("NIVON_AGRO_STAGING_BIGQUERY_APPROVED", r.cmds[0][1])
 
 
 AGORA = datetime(2026, 10, 28, 17, 15, tzinfo=timezone.utc)
@@ -169,11 +166,9 @@ class Main(unittest.TestCase):
                    "imea": AGORA - timedelta(hours=2),                # não vencida
                    "conab": AGORA - timedelta(hours=23),              # não vencida
                    "antt_ferrovia": AGORA - timedelta(days=8),        # vencida
-                   "selic": AGORA - timedelta(hours=1),               # não vencida
                    "ana": AGORA - timedelta(hours=1),                 # não vencida
                    "cepea": AGORA - timedelta(hours=1)}               # não vencida
-        ultimas.update({n: AGORA for n in ("mercado", "b3", "noticias", "clima", "portos", "secex",
-                                           "anp", "deral", "usda")})  # acabaram de rodar
+        ultimas.update({n: AGORA for n in BOLETIM if n not in ultimas})  # acabaram de rodar
         r = Runner()
         self.assertEqual(self.rodar([], runner=r, consultar=lambda p: ultimas), 0)
         self.assertEqual([x["fonte"] for x in self.registros[0][0]], ["ptax", "antt_ferrovia"])
@@ -203,14 +198,16 @@ class Vencimento(unittest.TestCase):
         self.assertEqual({n: f.intervalo for n, f in FONTES.items()},
                          {"ptax": timedelta(hours=6), "imea": timedelta(hours=24), "cepea": timedelta(hours=24),
                           "conab": timedelta(hours=24), "antt_ferrovia": timedelta(days=7),
-                          "selic": timedelta(hours=24), "ana": timedelta(hours=24),
+                          "ana": timedelta(hours=24), "bcb": timedelta(hours=6),
+                          "conab_boletim": timedelta(hours=24), "antt_boletim": timedelta(days=7),
+                          "fretes": timedelta(days=7), "argentina": timedelta(hours=24),
                           "mercado": timedelta(hours=5), "b3": timedelta(hours=5), "noticias": timedelta(hours=1),
                           "clima": timedelta(hours=12), "portos": timedelta(hours=12),
                           "secex": timedelta(hours=24), "anp": timedelta(hours=24),
                           "deral": timedelta(hours=24), "usda": timedelta(hours=24)})
 
     def test_fontes_do_boletim_usam_executor_com_gate(self):
-        for n in ("mercado", "b3", "noticias", "clima", "portos", "secex", "anp", "deral", "usda"):
+        for n in BOLETIM:
             cmd = FONTES[n].etapas(CTX)[0]
             self.assertEqual(cmd[2:5], ["nivon.carga.executar_fonte", "--fonte", n])
             self.assertEqual(cmd[-1], "--executar")

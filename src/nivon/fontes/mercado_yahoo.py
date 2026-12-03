@@ -32,6 +32,9 @@ CONTRATOS = {
     "algodao": ("ice", "CT", "NYB", "HKNVZ", "US¢/lb"),
     "acucar": ("ice", "SB", "NYB", "HKNV", "US¢/lb"),
 }
+# Séries do catálogo (config/fontes.yaml) gravadas por este adaptador; conferidas em tests/test_cobertura_boletim.py.
+SERIES = frozenset({f"{f}.{p}_c{n}" for p, (f, *_r) in CONTRATOS.items() for n in (1, 2)}
+                   | {"brent.brent_c1", "dolar_fechamento.usd_brl_17h"})
 
 
 def proximos_vencimentos(hoje: date, listados: str, n: int = 3) -> list[tuple[str, int]]:

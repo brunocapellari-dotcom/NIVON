@@ -16,6 +16,7 @@ from nivon.fontes.base import ErroFonte, Pedido, decimal, obs
 NOME = "anp"
 DATASET = "ANP_LPC_DIESEL_UF"
 HOSTS = frozenset({"www.gov.br"})
+SERIES = frozenset({"anp.diesel_s10", "anp.diesel_s500"})
 URL = ("https://www.gov.br/anp/pt-br/centrais-de-conteudo/dados-abertos/arquivos/shpc/qus/"
        "ultimas-4-semanas-diesel-gnv.csv")
 UFS = ("MT", "PA", "RO", "MS", "GO", "MG", "SP", "PR")
