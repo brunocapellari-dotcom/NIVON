@@ -1,37 +1,52 @@
 {
-  "versao": 3,
+  "versao": 4,
   "_doc": "6 rotas do boletim. Frete de mercado: R$/t informado pelo Bruno (classe INFORMADO), independe do veículo. Piso ANTT e pedágio: calculados em R$/t para os 3 veículos de granel, a partir da tabela oficial ANTT vigente (coeficientes por nº de eixos), da distância e da tarifa por eixo das concessionárias. Campos NULL = pendentes; nunca estimados.",
   "piso_antt": {
-    "resolucao": null,
-    "url": null,
-    "data_documento": null,
+    "resolucao": "Portaria SUROC/ANTT nº 22, de 28/09/2026 (Anexo II da Resolução ANTT nº 5.867/2020), Tabela A, carga lotação",
+    "url": "https://anttlegis.antt.gov.br/action/ActionDatalegis.php?acao=abrirTextoAto&tipo=POR&numeroAto=00000022&seqAto=000&valorAno=2026&orgao=SUROC%2FANTT%2FMT&cod_modulo=623&cod_menu=9230",
+    "data_documento": "2026-09-28",
     "tipo_carga": "granel_solido",
-    "nota": "coeficientes CCD (R$/km) e CC (R$) da tabela oficial ANTT vigente, por nº de eixos. R$/t usa a carga líquida usual (caçamba ou graneleiro), nunca o PBTC."
+    "nota": "coeficientes CCD (R$/km) e CC (R$) da tabela oficial ANTT vigente, por nº de eixos. R$/t usa a carga líquida usual (caçamba ou graneleiro), nunca o PBTC.",
+    "vigencia_desde": "2026-09-30",
+    "diesel_referencia_rs_l": 7.33,
+    "conferido_em": "2026-12-03"
   },
   "veiculos_antt": {
     "carreta_6_eixos": {
       "rotulo": "Carreta 6 eixos",
       "eixos": 6,
-      "pbtc_t": null,
+      "pbtc_t": 48.5,
       "capacidade_liquida_t": {
-        "cacamba": null,
-        "graneleiro": null
+        "cacamba": 30.5,
+        "graneleiro": 32.5
       },
-      "fonte_capacidade": null,
-      "ccd_rs_km": null,
-      "cc_rs": null
+      "fonte_capacidade": {
+        "fonte": "graneleiro: carga útil ~32,5 t do conjunto 3S3 (TranspNet, 15/06/2026; referência de mercado, não oficial); caçamba: graneleiro − 2 t, mesma diferença informada pelo Bruno no rodotrem",
+        "url": "https://www.transp.net/blog/posts/carreta-ls-frete-granel-custo-tonelada/",
+        "data": "2026-12-03",
+        "classe": "ESTIMADO",
+        "nota": "PBTC 48,5 t (3S3)"
+      },
+      "ccd_rs_km": 7.5641,
+      "cc_rs": 680.01
     },
     "bitrem_7_eixos": {
       "rotulo": "Bitrem 7 eixos",
       "eixos": 7,
-      "pbtc_t": null,
+      "pbtc_t": 57,
       "capacidade_liquida_t": {
-        "cacamba": null,
-        "graneleiro": null
+        "cacamba": 35,
+        "graneleiro": 37
       },
-      "fonte_capacidade": null,
-      "ccd_rs_km": null,
-      "cc_rs": null
+      "fonte_capacidade": {
+        "fonte": "graneleiro: ANTT, Painel de Movimentação de Soja e Milho (premissa: bitrem 7 eixos com capacidade média de 37 t); caçamba: graneleiro − 2 t, mesma diferença informada pelo Bruno no rodotrem",
+        "url": "https://www.gov.br/antt/pt-br/assuntos/cargas/dadostrc/2PainelMovimentacaoSojaMilho.pdf",
+        "data": "2026-12-03",
+        "classe": "ESTIMADO",
+        "nota": "PBTC 57 t (bitrem 7 eixos, sem AET)"
+      },
+      "ccd_rs_km": 8.2316,
+      "cc_rs": 820.34
     },
     "rodotrem_9_eixos": {
       "rotulo": "Rodotrem 9 eixos",
@@ -44,10 +59,11 @@
       "fonte_capacidade": {
         "fonte": "informado_bruno",
         "data": "2026-12-03",
-        "nota": "carga líquida usual praticada pelo carregador, não o PBTC"
+        "nota": "carga líquida usual praticada pelo carregador, não o PBTC",
+        "classe": "INFORMADO"
       },
-      "ccd_rs_km": null,
-      "cc_rs": null
+      "ccd_rs_km": 9.4318,
+      "cc_rs": 908.91
     }
   },
   "entrada_fretes": {
@@ -63,42 +79,78 @@
     "sorriso_rondonopolis": {
       "origem": "Sorriso/MT",
       "destino": "Rondonópolis/MT",
-      "distancia_km": null,
+      "distancia_km": 612,
+      "fonte_distancia": {
+        "fonte": "rota rodoviária OSRM/OpenStreetMap (ODbL), centro a centro das cidades",
+        "url": "https://router.project-osrm.org",
+        "data": "2026-12-03",
+        "classe": "ESTIMADO"
+      },
       "pedagio_rs_eixo": null,
       "fonte_pedagio": null
     },
     "sorriso_santos": {
       "origem": "Sorriso/MT",
       "destino": "Santos/SP",
-      "distancia_km": null,
+      "distancia_km": 2006,
+      "fonte_distancia": {
+        "fonte": "rota rodoviária OSRM/OpenStreetMap (ODbL), centro a centro das cidades",
+        "url": "https://router.project-osrm.org",
+        "data": "2026-12-03",
+        "classe": "ESTIMADO"
+      },
       "pedagio_rs_eixo": null,
       "fonte_pedagio": null
     },
     "sorriso_paranagua": {
       "origem": "Sorriso/MT",
       "destino": "Paranaguá/PR",
-      "distancia_km": null,
+      "distancia_km": 2186,
+      "fonte_distancia": {
+        "fonte": "rota rodoviária OSRM/OpenStreetMap (ODbL), centro a centro das cidades",
+        "url": "https://router.project-osrm.org",
+        "data": "2026-12-03",
+        "classe": "ESTIMADO"
+      },
       "pedagio_rs_eixo": null,
       "fonte_pedagio": null
     },
     "sorriso_uberaba": {
       "origem": "Sorriso/MT",
       "destino": "Uberaba/MG",
-      "distancia_km": null,
+      "distancia_km": 1552,
+      "fonte_distancia": {
+        "fonte": "rota rodoviária OSRM/OpenStreetMap (ODbL), centro a centro das cidades",
+        "url": "https://router.project-osrm.org",
+        "data": "2026-12-03",
+        "classe": "ESTIMADO"
+      },
       "pedagio_rs_eixo": null,
       "fonte_pedagio": null
     },
     "sinop_miritituba": {
       "origem": "Sinop/MT",
       "destino": "Miritituba/PA",
-      "distancia_km": null,
+      "distancia_km": 969,
+      "fonte_distancia": {
+        "fonte": "rota rodoviária OSRM/OpenStreetMap (ODbL), centro a centro das cidades",
+        "url": "https://router.project-osrm.org",
+        "data": "2026-12-03",
+        "classe": "ESTIMADO"
+      },
       "pedagio_rs_eixo": null,
       "fonte_pedagio": null
     },
     "sapezal_porto_velho": {
       "origem": "Sapezal/MT",
       "destino": "Porto Velho/RO",
-      "distancia_km": null,
+      "distancia_km": 949,
+      "fonte_distancia": {
+        "fonte": "rota rodoviária OSRM/OpenStreetMap (ODbL), centro a centro das cidades",
+        "url": "https://router.project-osrm.org",
+        "data": "2026-12-03",
+        "classe": "ESTIMADO"
+      },
       "pedagio_rs_eixo": null,
       "fonte_pedagio": null
     }

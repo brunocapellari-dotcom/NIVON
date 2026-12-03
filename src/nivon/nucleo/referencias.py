@@ -49,15 +49,32 @@ def fretes(caminho=FRETES) -> dict:
         if set(v["capacidade_liquida_t"]) != set(CARROCERIAS):
             raise ErroReferencia(f"{nome}: capacidade por carroceria deve ter {CARROCERIAS}")
         caps = [c for c in v["capacidade_liquida_t"].values() if c is not None]
-        if caps and not (v["fonte_capacidade"] and v["fonte_capacidade"].get("fonte")
-                         and v["fonte_capacidade"].get("data")):
-            raise ErroReferencia(f"{nome}: capacidade sem fonte e data")
+        if caps and not _fonte_ok(v["fonte_capacidade"]):
+            raise ErroReferencia(f"{nome}: capacidade sem fonte, data e classe")
         if v["pbtc_t"] is not None and any(c >= v["pbtc_t"] for c in caps):
             raise ErroReferencia(f"{nome}: carga líquida não pode igualar ou passar o PBTC")
         if (v["ccd_rs_km"] is not None or v["cc_rs"] is not None) and not (
                 p["resolucao"] and p["url"] and p["data_documento"]):
             raise ErroReferencia("coeficientes ANTT sem resolução, URL e data")
+    for rid, r in d["rotas"].items():
+        if r["distancia_km"] is not None and not _fonte_ok(r.get("fonte_distancia")):
+            raise ErroReferencia(f"{rid}: distância sem fonte, data e classe")
+        if r["pedagio_rs_eixo"] is not None and not _fonte_ok(r.get("fonte_pedagio")):
+            raise ErroReferencia(f"{rid}: pedágio sem fonte, data e classe")
     return d
+
+
+CLASSES = ("OBSERVADO", "INFORMADO", "ESTIMADO")
+
+
+def _fonte_ok(f) -> bool:
+    return bool(isinstance(f, dict) and f.get("fonte") and f.get("data") and f.get("classe") in CLASSES)
+
+
+def _classe(*fontes) -> str:
+    """Classe do resultado = a mais fraca entre os insumos (ESTIMADO > INFORMADO > OBSERVADO)."""
+    cls = [f["classe"] for f in fontes if f]
+    return max(cls, key=CLASSES.index) if cls else "OBSERVADO"
 
 
 def _dec(x):
@@ -94,11 +111,17 @@ def pedagio_rs_t(rota_id: str, veiculo: str, carroceria: str, ref: dict | None =
 
 
 def custos_rota(rota_id: str, ref: dict | None = None) -> dict[str, dict]:
-    """Piso ANTT e pedágio em R$/t por veículo e carroceria."""
+    """Piso ANTT e pedágio em R$/t por veículo e carroceria, com a classe de cada número."""
     ref = ref or fretes()
-    return {v: {c: {"piso_antt_rs_t": piso_antt_rs_t(rota_id, v, c, ref),
-                    "pedagio_rs_t": pedagio_rs_t(rota_id, v, c, ref)} for c in CARROCERIAS}
-            for v in sorted(VEICULOS)}
+    r = ref["rotas"][rota_id]
+    out = {}
+    for v in sorted(VEICULOS):
+        cap = ref["veiculos_antt"][v]["fonte_capacidade"]
+        out[v] = {c: {"piso_antt_rs_t": piso_antt_rs_t(rota_id, v, c, ref),
+                      "classe_piso": _classe(cap, r.get("fonte_distancia")),
+                      "pedagio_rs_t": pedagio_rs_t(rota_id, v, c, ref),
+                      "classe_pedagio": _classe(cap, r.get("fonte_pedagio"))} for c in CARROCERIAS}
+    return out
 
 
 def ler_entrada_fretes(conteudo: bytes, ref: dict | None = None) -> list[dict]:

@@ -37,12 +37,24 @@ class Fretes(unittest.TestCase):
         v = r.fretes()["veiculos_antt"]["rodotrem_9_eixos"]
         self.assertEqual((v["pbtc_t"], v["capacidade_liquida_t"]), (74, {"cacamba": 47, "graneleiro": 49}))
         self.assertEqual(v["fonte_capacidade"]["fonte"], "informado_bruno")
-        self.assertIsNone(r.fretes()["veiculos_antt"]["bitrem_7_eixos"]["capacidade_liquida_t"]["cacamba"])
+        self.assertEqual(v["fonte_capacidade"]["classe"], "INFORMADO")
 
-    def test_piso_none_sem_insumo_oficial_e_calculo_com_insumos(self):
-        self.assertIsNone(r.piso_antt_rs_t("sorriso_santos", "rodotrem_9_eixos", "graneleiro"))
-        self.assertEqual(r.custos_rota("sorriso_santos")["bitrem_7_eixos"]["cacamba"],
-                         {"piso_antt_rs_t": None, "pedagio_rs_t": None})
+    def test_coeficientes_portaria_suroc_22_2026(self):
+        ref = r.fretes()
+        self.assertIn("SUROC/ANTT nº 22", ref["piso_antt"]["resolucao"])
+        self.assertEqual({k: (x["ccd_rs_km"], x["cc_rs"]) for k, x in ref["veiculos_antt"].items()},
+                         {"carreta_6_eixos": (7.5641, 680.01), "bitrem_7_eixos": (8.2316, 820.34),
+                          "rodotrem_9_eixos": (9.4318, 908.91)})
+
+    def test_piso_real_e_pedagio_pendente(self):
+        # (9,4318 × 2006 + 908,91) / 49 = 404,68 ; / 47 = 421,90
+        self.assertEqual(r.piso_antt_rs_t("sorriso_santos", "rodotrem_9_eixos", "graneleiro"), Decimal("404.68"))
+        self.assertEqual(r.piso_antt_rs_t("sorriso_santos", "rodotrem_9_eixos", "cacamba"), Decimal("421.90"))
+        c = r.custos_rota("sorriso_santos")["rodotrem_9_eixos"]["graneleiro"]
+        self.assertEqual(c["classe_piso"], "ESTIMADO")  # distância OSRM é estimada
+        self.assertIsNone(c["pedagio_rs_t"])
+
+    def test_calculo_com_insumos(self):
         ref = r.fretes()
         ref["rotas"]["sorriso_santos"].update(distancia_km=2000, pedagio_rs_eixo=100)
         ref["veiculos_antt"]["rodotrem_9_eixos"].update(ccd_rs_km=7.5, cc_rs=500)
@@ -50,6 +62,7 @@ class Fretes(unittest.TestCase):
         self.assertEqual(r.piso_antt_rs_t("sorriso_santos", "rodotrem_9_eixos", "graneleiro", ref), Decimal("316.33"))
         self.assertEqual(r.piso_antt_rs_t("sorriso_santos", "rodotrem_9_eixos", "cacamba", ref), Decimal("329.79"))
         self.assertEqual(r.pedagio_rs_t("sorriso_santos", "rodotrem_9_eixos", "graneleiro", ref), Decimal("18.37"))
+        ref["rotas"]["sorriso_santos"]["distancia_km"] = None
         self.assertIsNone(r.piso_antt_rs_t("sorriso_santos", "bitrem_7_eixos", "graneleiro", ref))
         with self.assertRaises(r.ErroReferencia):
             r.piso_antt_rs_t("sorriso_santos", "rodotrem_9_eixos", "sider", ref)
@@ -57,8 +70,10 @@ class Fretes(unittest.TestCase):
     def test_coeficiente_sem_resolucao_recusado(self):
         import json, tempfile
         d = r.fretes()
-        for mudar in (lambda d: d["veiculos_antt"]["bitrem_7_eixos"].update(ccd_rs_km=6.0),
-                      lambda d: d["veiculos_antt"]["bitrem_7_eixos"]["capacidade_liquida_t"].update(cacamba=37),
+        for mudar in (lambda d: d["piso_antt"].update(url=None),
+                      lambda d: d["veiculos_antt"]["bitrem_7_eixos"]["fonte_capacidade"].update(classe=None),
+                      lambda d: d["rotas"]["sorriso_santos"].update(fonte_distancia=None),
+                      lambda d: d["rotas"]["sorriso_santos"].update(pedagio_rs_eixo=50),
                       lambda d: d["veiculos_antt"]["rodotrem_9_eixos"]["capacidade_liquida_t"].update(graneleiro=74)):
             d = r.fretes()
             mudar(d)
