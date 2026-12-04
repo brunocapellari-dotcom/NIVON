@@ -365,17 +365,21 @@
       "backfill_desde": "2015-01-01",
       "segredos": [],
       "series": {
+        "acum_7d": {
+          "unidade": "mm",
+          "rotulo": "Acumulado 7 dias (mm)"
+        },
+        "acum_15d": {
+          "unidade": "mm",
+          "rotulo": "Acumulado 15 dias (mm)"
+        },
         "chuva_7d": {
           "unidade": "mm",
-          "rotulo": "Chuva acumulada 7 dias"
+          "rotulo": "Próximos 7 dias (mm)"
         },
-        "chuva_15d": {
-          "unidade": "mm",
-          "rotulo": "Chuva acumulada 15 dias"
-        },
-        "dias_secos_7d": {
-          "unidade": "dias",
-          "rotulo": "Dias secos (<2 mm) nos próximos 7 dias (janela operacional)"
+        "umidade_solo": {
+          "unidade": "%",
+          "rotulo": "Umidade do solo (% volume, 9–27 cm)"
         }
       },
       "nota": "Previsão = PROJETADO. Plano gratuito da Open-Meteo é para uso não comercial; distribuição externa paga exige plano comercial."
@@ -393,15 +397,27 @@
       "series": {
         "navios": {
           "unidade": "navios",
-          "rotulo": "Navios na fila (não atracados), por porto/fluxo/produto"
+          "rotulo": "Navios na fila (não atracados), por porto/fluxo/produto",
+          "entidades": [
+            "paranagua|",
+            "santos|"
+          ]
         },
         "tonelagem": {
           "unidade": "t",
-          "rotulo": "Toneladas previstas na fila, por porto/fluxo/produto"
+          "rotulo": "Toneladas previstas na fila, por porto/fluxo/produto",
+          "entidades": [
+            "paranagua|",
+            "santos|"
+          ]
         },
         "espera_media": {
           "unidade": "dias",
-          "rotulo": "Espera média desde a chegada, por porto/fluxo/produto"
+          "rotulo": "Espera média desde a chegada, por porto/fluxo/produto",
+          "entidades": [
+            "paranagua|",
+            "santos|"
+          ]
         },
         "consulta_disponivel": {
           "unidade": "0/1",
@@ -570,7 +586,12 @@
       "series": {
         "progresso_safra": {
           "unidade": "%",
-          "rotulo": "Plantio/colheita por UF (Conab)"
+          "rotulo": "Plantio/colheita por UF (Conab)",
+          "entidades": [
+            "soja|",
+            "milho",
+            "algodao|"
+          ]
         },
         "levantamento": {
           "unidade": "mil t",
@@ -710,7 +731,13 @@
       "series": {
         "progresso_ar": {
           "unidade": "%",
-          "rotulo": "avanço de plantio e colheita (% da área, total país)"
+          "rotulo": "avanço de plantio e colheita (% da área, total país)",
+          "entidades": [
+            "algodao|",
+            "soja|",
+            "milho|",
+            "trigo|"
+          ]
         }
       },
       "nota": "Substitui a Bolsa de Cereales (403 a coletores identificados). Avance de siembra/cosecha nacional (TOTAL PAÍS) do PDF semanal do Ministério; entidade = cultura|siembra/cosecha."
@@ -730,9 +757,13 @@
         "tu_rondonopolis_santos": {
           "unidade": "t",
           "rotulo": "TU ferrovia Rondonópolis ↔ Baixada Santista (por produto)"
+        },
+        "tu_terminal": {
+          "unidade": "t",
+          "rotulo": "Volume ferroviário de grãos por terminal de origem (TU/mês)"
         }
       },
-      "nota": "antt_boletim soma por mês o CSV Produção Origem Destino (dados.antt.gov.br): exportação Rondonópolis→Baixada Santista (soja, milho, farelo, açúcar) e importação Baixada→Rondonópolis (fertilizantes) e Replan→Rondonópolis (diesel)."
+      "nota": "antt_boletim soma por mês o CSV Produção Origem Destino (dados.antt.gov.br): exportação Rondonópolis→Baixada Santista (soja, milho, farelo, açúcar) e importação Baixada→Rondonópolis (fertilizantes) e Replan→Rondonópolis (diesel). 04/12/2026: TU mensal de grãos/açúcar por terminal de origem (Rondonópolis, Alto Araguaia, Itiquira, Dom Aquino, Uberaba, Araguari, Rio Verde, São Simão, Porto Nacional, Palmeirante, Porto Franco), pedido do Bruno."
     },
     "antt_mdfe": {
       "nome": "ANTT MDF-e (movimentação rodoviária de cargas)",
@@ -830,7 +861,10 @@
           "qui"
         ],
         "itens": [
-          "clima.*"
+          "clima.acum_7d",
+          "clima.acum_15d",
+          "clima.chuva_7d",
+          "clima.umidade_solo"
         ]
       },
       "portos": {
@@ -840,10 +874,7 @@
         "itens": [
           "portos.navios",
           "portos.tonelagem",
-          "portos.espera_media",
-          "portos_agencia.navios",
-          "portos_agencia.tonelagem",
-          "portos_agencia.espera_media"
+          "portos.espera_media"
         ]
       },
       "exportacao": {
@@ -865,27 +896,12 @@
           "anp.*"
         ]
       },
-      "fretes": {
-        "dias": [
-          "ter"
-        ],
-        "itens": [
-          "fretes.*",
-          "imea.frete_graos",
-          "fretes_informados.frete_mercado"
-        ]
-      },
       "safra_brasil": {
         "dias": [
           "qua"
         ],
         "itens": [
-          "conab.progresso_safra",
-          "conab.levantamento",
-          "imea.comercializacao",
-          "deral.plantada",
-          "deral.colhida",
-          "deral.cond_boa"
+          "conab.progresso_safra"
         ]
       },
       "safra_eua_argentina": {
@@ -905,12 +921,10 @@
       "dia": 15,
       "regra": "dia 15 ou 1º dia útil após o levantamento Conab, o que vier depois",
       "itens": [
-        "imea.comercializacao",
-        "usda.wasde_*",
         "conab.levantamento",
-        "secex.media_diaria_embarque",
-        "anp.diesel_s10",
-        "antt.*"
+        "usda.wasde_*",
+        "imea.comercializacao",
+        "antt.tu_terminal"
       ]
     }
   }

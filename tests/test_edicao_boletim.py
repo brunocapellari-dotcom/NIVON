@@ -140,3 +140,59 @@ class Artefatos(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Tabelas(unittest.TestCase):
+    """Formato pedido pelo Bruno (04/12): uma linha por cidade / produto / UF, sem grupos poluídos."""
+    D = date(2026, 12, 7)
+
+    def montar(self, obs, modulo):
+        from nivon.terminal import boletim
+        itens = boletim.montar(self.D, obs, fontes_ok_hoje={"clima", "portos", "conab", "argentina", "antt"},
+                               modo="interno", modulos=[modulo])
+        return e.render_html(itens, self.D, repeticao=False, gerado_em=AGORA)
+
+    def test_clima_uma_linha_por_cidade_com_nome_bonito(self):
+        obs = [o(f"clima.{s}", self.D, v, "campo_novo_do_parecis", nome="Campo Novo do Parecis")
+               for s, v in (("acum_7d", "36.4"), ("acum_15d", "75"), ("chuva_7d", "46"), ("umidade_solo", "34.2"))]
+        html = self.montar(obs, "clima")
+        self.assertIn("<tr><td>Campo Novo do Parecis</td><td class='v'>36</td><td class='v'>75</td>"
+                      "<td class='v'>46</td><td class='v'>34%</td></tr>", html)
+        self.assertNotIn("campo_novo", html)
+
+    def test_portos_paranagua_santos_e_total_ponderado(self):
+        obs = []
+        for porto, n, t, esp, cheg in (("paranagua", 2, 100, "10", 2), ("santos", 1, 50, "40", 1),
+                                       ("itaqui", 9, 999, "1", 9)):
+            ent = f"{porto}|exportacao|soja"
+            obs += [o("portos.navios", self.D, n, ent, navios_chegados=cheg), o("portos.tonelagem", self.D, t, ent),
+                    o("portos.espera_media", self.D, esp, ent, navios_chegados=cheg)]
+        html = self.montar(obs, "portos")
+        self.assertIn("PARANAGUÁ".lower(), html.lower())
+        self.assertNotIn("itaqui", html.lower())  # recorte: só Paranaguá e Santos
+        # total: 3 navios, 150 t, espera ponderada (10*2 + 40*1)/3 = 20
+        self.assertIn("<tr><td>Soja</td><td class='v'>3</td><td class='v'>150 t</td><td class='v'>20,0 dias</td></tr>",
+                      html)
+
+    def test_conab_so_soja_milho_algodao_e_grupo_incompleto_omitido(self):
+        ref = date(2026, 11, 27)
+        obs = [o("conab.progresso_safra", ref, "90", "soja|semeadura|mato_grosso", semana_anterior="80"),
+               o("conab.progresso_safra", ref, "50", "soja|semeadura|parana"),
+               o("conab.progresso_safra", ref, "70", "soja|semeadura|amostra_nacional", abrangencia="2 estados"),
+               o("conab.progresso_safra", ref, "10", "algodao|semeadura|bahia"),
+               o("conab.progresso_safra", ref, "5", "algodao|semeadura|amostra_nacional", abrangencia="2 estados"),
+               o("conab.progresso_safra", ref, "40", "arroz|semeadura|rio_grande_do_sul")]
+        html = self.montar(obs, "safra_brasil")
+        self.assertIn("<tr><td>MT</td><td class='v'>90%</td><td class='v'>80%</td>", html)
+        self.assertIn("<tr class='tot'><td>Brasil</td><td class='v'>70%</td>", html)
+        self.assertNotIn("Arroz", html)
+        self.assertNotIn("<td>BA</td>", html)  # algodão sem MT: não publica parcial
+        self.assertIn("Omitido por falta de algum estado", html)
+
+    def test_argentina_so_quatro_culturas(self):
+        obs = [o("argentina.progresso_ar", self.D, "48", "soja|siembra"),
+               o("argentina.progresso_ar", self.D, "56", "milho|siembra"),
+               o("argentina.progresso_ar", self.D, "97", "arroz|siembra")]
+        html = self.montar(obs, "safra_eua_argentina")
+        self.assertIn("Soja · Plantio", html)
+        self.assertNotIn("Arroz", html)

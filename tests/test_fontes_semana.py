@@ -76,25 +76,36 @@ class Usda(unittest.TestCase):
             usda.normalizar(p, json.dumps(d).encode(), AGORA)
 
 
-def resposta_clima(chuva):
-    return [{"daily_units": {"precipitation_sum": "mm"},
-             "daily": {"time": [f"2026-12-{d:02d}" for d in range(3, 3 + len(chuva))], "precipitation_sum": chuva}}
+def resposta_clima(chuva, solo=0.315):
+    """15 dias passados (16/11..30/11 e 01/12, 02/12) + hoje (03/12) em diante."""
+    from datetime import date, timedelta
+    dias = [(date(2026, 12, 3) + timedelta(days=n - 15)).isoformat() for n in range(len(chuva))]
+    horas = [f"{d}T{h:02d}:00" for d in dias for h in range(24)]
+    return [{"daily_units": {"precipitation_sum": "mm"}, "daily": {"time": dias, "precipitation_sum": chuva},
+             "hourly": {"time": horas, "soil_moisture_9_to_27cm": [solo] * len(horas)}}
             for _ in clima.MUNICIPIOS]
 
 
 class Clima(unittest.TestCase):
     P = clima.pedidos(AGORA)[0]
 
-    def test_acumulados_e_dias_secos(self):
-        chuva = [0, 1, 5, 10, 0, 3, 1] + [2] * 9
-        r = por_id(clima.normalizar(self.P, json.dumps(resposta_clima(chuva)).encode(), AGORA))
-        self.assertEqual(r["clima.chuva_7d|sorriso|2026-12-03"]["valor"], "20")
-        self.assertEqual(r["clima.chuva_15d|sorriso|2026-12-03"]["valor"], "36")
-        self.assertEqual(r["clima.dias_secos_7d|sorriso|2026-12-03"]["valor"], "4")
+    def test_acumulado_passado_proximos_dias_e_umidade(self):
+        passado = [1] * 8 + [0, 1, 5, 10, 0, 3, 1]    # 15 dias até ontem (02/12)
+        futuro = [2, 0, 4, 0, 6, 0, 8, 9]              # hoje (03/12) + 7
+        r = por_id(clima.normalizar(self.P, json.dumps(resposta_clima(passado + futuro)).encode(), AGORA))
+        self.assertEqual(r["clima.acum_7d|sorriso|2026-12-03"]["valor"], "20")
+        self.assertEqual(r["clima.acum_15d|sorriso|2026-12-03"]["valor"], "28")
+        self.assertEqual(r["clima.acum_7d|sorriso|2026-12-03"]["natureza"], "ESTIMADO")
+        self.assertEqual(r["clima.chuva_7d|sorriso|2026-12-03"]["valor"], "20")  # 03/12 a 09/12
         self.assertEqual(r["clima.chuva_7d|sorriso|2026-12-03"]["natureza"], "PROJETADO")
+        self.assertEqual(r["clima.umidade_solo|sorriso|2026-12-03"]["valor"], "31.5")
+        self.assertEqual(r["clima.umidade_solo|campo_novo_do_parecis|2026-12-03"]["campos"]["nome"],
+                         "Campo Novo do Parecis")
+        with self.assertRaises(ErroFonte):
+            clima.normalizar(self.P, json.dumps(resposta_clima(passado + futuro, solo=1.5)).encode(), AGORA)
 
     def test_buraco_na_previsao_vira_none_e_numero_de_locais(self):
-        chuva = [0, None] + [1] * 14
+        chuva = [1] * 15 + [0, None] + [1] * 6
         r = por_id(clima.normalizar(self.P, json.dumps(resposta_clima(chuva)).encode(), AGORA))
         self.assertIsNone(r["clima.chuva_7d|sinop|2026-12-03"]["valor"])
         with self.assertRaises(ErroFonte):

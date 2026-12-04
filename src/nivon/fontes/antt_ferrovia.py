@@ -8,6 +8,10 @@ Série `antt.tu_rondonopolis_santos`, entidade = fluxo|produto|polo:
   exportacao = origem Rondonópolis/MT -> estações da Baixada Santista (soja, milho, farelo, açúcar)
   importacao = estações da Baixada Santista -> Rondonópolis (fertilizantes) e Replan/Paulínia ->
                Rondonópolis (diesel; polo "paulinia", nunca somado à Baixada)
+Série `antt.tu_terminal`, entidade = terminal: TU mensal de grãos (soja, milho, farelo de soja,
+açúcar) que SAI de cada terminal ferroviário de carga do interior, para qualquer destino
+(Rondonópolis, Alto Araguaia, Itiquira, Uberaba, Araguari, Rio Verde, São Simão, Porto Nacional,
+Porto Franco, Palmeirante, Dom Aquino); composição por produto nos campos.
 Soma por mês de estações/mercadorias = INFERIDO (agregado calculado aqui); linhas brutas
 preservadas no RAW. TU não é viagem nem embarque marítimo.
 """
@@ -27,7 +31,7 @@ from nivon.fontes.base import ErroFonte, Pedido, decimal, obs
 NOME = "antt_ferrovia"
 DATASET = "ANTT_SIADE_FERROVIA_BOLETIM"
 HOSTS = frozenset({"dados.antt.gov.br"})
-SERIES = frozenset({"antt.tu_rondonopolis_santos"})
+SERIES = frozenset({"antt.tu_rondonopolis_santos", "antt.tu_terminal"})
 PACOTE = "438a5184-09db-49a3-88c8-0bad418b4409"
 CATALOGO = f"https://dados.antt.gov.br/api/3/action/package_show?id={PACOTE}"
 RX_CSV = re.compile(rf"^https://dados\.antt\.gov\.br/dataset/{PACOTE}/resource/[0-9a-f-]{{36}}/download/"
@@ -42,6 +46,21 @@ EXPORTACAO = {"SOJA": "soja", "GRAOS - MILHO": "milho", "FARELO DE SOJA": "farel
 IMPORTACAO = {"CLORETO DE POTASSIO": "fertilizantes", "UREIA": "fertilizantes", "FOSFATO": "fertilizantes",
               "ADUBO ORGANICO A GRANEL": "fertilizantes", "ADUBO FERT EM GERAL A GRANEL - PERIGOSO": "fertilizantes",
               "ADUBO FERT EM GERAL ACOND - PERIGOSO": "fertilizantes", "OLEO DIESEL": "diesel"}
+
+
+# estação de origem (SIADE, normalizada) -> (terminal, nome, UF)
+TERMINAIS = {"RONDONOPOLIS": ("rondonopolis", "Rondonópolis", "MT"),
+             "ALTO ARAGUAIA": ("alto_araguaia", "Alto Araguaia", "MT"),
+             "ITIQUIRA": ("itiquira", "Itiquira", "MT"),
+             "DOM AQUINO": ("dom_aquino", "Dom Aquino", "MT"),
+             "TERMINAL INTEGRADOR UBERABA": ("uberaba", "Uberaba", "MG"),
+             "UBERABA": ("uberaba", "Uberaba", "MG"),
+             "ARAGUARI": ("araguari", "Araguari", "MG"),
+             "RIO VERDE": ("rio_verde", "Rio Verde", "GO"),
+             "SAO SIMAO": ("sao_simao", "São Simão", "GO"),
+             "PORTO NACIONAL": ("porto_nacional", "Porto Nacional", "TO"),
+             "PALMEIRANTE": ("palmeirante", "Palmeirante", "TO"),
+             "PORTO FRANCO": ("porto_franco", "Porto Franco", "MA")}
 
 
 def _norm(s) -> str:
@@ -90,16 +109,23 @@ def ler_csv(raw: bytes, ano: int, agora: datetime) -> list[dict]:
         raise ErroFonte(f"ANTT {ano}: colunas inesperadas {leitor.fieldnames}")
     soma: dict[tuple, Decimal] = defaultdict(Decimal)
     detalhe: dict[tuple, dict] = defaultdict(lambda: defaultdict(Decimal))
+    terminal: dict[tuple, dict] = defaultdict(lambda: defaultdict(Decimal))  # (ref, terminal) -> produto -> TU
     for x in leitor:
         m = re.fullmatch(r"(\d{2})/(\d{4})", x["Mes_Ano"].strip())
         if not m or int(m.group(2)) != ano:
             raise ErroFonte(f"ANTT {ano}: competência inválida {x['Mes_Ano']!r}")
         c = _classificar(x)
-        if c is None:
+        t = TERMINAIS.get(_norm(x["Estacao_Origem"]))
+        prod_t = EXPORTACAO.get(_norm(x["Mercadoria_ANTT"]))
+        if c is None and not (t and prod_t and x["UF_Origem"] == t[2]):
             continue
         tu = decimal(x["TU"], decimal_br=True)
         if tu is None or tu < 0 or tu > Decimal(5_000_000):
             raise ErroFonte(f"ANTT {ano}: TU inválida {x['TU']!r}")
+        if t and prod_t and x["UF_Origem"] == t[2]:
+            terminal[(f"{ano}-{m.group(1)}-01", t)][prod_t] += tu
+        if c is None:
+            continue
         k = (f"{ano}-{m.group(1)}-01", *c)
         soma[k] += tu
         detalhe[k][f"{x['Estacao_Origem']}->{x['Estacao_Destino']}|{x['Mercadoria_ANTT']}"] += tu
@@ -110,6 +136,13 @@ def ler_csv(raw: bytes, ano: int, agora: datetime) -> list[dict]:
                         extra={"fluxo": fluxo, "produto": produto, "polo": polo, "ferrovia": "Rumo (RMN/RMP)",
                                "composicao": {k: str(v) for k, v in sorted(detalhe[(ref, fluxo, produto, polo)].items())},
                                "metodo": "soma SIADE por mês, estações e mercadorias mapeadas",
+                               "data_coleta": agora.isoformat()}))
+    for (ref, (ent, nome, uf)), por_produto in sorted(terminal.items()):
+        regs.append(obs(fonte="antt", serie="antt.tu_terminal", entidade=ent, referencia=ref,
+                        valor=sum(por_produto.values()), unidade="t", natureza="INFERIDO",
+                        extra={"nome": nome, "uf": uf, "por_produto": {k: str(v) for k, v in sorted(por_produto.items())},
+                               "metodo": "soma SIADE por mês da TU de grãos/açúcar com origem no terminal, "
+                                         "qualquer destino",
                                "data_coleta": agora.isoformat()}))
     return regs
 

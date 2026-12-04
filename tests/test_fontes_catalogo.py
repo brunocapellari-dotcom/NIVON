@@ -42,7 +42,8 @@ class Catalogo(unittest.TestCase):
         for diario in ("resumo_mercado", "noticias", "hidrologia"):
             self.assertEqual(m[diario]["dias"], ["seg", "ter", "qua", "qui", "sex"])
         self.assertEqual(m["clima"]["dias"], ["seg", "qui"])
-        for terca in ("portos", "exportacao", "combustiveis", "fretes"):
+        self.assertNotIn("fretes", m)  # fora do boletim (Bruno, 04/12/2026)
+        for terca in ("portos", "exportacao", "combustiveis"):
             self.assertEqual(m[terca]["dias"], ["ter"])
         self.assertEqual(m["safra_brasil"]["dias"], ["qua"])
         self.assertEqual(m["safra_eua_argentina"]["dias"], ["sex"])

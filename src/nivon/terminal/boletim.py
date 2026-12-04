@@ -162,7 +162,8 @@ def _relevantes(observacoes, serie, d: date, ranking: dict, feriados=frozenset()
     return [(str(i), [o]) for i, o in enumerate(top, start=1)]
 
 _DETALHE = ("titulo", "resumo", "link", "veiculo", "categoria", "tags", "posicao", "contrato", "vencimento",
-            "rio", "hora_leitura")
+            "rio", "hora_leitura", "nome", "uf", "navios_chegados", "semana_anterior", "mesma_semana_ano_anterior",
+            "por_produto", "abrangencia")
 
 
 def montar(d: date, observacoes: list[dict], *, fontes_ok_hoje: set[str], modo: str | None = None,
@@ -189,6 +190,8 @@ def montar(d: date, observacoes: list[dict], *, fontes_ok_hoje: set[str], modo: 
             hist = bloco.get("historico_dias")
             grupos = (_relevantes(observacoes, serie, d, meta["ranking"], feriados) if meta.get("ranking")
                       else _por_entidade(observacoes, serie, d, max(2, hist or 0)))
+            if meta.get("entidades"):  # recorte do boletim (ex.: só Paranaguá e Santos; só soja/milho/algodão)
+                grupos = [g for g in grupos if any(str(g[0]).startswith(p) for p in meta["entidades"])]
             primaria_fresca = meta["fonte"] in fontes_ok_hoje
             exibida, meta_exibida, reserva = serie, meta, False
             fb = meta.get("fallback")

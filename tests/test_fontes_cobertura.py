@@ -285,7 +285,10 @@ class AnttFerrovia(unittest.TestCase):
         self.assertEqual(r["antt.tu_rondonopolis_santos|importacao|fertilizantes|baixada_santista|2026-10-01"]["valor"],
                          "20000")
         self.assertEqual(r["antt.tu_rondonopolis_santos|importacao|diesel|paulinia|2026-10-01"]["valor"], "7500")
-        self.assertEqual(len(r), 3)  # álcool para Replan não é produto do boletim
+        # terminal de origem: grãos que saem de Rondonópolis para qualquer destino (álcool fora)
+        self.assertEqual(r["antt.tu_terminal|rondonopolis|2026-10-01"]["valor"], "150000")
+        self.assertEqual(r["antt.tu_terminal|rondonopolis|2026-10-01"]["campos"]["por_produto"], {"soja": "150000"})
+        self.assertEqual(len(r), 4)  # álcool para Replan não é produto do boletim
 
     def test_colunas_e_ano(self):
         with self.assertRaises(ErroFonte):

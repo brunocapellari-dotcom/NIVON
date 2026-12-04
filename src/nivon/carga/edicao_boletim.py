@@ -18,6 +18,7 @@ import argparse
 import html
 import json
 import os
+import re
 import sys
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
@@ -80,7 +81,12 @@ def consultar_observacoes(projeto, dataset, d: date, series: list[str], *, clien
         "SAFE_CAST(JSON_VALUE(campos, '$.relevancia') AS INT64) AS relevancia, "
         "SAFE_CAST(JSON_VALUE(campos, '$.posicao_home') AS INT64) AS posicao_home, "
         "JSON_VALUE(campos, '$.rio') AS rio, JSON_VALUE(campos, '$.hora_leitura') AS hora_leitura, "
-        "JSON_VALUE(campos, '$.estado_referencia') AS estado_referencia "
+        "JSON_VALUE(campos, '$.estado_referencia') AS estado_referencia, JSON_VALUE(campos, '$.nome') AS nome, "
+        "JSON_VALUE(campos, '$.uf') AS uf, SAFE_CAST(JSON_VALUE(campos, '$.navios_chegados') AS INT64) AS navios_chegados, "
+        "JSON_VALUE(campos, '$.semana_anterior') AS semana_anterior, "
+        "JSON_VALUE(campos, '$.mesma_semana_ano_anterior') AS mesma_semana_ano_anterior, "
+        "TO_JSON_STRING(JSON_QUERY(campos, '$.por_produto')) AS por_produto, "
+        "JSON_VALUE(campos, '$.abrangencia') AS abrangencia "
         f"FROM `{projeto}.{dataset}.nivon_observacoes` "
         "WHERE data_referencia BETWEEN DATE_SUB(@d, INTERVAL @janela DAY) AND @d "
         "AND JSON_VALUE(campos, '$.serie') IN UNNEST(@series) "
@@ -94,8 +100,11 @@ def consultar_observacoes(projeto, dataset, d: date, series: list[str], *, clien
     for r in cliente.query(sql, job_config=cfg).result():
         campos = {k: r[k] for k in ("titulo", "link", "veiculo", "posicao", "contrato", "vencimento", "resumo", "categoria",
                                       "relevancia", "posicao_home", "rio", "hora_leitura",
-                                      "estado_referencia")
-                  if r[k] is not None}
+                                      "estado_referencia", "nome", "uf", "navios_chegados", "semana_anterior",
+                                      "mesma_semana_ano_anterior", "por_produto", "abrangencia")
+                  if r[k] is not None and r[k] != "null"}
+        if isinstance(campos.get("por_produto"), str):
+            campos["por_produto"] = json.loads(campos["por_produto"])
         out.append({"serie": r["serie"], "entidade": r["entidade"], "data_referencia": r["data_referencia"],
                     "valor": r["valor"], "natureza": r["natureza"], "campos": campos})
     return out
@@ -193,7 +202,9 @@ tr.c2 td{color:#5b6b5e;font-size:.85rem}
 .up{color:#1b7f2a}.up .s{background:#1b9a3a}.dn{color:#c62828}.dn .s{background:#d32f2f}.nt{color:#666}
 .etq{display:inline-block;font-size:.72rem;color:#7a5200;background:#fff1c9;padding:1px 6px;border-radius:4px;margin-left:4px}
 .ref{color:#7b867d;font-size:.75rem;white-space:nowrap}
-.nota{color:#7b867d;font-size:.75rem;margin:.4rem 10px}.nota.lim{color:#17402a;font-size:.85rem}
+.nota{color:#7b867d;font-size:.75rem;margin:.4rem 10px}
+table.tab td{padding:5px 6px}tr.tot td{font-weight:700;border-top:2px solid #cfd8cc}
+.comp{color:#7b867d;font-size:.75rem}.nota.lim{color:#17402a;font-size:.85rem}
 .nt-lista{list-style:none;margin:0;padding:0}.nt-lista li{padding:8px 12px;border-bottom:1px solid #eef0ea}
 .nt-lista a{color:#17402a;font-weight:700;text-decoration:none}.nt-lista small{display:block;color:#7b867d;font-size:.75rem}
 .rs{margin:3px 0 2px;color:#3d4a40;font-size:.88rem;line-height:1.35}
@@ -314,6 +325,268 @@ def _cartao_historico(i: dict, e) -> str:
             + "".join(linhas) + semana + "</table>" + nota + "</section>")
 
 
+# ---- relatórios em tabela (formato pedido pelo Bruno: uma linha por cidade/produto/UF/terminal) ----
+
+def _d(v) -> Decimal | None:
+    return None if v is None or v == "" else Decimal(str(v))
+
+
+def _cel(v, casas=0, suf="") -> str:
+    return "—" if v is None else f"{_num_br(Decimal(v), casas)}{suf}"
+
+
+def _secao(titulo: str, icone: str, cab: list[str], linhas: list[str], nota: str = "") -> str:
+    th = "".join(f"<td{' class=\'v\'' if n else ''}>{c}</td>" for n, c in enumerate(cab))
+    rodape = f"<p class='nota'>{nota}</p>" if nota else ""
+    return (f"<section class='cartao'><h3>{icone} {titulo}</h3><table class='tab'><tr class='c2'>{th}</tr>"
+            + "".join(linhas) + "</table>" + rodape + "</section>")
+
+
+def _nome(i: dict) -> str:
+    det = i.get("detalhe") or {}
+    return str(det.get("nome") or str(i.get("entidade") or "").replace("_", " ").title())
+
+
+_CLIMA_COLUNAS = (("clima.acum_7d", "Últ. 7d"), ("clima.acum_15d", "Últ. 15d"),
+                  ("clima.chuva_7d", "Próx. 7d"), ("clima.umidade_solo", "Solo"))
+
+
+def _tabela_clima(lista: list[dict], e) -> str:
+    por = {(i["item"], i["entidade"]): i for i in lista}
+    cidades = list(dict.fromkeys(i["entidade"] for i in lista if i["entidade"] is not None))
+    linhas = []
+    for c in cidades:
+        nome = next(_nome(i) for i in lista if i["entidade"] == c)
+        cels = []
+        for serie, _ in _CLIMA_COLUNAS:
+            v = (por.get((serie, c)) or {}).get("valor")
+            cels.append(_cel(v, 0, "%" if serie == "clima.umidade_solo" else ""))
+        linhas.append(f"<tr><td>{e(nome)}</td>" + "".join(f"<td class='v'>{x}</td>" for x in cels) + "</tr>")
+    if not linhas:
+        linhas.append("<tr><td>sem dado</td></tr>")
+    ref = max((i["data_referencia"] for i in lista if i["data_referencia"]), default=None)
+    quando = f" — {ref:%d/%m}" if ref else ""
+    return _secao(f"Chuva (mm) e umidade do solo{quando}", "🌦️", ["Cidade"] + [c for _, c in _CLIMA_COLUNAS],
+                  linhas, "Acumulado (7 e 15 dias até ontem) e umidade do solo: estimativa de modelo Open-Meteo, "
+                  "não pluviômetro. Últ. 7d/15d = chuva acumulada até ontem; Próx. 7d = previsão. "
+                  "Solo = umidade do solo, % do volume de água na camada de 9 a 27 cm.")
+
+
+_PORTOS = (("paranagua", "Paranaguá"), ("santos", "Santos"))
+_PORTOS_LINHAS = (("exportacao", "acucar", "Açúcar"), ("exportacao", "soja", "Soja"), ("exportacao", "milho", "Milho"),
+                  ("exportacao", "farelo_soja", "Farelo de soja"), ("exportacao", "ddgs", "DDG"),
+                  ("importacao", "fertilizantes", "Fertilizante"), ("importacao", "diesel", "Diesel"))
+
+
+def _tabela_portos(lista: list[dict], e) -> str:
+    por = {(i["item"].split(".")[-1], i["entidade"]): i for i in lista}
+
+    def val(campo, porto, fluxo, prod):
+        i = por.get((campo, f"{porto}|{fluxo}|{prod}"))
+        return (i or {}).get("valor"), (i or {})
+
+    cab = ["Produto", "Navios", "Toneladas", "Espera média"]
+    partes = []
+    totais: dict[tuple, list] = {}
+    for porto, nome in _PORTOS:
+        linhas, fluxo_atual = [], None
+        tem = any(str(k[1]).startswith(porto + "|") for k in por)
+        for fluxo, prod, rot in _PORTOS_LINHAS:
+            if fluxo != fluxo_atual:
+                linhas.append(f"<tr class='c2'><td colspan='4'>{'Exportação' if fluxo == 'exportacao' else 'Importação'}"
+                              "</td></tr>")
+                fluxo_atual = fluxo
+            n, _ = val("navios", porto, fluxo, prod)
+            t, _ = val("tonelagem", porto, fluxo, prod)
+            esp, ie = val("espera_media", porto, fluxo, prod)
+            pesos = (ie.get("detalhe") or {}).get("navios_chegados") or n
+            totais.setdefault((fluxo, prod, rot), []).append((n, t, esp, pesos))
+            linhas.append(f"<tr><td>{rot}</td><td class='v'>{_cel(n)}</td>"
+                          f"<td class='v'>{_cel(t, 0, ' t')}</td><td class='v'>{_cel(esp, 1, ' dias')}</td></tr>")
+        if not tem:
+            linhas = ["<tr><td colspan='4'>sem dado (line-up não coletado)</td></tr>"]
+        partes.append(_secao(e(nome), "⚓", cab, linhas))
+    linhas, fluxo_atual = [], None
+    for (fluxo, prod, rot), vals in totais.items():
+        if fluxo != fluxo_atual:
+            linhas.append(f"<tr class='c2'><td colspan='4'>{'Exportação' if fluxo == 'exportacao' else 'Importação'}"
+                          "</td></tr>")
+            fluxo_atual = fluxo
+        ns = [Decimal(n) for n, *_ in vals if n is not None]
+        ts = [Decimal(t) for _, t, *_ in vals if t is not None]
+        ps = [(Decimal(esp), Decimal(p)) for _, _, esp, p in vals if esp is not None and p]
+        n = sum(ns) if ns else None
+        t = sum(ts) if ts else None
+        esp = (sum(a * b for a, b in ps) / sum(b for _, b in ps)) if ps else None
+        linhas.append(f"<tr><td>{rot}</td><td class='v'>{_cel(n)}</td><td class='v'>{_cel(t, 0, ' t')}</td>"
+                      f"<td class='v'>{_cel(esp, 1, ' dias')}</td></tr>")
+    ref = max((i["data_referencia"] for i in lista if i["data_referencia"]), default=None)
+    partes.append(_secao("Total (Paranaguá + Santos)", "Σ", cab, linhas,
+                         "Fila de navios não atracados no line-up oficial de cada porto"
+                         + (f" ({ref:%d/%m})" if ref else "") + ". Espera média = dias desde a chegada; no total, "
+                         "média ponderada pelos navios já chegados."))
+    return "".join(partes)
+
+
+_CULTURAS = {"soja": "Soja", "milho_1a": "Milho 1ª safra", "milho_2a": "Milho 2ª safra", "milho": "Milho",
+             "algodao": "Algodão"}
+_OPERACAO = {"semeadura": "Plantio", "colheita": "Colheita"}
+_UFS = {"acre": "AC", "alagoas": "AL", "amapa": "AP", "amazonas": "AM", "bahia": "BA", "ceara": "CE",
+        "distrito_federal": "DF", "espirito_santo": "ES", "goias": "GO", "maranhao": "MA", "mato_grosso": "MT",
+        "mato_grosso_do_sul": "MS", "minas_gerais": "MG", "para": "PA", "paraiba": "PB", "parana": "PR",
+        "pernambuco": "PE", "piaui": "PI", "rio_de_janeiro": "RJ", "rio_grande_do_norte": "RN",
+        "rio_grande_do_sul": "RS", "rondonia": "RO", "roraima": "RR", "santa_catarina": "SC", "sao_paulo": "SP",
+        "sergipe": "SE", "tocantins": "TO"}
+
+
+def _tabela_conab(lista: list[dict], e) -> str:
+    grupos: dict[tuple, list[dict]] = {}
+    for i in lista:
+        partes_ent = str(i.get("entidade") or "").split("|")
+        if len(partes_ent) == 3:
+            grupos.setdefault((partes_ent[0], partes_ent[1]), []).append(i)
+    out, omitidos = [], []
+    for (cultura, op), itens in grupos.items():
+        nome = f"{_CULTURAS.get(cultura, cultura.title())} — {_OPERACAO.get(op, op)} (% da área)"
+        ufs = [i for i in itens if not i["entidade"].endswith("|amostra_nacional") and i["valor"] is not None]
+        br = next((i for i in itens if i["entidade"].endswith("|amostra_nacional")), None)
+        m = re.search(r"\d+", str(((br or {}).get("detalhe") or {}).get("abrangencia") or ""))
+        if not ufs or (m and len(ufs) < int(m.group())):
+            omitidos.append(nome)  # falta estado: não publica parcial
+            continue
+        linhas = []
+        for i in sorted(ufs, key=lambda i: -(i["valor"] or 0)):
+            det = i.get("detalhe") or {}
+            uf = i["entidade"].split("|")[2]
+            linhas.append(f"<tr><td>{_UFS.get(uf, uf.replace('_', ' ').title())}</td>"
+                          f"<td class='v'>{_cel(i['valor'], 0, '%')}</td>"
+                          f"<td class='v'>{_cel(_d(det.get('semana_anterior')), 0, '%')}</td>"
+                          f"<td class='v'>{_cel(_d(det.get('mesma_semana_ano_anterior')), 0, '%')}</td></tr>")
+        if br and br["valor"] is not None:
+            det = br.get("detalhe") or {}
+            linhas.append(f"<tr class='tot'><td>Brasil</td><td class='v'>{_cel(br['valor'], 0, '%')}</td>"
+                          f"<td class='v'>{_cel(_d(det.get('semana_anterior')), 0, '%')}</td>"
+                          f"<td class='v'>{_cel(_d(det.get('mesma_semana_ano_anterior')), 0, '%')}</td></tr>")
+        ref = max((i["data_referencia"] for i in itens if i["data_referencia"]), default=None)
+        out.append(_secao(e(nome) + (f" — semana até {ref:%d/%m}" if ref else ""), "🌱",
+                          ["UF", "Atual", "Semana ant.", "Ano ant."], linhas))
+    if omitidos:
+        out.append("<p class='nota'>Omitido por falta de algum estado no levantamento Conab: "
+                   + e(", ".join(omitidos)) + ".</p>")
+    if not out:
+        out.append("<p class='nota'>Sem progresso de safra Conab para soja, milho ou algodão.</p>")
+    return "".join(out) + "<p class='nota'>Fonte: Conab, progresso de safra semanal (estados acompanhados pela Conab).</p>"
+
+
+_TERMINAIS = (("rondonopolis", "Rondonópolis (MT)"), ("alto_araguaia", "Alto Araguaia (MT)"),
+              ("itiquira", "Itiquira (MT)"), ("dom_aquino", "Dom Aquino (MT)"), ("uberaba", "Uberaba (MG)"),
+              ("araguari", "Araguari (MG)"), ("rio_verde", "Rio Verde (GO)"), ("sao_simao", "São Simão (GO)"),
+              ("porto_nacional", "Porto Nacional (TO)"), ("palmeirante", "Palmeirante (TO)"),
+              ("porto_franco", "Porto Franco (MA)"))
+_PRODUTO = {"soja": "soja", "milho": "milho", "farelo_soja": "farelo", "acucar": "açúcar"}
+
+
+def _tabela_ferrovia(lista: list[dict], e) -> str:
+    por = {i["entidade"]: i for i in lista}
+    ref = max((i["data_referencia"] for i in lista if i["data_referencia"]), default=None)
+    linhas = []
+    for ent, nome in _TERMINAIS:
+        i = por.get(ent)
+        if not i or i["valor"] is None:
+            linhas.append(f"<tr><td>{e(nome)}</td><td class='v'>sem movimento</td><td class='p'></td></tr>")
+            continue
+        comp = (i.get("detalhe") or {}).get("por_produto") or {}
+        txt = " · ".join(f"{_PRODUTO.get(k, k)} {_valor(Decimal(v), 't')}" for k, v in comp.items() if Decimal(v))
+        aviso = (f" <span class='ref'>({i['data_referencia']:%m/%Y})</span>"
+                 if ref and i["data_referencia"] and i["data_referencia"] != ref else "")
+        linhas.append(f"<tr><td>{e(nome)}{aviso}<br><span class='comp'>{e(txt)}</span></td>"
+                      f"<td class='v'>{_valor(i['valor'], 't')}</td><td class='p'>{_seta(i)}</td></tr>")
+    titulo = "Ferrovia: grãos por terminal de origem" + (f" — {ref:%m/%Y}" if ref else "")
+    return _secao(e(titulo), "🚆", ["Terminal", "Toneladas", "vs mês ant."], linhas,
+                  "ANTT/SIADE: toneladas úteis de soja, milho, farelo e açúcar que saíram de cada terminal no mês, "
+                  "para qualquer destino (dado mensal da concessionária).")
+
+
+def _mi(v, unidade) -> str:
+    """mil t -> mi t, mil ha -> mi ha (uma casa); t/ha com duas casas."""
+    if v is None:
+        return "—"
+    v = Decimal(v)
+    if unidade in ("mil t", "mil ha"):
+        return _num_br(v / 1000, 1)
+    return _num_br(v, 2 if unidade == "t/ha" else 0)
+
+
+_CONAB_CULTURAS = (("soja", "Soja"), ("milho", "Milho (total)"), ("milho_1", "Milho 1ª safra"),
+                   ("milho_2", "Milho 2ª safra"), ("algodao_pluma", "Algodão (pluma)"))
+_WASDE_CULTURAS = (("soja", "Soja"), ("milho", "Milho"), ("trigo", "Trigo"))
+_WASDE_LINHAS = (("producao", "Produção"), ("exportacao", "Exportação"), ("importacao", "Importação"),
+                 ("esmagamento", "Esmagamento"), ("consumo_domestico", "Consumo"), ("estoque_final", "Estoque final"),
+                 ("area_colhida", "Área colhida (mi ha)"), ("produtividade", "Produtividade (t/ha)"))
+_WASDE_PAISES = (("eua", "EUA"), ("brasil", "Brasil"), ("argentina", "Argentina"), ("mundo", "Mundo"))
+
+
+def _tabela_especial(lista: list[dict], e) -> str:
+    out = []
+    conab = {i["entidade"]: i for i in lista if i["item"] == "conab.levantamento" and i["entidade"]}
+    if conab:
+        safra = max((str(k).split("|")[2] for k in conab), default="")
+        linhas = []
+        for cult, nome in _CONAB_CULTURAS:
+            br, mt = conab.get(f"{cult}|brasil|{safra}"), conab.get(f"{cult}|mt|{safra}")
+            if not br and not mt:
+                continue
+            linhas.append(f"<tr><td>{nome}</td><td class='v'>{_mi((br or {}).get('valor'), 'mil t')}</td>"
+                          f"<td class='p'>{_seta(br) if br else ''}</td>"
+                          f"<td class='v'>{_mi((mt or {}).get('valor'), 'mil t')}</td></tr>")
+        ref = max((i["data_referencia"] for i in conab.values() if i["data_referencia"]), default=None)
+        out.append(_secao(e(f"Conab — produção estimada {safra} (mi t)") + (f" — {ref:%m/%Y}" if ref else ""), "🌾",
+                          ["Cultura", "Brasil", "vs lev. ant.", "MT"], linhas,
+                          "Levantamento mensal de safra da Conab (projeção)."))
+    wasde = {(i["item"].removeprefix("usda.wasde_"), *str(i["entidade"]).split("|")[:2]): i
+             for i in lista if i["item"].startswith("usda.wasde_") and i["entidade"]}
+    for cult, nome in _WASDE_CULTURAS:
+        linhas = []
+        for var, rot in _WASDE_LINHAS:
+            vals = [wasde.get((var, cult, p)) for p, _ in _WASDE_PAISES]
+            if not any(v and v["valor"] is not None for v in vals):
+                continue
+            linhas.append(f"<tr><td>{rot}</td>" + "".join(
+                f"<td class='v'>{_mi(v['valor'] if v else None, (v or {}).get('unidade'))}</td>" for v in vals) + "</tr>")
+        if linhas:
+            ref = max((i["data_referencia"] for k, i in wasde.items() if k[1] == cult and i["data_referencia"]),
+                      default=None)
+            out.append(_secao(e(f"WASDE — {nome} (mi t)") + (f" — {ref:%m/%Y}" if ref else ""), "🇺🇸",
+                              ["", *[p for _, p in _WASDE_PAISES]], linhas))
+    if not wasde and any(i["item"].startswith("usda.wasde_") for i in lista):
+        out.append("<p class='nota'>WASDE: sem dado coletado (ver USDA no coletor).</p>")
+    com = [i for i in lista if i["item"] == "imea.comercializacao" and i["entidade"] and i["valor"] is not None]
+    if com:
+        linhas = []
+        for cult, nome in (("soja", "Soja"), ("milho", "Milho"), ("algodao", "Algodão")):
+            safras = sorted((i for i in com if i["entidade"].startswith(cult + "|")),
+                            key=lambda i: i["entidade"].split("|")[1], reverse=True)[:2]
+            for i in safras:
+                ref = i["data_referencia"]
+                linhas.append(f"<tr><td>{nome} {e(i['entidade'].split('|')[1])}</td>"
+                              f"<td class='v'>{_cel(i['valor'], 0, '%')}</td><td class='p'>{_seta(i)}</td>"
+                              f"<td class='v'>{_MESES[ref.month - 1]}/{ref:%y}</td></tr>")
+        out.append(_secao("IMEA — comercialização MT (% da produção)", "📈", ["Safra", "Vendido", "vs mês ant.", "Ref."],
+                          linhas))
+    ferrovia = [i for i in lista if i["item"] == "antt.tu_terminal"]
+    if ferrovia:
+        out.append(_tabela_ferrovia(ferrovia, e))
+    resto = [i for i in lista if not i["item"].startswith(("conab.levantamento", "usda.wasde_",
+                                                           "imea.comercializacao", "antt.tu_terminal"))]
+    if resto:
+        out.append(_cartao("Outros", "📌", resto, e, por_entidade=True))
+    return "".join(out)
+
+
+TABELAS = {"clima": _tabela_clima, "portos": _tabela_portos, "safra_brasil": _tabela_conab,
+           "especial_mensal": _tabela_especial}
+
+
 def _data_longa(d: date) -> str:
     return f"{_SEMANA[d.weekday()]}, {d.day} de {_MESES_LONGOS[d.month - 1]} de {d.year}"
 
@@ -418,6 +691,13 @@ def render_html(itens: list[dict], d: date, *, repeticao: bool, gerado_em: datet
 
     for modulo, lista in por_modulo.items():
         nome = _MODULOS.get(modulo, modulo)
+        if modulo in TABELAS:
+            partes.append(f"<div class='faixa'>{_ICONES.get(modulo, '📌')} {e(nome)}</div>")
+            partes.append(TABELAS[modulo](lista, e))
+            continue
+        ferrovia = [i for i in lista if i["item"] == "antt.tu_terminal"]
+        if ferrovia:
+            lista = [i for i in lista if i["item"] != "antt.tu_terminal"]
         if any(i.get("historico") is not None for i in lista):
             partes.append(f"<div class='faixa'>{_ICONES.get(modulo, '📌')} {e(nome)}</div><div class='grade'>")
             partes.extend(_cartao_historico(i, e) for i in lista)
@@ -441,6 +721,8 @@ def render_html(itens: list[dict], d: date, *, repeticao: bool, gerado_em: datet
                 titulo = (f"{pais.split(' (')[0]}: {rotulo}" if pais else rotulo) + quando
                 partes.append(_cartao(titulo, icone, grupo, e, por_entidade=True))
         partes.append("</div>")
+        if ferrovia:
+            partes.append(_tabela_ferrovia(ferrovia, e))
 
     if not itens:
         partes.append("<p class='aviso'>Nenhum item programado para esta data.</p>")
