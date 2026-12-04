@@ -196,3 +196,37 @@ class Tabelas(unittest.TestCase):
         html = self.montar(obs, "safra_eua_argentina")
         self.assertIn("Soja · Plantio", html)
         self.assertNotIn("Arroz", html)
+
+    def test_exportacao_tabelas_compactas_por_produto(self):
+        out, set_ = date(2026, 10, 1), date(2026, 9, 1)
+        sem, ant = date(2026, 11, 15), date(2026, 11, 8)
+        obs = [o("secex.exportacao_t", set_, "5000000", "soja"), o("secex.exportacao_t", out, "6344000", "soja"),
+               o("secex.media_diaria_embarque", out, "288363", "soja"),
+               o("anec.embarque_semanal", sem, "318000", "soja|santos"),
+               o("anec.embarque_semanal", sem, "65000", "soja|paranagua"),
+               o("anec.embarque_semanal", sem, "100000", "soja|santarem"),
+               o("anec.embarque_semanal", sem, "54000", "soja|sao_luis_itaqui"),
+               o("anec.embarque_semanal", ant, "999000", "soja|barcarena"),  # semana velha: fora da soma
+               o("anec.embarque_semanal", sem, "1190000", "soja|total"),
+               o("anec.embarque_mensal", date(2026, 11, 1), "4395000", "soja")]
+        html = self.montar(obs, "exportacao")
+        self.assertIn("Secex — outubro/26", html)
+        self.assertIn("<tr><td>Soja</td><td class='v'>6.344</td><td class='v'>288,4</td>", html)
+        self.assertIn("+26,88%", html)
+        self.assertIn("ANEC — semana de 15/11", html)
+        self.assertIn("<tr><td>Soja</td><td class='v'>318</td><td class='v'>65</td><td class='v'>154</td>"
+                      "<td class='v'>1.190</td></tr>", html)
+        self.assertIn("ANEC — novembro/26", html)
+        self.assertNotIn("_", html.split("<body")[1].split("Variação contra")[0].replace("class='", ""))
+
+    def test_combustiveis_s10_e_s500_lado_a_lado_mt_primeiro(self):
+        sab = date(2026, 11, 28)
+        obs = [o("anp.diesel_s10", sab, "7.06", "GO"), o("anp.diesel_s10", sab, "7.48", "MT"),
+               o("anp.diesel_s500", sab, "7.25", "MT"), o("anp.diesel_s10", date(2026, 11, 21), "7.4673", "MT")]
+        from nivon.terminal import boletim
+        itens = boletim.montar(self.D, obs, fontes_ok_hoje={"anp"}, modo="interno", modulos=["combustiveis"])
+        html = e.render_html(itens, self.D, repeticao=False, gerado_em=AGORA)
+        self.assertLess(html.index("<td>MT</td>"), html.index("<td>GO</td>"))
+        self.assertIn("<tr><td>MT</td><td class='v'>R$ 7,48<br><span class='up vc'>+0,2%</span></td>"
+                      "<td class='v'>R$ 7,25</td></tr>", html)
+        self.assertIn("semana até 28/11", html)

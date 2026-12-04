@@ -203,7 +203,7 @@ tr.c2 td{color:#5b6b5e;font-size:.85rem}
 .etq{display:inline-block;font-size:.72rem;color:#7a5200;background:#fff1c9;padding:1px 6px;border-radius:4px;margin-left:4px}
 .ref{color:#7b867d;font-size:.75rem;white-space:nowrap}
 .nota{color:#7b867d;font-size:.75rem;margin:.4rem 10px}
-table.tab td{padding:5px 6px}tr.tot td{font-weight:700;border-top:2px solid #cfd8cc}
+table.tab td{padding:5px 6px}.vc{font-size:.8em;font-weight:600}tr.tot td{font-weight:700;border-top:2px solid #cfd8cc}
 .comp{color:#7b867d;font-size:.75rem}.nota.lim{color:#17402a;font-size:.85rem}
 .nt-lista{list-style:none;margin:0;padding:0}.nt-lista li{padding:8px 12px;border-bottom:1px solid #eef0ea}
 .nt-lista a{color:#17402a;font-weight:700;text-decoration:none}.nt-lista small{display:block;color:#7b867d;font-size:.75rem}
@@ -230,6 +230,7 @@ def _seta(i: dict) -> str:
 
 _TRADUZ = {"siembra": "plantio", "cosecha": "colheita", "algodao": "algodão", "girassol": "girassol",
            "farelo_soja": "farelo de soja", "oleo_soja": "óleo de soja", "feijao": "feijão",
+           "acucar": "açúcar", "cafe": "café", "ddgs": "DDGS",
            "cevada": "cevada", "amendoim": "amendoim", "aveia": "aveia", "centeio": "centeio"}
 # Módulo com mais de uma fonte/país: cada cartão diz de onde é o dado.
 PAIS_FONTE = {"usda": ("🇺🇸", "Estados Unidos (USDA)"), "argentina": ("🇦🇷", "Argentina (MAGyP)")}
@@ -237,7 +238,7 @@ _TEMPORADA_NASS = range(4, 12)  # Crop Progress semanal: abril a novembro
 
 
 def _entidade(i: dict) -> str:
-    partes = [_TRADUZ.get(p, p) for p in str(i.get("entidade") or "").split("|") if p]
+    partes = [_TRADUZ.get(p, p.replace("_", " ")) for p in str(i.get("entidade") or "").split("|") if p]
     return " · ".join(p[:1].upper() + p[1:] for p in partes) or i["rotulo"]
 
 
@@ -584,7 +585,109 @@ def _tabela_especial(lista: list[dict], e) -> str:
     return "".join(out)
 
 
+_EXP_PRODUTOS = (("soja", "Soja"), ("milho", "Milho"), ("farelo_soja", "Farelo de soja"),
+                 ("oleo_soja", "Óleo de soja"), ("algodao", "Algodão"), ("acucar", "Açúcar"), ("cafe", "Café"),
+                 ("trigo", "Trigo"), ("sorgo", "Sorgo"), ("ddgs", "DDGS"))
+_ARCO_NORTE = ("barcarena", "itacoatiara", "santarem", "sao_luis_itaqui", "santana")
+
+
+def _mes_ano(d: date) -> str:
+    return f"{_MESES_LONGOS[d.month - 1]}/{d:%y}"
+
+
+def _tabela_exportacao(lista: list[dict], e) -> str:
+    """Secex (mês fechado) + ANEC (semana por porto e mês programado), uma linha por produto."""
+    por = {(i["item"], i["entidade"]): i for i in lista}
+    rot = dict(_EXP_PRODUTOS)
+    partes = []
+
+    sec = [i for i in lista if i["item"] == "secex.exportacao_t" and i["valor"] is not None]
+    if sec:
+        ref = max(i["data_referencia"] for i in sec)
+        linhas = []
+        for prod, nome in _EXP_PRODUTOS:
+            i = por.get(("secex.exportacao_t", prod))
+            if not i or i["data_referencia"] != ref:
+                continue
+            md = (por.get(("secex.media_diaria_embarque", prod)) or {}).get("valor")
+            linhas.append(f"<tr><td>{nome}</td><td class='v'>{_cel(_d(i['valor']) / 1000, 0)}</td>"
+                          f"<td class='v'>{_cel(_d(md) / 1000 if md is not None else None, 1)}</td>"
+                          f"<td class='v'>{_seta(i)}</td></tr>")
+        partes.append(_secao(f"Secex — {_mes_ano(ref)}", "🚢", ["Produto", "Mês (mil t)", "Por dia útil", "Var."],
+                             linhas, "Exportação do mês fechado (Comex Stat). Por dia útil = mil t/dia útil. "
+                             "Var. = contra o mês anterior."))
+
+    sem = [i for i in lista if i["item"] == "anec.embarque_semanal" and i["valor"] is not None]
+    if sem:
+        ref = max(i["data_referencia"] for i in sem)
+        atual = {tuple(str(i["entidade"]).split("|", 1)): i for i in sem if i["data_referencia"] == ref}
+
+        def soma(prod, portos):
+            vs = [_d(atual[(prod, p)]["valor"]) for p in portos if (prod, p) in atual]
+            return sum(vs) if vs else None
+
+        linhas = []
+        for prod, nome in _EXP_PRODUTOS:
+            tot = atual.get((prod, "total"))
+            if not tot:
+                continue
+            cels = [soma(prod, ("santos",)), soma(prod, ("paranagua",)), soma(prod, _ARCO_NORTE), _d(tot["valor"])]
+            linhas.append(f"<tr><td>{nome}</td>" + "".join(
+                f"<td class='v'>{_cel(v / 1000 if v is not None else None, 0)}</td>" for v in cels) + "</tr>")
+        partes.append(_secao(f"ANEC — semana de {ref:%d/%m}", "⚓",
+                             ["Produto", "Santos", "Paranaguá", "Arco Norte", "Total"], linhas,
+                             "Embarques por porto em mil t (semana corrente = programação de navios, projetado). "
+                             "Arco Norte = Barcarena, Itacoatiara, Santarém, Itaqui e Santana. Total inclui os "
+                             "demais portos (Rio Grande, São Francisco do Sul, Vitória etc.)."))
+
+    men = [i for i in lista if i["item"] == "anec.embarque_mensal" and i["valor"] is not None]
+    if men:
+        ref = max(i["data_referencia"] for i in men)
+        linhas = []
+        for prod, nome in _EXP_PRODUTOS + (("total", "Total"),):
+            i = por.get(("anec.embarque_mensal", prod))
+            if not i or i["data_referencia"] != ref:
+                continue
+            cls = " class='tot'" if prod == "total" else ""
+            linhas.append(f"<tr{cls}><td>{nome}</td><td class='v'>{_cel(_d(i['valor']) / 1000, 0)}</td>"
+                          f"<td class='v'>{_seta(i)}</td></tr>")
+        partes.append(_secao(f"ANEC — {_mes_ano(ref)}", "📅", ["Produto", "Mês (mil t)", "Var."], linhas,
+                             "Embarques do mês segundo a ANEC (inclui navios programados: projetado). "
+                             "Var. = contra o mês anterior."))
+    return "".join(partes) or _secao("Exportação", "🚢", ["—"], ["<tr><td>sem dado</td></tr>"])
+
+
+def _var_curta(i: dict | None) -> str:
+    v = (i or {}).get("variacao_pct")
+    if v is None:
+        return ""
+    cls = "up" if v > 0 else "dn" if v < 0 else "nt"
+    return f"<br><span class='{cls} vc'>{'+' if v > 0 else ''}{_num_br(v, 1)}%</span>"
+
+
+def _tabela_combustiveis(lista: list[dict], e) -> str:
+    """Diesel S-10 e S-500 lado a lado por UF (preço médio de revenda ANP)."""
+    por = {(i["item"], i["entidade"]): i for i in lista}
+    ufs = sorted({i["entidade"] for i in lista if i["item"] in ("anp.diesel_s10", "anp.diesel_s500")
+                  and i["entidade"]}, key=lambda u: (u != "MT", u))
+    linhas = []
+    for uf in ufs:
+        cels = []
+        for serie in ("anp.diesel_s10", "anp.diesel_s500"):
+            i = por.get((serie, uf))
+            v = (i or {}).get("valor")
+            cels.append(("—" if v is None else f"R$ {_num_br(_d(v), 2)}") + _var_curta(i))
+        linhas.append(f"<tr><td>{e(uf)}</td>" + "".join(f"<td class='v'>{c}</td>" for c in cels) + "</tr>")
+    ref = max((i["data_referencia"] for i in lista if i["data_referencia"]), default=None)
+    resto = [i for i in lista if i["item"] not in ("anp.diesel_s10", "anp.diesel_s500")]
+    return (_secao("Diesel — R$/litro" + (f", semana até {ref:%d/%m}" if ref else ""), "⛽",
+                   ["UF", "S-10", "S-500"], linhas or ["<tr><td>sem dado</td></tr>"],
+                   "Preço médio de revenda (levantamento semanal ANP). Variação contra a semana anterior.")
+            + (_cartao("Outros", "⛽", resto, e, por_entidade=True) if resto else ""))
+
+
 TABELAS = {"clima": _tabela_clima, "portos": _tabela_portos, "safra_brasil": _tabela_conab,
+           "exportacao": _tabela_exportacao, "combustiveis": _tabela_combustiveis,
            "especial_mensal": _tabela_especial}
 
 
