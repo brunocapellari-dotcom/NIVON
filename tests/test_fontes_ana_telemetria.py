@@ -137,7 +137,8 @@ class Relatorio(unittest.TestCase):
         self.assertIn("-3 cm", html)           # 04/12 contra 03/12
         self.assertIn("Em 4 dias", html)
         self.assertIn("-33 cm", html)          # 04/12 contra 26/11
-        self.assertNotIn("Referência", html)   # sem boletim da Sala: só a cota
+        self.assertNotIn("Dif. limite", html)  # sem limite no banco: aviso, nunca coluna vazia
+        self.assertIn("sem boletim da Sala de Situação coletado", html)   # sem boletim da Sala: só a cota
 
     def test_referencia_limite_e_diferenca(self):
         obs = [{"serie": f"ana.cota_{EST}", "entidade": EST, "data_referencia": date(2026, 12, d),
