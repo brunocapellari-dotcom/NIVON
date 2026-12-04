@@ -187,7 +187,7 @@ class Tabelas(unittest.TestCase):
         html = self.montar(obs, "portos")
         self.assertNotIn("itaqui", html.lower())  # recorte: só Paranaguá e Santos
         # tabela única da planilha: Porto | Tipo | Produto | QTD. Navios | Tons previstas | Espera média
-        self.assertIn("<td>Porto</td><td class='v'>Tipo</td><td class='v'>Produto</td><td class='v'>QTD. Navios</td>"
+        self.assertIn("<td>Porto</td><td>Tipo</td><td>Produto</td><td class='v'>QTD. Navios</td>"
                       "<td class='v'>Tons previstas</td><td class='v'>Espera média (dias)</td>", html)
         self.assertIn("<tr><td rowspan='7'><b>Paranaguá</b></td><td rowspan='5'>Exportação</td><td>Açúcar</td>", html)
         self.assertIn("<td>Soja</td><td class='v'>2</td><td class='v'>100</td><td class='v'>10,0</td>", html)

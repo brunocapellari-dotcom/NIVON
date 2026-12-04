@@ -132,11 +132,12 @@ class Relatorio(unittest.TestCase):
         self.assertEqual([d.day for d, _ in rio["historico"]], [4, 3, 2, 1, 26])  # um por dia
         html = eb.render_html([rio], date(2026, 12, 4), repeticao=False, gerado_em=AGORA)
         self.assertIn("Itacoatiara — rio Amazonas", html)
-        # formato da tabela da Sala de Situação: Data | Nível | Referência | Limite | Diferença
-        self.assertIn("<td>Data</td><td class='v'>Nível (cm)</td><td>Referência</td><td class='v'>Limite (cm)</td>"
+        # tabela da Sala de Situação sem Referência: Data | Nível | Limite | Diferença
+        self.assertIn("<td>Data</td><td class='v'>Nível (cm)</td><td class='v'>Limite (cm)</td>"
                       "<td class='v'>Diferença (cm)</td>", html)
+        self.assertNotIn("Referência", html)
         self.assertIn("<tr><td>04/12/2026<br><span class='ref'>até 10:00</span></td><td class='v'>297</td>"
-                      "<td>—</td><td class='v'>—</td><td class='v'>—</td></tr>", html)
+                      "<td class='v'>—</td><td class='v'>—</td></tr>", html)
         self.assertIn("<tr><td>26/11/2026</td><td class='v'>330</td>", html)
         self.assertIn("sem boletim da Sala de Situação coletado", html)   # sem boletim da Sala: avisa
 
@@ -151,14 +152,14 @@ class Relatorio(unittest.TestCase):
         self.assertFalse(any(i["item"].startswith("ana.limite_") for i in itens))  # não vira item próprio
         html = eb.render_html([rio], date(2026, 12, 4), repeticao=False, gerado_em=AGORA)
         # 04/12 ainda sem boletim: usa o limite de 03/12 (310) -> 297 - 310
-        self.assertIn("<tr><td>04/12/2026</td><td class='v'>297</td><td>Estiagem</td><td class='v'>310</td>"
+        self.assertIn("<tr><td>04/12/2026</td><td class='v'>297</td><td class='v'>310</td>"
                       "<td class='v'><span class='dn'>-13</span></td></tr>", html)
-        self.assertIn("<tr><td>03/12/2026</td><td class='v'>300</td><td>Estiagem</td><td class='v'>310</td>"
+        self.assertIn("<tr><td>03/12/2026</td><td class='v'>300</td><td class='v'>310</td>"
                       "<td class='v'><span class='dn'>-10</span></td></tr>", html)
-        # cada dia com a própria referência e limite
-        self.assertIn("<tr><td>02/12/2026</td><td class='v'>304</td><td>Normal</td><td class='v'>290</td>"
+        # cada dia com o próprio limite
+        self.assertIn("<tr><td>02/12/2026</td><td class='v'>304</td><td class='v'>290</td>"
                       "<td class='v'><span class='up'>+14</span></td></tr>", html)
-        self.assertIn("Cota 95%", html)
+        self.assertNotIn("Estiagem", html)  # coluna Referência removida
         self.assertNotIn("sem boletim da Sala", html)
 
     def test_sem_boletim_da_sala_avisa_em_vez_de_sumir(self):
@@ -168,7 +169,7 @@ class Relatorio(unittest.TestCase):
         rio = next(i for i in itens if i["item"] == f"ana.cota_{EST}")
         html = eb.render_html([rio], date(2026, 12, 4), repeticao=False, gerado_em=AGORA)
         self.assertIn("sem boletim da Sala de Situação coletado", html)
-        self.assertIn("<td class='v'>297</td><td>—</td><td class='v'>—</td><td class='v'>—</td>", html)
+        self.assertIn("<td class='v'>297</td><td class='v'>—</td><td class='v'>—</td>", html)
 
 
 if __name__ == "__main__":

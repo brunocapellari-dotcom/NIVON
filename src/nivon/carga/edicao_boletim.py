@@ -296,8 +296,8 @@ def _limite_do_dia(limites, dia):
 
 
 def _cartao_historico(i: dict, e) -> str:
-    """Estação de rio no formato da tabela da Sala de Situação da ANA (mais recente no topo):
-    Data | Nível (cm) | Referência | Limite (cm) | Diferença (cm), com diferença = nível − limite."""
+    """Estação de rio no formato da tabela da Sala de Situação da ANA, sem a coluna Referência (pedido do
+    Bruno, 04/12; mais recente no topo): Data | Nível (cm) | Limite (cm) | Diferença (cm), diferença = nível − limite."""
     det = i.get("detalhe") or {}
     titulo = str(i["rotulo"]).replace("Cota ", "") + (f" — rio {det['rio']}" if det.get("rio") else "")
     hist = i.get("historico") or []
@@ -310,20 +310,19 @@ def _cartao_historico(i: dict, e) -> str:
         rot = f"{dia.day:02d}/{dia.month:02d}/{dia.year}" + (
             f"<br><span class='ref'>até {e(det['hora_leitura'])}</span>" if n == 0 and det.get("hora_leitura") else "")
         lim = _limite_do_dia(limites, dia)
-        ref, lim_cm, dif = ("—", "—", "—") if lim is None else (
-            e(lim[2] or "—"), _num_br(Decimal(lim[1]), 0), _delta(v - lim[1]).replace(" cm", ""))
-        linhas.append(f"<tr><td>{rot}</td><td class='v'>{_num_br(Decimal(v), 0)}</td><td>{ref}</td>"
+        lim_cm, dif = ("—", "—") if lim is None else (
+            _num_br(Decimal(lim[1]), 0), _delta(v - lim[1]).replace(" cm", ""))
+        linhas.append(f"<tr><td>{rot}</td><td class='v'>{_num_br(Decimal(v), 0)}</td>"
                       f"<td class='v'>{lim_cm}</td><td class='v'>{dif}</td></tr>")
     etq = f" <span class='etq'>{e(i['etiqueta'])}</span>" if i.get("etiqueta") else ""
     topo = ""
     if i.get("limites") == []:  # estação com limite no catálogo, mas sem boletim da Sala no banco
-        topo = ("<p class='nota lim'>Referência e limite da ANA: <b>sem boletim da Sala de Situação coletado</b> "
+        topo = ("<p class='nota lim'>Limite da ANA: <b>sem boletim da Sala de Situação coletado</b> "
                 "(ver saúde da fonte ana_telemetria).</p>")
-    nota = ("<p class='nota'>Referência e limite: Sala de Situação ANA; dia ainda sem boletim usa o último limite "
-            "publicado. Em Estiagem o limite é a Cota 95% da estação. Diferença = nível − limite "
-            "(negativo = abaixo do limite).</p>") if limites else ""
+    nota = ("<p class='nota'>Limite: Sala de Situação ANA; dia ainda sem boletim usa o último limite "
+            "publicado. Diferença = nível − limite (negativo = abaixo do limite).</p>") if limites else ""
     return (f"<section class='cartao'><h3>🌊 {e(titulo)}{etq}</h3>{topo}<div class='rol'><table class='tab'>"
-            "<tr class='c2'><td>Data</td><td class='v'>Nível (cm)</td><td>Referência</td>"
+            "<tr class='c2'><td>Data</td><td class='v'>Nível (cm)</td>"
             "<td class='v'>Limite (cm)</td><td class='v'>Diferença (cm)</td></tr>"
             + "".join(linhas) + "</table></div>" + nota + "</section>")
 
@@ -338,9 +337,10 @@ def _cel(v, casas=0, suf="") -> str:
     return "—" if v is None else f"{_num_br(Decimal(v), casas)}{suf}"
 
 
-def _secao(titulo: str, icone: str, cab: list[str], linhas: list[str], nota: str = "") -> str:
+def _secao(titulo: str, icone: str, cab: list[str], linhas: list[str], nota: str = "", texto: int = 1) -> str:
+    """`texto` = quantas colunas iniciais são texto (cabeçalho à esquerda, como o conteúdo); as demais, números."""
     num = " class='v'"
-    th = "".join(f"<td{num if n else ''}>{c}</td>" for n, c in enumerate(cab))
+    th = "".join(f"<td{num if n >= texto else ''}>{c}</td>" for n, c in enumerate(cab))
     rodape = f"<p class='nota'>{nota}</p>" if nota else ""
     return (f"<section class='cartao'><h3>{icone} {titulo}</h3><div class='rol'><table class='tab'>"
             f"<tr class='c2'>{th}</tr>" + "".join(linhas) + "</table></div>" + rodape + "</section>")
@@ -438,7 +438,7 @@ def _tabela_portos(lista: list[dict], e) -> str:
     return _secao(f"Line-up Paranaguá e Santos{quando}", "⚓",
                   ["Porto", "Tipo", "Produto", "QTD. Navios", "Tons previstas", "Espera média (dias)"], corpo,
                   "Fila de navios não atracados no line-up oficial de cada porto. Espera média = dias desde a "
-                  "chegada; no Total, média ponderada pelos navios já chegados.")
+                  "chegada; no Total, média ponderada pelos navios já chegados.", texto=3)
 
 
 _CULTURAS = {"soja": "Soja", "milho_1a": "Milho 1ª safra", "milho_2a": "Milho 2ª safra", "milho": "Milho",
