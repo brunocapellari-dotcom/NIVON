@@ -79,7 +79,8 @@ def consultar_observacoes(projeto, dataset, d: date, series: list[str], *, clien
         "JSON_VALUE(campos, '$.resumo') AS resumo, JSON_VALUE(campos, '$.categoria') AS categoria, "
         "SAFE_CAST(JSON_VALUE(campos, '$.relevancia') AS INT64) AS relevancia, "
         "SAFE_CAST(JSON_VALUE(campos, '$.posicao_home') AS INT64) AS posicao_home, "
-        "JSON_VALUE(campos, '$.rio') AS rio, JSON_VALUE(campos, '$.hora_leitura') AS hora_leitura "
+        "JSON_VALUE(campos, '$.rio') AS rio, JSON_VALUE(campos, '$.hora_leitura') AS hora_leitura, "
+        "JSON_VALUE(campos, '$.estado_referencia') AS estado_referencia "
         f"FROM `{projeto}.{dataset}.nivon_observacoes` "
         "WHERE data_referencia BETWEEN DATE_SUB(@d, INTERVAL @janela DAY) AND @d "
         "AND JSON_VALUE(campos, '$.serie') IN UNNEST(@series) "
@@ -92,7 +93,8 @@ def consultar_observacoes(projeto, dataset, d: date, series: list[str], *, clien
     out = []
     for r in cliente.query(sql, job_config=cfg).result():
         campos = {k: r[k] for k in ("titulo", "link", "veiculo", "posicao", "contrato", "vencimento", "resumo", "categoria",
-                                      "relevancia", "posicao_home", "rio", "hora_leitura")
+                                      "relevancia", "posicao_home", "rio", "hora_leitura",
+                                      "estado_referencia")
                   if r[k] is not None}
         out.append({"serie": r["serie"], "entidade": r["entidade"], "data_referencia": r["data_referencia"],
                     "valor": r["valor"], "natureza": r["natureza"], "campos": campos})
@@ -113,7 +115,7 @@ CARTOES_MERCADO = (
     ("Nova York — ICE", "🌐", ("ice.cafe_c1", "ice.cafe_c2", "ice.algodao_c1", "ice.algodao_c2",
                                "ice.acucar_c1", "ice.acucar_c2")),
     ("Energia e economia", "⚡", ("b3.etanol", "brent.brent_c1", "dolar_fechamento.usd_brl_17h",
-                                  "bcb.ptax_venda", "bcb.selic_meta", "b3.di_futuro")),
+                                  "bcb.ptax_venda", "b3.di_futuro")),
 )
 _ICONES = {"noticias": "📰", "hidrologia": "🌊", "clima": "🌦️", "portos": "⚓", "exportacao": "🚢",
            "combustiveis": "⛽", "fretes": "🚚", "safra_brasil": "🌱", "safra_eua_argentina": "🌎",
@@ -191,6 +193,7 @@ tr.c2 td{color:#5b6b5e;font-size:.85rem}
 .up{color:#1b7f2a}.up .s{background:#1b9a3a}.dn{color:#c62828}.dn .s{background:#d32f2f}.nt{color:#666}
 .etq{display:inline-block;font-size:.72rem;color:#7a5200;background:#fff1c9;padding:1px 6px;border-radius:4px;margin-left:4px}
 .ref{color:#7b867d;font-size:.75rem;white-space:nowrap}
+.nota{color:#7b867d;font-size:.75rem;margin:.4rem 10px}.nota.lim{color:#17402a;font-size:.85rem}
 .nt-lista{list-style:none;margin:0;padding:0}.nt-lista li{padding:8px 12px;border-bottom:1px solid #eef0ea}
 .nt-lista a{color:#17402a;font-weight:700;text-decoration:none}.nt-lista small{display:block;color:#7b867d;font-size:.75rem}
 .rs{margin:3px 0 2px;color:#3d4a40;font-size:.88rem;line-height:1.35}
@@ -261,27 +264,54 @@ def _delta(v) -> str:
     return f"<span class='{cls}'>{'+' if v > 0 else ''}{_num_br(Decimal(v), 0)} cm</span>"
 
 
+def _limite_do_dia(limites, dia):
+    """Limite vigente no dia: o publicado para o dia ou, se ainda não saiu, o último anterior."""
+    return next(((d, v, ref) for d, v, ref in limites if d <= dia), None)
+
+
 def _cartao_historico(i: dict, e) -> str:
-    """Estação de rio: cota dos últimos dias, variação diária e da semana (mais recente no topo)."""
+    """Estação de rio: cota dos últimos dias, variação diária e da semana (mais recente no topo).
+
+    Com limite da ANA (Sala de Situação): referência, limite e diferença (cota - limite) por dia."""
     det = i.get("detalhe") or {}
     titulo = str(i["rotulo"]).replace("Cota ", "") + (f" — rio {det['rio']}" if det.get("rio") else "")
     hist = i.get("historico") or []
     if not hist:
         return (f"<section class='cartao'><h3>🌊 {e(titulo)}</h3><table><tr><td>sem dado</td></tr></table>"
                 "</section>")
+    limites = i.get("limites") or []
+    vigente = limites[0] if limites else None  # (dia do boletim, limite, referência) mais recente
     linhas = []
     for n, (dia, v) in enumerate(hist):
         ant = hist[n + 1][1] if n + 1 < len(hist) else None
         rot = f"{dia.day:02d}/{dia.month:02d}" + (f" <span class='ref'>até {e(det['hora_leitura'])}</span>"
                                                     if n == 0 and det.get("hora_leitura") else "")
+        extra = ""
+        if vigente:
+            lim = _limite_do_dia(limites, dia)
+            if lim is None:
+                extra = "<td class='p'>—</td>"
+            else:
+                outro = ("" if lim[1:] == vigente[1:] else
+                         f"<br><span class='ref'>{e(lim[2] or '—')} · limite {_cm(lim[1])}</span>")
+                extra = f"<td class='p'>{_delta(v - lim[1])}{outro}</td>"
         linhas.append(f"<tr><td>{rot}</td><td class='v'>{_cm(v)}</td>"
-                      f"<td class='p'>{_delta(v - ant if ant is not None else None)}</td></tr>")
-    semana = (f"<tr class='c2'><td>Variação em {len(hist) - 1} dias</td><td></td>"
-              f"<td class='p'>{_delta(hist[0][1] - hist[-1][1])}</td></tr>" if len(hist) > 1 else "")
+                      f"<td class='p'>{_delta(v - ant if ant is not None else None)}</td>{extra}</tr>")
+    semana = (f"<tr class='c2'><td>Em {len(hist) - 1} dias</td><td></td>"
+              f"<td class='p'>{_delta(hist[0][1] - hist[-1][1])}</td>{'<td></td>' if vigente else ''}</tr>"
+              if len(hist) > 1 else "")
     etq = f" <span class='etq'>{e(i['etiqueta'])}</span>" if i.get("etiqueta") else ""
-    return (f"<section class='cartao'><h3>🌊 {e(titulo)}{etq}</h3><table>"
-            f"<tr class='c2'><td>Dia</td><td class='v'>Cota</td><td class='p'>Δ dia</td></tr>"
-            + "".join(linhas) + semana + "</table></section>")
+    cab = "<td class='p'>Dif. limite</td>" if vigente else ""
+    topo = nota = ""
+    if vigente:
+        topo = (f"<p class='nota lim'>Referência: <b>{e(vigente[2] or '—')}</b> · Limite: <b>{_cm(vigente[1])}</b>"
+                f" <span class='ref'>(ANA {vigente[0].day:02d}/{vigente[0].month:02d})</span></p>")
+        nota = ("<p class='nota'>Referência e limite: Sala de Situação ANA; dia ainda sem boletim usa o último "
+                "limite. Em Estiagem o limite é a Cota 95% da estação (nível superado em 95% do tempo). "
+                "Dif. limite = cota − limite (negativo = abaixo do limite).</p>")
+    return (f"<section class='cartao'><h3>🌊 {e(titulo)}{etq}</h3>{topo}<table>"
+            f"<tr class='c2'><td>Dia</td><td class='v'>Cota</td><td class='p'>Δ dia</td>{cab}</tr>"
+            + "".join(linhas) + semana + "</table>" + nota + "</section>")
 
 
 def _data_longa(d: date) -> str:
@@ -298,8 +328,8 @@ def relatorios(itens: list[dict]) -> list[tuple[str, str, list[dict]]]:
     return [(slug, nome, lista) for slug, (nome, lista) in out.items()]
 
 
-def _url(bucket: str, nome: str) -> str:
-    return f"{URL_GCS}/{bucket}/{PREFIXO}/{nome}"
+def _url(bucket: str, nome: str, prefixo: str = PREFIXO) -> str:
+    return f"{URL_GCS}/{bucket}/{prefixo}/{nome}"
 
 
 def _abertura(titulo: str, d: date, e, subtitulo: str) -> list[str]:
@@ -311,17 +341,20 @@ def _abertura(titulo: str, d: date, e, subtitulo: str) -> list[str]:
 
 
 def render_indice(rels: list[tuple[str, str, list[dict]]], d: date, *, bucket: str, repeticao: bool,
-                  gerado_em: datetime) -> str:
+                  gerado_em: datetime, prefixo: str = PREFIXO, teste: bool = False) -> str:
     """Índice da edição: um cartão por relatório, com link e contagem de itens sem dado."""
     e = html.escape
     partes = _abertura(f"Boletim NIVON — {d:%d/%m/%Y}", d, e, "Relatórios do dia <span>NIVON</span>")
+    if teste:
+        partes.append("<p class='aviso'>Edição de TESTE: todos os relatórios, independentemente do dia da "
+                      "semana (não substitui o boletim do dia).</p>")
     if repeticao:
         partes.append(f"<p class='aviso'>Sem edição hoje (fim de semana/feriado). Relatórios de {d:%d/%m}.</p>")
     partes.append("<section class='cartao'><ul class='nt-lista'>")
     for slug, nome, lista in rels:
         com = sum(1 for i in lista if i["valor"] is not None or (i.get("detalhe") or {}).get("titulo"))
         icone = "📈" if slug == "mercado" else _ICONES.get(slug, "📌")
-        link = e(_url(bucket, f"{slug}.html"), quote=True)
+        link = e(_url(bucket, f"{slug}.html", prefixo), quote=True)
         partes.append(f"<li><a href='{link}'>{icone} {e(nome)}</a>"
                       f"<small>{com} de {len(lista)} itens com dado</small></li>")
     if not rels:
@@ -333,7 +366,7 @@ def render_indice(rels: list[tuple[str, str, list[dict]]], d: date, *, bucket: s
 
 
 def render_html(itens: list[dict], d: date, *, repeticao: bool, gerado_em: datetime,
-                relatorio: str | None = None, indice_url: str | None = None) -> str:
+                relatorio: str | None = None, indice_url: str | None = None, teste: bool = False) -> str:
     e = html.escape  # todo texto vindo de fonte é UNTRUSTED_EXTERNAL
     titulo = f"{relatorio} — {d:%d/%m/%Y}" if relatorio else f"Boletim NIVON — {d:%d/%m/%Y}"
     cab = (f"{e(relatorio)} <span>NIVON</span>" if relatorio
@@ -341,6 +374,9 @@ def render_html(itens: list[dict], d: date, *, repeticao: bool, gerado_em: datet
     partes = _abertura(titulo, d, e, cab)
     if indice_url:
         partes.append(f"<p class='sub'><a href='{e(indice_url, quote=True)}'>← Todos os relatórios do dia</a></p>")
+    if teste:
+        partes.append("<p class='aviso'>Edição de TESTE: todos os relatórios, independentemente do dia da "
+                      "semana (não substitui o boletim do dia).</p>")
     if repeticao:
         partes.append(f"<p class='aviso'>Sem edição hoje (fim de semana/feriado). Abaixo, a edição de "
                       f"{d:%d/%m} com os dados mais recentes coletados.</p>")
@@ -433,6 +469,8 @@ def main(argv=None, *, env=None, consultar=consultar_observacoes, ultimas=ultima
     env = os.environ if env is None else env
     p = argparse.ArgumentParser(description="NIVON boletim diário (Cloud Run Job)")
     p.add_argument("--data", type=date.fromisoformat, help="edição AAAA-MM-DD (padrão: hoje em Brasília)")
+    p.add_argument("--todos-modulos", action="store_true",
+                   help="teste: gera todos os relatórios (qualquer dia) em boletim/teste/, sem tocar o boletim do dia")
     a = p.parse_args(argv)
     if env.get("NIVON_BOLETIM_HABILITADO") != "true":
         print("BOLETIM_NAO_HABILITADO: defina NIVON_BOLETIM_HABILITADO=true no job")
@@ -448,10 +486,16 @@ def main(argv=None, *, env=None, consultar=consultar_observacoes, ultimas=ultima
         d, repeticao = a.data, False
     else:
         d, repeticao = data_edicao(t0.astimezone(SP).date())
-    series = sorted({s for m in boletim.modulos_do_dia(d, dados=dados)
+    modulos = (list(dados["boletim"]["modulos"]) + ["especial_mensal"] if a.todos_modulos
+               else boletim.modulos_do_dia(d, dados=dados))
+    prefixo = f"{PREFIXO}/teste" if a.todos_modulos else PREFIXO
+    if a.todos_modulos:
+        repeticao = False
+    series = sorted({s for m in modulos
                      for s in config.expandir((dados["boletim"]["especial_mensal"] if m == "especial_mensal"
                                                else dados["boletim"]["modulos"][m])["itens"], dados)}
-                    | {fb for s, meta in config.series(dados).items() if (fb := meta.get("fallback"))})
+                    | {fb for s, meta in config.series(dados).items() if (fb := meta.get("fallback"))}
+                    | {lim for s, meta in config.series(dados).items() if (lim := meta.get("limite"))})
     status, codigo, gravados, resumo = "FALHA", 1, [], {}
     try:
         obs = consultar(projeto, dataset, d, series) if series else []
@@ -460,23 +504,25 @@ def main(argv=None, *, env=None, consultar=consultar_observacoes, ultimas=ultima
         except Exception as exc:  # sem saúde: tudo sai como contingência, nunca como dado fresco
             print(json.dumps({"aviso": "SAUDE_INDISPONIVEL", "erro": type(exc).__name__}))
             frescas = set()
-        itens = boletim.montar(d, obs, fontes_ok_hoje=frescas, dados=dados)
+        itens = boletim.montar(d, obs, fontes_ok_hoje=frescas, dados=dados, modulos=modulos)
         com_valor = sum(1 for i in itens if i["valor"] is not None)
         rels = relatorios(itens)
         H = "text/html; charset=utf-8"
-        indice = render_indice(rels, d, bucket=bucket, repeticao=repeticao, gerado_em=t0)
+        indice = render_indice(rels, d, bucket=bucket, repeticao=repeticao, gerado_em=t0, prefixo=prefixo,
+                               teste=a.todos_modulos)
         txt = (f"Boletim NIVON {d:%d/%m/%Y}" + (" (repetição: fim de semana/feriado)" if repeticao else "")
                + "\n" + boletim.texto(itens))
-        arquivos = {f"{PREFIXO}/{d.isoformat()}.html": (indice, H),
-                    f"{PREFIXO}/{d.isoformat()}.txt": (txt, "text/plain; charset=utf-8"),
-                    f"{PREFIXO}/ultimo.html": (indice, H)}
+        arquivos = {f"{prefixo}/{d.isoformat()}.html": (indice, H),
+                    f"{prefixo}/{d.isoformat()}.txt": (txt, "text/plain; charset=utf-8"),
+                    f"{prefixo}/ultimo.html": (indice, H)}
         for slug, nome, lista in rels:
             pagina = render_html(lista, d, repeticao=repeticao, gerado_em=t0, relatorio=nome,
-                                 indice_url=_url(bucket, "ultimo.html"))
-            arquivos[f"{PREFIXO}/{d.isoformat()}/{slug}.html"] = (pagina, H)
-            arquivos[f"{PREFIXO}/{slug}.html"] = (pagina, H)
+                                 indice_url=_url(bucket, "ultimo.html", prefixo), teste=a.todos_modulos)
+            arquivos[f"{prefixo}/{d.isoformat()}/{slug}.html"] = (pagina, H)
+            arquivos[f"{prefixo}/{slug}.html"] = (pagina, H)
         gravados = gravar(bucket, arquivos)
-        resumo = {"edicao": d.isoformat(), "repeticao": repeticao, "itens": len(itens), "com_valor": com_valor,
+        resumo = {"edicao": d.isoformat(), "repeticao": repeticao, "teste": a.todos_modulos,
+                  "itens": len(itens), "com_valor": com_valor,
                   "contingencia": sum(1 for i in itens if i["contingencia"]), "observacoes": len(obs),
                   "relatorios": [slug for slug, _, _ in rels]}
         # Edição de dia útil sem nenhum valor é falha (fica visível em saude_fontes), mas o arquivo é gravado.
@@ -485,6 +531,8 @@ def main(argv=None, *, env=None, consultar=consultar_observacoes, ultimas=ultima
     except Exception as exc:
         print(json.dumps({"erro": type(exc).__name__, "detalhe": str(exc)[:300]}))
     print(json.dumps({"boletim": resumo, "arquivos": gravados, "status": status}))
+    if a.todos_modulos:
+        return codigo  # teste não entra em saude_fontes (não é a edição do dia)
     execucao_id = env.get("CLOUD_RUN_EXECUTION") or t0.strftime("local-%Y%m%dT%H%M%SZ")
     try:
         registrar([{"fonte": "boletim", "status": status, "etapa_falha": None if codigo == 0 else "edicao",

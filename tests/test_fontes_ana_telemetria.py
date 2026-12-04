@@ -44,7 +44,10 @@ class Leitura(unittest.TestCase):
     def test_pedido_sem_login_e_janela_de_dias(self):
         self.assertTrue(P.url.startswith("https://telemetriaws1.ana.gov.br/"))
         self.assertIn("dataInicio=24/11/2026&dataFim=04/12/2026", P.url)
-        self.assertEqual(len(ana.pedidos(AGORA)), 4)
+        self.assertEqual(len(ana.pedidos(AGORA)), 5)  # 4 estações + página da Sala de Situação
+        sala = next(p for p in ana.pedidos(AGORA) if p.contexto.get("tipo") == "sala")
+        self.assertEqual(sala.url, "https://www.gov.br/ana/pt-br/sala-de-situacao/rio-amazonas")
+        self.assertEqual(ana.normalizar(sala, b"<html></html>", AGORA), [])
 
     def test_recusas(self):
         for raw in (b"<!DOCTYPE x><DataTable/>", b"<html>erro</html>", xml(),
@@ -52,6 +55,70 @@ class Leitura(unittest.TestCase):
                     xml(linha(EST, "2026-12-04 10:00:00", "99999"))):
             with self.assertRaises(ErroFonte):
                 ana.normalizar(P, raw, AGORA)
+
+
+BASE_PDF = "/ana/pt-br/sala-de-situacao/rio-amazonas/boletins/diario/boletim_01_amazonas_publica"
+
+
+def texto_sala(dif_itaituba="10"):
+    """Texto no formato da 1ª página do boletim (valores artificiais)."""
+    return ("Acompanhamento da Bacia do Rio Amazonas\nData do boletim\n03/12/2026\n"
+            "MANAUS - RIO NEGRO\nCódigo 14990000 - Área\nData Nível\n02/12/2026 1000 Estiagem 900 100\n"
+            "ITAITUBA - RIO TAPAJÓS\nCódigo 17730000 - Área\nData Nível\n(cm)\nReferência Limite\n"
+            f"02/12/2026 210 Estiagem 200 10\n03/12/2026 210 Estiagem 200 {dif_itaituba}\n"
+            "ITACOATIARA - RIO AMAZONAS\nCódigo 16030000 - Área\n03/12/2026 500 Normal 450 50\n")
+
+
+class SalaDeSituacao(unittest.TestCase):
+    HOJE = date(2026, 12, 4)
+
+    def test_pdf_mais_recente_pela_data_do_nome(self):
+        html = (f"<a href='https://www.gov.br{BASE_PDF}2711-1.pdf'>a</a><a href='{BASE_PDF}0312-1.pdf'>b</a>"
+                f"<a href='https://www.gov.br{BASE_PDF}0312.pdf'>c</a><a href='https://x.com{BASE_PDF}0412.pdf'>")
+        self.assertEqual(ana.pdf_mais_recente(html, self.HOJE), f"https://www.gov.br{BASE_PDF}0312-1.pdf")
+        # dezembro listado em janeiro é do ano anterior, não do futuro
+        self.assertEqual(ana.pdf_mais_recente(f"<a href='{BASE_PDF}3112.pdf'>", date(2027, 1, 2)),
+                         f"https://www.gov.br{BASE_PDF}3112.pdf")
+        for velho in ("", f"<a href='{BASE_PDF}1011.pdf'>"):
+            with self.assertRaises(ErroFonte):
+                ana.pdf_mais_recente(velho, self.HOJE)
+
+    def test_seguintes_so_da_pagina(self):
+        sala = next(p for p in ana.pedidos(AGORA) if p.contexto.get("tipo") == "sala")
+        [pdf] = ana.seguintes(sala, f"<a href='{BASE_PDF}0312.pdf'>".encode(), AGORA)
+        self.assertEqual(pdf.aceitar, ("application/pdf",))
+        self.assertEqual(ana.seguintes(P, b"", AGORA), [])
+
+    def test_le_referencia_e_limite_das_estacoes_do_boletim(self):
+        data, tab = ana.ler_sala(texto_sala())
+        self.assertEqual(data, date(2026, 12, 3))
+        self.assertEqual(sorted(tab), ["16030000", "17730000"])  # Manaus fica de fora
+        self.assertEqual(tab["17730000"][-1], (date(2026, 12, 3), Decimal(210), "Estiagem", Decimal(200),
+                                               Decimal(10)))
+        self.assertEqual(tab["16030000"][0][2], "Normal")
+
+    def test_diferenca_que_nao_fecha_e_recusada(self):
+        with self.assertRaises(ErroFonte):
+            ana.ler_sala(texto_sala(dif_itaituba="11"))
+        with self.assertRaises(ErroFonte):
+            ana.ler_sala("sem data do boletim Código 17730000 03/12/2026 1 Estiagem 1 0")
+
+    def test_registro_limite_e_recusa_de_nao_pdf(self):
+        pdf = ana.Pedido("sala_situacao_pdf", "https://www.gov.br/x.pdf", ("application/pdf",),
+                         contexto={"tipo": "pdf"})
+        with self.assertRaises(ErroFonte):
+            ana.normalizar(pdf, b"<html>bloqueio</html>", AGORA)
+        orig = ana._texto_pdf
+        ana._texto_pdf = lambda raw: texto_sala()
+        try:
+            regs = ana.normalizar(pdf, b"%PDF-1.7", AGORA)
+        finally:
+            ana._texto_pdf = orig
+        r = next(x for x in regs if x["identidade"] == "ana.limite_17730000|17730000|2026-12-03")
+        self.assertEqual(r["valor"], "200")
+        self.assertEqual(r["natureza"], "INFORMADO")
+        self.assertEqual(r["publicacao"], "2026-12-03")
+        self.assertEqual(r["campos"]["estado_referencia"], "Estiagem")
 
 
 class Relatorio(unittest.TestCase):
@@ -68,8 +135,27 @@ class Relatorio(unittest.TestCase):
         self.assertIn("04/12 <span class='ref'>até 10:00</span>", html)
         self.assertIn("297 cm", html)
         self.assertIn("-3 cm", html)           # 04/12 contra 03/12
-        self.assertIn("Variação em 4 dias", html)
+        self.assertIn("Em 4 dias", html)
         self.assertIn("-33 cm", html)          # 04/12 contra 26/11
+        self.assertNotIn("Referência", html)   # sem boletim da Sala: só a cota
+
+    def test_referencia_limite_e_diferenca(self):
+        obs = [{"serie": f"ana.cota_{EST}", "entidade": EST, "data_referencia": date(2026, 12, d),
+                "valor": Decimal(v), "campos": {"rio": "Amazonas"}} for d, v in ((4, 297), (3, 300), (2, 304))]
+        obs += [{"serie": f"ana.limite_{EST}", "entidade": EST, "data_referencia": date(2026, 12, d),
+                 "valor": Decimal(lim), "campos": {"estado_referencia": ref}}
+                for d, lim, ref in ((3, 310, "Estiagem"), (2, 290, "Normal"))]
+        itens = boletim.montar(date(2026, 12, 4), obs, fontes_ok_hoje={"ana"}, modo="interno")
+        rio = next(i for i in itens if i["item"] == f"ana.cota_{EST}")
+        self.assertFalse(any(i["item"].startswith("ana.limite_") for i in itens))  # não vira item próprio
+        html = eb.render_html([rio], date(2026, 12, 4), repeticao=False, gerado_em=AGORA)
+        self.assertIn("<td class='p'>Dif. limite</td>", html)
+        self.assertIn("Referência: <b>Estiagem</b> · Limite: <b>310 cm</b>", html)
+        # 04/12 ainda sem boletim: usa o limite de 03/12 (310) -> 297 - 310
+        self.assertIn("<td class='p'><span class='dn'>-13 cm</span></td></tr>", html)
+        # dia com referência diferente da vigente mostra a própria referência e limite
+        self.assertIn("<span class='up'>+14 cm</span><br><span class='ref'>Normal · limite 290 cm</span>", html)
+        self.assertIn("Cota 95%", html)
 
 
 if __name__ == "__main__":

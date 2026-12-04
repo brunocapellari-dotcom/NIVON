@@ -297,8 +297,8 @@
       "nota": "só título + link; sem histórico público. Reserva do Notícias Agrícolas no boletim."
     },
     "ana": {
-      "nome": "ANA telemetria (serviço público ServiceANA, sem login)",
-      "nota": "04/12/2026: cotas do boletim pela telemetria pública da ANA (telemetriaws1, sem login), dado bruto não consistido; última leitura de cada dia. O HidroWebService (login SSO, nivon.ana_gcp) fica para histórico consistido quando houver credencial.",
+      "nome": "ANA telemetria (ServiceANA) + Sala de Situação (boletim diário), públicos, sem login",
+      "nota": "04/12/2026: cotas do boletim pela telemetria pública da ANA (telemetriaws1, sem login), dado bruto não consistido; última leitura de cada dia. O HidroWebService (login SSO, nivon.ana_gcp) fica para histórico consistido quando houver credencial. Referência e limite por estação: boletim diário PDF da Sala de Situação ANA (www.gov.br); em Estiagem o limite é a Cota 95% (nível superado em 95% do tempo); diferença = cota - limite.",
       "direito_uso": "aberto_oficial",
       "situacao": "ativa",
       "coletor": [
@@ -311,21 +311,45 @@
         "cota_16030000": {
           "unidade": "cm",
           "rotulo": "Cota Itacoatiara",
-          "estacao": "16030000"
+          "estacao": "16030000",
+          "limite": "ana.limite_16030000"
         },
         "cota_15400000": {
           "unidade": "cm",
           "rotulo": "Cota Porto Velho",
-          "estacao": "15400000"
+          "estacao": "15400000",
+          "limite": "ana.limite_15400000"
         },
         "cota_17730000": {
           "unidade": "cm",
           "rotulo": "Cota Itaituba",
-          "estacao": "17730000"
+          "estacao": "17730000",
+          "limite": "ana.limite_17730000"
         },
         "cota_17900000": {
           "unidade": "cm",
           "rotulo": "Cota Santarém",
+          "estacao": "17900000",
+          "limite": "ana.limite_17900000"
+        },
+        "limite_16030000": {
+          "unidade": "cm",
+          "rotulo": "Limite ANA Itacoatiara",
+          "estacao": "16030000"
+        },
+        "limite_15400000": {
+          "unidade": "cm",
+          "rotulo": "Limite ANA Porto Velho",
+          "estacao": "15400000"
+        },
+        "limite_17730000": {
+          "unidade": "cm",
+          "rotulo": "Limite ANA Itaituba",
+          "estacao": "17730000"
+        },
+        "limite_17900000": {
+          "unidade": "cm",
+          "rotulo": "Limite ANA Santarém",
           "estacao": "17900000"
         }
       }
@@ -772,7 +796,6 @@
           "bcb.ptax_venda",
           "brent.brent_c1",
           "b3.etanol",
-          "bcb.selic_meta",
           "b3.di_futuro"
         ]
       },
@@ -797,7 +820,7 @@
           "sex"
         ],
         "itens": [
-          "ana.*"
+          "ana.cota_*"
         ],
         "historico_dias": 7
       },

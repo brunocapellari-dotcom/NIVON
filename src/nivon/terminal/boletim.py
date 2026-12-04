@@ -95,6 +95,15 @@ def _por_entidade(observacoes, serie, ate: date, n: int = 2) -> list[tuple[objec
     return sorted(vivos, key=lambda par: _chave_entidade(par[0]))
 
 
+def _limites(observacoes, serie, entidade, ate: date) -> list[tuple[date, Decimal, str | None]]:
+    """Limite publicado por dia (mais recente primeiro) da série companheira, mesma entidade."""
+    lista = _um_por_dia(sorted((o for o in _validas(observacoes, serie, ate)
+                                if str(o.get("entidade")) == str(entidade)),
+                               key=lambda o: o["data_referencia"], reverse=True))
+    return [(o["data_referencia"], _num(o["valor"]), (o.get("campos") or {}).get("estado_referencia"))
+            for o in lista]
+
+
 def _um_por_dia(lista: list[dict]) -> list[dict]:
     """Uma observação por data (a primeira da lista já ordenada), para histórico sem duplicata."""
     vistos, out = set(), []
@@ -157,8 +166,9 @@ _DETALHE = ("titulo", "resumo", "link", "veiculo", "categoria", "tags", "posicao
 
 
 def montar(d: date, observacoes: list[dict], *, fontes_ok_hoje: set[str], modo: str | None = None,
-           feriados=frozenset(), data_conab: date | None = None, dados=None) -> list[dict]:
-    """Itens exibíveis da edição `d`, um por (série, entidade).
+           feriados=frozenset(), data_conab: date | None = None, dados=None,
+           modulos: list[str] | None = None) -> list[dict]:
+    """Itens exibíveis da edição `d`, um por (série, entidade). `modulos` (teste) ignora a grade do dia.
 
     observacoes: {serie, data_referencia, valor, situacao?, entidade?, campos?}.
     """
@@ -167,7 +177,9 @@ def montar(d: date, observacoes: list[dict], *, fontes_ok_hoje: set[str], modo: 
     todas = config.series(dados)
     etiqueta = dados["boletim"]["etiqueta_contingencia"]
     itens = []
-    for modulo in modulos_do_dia(d, feriados=feriados, data_conab=data_conab, dados=dados):
+    if modulos is None:
+        modulos = modulos_do_dia(d, feriados=feriados, data_conab=data_conab, dados=dados)
+    for modulo in modulos:
         bloco = (dados["boletim"]["especial_mensal"] if modulo == "especial_mensal"
                  else dados["boletim"]["modulos"][modulo])
         for serie in config.expandir(bloco["itens"], dados):
@@ -214,6 +226,9 @@ def montar(d: date, observacoes: list[dict], *, fontes_ok_hoje: set[str], modo: 
                     "detalhe": {k: campos[k] for k in _DETALHE if k in campos},
                     # série diária com histórico (rios): últimos dias, do mais recente ao mais antigo
                     "historico": ([(o["data_referencia"], _num(o["valor"])) for o in ult] if hist else None),
+                    # limite oficial da estação (ANA Sala de Situação) por dia: [(dia, limite, referência)]
+                    "limites": (_limites(observacoes, meta["limite"], entidade, d)
+                                if hist and meta.get("limite") else None),
                 })
     return itens
 

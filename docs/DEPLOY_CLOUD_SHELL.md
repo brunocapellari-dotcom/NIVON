@@ -110,6 +110,14 @@ gcloud run jobs execute nivon-boletim --region=southamerica-east1 --wait
 gcloud storage cat "gs://nivon-data-raw-2026/boletim/$(TZ=America/Sao_Paulo date +%F).txt"
 ```
 
+**Teste de todos os relatórios** (qualquer dia da semana, sem mexer no boletim do dia nem em `saude_fontes`): grava em `boletim/teste/` com aviso "Edição de TESTE".
+
+```bash
+gcloud run jobs execute nivon-boletim --region=southamerica-east1 --wait --args=-m,nivon.carga.edicao_boletim,--todos-modulos
+```
+
+Abrir: https://storage.cloud.google.com/nivon-data-raw-2026/boletim/teste/ultimo.html
+
 Em sábado, domingo ou feriado o job grava de novo a edição do último dia útil, marcada como repetição, com os dados mais recentes. O status de cada geração aparece em `saude_fontes` com `fonte = 'boletim'`. A entrega por e-mail ou mensagem entra quando o canal for escolhido.
 
 ## 6. Opcional: conferir o WIF do GitHub (somente leitura)

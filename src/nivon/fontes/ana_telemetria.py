@@ -8,6 +8,14 @@ Cota do dia = última leitura válida daquele dia (hora local da estação infor
 Cada coleta regrava os últimos JANELA_DIAS dias (MERGE idempotente por série|estação|dia),
 para o relatório de Rios comparar a semana. Leitura fora de faixa derruba a estação, nunca
 vira número.
+
+Referência e limite: boletim diário da Sala de Situação ANA (PDF público em www.gov.br,
+"Acompanhamento da Bacia do Rio Amazonas"), tabela Data | Nível | Referência | Limite |
+Diferença por estação. Em "Estiagem" o limite é a Cota 95% da estação (nível superado em 95%
+do tempo); Diferença = Nível - Limite. A página da Sala lista os PDFs (o nome muda a cada
+edição): o mais recente vira pedido derivado. Grava `ana.limite_<estação>` por dia, com a
+referência (Estiagem/Normal/Atenção...) em `estado_referencia`. Linha cuja diferença não
+fecha com nível - limite é recusada.
 """
 from __future__ import annotations
 
@@ -21,10 +29,16 @@ from nivon.fontes.base import ErroFonte, Pedido, decimal, obs
 NOME = "ana_telemetria"
 DATASET = "ANA_TELEMETRIA_BOLETIM"
 BASE = "https://telemetriaws1.ana.gov.br/ServiceANA.asmx/DadosHidrometeorologicos"
-HOSTS = frozenset({"telemetriaws1.ana.gov.br"})
+HOSTS = frozenset({"telemetriaws1.ana.gov.br", "www.gov.br"})
+SALA = "https://www.gov.br/ana/pt-br/sala-de-situacao/rio-amazonas"
+# href do próprio gov.br (absoluto ou relativo à raiz); link para outro host nunca vira pedido
+_PDF = re.compile(r"""["'](?:https://www\.gov\.br)?(/ana/pt-br/sala-de-situacao/rio-amazonas/boletins/diario/"""
+                  r"boletim_01_amazonas_publica(\d{2})(\d{2})(?:-(\d{1,2}))?\.pdf)[\"']")
+PDF_IDADE_MAX_DIAS = 10
+PDF_PAGINAS_MAX = 10
 ESTACOES = {"16030000": ("Itacoatiara", "Amazonas"), "15400000": ("Porto Velho", "Madeira"),
             "17730000": ("Itaituba", "Tapajós"), "17900000": ("Santarém", "Tapajós/Amazonas")}
-SERIES = frozenset({f"ana.cota_{e}" for e in ESTACOES})
+SERIES = frozenset({f"ana.cota_{e}" for e in ESTACOES} | {f"ana.limite_{e}" for e in ESTACOES})
 SP = ZoneInfo("America/Sao_Paulo")
 JANELA_DIAS = 10
 FAIXA_CM = (Decimal(-500), Decimal(3500))
@@ -42,7 +56,97 @@ def pedidos(agora: datetime, env=None) -> list[Pedido]:
     ini = hoje - timedelta(days=JANELA_DIAS)
     return [Pedido(est, f"{BASE}?codEstacao={est}&dataInicio={ini:%d/%m/%Y}&dataFim={hoje:%d/%m/%Y}",
                    ("text/xml", "application/xml"), contexto={"estacao": est})
-            for est in ESTACOES]
+            for est in ESTACOES] + [Pedido("sala_situacao", SALA, ("text/html",), contexto={"tipo": "sala"})]
+
+
+def pdf_mais_recente(html: str, hoje: date) -> str:
+    """URL do boletim diário mais recente listado na página da Sala (data no nome: publicaDDMM[-n])."""
+    achados = []
+    for m in _PDF.finditer(html):
+        dd, mm, n = int(m.group(2)), int(m.group(3)), int(m.group(4) or 0)
+        try:
+            d = date(hoje.year, mm, dd)
+        except ValueError:
+            continue
+        if d > hoje:  # dezembro listado em janeiro
+            d = date(hoje.year - 1, mm, dd)
+        achados.append((d, n, "https://www.gov.br" + m.group(1)))
+    if not achados:
+        raise ErroFonte("Sala de Situação: nenhum boletim diário do Amazonas na página")
+    d, _, url = max(achados)
+    if (hoje - d).days > PDF_IDADE_MAX_DIAS:
+        raise ErroFonte(f"Sala de Situação: boletim mais recente é de {d:%d/%m/%Y}")
+    return url
+
+
+def seguintes(pedido: Pedido, raw: bytes, agora: datetime) -> list[Pedido]:
+    if pedido.contexto.get("tipo") != "sala":
+        return []
+    url = pdf_mais_recente(raw.decode("utf-8", errors="replace"), agora.astimezone(SP).date())
+    return [Pedido("sala_situacao_pdf", url, ("application/pdf",), contexto={"tipo": "pdf"})]
+
+
+_DATA_BOLETIM = re.compile(r"Data do boletim\s+(\d{2}/\d{2}/\d{4})")
+_ESTACAO = re.compile(r"Código\s+(\d{8})")
+_LINHA_SALA = re.compile(r"(\d{2}/\d{2}/\d{4})\s+(-?\d+)\s+([A-Za-zÀ-ÿ]+)\s+(-?\d+)\s+(-?\d+)")
+
+
+def ler_sala(texto: str) -> tuple[date, dict[str, list[tuple[date, Decimal, str, Decimal, Decimal]]]]:
+    """(data do boletim, {estação: [(dia, nível, referência, limite, diferença)]}) da 1ª página."""
+    m = _DATA_BOLETIM.search(texto)
+    if not m:
+        raise ErroFonte("Sala de Situação: PDF sem 'Data do boletim'")
+    data_boletim = datetime.strptime(m.group(1), "%d/%m/%Y").date()
+    blocos = _ESTACAO.split(texto)  # [antes, cod1, bloco1, cod2, bloco2, ...]
+    out: dict[str, list] = {}
+    for cod, bloco in zip(blocos[1::2], blocos[2::2]):
+        if cod not in ESTACOES:
+            continue
+        for dia, niv, ref, lim, dif in _LINHA_SALA.findall(bloco):
+            nivel, limite, diferenca = Decimal(niv), Decimal(lim), Decimal(dif)
+            if nivel - limite != diferenca:
+                raise ErroFonte(f"Sala de Situação {cod}: diferença não fecha ({niv} - {lim} != {dif})")
+            if not (FAIXA_CM[0] <= nivel <= FAIXA_CM[1] and FAIXA_CM[0] <= limite <= FAIXA_CM[1]):
+                raise ErroFonte(f"Sala de Situação {cod}: valor fora de faixa")
+            out.setdefault(cod, []).append((datetime.strptime(dia, "%d/%m/%Y").date(), nivel, ref,
+                                            limite, diferenca))
+    if not out:
+        raise ErroFonte("Sala de Situação: nenhuma estação do boletim no PDF")
+    return data_boletim, out
+
+
+def _texto_pdf(raw: bytes) -> str:
+    import pypdf  # extra "pdf" da imagem do coletor
+    import io
+    if not raw.startswith(b"%PDF"):
+        raise ErroFonte("Sala de Situação: resposta não é PDF")
+    try:
+        leitor = pypdf.PdfReader(io.BytesIO(raw))
+        if not 0 < len(leitor.pages) <= PDF_PAGINAS_MAX:
+            raise ErroFonte("Sala de Situação: número de páginas inesperado")
+        return leitor.pages[0].extract_text() or ""
+    except pypdf.errors.PdfReadError as exc:
+        raise ErroFonte(f"Sala de Situação: PDF ilegível ({exc})") from exc
+
+
+def _normalizar_sala(raw: bytes, agora: datetime) -> list[dict]:
+    hoje = agora.astimezone(SP).date()
+    data_boletim, tabela = ler_sala(_texto_pdf(raw))
+    if data_boletim > hoje:
+        raise ErroFonte(f"Sala de Situação: boletim com data futura {data_boletim}")
+    regs = []
+    for est, linhas in sorted(tabela.items()):
+        nome, rio = ESTACOES[est]
+        for dia, nivel, ref, limite, diferenca in linhas:
+            if dia > data_boletim:
+                raise ErroFonte(f"Sala de Situação {est}: linha posterior ao boletim {dia}")
+            regs.append(obs(fonte=NOME, serie=f"ana.limite_{est}", entidade=est, referencia=dia, valor=limite,
+                            unidade="cm", natureza="INFORMADO", publicacao=data_boletim,
+                            extra={"estacao": est, "nome": nome, "rio": rio, "estado_referencia": ref,
+                                   "nivel_boletim": nivel, "diferenca_boletim": diferenca,
+                                   "dado": "Sala de Situação ANA (boletim diário do Amazonas)",
+                                   "data_coleta": agora.isoformat()}))
+    return regs
 
 
 def ler(raw: bytes, estacao: str) -> dict[date, tuple[datetime, Decimal]]:
@@ -72,6 +176,11 @@ def ler(raw: bytes, estacao: str) -> dict[date, tuple[datetime, Decimal]]:
 
 
 def normalizar(pedido: Pedido, raw: bytes, agora: datetime) -> list[dict]:
+    tipo = pedido.contexto.get("tipo")
+    if tipo == "sala":
+        return []  # página-índice: só aponta o PDF (seguintes)
+    if tipo == "pdf":
+        return _normalizar_sala(raw, agora)
     est = pedido.contexto["estacao"]
     nome, rio = ESTACOES[est]
     hoje = agora.astimezone(SP).date()

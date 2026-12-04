@@ -40,6 +40,26 @@ class Gerar(unittest.TestCase):
                      gravar=gravar, registrar=lambda r, **k: saude.extend(r), agora=lambda: AGORA)
         return cod, gravados, saude
 
+    def test_modo_teste_gera_todos_os_relatorios_fora_do_boletim_do_dia(self):
+        sab = date(2026, 12, 5)  # sábado: a grade normal não teria relatório nenhum
+        obs = [o("clima.chuva_7d", sab, "35.2", "Sorriso"), o("dolar_fechamento.usd_brl_17h", sab, "5.6", "BRL=X")]
+        cod, arq, saude = self.rodar(obs, ["--data", "2026-12-05", "--todos-modulos"])
+        self.assertEqual(cod, 0)
+        self.assertTrue(arq)
+        self.assertTrue(all(k.startswith("boletim/teste/") for k in arq))
+        indice = arq["boletim/teste/ultimo.html"][0]
+        self.assertIn("Edição de TESTE", indice)
+        for slug in ("mercado", "clima", "hidrologia", "portos", "safra_eua_argentina"):
+            self.assertIn(f"bucket-teste/boletim/teste/{slug}.html", indice)
+        self.assertIn("Edição de TESTE", arq["boletim/teste/clima.html"][0])
+        self.assertEqual(saude, [])  # teste não entra em saude_fontes
+
+    def test_selic_fora_do_boletim(self):
+        seg = date(2026, 12, 7)
+        cod, arq, _ = self.rodar([o("bcb.selic_meta", seg, "10.5", "copom"),
+                                  o("dolar_fechamento.usd_brl_17h", seg, "5.6", "BRL=X")])
+        self.assertNotIn("Selic", arq["boletim/mercado.html"][0])
+
     def test_edicao_por_entidade_e_noticia_escapada(self):
         seg = date(2026, 12, 7)
         obs = [o("cbot.soja_c1", date(2026, 12, 4), "1050.25", "ZSF27.CBT", vencimento="2027-01"),
