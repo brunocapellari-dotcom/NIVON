@@ -768,6 +768,12 @@ def _abertura(titulo: str, d: date, e, subtitulo: str) -> list[str]:
             f"<div class='sub'>📅 <b>{e(_data_longa(d))}</b> · Boletim NIVON · uso interno</div></header>"]
 
 
+def _versao() -> str:
+    """Commit da imagem (NIVON_REVISAO, gravado pelo deploy): mostra qual versão gerou o relatório."""
+    rev = re.sub(r"[^0-9a-f]", "", os.environ.get("NIVON_REVISAO", ""))[:12]
+    return f" · versão {rev}" if rev else ""
+
+
 def render_indice(rels: list[tuple[str, str, list[dict]]], d: date, *, bucket: str, repeticao: bool,
                   gerado_em: datetime, prefixo: str = PREFIXO, teste: bool = False) -> str:
     """Índice da edição: um cartão por relatório, com link e contagem de itens sem dado."""
@@ -788,7 +794,7 @@ def render_indice(rels: list[tuple[str, str, list[dict]]], d: date, *, bucket: s
     if not rels:
         partes.append("<li><small>Nenhum relatório programado para esta data.</small></li>")
     partes.append("</ul></section>")
-    partes.append(f"<footer>Gerado em {gerado_em.astimezone(SP):%d/%m/%Y %H:%M} (Brasília). "
+    partes.append(f"<footer>Gerado em {gerado_em.astimezone(SP):%d/%m/%Y %H:%M} (Brasília){_versao()}. "
                   "Uso interno — não distribuir.</footer></div></body></html>")
     return "\n".join(partes)
 
@@ -883,7 +889,7 @@ def render_html(itens: list[dict], d: date, *, repeticao: bool, gerado_em: datet
         partes.append("<p class='aviso'>Nenhum item programado para esta data.</p>")
     partes.append(f"<footer>Variação contra a observação anterior da mesma série. “Atualizado em” = fonte sem "
                   f"coleta válida no intervalo; “Reserva” = fonte alternativa identificada. Gerado em "
-                  f"{gerado_em.astimezone(SP):%d/%m/%Y %H:%M} (Brasília). Uso interno — não distribuir.</footer>")
+                  f"{gerado_em.astimezone(SP):%d/%m/%Y %H:%M} (Brasília){_versao()}. Uso interno — não distribuir.</footer>")
     partes.append("</div></body></html>")
     return "\n".join(partes)
 

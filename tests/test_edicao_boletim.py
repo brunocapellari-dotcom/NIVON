@@ -139,6 +139,17 @@ class Artefatos(unittest.TestCase):
         self.assertIn('BOLETIM_CRON="${NIVON_BOLETIM_CRON:-40 9 * * *}"', t)
 
 
+class Versao(unittest.TestCase):
+    def test_rodape_mostra_o_commit_da_imagem(self):
+        import os
+        from unittest import mock
+        with mock.patch.dict(os.environ, {"NIVON_REVISAO": "9d95bbb8abcd"}):
+            html = e.render_html([], date(2026, 12, 4), repeticao=False, gerado_em=AGORA)
+        self.assertIn("· versão 9d95bbb8abcd.", html)
+        with mock.patch.dict(os.environ, {"NIVON_REVISAO": "<script>"}):
+            self.assertNotIn("<script>", e.render_html([], date(2026, 12, 4), repeticao=False, gerado_em=AGORA))
+
+
 if __name__ == "__main__":
     unittest.main()
 
