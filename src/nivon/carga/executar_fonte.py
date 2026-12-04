@@ -43,6 +43,7 @@ ADAPTADORES = {
     "brent_eia": "nivon.fontes.brent_eia",
     "anec": "nivon.fontes.anec",
     "noticias_agricolas": "nivon.fontes.noticias_agricolas",
+    "ana_telemetria": "nivon.fontes.ana_telemetria",
 }
 
 

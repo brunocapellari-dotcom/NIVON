@@ -297,18 +297,16 @@
       "nota": "só título + link; sem histórico público. Reserva do Notícias Agrícolas no boletim."
     },
     "ana": {
-      "nome": "ANA HidroWebService",
+      "nome": "ANA telemetria (serviço público ServiceANA, sem login)",
+      "nota": "04/12/2026: cotas do boletim pela telemetria pública da ANA (telemetriaws1, sem login), dado bruto não consistido; última leitura de cada dia. O HidroWebService (login SSO, nivon.ana_gcp) fica para histórico consistido quando houver credencial.",
       "direito_uso": "aberto_oficial",
       "situacao": "ativa",
       "coletor": [
-        "ana"
+        "ana_telemetria"
       ],
-      "intervalo_h": 24,
+      "intervalo_h": 6,
       "backfill_desde": "2015-01-01",
-      "segredos": [
-        "nivon-ana-identificador",
-        "nivon-ana-senha"
-      ],
+      "segredos": [],
       "series": {
         "cota_16030000": {
           "unidade": "cm",
@@ -800,7 +798,8 @@
         ],
         "itens": [
           "ana.*"
-        ]
+        ],
+        "historico_dias": 7
       },
       "clima": {
         "dias": [

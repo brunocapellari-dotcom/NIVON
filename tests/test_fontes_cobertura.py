@@ -14,7 +14,7 @@ from nivon.nucleo import config, referencias
 
 AGORA = datetime(2026, 12, 3, 12, 0, tzinfo=timezone.utc)
 # coletores legados (fora de nivon.fontes) que gravam séries do catálogo
-LEGADOS = {"ana": "nivon.ana_gcp"}
+LEGADOS: dict = {}
 
 
 def por_id(regs):

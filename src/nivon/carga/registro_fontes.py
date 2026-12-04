@@ -102,7 +102,8 @@ _FONTES_BOLETIM = {
     "argentina": ("MAGyP Informe Semanal: avance de siembra/cosecha Argentina", 24),
     "brent_eia": ("EIA Brent spot (FRED DCOILBRENTEU): reserva do Brent BZ=F", 24),
     "anec": ("ANEC Shipment Flow: embarques semanais por porto e mensais por produto", 24),
-    "noticias_agricolas": ("Notícias Agrícolas: 8 destaques da página inicial (manchete + resumo)", 1),
+    "noticias_agricolas": ("Notícias Agrícolas: itens da página inicial com nota de relevância", 1),
+    "ana_telemetria": ("ANA telemetria pública: cota diária das 4 estações, últimos 10 dias", 6),
 }
 
 
@@ -117,8 +118,8 @@ FONTES = {
                            _antt, timedelta(days=7)),
     "conab": Fonte("conab", "CONAB XLSX oficiais -> GCS por SHA + BigQuery só novos", _conab,
                    timedelta(hours=24)),
-    "ana": Fonte("ana", "ANA 4 estações (Itacoatiara, Porto Velho, Itaituba, Santarém) -> nivon_observacoes",
-                 _ana, timedelta(hours=24), env={"NIVON_ANA_GCP_WRITE_APPROVED": "true"}),
+    # ANA HidroWebService (nivon.ana_gcp, login SSO) saiu do job em 04/12/2026: as cotas do boletim
+    # vêm da telemetria pública (adaptador ana_telemetria). _ana fica para backfill consistido.
 }
 FONTES.update({n: Fonte(n, desc, _boletim(n), timedelta(hours=h), env=dict(_GATE_BOLETIM))
                for n, (desc, h) in _FONTES_BOLETIM.items()})

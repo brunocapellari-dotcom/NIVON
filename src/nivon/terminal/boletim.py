@@ -76,7 +76,7 @@ def _ultimas(observacoes, serie, ate: date):
     return sorted(_validas(observacoes, serie, ate), key=lambda o: o["data_referencia"], reverse=True)[:2]
 
 
-def _por_entidade(observacoes, serie, ate: date) -> list[tuple[object, list[dict]]]:
+def _por_entidade(observacoes, serie, ate: date, n: int = 2) -> list[tuple[object, list[dict]]]:
     """[(entidade, 2 últimas)] só das entidades da publicação corrente (até JANELA_ENTIDADE da mais recente).
 
     Série com várias entidades (portos, municípios, manchetes, WASDE) vira um item por entidade;
@@ -91,8 +91,18 @@ def _por_entidade(observacoes, serie, ate: date) -> list[tuple[object, list[dict
         lista.sort(key=lambda o: o["data_referencia"], reverse=True)
     mais_recente = max(lista[0]["data_referencia"] for lista in grupos.values())
     corte = mais_recente - JANELA_ENTIDADE
-    vivos = [(e, lista[:2]) for e, lista in grupos.items() if lista[0]["data_referencia"] >= corte]
+    vivos = [(e, _um_por_dia(lista)[:n]) for e, lista in grupos.items() if lista[0]["data_referencia"] >= corte]
     return sorted(vivos, key=lambda par: _chave_entidade(par[0]))
+
+
+def _um_por_dia(lista: list[dict]) -> list[dict]:
+    """Uma observação por data (a primeira da lista já ordenada), para histórico sem duplicata."""
+    vistos, out = set(), []
+    for o in lista:
+        if o["data_referencia"] not in vistos:
+            vistos.add(o["data_referencia"])
+            out.append(o)
+    return out
 
 
 def _chave_entidade(e):
@@ -142,7 +152,8 @@ def _relevantes(observacoes, serie, d: date, ranking: dict, feriados=frozenset()
             break
     return [(str(i), [o]) for i, o in enumerate(top, start=1)]
 
-_DETALHE = ("titulo", "resumo", "link", "veiculo", "categoria", "tags", "posicao", "contrato", "vencimento")
+_DETALHE = ("titulo", "resumo", "link", "veiculo", "categoria", "tags", "posicao", "contrato", "vencimento",
+            "rio", "hora_leitura")
 
 
 def montar(d: date, observacoes: list[dict], *, fontes_ok_hoje: set[str], modo: str | None = None,
@@ -163,8 +174,9 @@ def montar(d: date, observacoes: list[dict], *, fontes_ok_hoje: set[str], modo: 
             meta = todas[serie]
             if not config.exibivel(serie, modo, dados):
                 continue
+            hist = bloco.get("historico_dias")
             grupos = (_relevantes(observacoes, serie, d, meta["ranking"], feriados) if meta.get("ranking")
-                      else _por_entidade(observacoes, serie, d))
+                      else _por_entidade(observacoes, serie, d, max(2, hist or 0)))
             primaria_fresca = meta["fonte"] in fontes_ok_hoje
             exibida, meta_exibida, reserva = serie, meta, False
             fb = meta.get("fallback")
@@ -198,6 +210,8 @@ def montar(d: date, observacoes: list[dict], *, fontes_ok_hoje: set[str], modo: 
                     "serie_exibida": exibida, "reserva": reserva,
                     "fonte": meta_exibida["fonte"], "direito_uso": meta_exibida["direito_uso"],
                     "detalhe": {k: campos[k] for k in _DETALHE if k in campos},
+                    # série diária com histórico (rios): últimos dias, do mais recente ao mais antigo
+                    "historico": ([(o["data_referencia"], _num(o["valor"])) for o in ult] if hist else None),
                 })
     return itens
 

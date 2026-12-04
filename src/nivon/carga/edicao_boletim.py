@@ -78,7 +78,8 @@ def consultar_observacoes(projeto, dataset, d: date, series: list[str], *, clien
         "JSON_VALUE(campos, '$.contrato') AS contrato, JSON_VALUE(campos, '$.vencimento') AS vencimento, "
         "JSON_VALUE(campos, '$.resumo') AS resumo, JSON_VALUE(campos, '$.categoria') AS categoria, "
         "SAFE_CAST(JSON_VALUE(campos, '$.relevancia') AS INT64) AS relevancia, "
-        "SAFE_CAST(JSON_VALUE(campos, '$.posicao_home') AS INT64) AS posicao_home "
+        "SAFE_CAST(JSON_VALUE(campos, '$.posicao_home') AS INT64) AS posicao_home, "
+        "JSON_VALUE(campos, '$.rio') AS rio, JSON_VALUE(campos, '$.hora_leitura') AS hora_leitura "
         f"FROM `{projeto}.{dataset}.nivon_observacoes` "
         "WHERE data_referencia BETWEEN DATE_SUB(@d, INTERVAL @janela DAY) AND @d "
         "AND JSON_VALUE(campos, '$.serie') IN UNNEST(@series) "
@@ -91,7 +92,7 @@ def consultar_observacoes(projeto, dataset, d: date, series: list[str], *, clien
     out = []
     for r in cliente.query(sql, job_config=cfg).result():
         campos = {k: r[k] for k in ("titulo", "link", "veiculo", "posicao", "contrato", "vencimento", "resumo", "categoria",
-                                      "relevancia", "posicao_home")
+                                      "relevancia", "posicao_home", "rio", "hora_leitura")
                   if r[k] is not None}
         out.append({"serie": r["serie"], "entidade": r["entidade"], "data_referencia": r["data_referencia"],
                     "valor": r["valor"], "natureza": r["natureza"], "campos": campos})
@@ -232,6 +233,40 @@ def _cartao(titulo: str, icone: str, itens: list[dict], e, ouro=False, por_entid
             f"<table>{corpo}</table></section>")
 
 
+def _cm(v) -> str:
+    return f"{_num_br(Decimal(v), 0)} cm"
+
+
+def _delta(v) -> str:
+    if v is None:
+        return ""
+    cls = "up" if v > 0 else "dn" if v < 0 else "nt"
+    return f"<span class='{cls}'>{'+' if v > 0 else ''}{_num_br(Decimal(v), 0)} cm</span>"
+
+
+def _cartao_historico(i: dict, e) -> str:
+    """Estação de rio: cota dos últimos dias, variação diária e da semana (mais recente no topo)."""
+    det = i.get("detalhe") or {}
+    titulo = str(i["rotulo"]).replace("Cota ", "") + (f" — rio {det['rio']}" if det.get("rio") else "")
+    hist = i.get("historico") or []
+    if not hist:
+        return (f"<section class='cartao'><h3>🌊 {e(titulo)}</h3><table><tr><td>sem dado</td></tr></table>"
+                "</section>")
+    linhas = []
+    for n, (dia, v) in enumerate(hist):
+        ant = hist[n + 1][1] if n + 1 < len(hist) else None
+        rot = f"{dia.day:02d}/{dia.month:02d}" + (f" <span class='ref'>até {e(det['hora_leitura'])}</span>"
+                                                    if n == 0 and det.get("hora_leitura") else "")
+        linhas.append(f"<tr><td>{rot}</td><td class='v'>{_cm(v)}</td>"
+                      f"<td class='p'>{_delta(v - ant if ant is not None else None)}</td></tr>")
+    semana = (f"<tr class='c2'><td>Variação em {len(hist) - 1} dias</td><td></td>"
+              f"<td class='p'>{_delta(hist[0][1] - hist[-1][1])}</td></tr>" if len(hist) > 1 else "")
+    etq = f" <span class='etq'>{e(i['etiqueta'])}</span>" if i.get("etiqueta") else ""
+    return (f"<section class='cartao'><h3>🌊 {e(titulo)}{etq}</h3><table>"
+            f"<tr class='c2'><td>Dia</td><td class='v'>Cota</td><td class='p'>Δ dia</td></tr>"
+            + "".join(linhas) + semana + "</table></section>")
+
+
 def _data_longa(d: date) -> str:
     return f"{_SEMANA[d.weekday()]}, {d.day} de {_MESES_LONGOS[d.month - 1]} de {d.year}"
 
@@ -330,6 +365,11 @@ def render_html(itens: list[dict], d: date, *, repeticao: bool, gerado_em: datet
 
     for modulo, lista in por_modulo.items():
         nome = _MODULOS.get(modulo, modulo)
+        if any(i.get("historico") is not None for i in lista):
+            partes.append(f"<div class='faixa'>{_ICONES.get(modulo, '📌')} {e(nome)}</div><div class='grade'>")
+            partes.extend(_cartao_historico(i, e) for i in lista)
+            partes.append("</div>")
+            continue
         partes.append(f"<div class='faixa'>{_ICONES.get(modulo, '📌')} {e(nome)}</div><div class='grade'>")
         # Séries de valor único juntas num cartão; série com várias entidades ganha cartão próprio.
         partes.append(_cartao(nome, "", [i for i in lista if not i.get("varias_entidades")], e))

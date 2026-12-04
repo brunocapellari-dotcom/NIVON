@@ -30,12 +30,12 @@ class Runner:
         return subprocess.CompletedProcess(cmd, 0)
 
 
-BOLETIM = ("mercado", "b3", "noticias", "clima", "portos", "secex", "anp", "deral", "usda", "bcb", "cepea", "imea", "conab_boletim", "antt_boletim", "fretes", "argentina", "brent_eia", "anec", "noticias_agricolas")
+BOLETIM = ("mercado", "b3", "noticias", "clima", "portos", "secex", "anp", "deral", "usda", "bcb", "cepea", "imea", "conab_boletim", "antt_boletim", "fretes", "argentina", "brent_eia", "anec", "noticias_agricolas", "ana_telemetria")
 
 
 class Fontes(unittest.TestCase):
     def test_fontes_do_coletor(self):
-        self.assertEqual(set(FONTES), {"ptax", "antt_ferrovia", "conab", "ana", *BOLETIM})
+        self.assertEqual(set(FONTES), {"ptax", "antt_ferrovia", "conab", *BOLETIM})
 
     def test_legados_substituidos_pelos_adaptadores(self):
         # selic/cepea/imea legados deram lugar aos adaptadores bcb/cepea/imea (séries do catálogo)
@@ -82,7 +82,7 @@ class Fontes(unittest.TestCase):
     def test_gates_de_carga_so_na_ptax(self):
         gates = {"NIVON_GCP_WRITE_APPROVED": "true", "NIVON_GCP_COST_REVIEWED": "true"}
         self.assertEqual(FONTES["ptax"].env, gates)
-        for nome in ("antt_ferrovia", "conab", "ana", *BOLETIM):
+        for nome in ("antt_ferrovia", "conab", *BOLETIM):
             self.assertFalse(set(gates) & set(FONTES[nome].env), nome)
 
 
@@ -166,7 +166,7 @@ class Main(unittest.TestCase):
                    "imea": AGORA - timedelta(hours=2),                # não vencida
                    "conab": AGORA - timedelta(hours=23),              # não vencida
                    "antt_ferrovia": AGORA - timedelta(days=8),        # vencida
-                   "ana": AGORA - timedelta(hours=1),                 # não vencida
+                   "ana_telemetria": AGORA - timedelta(hours=1),      # não vencida
                    "cepea": AGORA - timedelta(hours=1)}               # não vencida
         ultimas.update({n: AGORA for n in BOLETIM if n not in ultimas})  # acabaram de rodar
         r = Runner()
@@ -198,7 +198,7 @@ class Vencimento(unittest.TestCase):
         self.assertEqual({n: f.intervalo for n, f in FONTES.items()},
                          {"ptax": timedelta(hours=6), "imea": timedelta(hours=24), "cepea": timedelta(hours=24),
                           "conab": timedelta(hours=24), "antt_ferrovia": timedelta(days=7),
-                          "ana": timedelta(hours=24), "bcb": timedelta(hours=6),
+                          "ana_telemetria": timedelta(hours=6), "bcb": timedelta(hours=6),
                           "conab_boletim": timedelta(hours=24), "antt_boletim": timedelta(days=7),
                           "fretes": timedelta(days=7), "argentina": timedelta(hours=24), "brent_eia": timedelta(hours=24), "anec": timedelta(hours=24), "noticias_agricolas": timedelta(hours=1),
                           "mercado": timedelta(hours=5), "b3": timedelta(hours=5), "noticias": timedelta(hours=1),
