@@ -42,6 +42,7 @@ ADAPTADORES = {
     "argentina": "nivon.fontes.argentina",
     "brent_eia": "nivon.fontes.brent_eia",
     "anec": "nivon.fontes.anec",
+    "noticias_agricolas": "nivon.fontes.noticias_agricolas",
 }
 
 

@@ -30,7 +30,7 @@ class Runner:
         return subprocess.CompletedProcess(cmd, 0)
 
 
-BOLETIM = ("mercado", "b3", "noticias", "clima", "portos", "secex", "anp", "deral", "usda", "bcb", "cepea", "imea", "conab_boletim", "antt_boletim", "fretes", "argentina", "brent_eia", "anec")
+BOLETIM = ("mercado", "b3", "noticias", "clima", "portos", "secex", "anp", "deral", "usda", "bcb", "cepea", "imea", "conab_boletim", "antt_boletim", "fretes", "argentina", "brent_eia", "anec", "noticias_agricolas")
 
 
 class Fontes(unittest.TestCase):
@@ -200,7 +200,7 @@ class Vencimento(unittest.TestCase):
                           "conab": timedelta(hours=24), "antt_ferrovia": timedelta(days=7),
                           "ana": timedelta(hours=24), "bcb": timedelta(hours=6),
                           "conab_boletim": timedelta(hours=24), "antt_boletim": timedelta(days=7),
-                          "fretes": timedelta(days=7), "argentina": timedelta(hours=24), "brent_eia": timedelta(hours=24), "anec": timedelta(hours=24),
+                          "fretes": timedelta(days=7), "argentina": timedelta(hours=24), "brent_eia": timedelta(hours=24), "anec": timedelta(hours=24), "noticias_agricolas": timedelta(hours=1),
                           "mercado": timedelta(hours=5), "b3": timedelta(hours=5), "noticias": timedelta(hours=1),
                           "clima": timedelta(hours=12), "portos": timedelta(hours=12),
                           "secex": timedelta(hours=24), "anp": timedelta(hours=24),

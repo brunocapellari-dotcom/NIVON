@@ -143,6 +143,6 @@ def consolidar(registros: list[dict], agora: datetime) -> list[dict]:
             break
     dia = agora.astimezone(SP).date().isoformat()
     extras = [{**r, "identidade": f"noticias.manchetes|{i}|{dia}", "referencia": dia, "competencia": dia[:7],
-               "campos": {**r["campos"], "serie": "noticias.manchetes", "posicao": i}}
+               "campos": {**r["campos"], "serie": "noticias.manchetes", "entidade": str(i), "posicao": i}}
               for i, r in enumerate(top, start=1)]
     return registros + extras

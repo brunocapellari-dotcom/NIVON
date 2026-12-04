@@ -68,7 +68,8 @@ def consultar_observacoes(projeto, dataset, d: date, series: list[str], *, clien
         "data_referencia, valor, natureza, "
         "JSON_VALUE(campos, '$.titulo') AS titulo, JSON_VALUE(campos, '$.link') AS link, "
         "JSON_VALUE(campos, '$.veiculo') AS veiculo, JSON_VALUE(campos, '$.posicao') AS posicao, "
-        "JSON_VALUE(campos, '$.contrato') AS contrato, JSON_VALUE(campos, '$.vencimento') AS vencimento "
+        "JSON_VALUE(campos, '$.contrato') AS contrato, JSON_VALUE(campos, '$.vencimento') AS vencimento, "
+        "JSON_VALUE(campos, '$.resumo') AS resumo, JSON_VALUE(campos, '$.categoria') AS categoria "
         f"FROM `{projeto}.{dataset}.nivon_observacoes` "
         "WHERE data_referencia BETWEEN DATE_SUB(@d, INTERVAL @janela DAY) AND @d "
         "AND JSON_VALUE(campos, '$.serie') IN UNNEST(@series) "
@@ -80,7 +81,7 @@ def consultar_observacoes(projeto, dataset, d: date, series: list[str], *, clien
         maximum_bytes_billed=LIMITE_BYTES)
     out = []
     for r in cliente.query(sql, job_config=cfg).result():
-        campos = {k: r[k] for k in ("titulo", "link", "veiculo", "posicao", "contrato", "vencimento")
+        campos = {k: r[k] for k in ("titulo", "link", "veiculo", "posicao", "contrato", "vencimento", "resumo", "categoria")
                   if r[k] is not None}
         out.append({"serie": r["serie"], "entidade": r["entidade"], "data_referencia": r["data_referencia"],
                     "valor": r["valor"], "natureza": r["natureza"], "campos": campos})
@@ -176,7 +177,8 @@ tr.c2 td{color:#5b6b5e;font-size:.85rem}
 .etq{display:inline-block;font-size:.72rem;color:#7a5200;background:#fff1c9;padding:1px 6px;border-radius:4px;margin-left:4px}
 .ref{color:#7b867d;font-size:.75rem;white-space:nowrap}
 .nt-lista{list-style:none;margin:0;padding:0}.nt-lista li{padding:8px 12px;border-bottom:1px solid #eef0ea}
-.nt-lista a{color:#17402a;font-weight:600;text-decoration:none}.nt-lista small{color:#7b867d}
+.nt-lista a{color:#17402a;font-weight:700;text-decoration:none}.nt-lista small{display:block;color:#7b867d;font-size:.75rem}
+.rs{margin:3px 0 2px;color:#3d4a40;font-size:.88rem;line-height:1.35}
 .aviso{background:#fdecea;padding:10px;border-radius:8px;margin-top:12px}
 footer{color:#7b867d;font-size:.78rem;margin:18px 2px}
 """
@@ -265,7 +267,10 @@ def render_html(itens: list[dict], d: date, *, repeticao: bool, gerado_em: datet
             t = e(det["titulo"])
             t = f"<a href='{e(link, quote=True)}' rel='noopener noreferrer'>{t}</a>" if link else t
             etq = f"<span class='etq'>{e(i['etiqueta'])}</span>" if i.get("etiqueta") else ""
-            partes.append(f"<li>{t}{etq}<br><small>{e(str(det.get('veiculo') or ''))}</small></li>")
+            resumo = f"<p class='rs'>{e(det['resumo'])}</p>" if det.get("resumo") else ""
+            origem = " · ".join(x for x in (str(det.get("veiculo") or ""),
+                                            str(det.get("categoria") or "").replace("-", " ")) if x)
+            partes.append(f"<li>{t}{etq}{resumo}<small>{e(origem)}</small></li>")
         partes.append("</ul></section>")
 
     for modulo, lista in por_modulo.items():

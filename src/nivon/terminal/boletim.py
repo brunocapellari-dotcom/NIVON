@@ -103,7 +103,7 @@ def _chave_entidade(e):
 
 
 JANELA_ENTIDADE = timedelta(days=7)
-_DETALHE = ("titulo", "link", "veiculo", "tags", "posicao", "contrato", "vencimento")
+_DETALHE = ("titulo", "resumo", "link", "veiculo", "categoria", "tags", "posicao", "contrato", "vencimento")
 
 
 def montar(d: date, observacoes: list[dict], *, fontes_ok_hoje: set[str], modo: str | None = None,
@@ -124,18 +124,22 @@ def montar(d: date, observacoes: list[dict], *, fontes_ok_hoje: set[str], modo: 
             meta = todas[serie]
             if not config.exibivel(serie, modo, dados):
                 continue
-            grupos = _por_entidade(observacoes, serie, d) or [(None, [])]
+            grupos = _por_entidade(observacoes, serie, d)
+            primaria_fresca = meta["fonte"] in fontes_ok_hoje
+            exibida, meta_exibida, reserva = serie, meta, False
             fb = meta.get("fallback")
+            if fb and (not primaria_fresca or not grupos) and config.exibivel(fb, modo, dados):
+                # Reserva identificada: só quando a primária não coletou no intervalo e a reserva
+                # tem publicação mais recente (vale para série de 1 ou de várias entidades).
+                grupos_fb = _por_entidade(observacoes, fb, d)
+                ref_p = max((u[0]["data_referencia"] for _, u in grupos), default=None)
+                ref_fb = max((u[0]["data_referencia"] for _, u in grupos_fb), default=None)
+                if ref_fb and (ref_p is None or ref_fb > ref_p):
+                    grupos, exibida, meta_exibida, reserva = grupos_fb, fb, todas[fb], True
+            grupos = grupos or [(None, [])]
             for entidade, ult in grupos:
                 atual = ult[0] if ult else None
-                contingencia = atual is not None and meta["fonte"] not in fontes_ok_hoje
-                exibida, meta_exibida, reserva = serie, meta, False
-                if fb and len(grupos) == 1 and (atual is None or contingencia) and config.exibivel(fb, modo, dados):
-                    # Reserva identificada: só quando a primária falta hoje e a reserva é mais recente.
-                    ult_fb = _ultimas(observacoes, fb, d)
-                    if ult_fb and (atual is None or ult_fb[0]["data_referencia"] > atual["data_referencia"]):
-                        ult, atual, exibida, meta_exibida, reserva = ult_fb, ult_fb[0], fb, todas[fb], True
-                        entidade, contingencia = atual.get("entidade"), True
+                contingencia = atual is not None and (reserva or not primaria_fresca)
                 variacao = _variacao(atual["valor"], ult[1]["valor"]) if len(ult) == 2 else None
                 ref = atual["data_referencia"] if atual else None
                 rotulo_etq = (f"Reserva: {meta_exibida['rotulo']} de {ref.day:02d}/{ref.month:02d}" if reserva

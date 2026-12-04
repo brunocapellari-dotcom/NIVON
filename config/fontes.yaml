@@ -254,8 +254,27 @@
       },
       "nota": "CC BY-NC 4.0: nunca no modo externo. Prêmio = INFERIDO: CEPEA Paranaguá em US$/sc convertido para US¢/bu menos CBOT ZS=F do mesmo dia (prêmio implícito do físico no porto, não cotação FOB)."
     },
+    "noticias_agricolas": {
+      "nome": "Notícias Agrícolas (destaques da página inicial)",
+      "direito_uso": "uso_interno_ia",
+      "situacao": "ativa",
+      "coletor": [
+        "noticias_agricolas"
+      ],
+      "intervalo_h": 1,
+      "backfill_desde": null,
+      "segredos": [],
+      "series": {
+        "manchetes": {
+          "unidade": null,
+          "rotulo": "Destaques Notícias Agrícolas",
+          "fallback": "noticias.manchetes"
+        }
+      },
+      "nota": "Referência de notícias escolhida pelo Bruno (04/12/2026). Uma leitura da página inicial por execução; robots.txt sem restrição. RSS do site atrás de desafio Cloudflare: não usado nem contornado. Só manchete, resumo e link."
+    },
     "noticias": {
-      "nome": "RSS Notícias Agrícolas, Canal Rural, Agrolink, MAPA",
+      "nome": "RSS Canal Rural, Globo Rural e Agência Brasil",
       "direito_uso": "uso_interno_ia",
       "situacao": "ativa",
       "coletor": [
@@ -270,7 +289,7 @@
           "rotulo": "Top 8 manchetes"
         }
       },
-      "nota": "só título + link; sem histórico público"
+      "nota": "só título + link; sem histórico público. Reserva do Notícias Agrícolas no boletim."
     },
     "ana": {
       "nome": "ANA HidroWebService",
@@ -763,7 +782,7 @@
           "sex"
         ],
         "itens": [
-          "noticias.manchetes"
+          "noticias_agricolas.manchetes"
         ]
       },
       "hidrologia": {

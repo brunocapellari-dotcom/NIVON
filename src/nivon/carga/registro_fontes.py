@@ -102,6 +102,7 @@ _FONTES_BOLETIM = {
     "argentina": ("MAGyP Informe Semanal: avance de siembra/cosecha Argentina", 24),
     "brent_eia": ("EIA Brent spot (FRED DCOILBRENTEU): reserva do Brent BZ=F", 24),
     "anec": ("ANEC Shipment Flow: embarques semanais por porto e mensais por produto", 24),
+    "noticias_agricolas": ("Notícias Agrícolas: 8 destaques da página inicial (manchete + resumo)", 1),
 }
 
 
