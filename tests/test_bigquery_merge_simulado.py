@@ -94,7 +94,8 @@ class BigQueryMERGETest(unittest.TestCase):
             self.assertEqual(result["bytes_estimados"],1024)
             self.assertEqual(len(client.queries),2)
             self.assertTrue(client.queries[0].dry_run)
-            self.assertEqual(client.queries[1].maximum_bytes_billed,10_000_000)
+            self.assertEqual(client.queries[1].maximum_bytes_billed,50_000_000)
+            self.assertGreaterEqual(client.queries[1].maximum_bytes_billed,20_971_520)  # mínimo cobrado no MERGE
             self.assertEqual(
                 {p.name for p in client.queries[1].query_parameters},
                 {"ref_inicio","ref_fim"})
@@ -113,7 +114,7 @@ class BigQueryMERGETest(unittest.TestCase):
                 "campos":{"submercado":"NORDESTE"},"snapshot_id":"b"*64,
                 "natureza":"INFORMADO"}
             p.write_text(json.dumps(row)+"\n",encoding="utf-8")
-            for estimate in (10_000_001,None):
+            for estimate in (50_000_001,None):
                 with self.subTest(estimate=estimate):
                     client=FakeClient(bytes_processados=estimate)
                     with patch.dict(sys.modules,modulos_gcp()):

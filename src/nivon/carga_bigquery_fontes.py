@@ -18,11 +18,14 @@ COLS=("dataset_id","identidade","fingerprint","referencia","competencia",
       "publicacao","coletado_em","unidade","valor","campos","snapshot_id","natureza")
 MAX_BYTES=150_000_000
 MAX_ROWS=150000
+# BigQuery cobra no mínimo 10 MB por tabela referenciada: MERGE (destino + stage) = 20 MB mínimos.
+# 50 MB dá folga sem sair do gratuito (~18 fontes x 5 janelas/dia x 20 MB ~ 54 GB/mês de 1 TB).
+LIMITE_MERGE_BYTES=50_000_000
 
 class ErroCargaBigQuery(ValueError):
     pass
 
-def planejar_carga(*,arquivo,project_id,dataset_id,max_bytes_billed=10_000_000):
+def planejar_carga(*,arquivo,project_id,dataset_id,max_bytes_billed=LIMITE_MERGE_BYTES):
     if not isinstance(project_id,str) or not PROJECT.fullmatch(project_id):
         raise ErroCargaBigQuery("project_id fora do formato permitido")
     if not isinstance(dataset_id,str) or not DATASET.fullmatch(dataset_id):
@@ -81,7 +84,7 @@ def planejar_carga(*,arquivo,project_id,dataset_id,max_bytes_billed=10_000_000):
          "executado":False,"credencial_requerida":"GOOGLE_APPLICATION_CREDENTIALS ou Workload Identity"}
 
 def executar_carga(*,arquivo,project_id,dataset_id,executar=False,
-                   max_bytes_billed=10_000_000,client=None):
+                   max_bytes_billed=LIMITE_MERGE_BYTES,client=None):
     p=planejar_carga(arquivo=arquivo,project_id=project_id,dataset_id=dataset_id,
                     max_bytes_billed=max_bytes_billed)
     if executar is not True:
