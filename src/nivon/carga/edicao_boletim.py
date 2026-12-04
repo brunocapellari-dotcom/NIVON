@@ -69,7 +69,9 @@ def consultar_observacoes(projeto, dataset, d: date, series: list[str], *, clien
         "JSON_VALUE(campos, '$.titulo') AS titulo, JSON_VALUE(campos, '$.link') AS link, "
         "JSON_VALUE(campos, '$.veiculo') AS veiculo, JSON_VALUE(campos, '$.posicao') AS posicao, "
         "JSON_VALUE(campos, '$.contrato') AS contrato, JSON_VALUE(campos, '$.vencimento') AS vencimento, "
-        "JSON_VALUE(campos, '$.resumo') AS resumo, JSON_VALUE(campos, '$.categoria') AS categoria "
+        "JSON_VALUE(campos, '$.resumo') AS resumo, JSON_VALUE(campos, '$.categoria') AS categoria, "
+        "SAFE_CAST(JSON_VALUE(campos, '$.relevancia') AS INT64) AS relevancia, "
+        "SAFE_CAST(JSON_VALUE(campos, '$.posicao_home') AS INT64) AS posicao_home "
         f"FROM `{projeto}.{dataset}.nivon_observacoes` "
         "WHERE data_referencia BETWEEN DATE_SUB(@d, INTERVAL @janela DAY) AND @d "
         "AND JSON_VALUE(campos, '$.serie') IN UNNEST(@series) "
@@ -81,7 +83,8 @@ def consultar_observacoes(projeto, dataset, d: date, series: list[str], *, clien
         maximum_bytes_billed=LIMITE_BYTES)
     out = []
     for r in cliente.query(sql, job_config=cfg).result():
-        campos = {k: r[k] for k in ("titulo", "link", "veiculo", "posicao", "contrato", "vencimento", "resumo", "categoria")
+        campos = {k: r[k] for k in ("titulo", "link", "veiculo", "posicao", "contrato", "vencimento", "resumo", "categoria",
+                                      "relevancia", "posicao_home")
                   if r[k] is not None}
         out.append({"serie": r["serie"], "entidade": r["entidade"], "data_referencia": r["data_referencia"],
                     "valor": r["valor"], "natureza": r["natureza"], "campos": campos})

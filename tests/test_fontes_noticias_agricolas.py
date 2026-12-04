@@ -1,4 +1,5 @@
-"""Notícias Agrícolas: destaques da home, desafio anti-robô falha sem contornar, reserva RSS no boletim."""
+"""Notícias Agrícolas: leitura da home, desafio anti-robô falha sem contornar, seleção por relevância e
+reserva RSS no boletim. Manchetes artificiais."""
 import unittest
 from datetime import date, datetime, timezone
 
@@ -37,16 +38,58 @@ class Leitura(unittest.TestCase):
         with self.assertRaises(ErroFonte):
             na.ler_home(home(n=3))
 
-    def test_top8_com_entidade_por_posicao(self):
-        regs = na.consolidar(na.normalizar(P, home(), AGORA), AGORA)
-        top = [r for r in regs if r["campos"]["serie"] == "noticias_agricolas.manchetes"]
-        self.assertEqual([r["campos"]["entidade"] for r in top], [str(i) for i in range(1, 9)])
-        self.assertEqual(top[0]["natureza"], "INFERIDO")
-        self.assertEqual(top[0]["campos"]["conteudo"], "UNTRUSTED_EXTERNAL")
+    def test_itens_com_relevancia_por_titulo_resumo_e_editoria(self):
+        regs = na.normalizar(P, home(extra=artigo(50, cat="granjeiros", resumo="Ovos estáveis")
+                                     + artigo(51, cat="logistica", resumo="Fila no terminal")), AGORA)
+        por_id = {r["campos"]["entidade"]: r["campos"] for r in regs}
+        self.assertTrue(all(r["campos"]["serie"] == "noticias_agricolas.item" for r in regs))
+        self.assertGreater(por_id["100001"]["relevancia"], 0)    # editoria soja
+        self.assertGreater(por_id["100051"]["relevancia"], 0)    # editoria logística
+        self.assertEqual(por_id["100050"]["relevancia"], 0)      # ovos: fora do negócio
+        self.assertEqual(regs[0]["natureza"], "INFERIDO")
+        self.assertEqual(regs[0]["campos"]["conteudo"], "UNTRUSTED_EXTERNAL")
+
+def o(serie, d, ent, titulo, rel=5, cat="soja", pos=1):
+    return {"serie": serie, "data_referencia": d, "valor": "0", "entidade": ent,
+            "campos": {"titulo": titulo, "relevancia": rel, "categoria": cat, "posicao_home": pos}}
 
 
-def o(serie, d, ent, titulo):
-    return {"serie": serie, "data_referencia": d, "valor": "0", "entidade": ent, "campos": {"titulo": titulo}}
+ITEM = "noticias_agricolas.item"
+
+
+class Relevancia(unittest.TestCase):
+    SEX, SEG = date(2026, 12, 4), date(2026, 12, 7)
+
+    def titulos(self, d, obs):
+        itens = boletim.montar(d, obs, fontes_ok_hoje={"noticias_agricolas"}, modo="interno")
+        return [i["detalhe"]["titulo"] for i in itens if i["modulo"] == "noticias"]
+
+    def test_relevantes_primeiro_e_sem_tema_fora(self):
+        obs = [o(ITEM, self.SEX, "1", "Frango recua", rel=0, cat="granjeiros", pos=1),
+               o(ITEM, self.SEX, "2", "Café recua", rel=1, cat="cafe", pos=2),
+               o(ITEM, self.SEX, "3", "Soja cai em Chicago", rel=5, pos=3),
+               o(ITEM, self.SEX, "4", "Frete sobe no MT", rel=6, cat="logistica", pos=4)]
+        obs.append(o(ITEM, self.SEX, "5", "Café sobe com preço", rel=3, cat="cafe", pos=5))
+        self.assertEqual(self.titulos(self.SEX, obs), ["Frete sobe no MT", "Soja cai em Chicago", "Café sobe com preço"])
+
+    def test_pool_desde_dia_util_anterior_e_limite_por_editoria(self):
+        qui, qua = date(2026, 12, 3), date(2026, 12, 2)
+        obs = [o(ITEM, self.SEX, str(i), f"Soja hoje {i}", rel=9, pos=i) for i in range(1, 5)]
+        obs += [o(ITEM, qui, "10", "Milho ontem", rel=4, cat="milho"),
+                o(ITEM, qua, "11", "Milho anteontem", rel=9, cat="milho")]
+        self.assertEqual(self.titulos(self.SEX, obs), ["Soja hoje 1", "Soja hoje 2", "Soja hoje 3", "Milho ontem"])
+
+    def test_segunda_inclui_sexta_e_fim_de_semana(self):
+        obs = [o(ITEM, self.SEX, "1", "Soja na sexta", rel=5),
+               o(ITEM, date(2026, 12, 6), "2", "Milho no domingo", rel=5, cat="milho"),
+               o(ITEM, date(2026, 12, 3), "3", "Algodão na quinta", rel=9, cat="algodao")]
+        self.assertEqual(self.titulos(self.SEG, obs), ["Milho no domingo", "Soja na sexta"])
+
+    def test_mesma_noticia_em_dois_dias_conta_uma_vez(self):
+        qui = date(2026, 12, 3)
+        obs = [o(ITEM, qui, "1", "Soja sobe", rel=5), o(ITEM, self.SEX, "1", "Soja sobe", rel=5),
+               o(ITEM, self.SEX, "2", "Soja  SOBE", rel=5)]
+        self.assertEqual(self.titulos(self.SEX, obs), ["Soja sobe"])
 
 
 class Reserva(unittest.TestCase):
@@ -57,15 +100,15 @@ class Reserva(unittest.TestCase):
         return [i for i in itens if i["modulo"] == "noticias"]
 
     def test_referencia_principal_quando_fresca(self):
-        obs = [o("noticias_agricolas.manchetes", self.SEX, str(i), f"NA {i}") for i in (2, 1)]
+        obs = [o(ITEM, self.SEX, str(i), f"NA {i}", rel=5, pos=i) for i in (2, 1)]
         obs += [o("noticias.manchetes", self.SEX, "1", "RSS 1")]
         ns = self.noticias(obs, {"noticias_agricolas", "noticias"})
-        self.assertEqual([n["detalhe"]["titulo"] for n in ns], ["NA 1", "NA 2"])  # ordem pela posição
+        self.assertEqual([n["detalhe"]["titulo"] for n in ns], ["NA 1", "NA 2"])  # empate: ordem da página
         self.assertFalse(any(n["reserva"] for n in ns))
 
     def test_rss_vira_reserva_identificada_quando_na_falha(self):
         ontem = date(2026, 12, 3)
-        obs = [o("noticias_agricolas.manchetes", ontem, "1", "NA velha")]
+        obs = [o(ITEM, ontem, "1", "NA velha")]
         obs += [o("noticias.manchetes", self.SEX, str(i), f"RSS {i}") for i in (1, 2)]
         ns = self.noticias(obs, {"noticias"})
         self.assertEqual([n["detalhe"]["titulo"] for n in ns], ["RSS 1", "RSS 2"])

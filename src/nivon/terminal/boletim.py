@@ -103,6 +103,45 @@ def _chave_entidade(e):
 
 
 JANELA_ENTIDADE = timedelta(days=7)
+
+
+def _relevantes(observacoes, serie, d: date, ranking: dict, feriados=frozenset()) -> list[tuple[str, list[dict]]]:
+    """Notícias mais relevantes desde o dia útil anterior a `d` (inclui fim de semana/feriado no meio).
+
+    Ordem: relevância, depois a mais recente, depois o destaque na página. Abaixo de `minimo` (sem
+    tema do negócio, ou só tema periférico sem mercado/logística) não entra; mesma manchete só uma vez; no máximo `max_por_categoria` por editoria.
+    Entidade vira a posição ("1".."top"), que é a ordem de exibição.
+    """
+    corte = d - timedelta(days=1)
+    while not dia_util(corte, feriados):
+        corte -= timedelta(days=1)
+    ultima: dict = {}
+    for o in _validas(observacoes, serie, d):
+        if o["data_referencia"] >= corte:
+            atual = ultima.get(o.get("entidade"))
+            if atual is None or o["data_referencia"] > atual["data_referencia"]:
+                ultima[o.get("entidade")] = o
+
+    def nota(o):
+        c = o.get("campos") or {}
+        return (-int(c.get("relevancia") or 0), -o["data_referencia"].toordinal(), int(c.get("posicao_home") or 99))
+
+    top, titulos, por_cat = [], set(), {}
+    for o in sorted(ultima.values(), key=nota):
+        c = o.get("campos") or {}
+        titulo = " ".join(str(c.get("titulo") or "").lower().split())
+        cat = c.get("categoria")
+        if int(c.get("relevancia") or 0) < ranking.get("minimo", 1) or not titulo or titulo in titulos:
+            continue
+        if por_cat.get(cat, 0) >= ranking.get("max_por_categoria", 3):
+            continue
+        titulos.add(titulo)
+        por_cat[cat] = por_cat.get(cat, 0) + 1
+        top.append(o)
+        if len(top) == ranking.get("top", 8):
+            break
+    return [(str(i), [o]) for i, o in enumerate(top, start=1)]
+
 _DETALHE = ("titulo", "resumo", "link", "veiculo", "categoria", "tags", "posicao", "contrato", "vencimento")
 
 
@@ -124,7 +163,8 @@ def montar(d: date, observacoes: list[dict], *, fontes_ok_hoje: set[str], modo: 
             meta = todas[serie]
             if not config.exibivel(serie, modo, dados):
                 continue
-            grupos = _por_entidade(observacoes, serie, d)
+            grupos = (_relevantes(observacoes, serie, d, meta["ranking"], feriados) if meta.get("ranking")
+                      else _por_entidade(observacoes, serie, d))
             primaria_fresca = meta["fonte"] in fontes_ok_hoje
             exibida, meta_exibida, reserva = serie, meta, False
             fb = meta.get("fallback")

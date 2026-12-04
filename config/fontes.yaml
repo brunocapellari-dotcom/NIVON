@@ -265,13 +265,18 @@
       "backfill_desde": null,
       "segredos": [],
       "series": {
-        "manchetes": {
+        "item": {
           "unidade": null,
-          "rotulo": "Destaques Notícias Agrícolas",
-          "fallback": "noticias.manchetes"
+          "rotulo": "Notícias relevantes (Notícias Agrícolas)",
+          "fallback": "noticias.manchetes",
+          "ranking": {
+            "top": 8,
+            "minimo": 2,
+            "max_por_categoria": 3
+          }
         }
       },
-      "nota": "Referência de notícias escolhida pelo Bruno (04/12/2026). Uma leitura da página inicial por execução; robots.txt sem restrição. RSS do site atrás de desafio Cloudflare: não usado nem contornado. Só manchete, resumo e link."
+      "nota": "Referência de notícias escolhida pelo Bruno (04/12/2026). Uma leitura da página inicial por hora; robots.txt sem restrição. Páginas de editoria, artigos e RSS do site estão atrás de desafio Cloudflare: não usados nem contornados. O boletim mostra as mais relevantes para o negócio (grãos, logística, clima, safra, mercado) entre tudo o que passou pela página desde o dia útil anterior; notícia sem tema do negócio não entra. Só manchete, resumo e link."
     },
     "noticias": {
       "nome": "RSS Canal Rural, Globo Rural e Agência Brasil",
@@ -782,7 +787,7 @@
           "sex"
         ],
         "itens": [
-          "noticias_agricolas.manchetes"
+          "noticias_agricolas.item"
         ]
       },
       "hidrologia": {

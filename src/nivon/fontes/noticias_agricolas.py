@@ -5,8 +5,10 @@ restrições (verificado em 04/12/2026). O feed RSS do site passa por desafio do
 NÃO é usado nem contornado. Se a página inicial também passar a exigir desafio, a fonte
 falha (ErroFonte) e o boletim mostra o RSS de outros veículos como reserva identificada.
 
-Só manchete, resumo curto e link (uso interno). Ordem = destaque editorial da página.
-Texto é UNTRUSTED_EXTERNAL: exibido escapado, nunca interpretado.
+Só manchete, resumo curto e link (uso interno). Cada leitura grava os itens da página com a
+nota de relevância (temas do negócio: grãos, logística, clima, safra, mercado); quem escolhe o que
+entra no boletim é o montador, entre tudo o que passou pela página desde o dia útil anterior
+(`ranking` no catálogo). Texto é UNTRUSTED_EXTERNAL: exibido escapado, nunca interpretado.
 """
 from __future__ import annotations
 
@@ -22,9 +24,8 @@ NOME = "noticias_agricolas"
 DATASET = "NOTICIAS_AGRICOLAS_BOLETIM"
 BASE = "https://www.noticiasagricolas.com.br"
 HOSTS = frozenset({"www.noticiasagricolas.com.br"})
-SERIES = frozenset({"noticias_agricolas.manchetes"})
+SERIES = frozenset({"noticias_agricolas.item"})
 SP = ZoneInfo("America/Sao_Paulo")
-TOP = 8
 MIN_ITENS = 5  # menos que isso = layout mudou; falha em vez de publicar página quebrada
 RX_ARTIGO = re.compile(r"^/noticias/([a-z0-9-]{2,40})/(\d{4,9})-[a-z0-9-]{3,200}\.html$")
 DESAFIO = (b"Just a moment", b"cf-chl", b"challenge-platform")
@@ -63,6 +64,11 @@ def _limpo(partes, limite):
     return " ".join(" ".join(partes).split())[:limite]
 
 
+def _tema(it: dict) -> str:
+    """Texto usado para tags e relevância: manchete, resumo e a editoria da URL (ex.: logistica)."""
+    return f"{it['titulo']} {it['resumo']} {it['categoria'].replace('-', ' ')}"
+
+
 def pedidos(agora: datetime, env=None) -> list[Pedido]:
     return [Pedido("home", BASE + "/", ("text/html",), contexto={"tipo": "home"})]
 
@@ -98,19 +104,7 @@ def normalizar(pedido: Pedido, raw: bytes, agora: datetime) -> list[dict]:
                         valor=sentimento(it["titulo"]), unidade="sentimento", natureza="INFERIDO",
                         extra={"titulo": it["titulo"], "resumo": it["resumo"], "link": it["link"],
                                "veiculo": "Notícias Agrícolas", "categoria": it["categoria"],
-                               "tags": tags(it["titulo"]), "relevancia": relevancia(it["titulo"]),
+                               "tags": tags(_tema(it)), "relevancia": relevancia(_tema(it)),
                                "posicao_home": pos, "metodo": "lexico_v1",
                                "conteudo": "UNTRUSTED_EXTERNAL", "data_coleta": agora.isoformat()}))
     return regs
-
-
-def consolidar(registros: list[dict], agora: datetime) -> list[dict]:
-    """Top 8 na ordem de destaque da página; entidade = posição (o boletim ordena por ela)."""
-    top = sorted(registros, key=lambda r: r["campos"]["posicao_home"])[:TOP]
-    extras = []
-    for i, r in enumerate(top, start=1):
-        dia = r["referencia"]
-        extras.append({**r, "identidade": f"noticias_agricolas.manchetes|{i}|{dia}",
-                       "campos": {**r["campos"], "serie": "noticias_agricolas.manchetes",
-                                  "entidade": str(i), "posicao": i}})
-    return registros + extras
