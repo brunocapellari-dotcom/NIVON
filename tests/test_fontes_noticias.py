@@ -43,6 +43,11 @@ class Noticias(unittest.TestCase):
         with self.assertRaises(ErroFonte):
             n.normalizar(P, mal, AGORA)
 
+    def test_xml_malformado_vira_erro_da_fonte(self):
+        # ErroFonte derruba só este feed; ParseError cru derrubava o adaptador inteiro
+        with self.assertRaises(ErroFonte):
+            n.normalizar(P, b"\xef\xbb\xbf<html><body>erro</body>", AGORA)
+
     def test_top8_sem_repeticao_e_limite_por_veiculo(self):
         regs = []
         for i in range(6):

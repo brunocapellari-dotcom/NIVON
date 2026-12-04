@@ -14,6 +14,9 @@ SA="${NIVON_COLETOR_SA:-nivon-coletor-de-dados@nivon-data.iam.gserviceaccount.co
 DATASET="${NIVON_BQ_DATASET:-nivon_raw}"
 BUCKET="${NIVON_GCS_BUCKET:-nivon-data-raw-2026}"
 CRON="${NIVON_COLETOR_CRON:-15 6,8,9,17,23 * * *}"
+# Boletim: 09:40 UTC = 06:40 Brasília, depois da janela de 06:15 do coletor. Todo dia:
+# fim de semana/feriado regrava a edição do último dia útil (marcada como repetição).
+BOLETIM_CRON="${NIVON_BOLETIM_CRON:-40 9 * * *}"
 [[ "$(gcloud config get-value project 2>/dev/null)" == "$P" ]] || { echo "PROJETO_ATIVO_NAO_E_$P"; exit 3; }
 [[ "$REPO" =~ ^[a-z][a-z0-9-]{1,62}$ ]] || { echo REPOSITORIO_INVALIDO; exit 3; }
 [[ "$SA" =~ ^[a-z][a-z0-9-]{4,28}[a-z0-9]@nivon-data\.iam\.gserviceaccount\.com$ ]] || { echo SA_INVALIDA; exit 3; }
@@ -55,5 +58,23 @@ else
   gcloud scheduler jobs create http "$JOB-horario" --project="$P" --location="$R" \
     --schedule="$CRON" --time-zone=UTC --uri="$URI" --http-method=POST --oauth-service-account-email="$SA"
 fi
+# Job nivon-boletim: mesma imagem e mesma SA (só lê nivon_raw/nivon_core e grava boletim/ no bucket privado).
+BJOB=nivon-boletim
+gcloud run jobs deploy "$BJOB" --project="$P" --region="$R" --image="$IMAGE" \
+  --service-account="$SA" --tasks=1 --max-retries=1 --task-timeout=10m \
+  --cpu=1 --memory=512Mi --command=python --args=-m,nivon.carga.edicao_boletim \
+  --labels=nivon-component=boletim,managed-by=cloud-shell \
+  --set-env-vars="NIVON_BOLETIM_HABILITADO=true,NIVON_BQ_PROJECT=$P,NIVON_BQ_DATASET=$DATASET,NIVON_GCS_BUCKET=$BUCKET,NIVON_REVISAO=$REV"
+gcloud run jobs add-iam-policy-binding "$BJOB" --project="$P" --region="$R" \
+  --member="serviceAccount:$SA" --role=roles/run.invoker
+BURI="https://run.googleapis.com/v2/projects/$P/locations/$R/jobs/$BJOB:run"
+if gcloud scheduler jobs describe "$BJOB-diario" --project="$P" --location="$R" >/dev/null 2>&1; then
+  gcloud scheduler jobs update http "$BJOB-diario" --project="$P" --location="$R" \
+    --schedule="$BOLETIM_CRON" --time-zone=UTC --uri="$BURI" --http-method=POST --oauth-service-account-email="$SA"
+else
+  gcloud scheduler jobs create http "$BJOB-diario" --project="$P" --location="$R" \
+    --schedule="$BOLETIM_CRON" --time-zone=UTC --uri="$BURI" --http-method=POST --oauth-service-account-email="$SA"
+fi
+echo "BOLETIM_IMPLANTADO agenda='$BOLETIM_CRON' UTC -> gs://$BUCKET/boletim/ultimo.html"
 echo "COLETOR_IMPLANTADO revisao=$REV agenda='$CRON' UTC"
 echo "Primeira execucao manual: gcloud run jobs execute $JOB --region=$R --wait"

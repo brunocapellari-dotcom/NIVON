@@ -1,0 +1,88 @@
+"""Job nivon-boletim: data da edição, frescor das fontes, render seguro e fail-closed (sem nuvem)."""
+import unittest
+from datetime import date, datetime, timedelta, timezone
+
+from nivon.carga import edicao_boletim as e
+
+AGORA = datetime(2026, 12, 7, 9, 40, tzinfo=timezone.utc)  # segunda 06h40 Brasília
+ENV = {"NIVON_BOLETIM_HABILITADO": "true", "NIVON_BQ_PROJECT": "nivon-data",
+       "NIVON_BQ_DATASET": "nivon_raw", "NIVON_GCS_BUCKET": "bucket-teste"}
+
+
+def o(serie, d, valor, entidade=None, **campos):
+    return {"serie": serie, "entidade": entidade, "data_referencia": d, "valor": valor,
+            "natureza": "OBSERVADO", "campos": campos}
+
+
+class Datas(unittest.TestCase):
+    def test_fim_de_semana_repete_sexta(self):
+        self.assertEqual(e.data_edicao(date(2026, 12, 5)), (date(2026, 12, 4), True))
+        self.assertEqual(e.data_edicao(date(2026, 12, 6)), (date(2026, 12, 4), True))
+        self.assertEqual(e.data_edicao(date(2026, 12, 7)), (date(2026, 12, 7), False))
+
+    def test_frescor_respeita_intervalo_do_coletor(self):
+        ult = {"mercado": AGORA - timedelta(hours=1), "anec": AGORA - timedelta(hours=20),
+               "cepea": AGORA - timedelta(days=3), "boletim": AGORA}
+        frescas = e.fontes_frescas(ult, AGORA)
+        self.assertTrue({"cbot", "ice", "brent", "dolar_fechamento", "anec"} <= frescas)
+        self.assertNotIn("cepea", frescas)
+
+
+class Gerar(unittest.TestCase):
+    def rodar(self, obs, argv=None, env=ENV):
+        gravados, saude = {}, []
+
+        def gravar(bucket, arquivos):
+            gravados.update(arquivos)
+            return [f"gs://{bucket}/{k}" for k in arquivos]
+
+        cod = e.main(argv or [], env=env, consultar=lambda *a: obs, ultimas=lambda p: {"mercado": AGORA},
+                     gravar=gravar, registrar=lambda r, **k: saude.extend(r), agora=lambda: AGORA)
+        return cod, gravados, saude
+
+    def test_edicao_por_entidade_e_noticia_escapada(self):
+        seg = date(2026, 12, 7)
+        obs = [o("cbot.soja_c1", date(2026, 12, 4), "1050.25", "ZS=F"),
+               o("cbot.soja_c1", seg, "1060.75", "ZS=F"),
+               o("clima.chuva_7d", seg, "35.2", "Sorriso"), o("clima.chuva_7d", seg, "12", "Sinop"),
+               o("noticias.manchetes", seg, "0.4", "1", titulo="<script>x</script> Soja sobe",
+                 link="javascript:alert(1)", veiculo="Teste")]
+        cod, arq, saude = self.rodar(obs)
+        self.assertEqual(cod, 0)
+        html = arq["boletim/2026-12-07.html"][0]
+        self.assertIn("Soja CBOT 1º</td>", html)  # entidade única não poluí o rótulo
+        self.assertIn("1.060,75", html)
+        self.assertIn("+1,00%", html)
+        self.assertIn("Sorriso", html)
+        self.assertIn("Sinop", html)
+        self.assertNotIn("<script>", html)
+        self.assertNotIn("javascript:", html)
+        self.assertEqual(arq["boletim/ultimo.html"][0], html)
+        self.assertIn("boletim/2026-12-07.txt", arq)
+        self.assertEqual(saude[0]["fonte"], "boletim")
+        self.assertEqual(saude[0]["status"], "OK")
+        # cepea sem coleta fresca: sai como contingência, nunca como dado do dia
+        self.assertIn("sem dado", html)
+
+    def test_dia_util_sem_nenhum_valor_falha_mas_grava(self):
+        cod, arq, saude = self.rodar([])
+        self.assertEqual(cod, 1)
+        self.assertIn("boletim/2026-12-07.html", arq)
+        self.assertEqual(saude[0]["status"], "FALHA")
+
+    def test_fail_closed(self):
+        self.assertEqual(self.rodar([], env={**ENV, "NIVON_BOLETIM_HABILITADO": "false"})[0], 3)
+        self.assertEqual(self.rodar([], env={**ENV, "NIVON_BQ_PROJECT": "outro"})[0], 3)
+
+
+class Artefatos(unittest.TestCase):
+    def test_deploy_cria_job_e_agenda_do_boletim(self):
+        from pathlib import Path
+        t = (Path(__file__).resolve().parents[1] / "scripts/deploy_coletor_job.sh").read_text()
+        self.assertIn("nivon.carga.edicao_boletim", t)
+        self.assertIn("NIVON_BOLETIM_HABILITADO=true", t)
+        self.assertIn('BOLETIM_CRON="${NIVON_BOLETIM_CRON:-40 9 * * *}"', t)
+
+
+if __name__ == "__main__":
+    unittest.main()

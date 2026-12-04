@@ -93,7 +93,10 @@ def _itens(raw: bytes):
     cabeca = raw[:4096].upper()
     if b"<!DOCTYPE" in cabeca or b"<!ENTITY" in raw.upper():
         raise ErroFonte("RSS com DOCTYPE/ENTITY recusado")
-    raiz = ET.fromstring(raw)
+    try:
+        raiz = ET.fromstring(raw)
+    except ET.ParseError as exc:  # feed malformado derruba só este veículo
+        raise ErroFonte(f"RSS malformado: {exc}") from exc
     for it in raiz.iter("item"):
         titulo = " ".join((it.findtext("title") or "").split())
         link = (it.findtext("link") or "").strip()

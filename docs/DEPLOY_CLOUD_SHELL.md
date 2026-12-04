@@ -64,6 +64,8 @@ O script:
 - publica o Cloud Run Job `nivon-coletor` (1 CPU, 1 GiB, sem novas tentativas, limite de 50 min);
 - cria ou atualiza o agendador `nivon-coletor-horario` com `15 6,8,9,17,23 * * *` UTC, ou seja, 03h15, 05h15, 06h15, 14h15 e 20h15 em Brasília.
 
+- publica o Cloud Run Job `nivon-boletim` (mesma imagem e mesma SA, 512 MiB, limite de 10 min) e o agendador `nivon-boletim-diario` com `40 9 * * *` UTC, ou seja, **06h40 em Brasília**, todos os dias.
+
 As três primeiras janelas terminam antes do corte das 06h30 do boletim. Cada execução roda apenas as fontes vencidas (intervalo de cada uma em `src/nivon/carga/registro_fontes.py`): ptax, ana, conab, antt_ferrovia e os adaptadores do boletim (mercado, b3, noticias, clima, portos, secex, anp, deral, usda, bcb, cepea, imea, conab_boletim, antt_boletim, fretes, argentina, brent_eia e anec).
 
 ## 5. Primeira execução e verificação
@@ -91,6 +93,23 @@ gcloud logging read 'resource.type="cloud_run_job" AND resource.labels.job_name=
 ```
 
 Uma execução `OK` **não** prova que o dado está fresco. O frescor de cada série é a última `data_referencia` da segunda consulta.
+
+## 5b. Ver o boletim
+
+O job grava no bucket privado (nada público):
+- `gs://nivon-data-raw-2026/boletim/AAAA-MM-DD.html` e `.txt`;
+- `gs://nivon-data-raw-2026/boletim/ultimo.html`, sempre a edição mais recente.
+
+No navegador, logado com a conta dona do projeto: https://storage.cloud.google.com/nivon-data-raw-2026/boletim/ultimo.html
+
+Para gerar na hora, sem esperar as 06h40, e ler no terminal:
+
+```bash
+gcloud run jobs execute nivon-boletim --region=southamerica-east1 --wait
+gcloud storage cat "gs://nivon-data-raw-2026/boletim/$(TZ=America/Sao_Paulo date +%F).txt"
+```
+
+Em sábado, domingo ou feriado o job grava de novo a edição do último dia útil, marcada como repetição, com os dados mais recentes. O status de cada geração aparece em `saude_fontes` com `fonte = 'boletim'`. A entrega por e-mail ou mensagem entra quando o canal for escolhido.
 
 ## 6. Opcional: conferir o WIF do GitHub (somente leitura)
 

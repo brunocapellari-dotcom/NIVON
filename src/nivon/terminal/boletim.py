@@ -67,15 +67,51 @@ def _variacao(atual, anterior):
     return ((a - b) / b * 100).quantize(Decimal("0.01"))
 
 
+def _validas(observacoes, serie, ate: date):
+    return [o for o in observacoes if o["serie"] == serie and o["data_referencia"] <= ate
+            and o.get("situacao", "VALIDO") == "VALIDO" and o.get("valor") is not None]
+
+
 def _ultimas(observacoes, serie, ate: date):
-    validas = [o for o in observacoes if o["serie"] == serie and o["data_referencia"] <= ate
-               and o.get("situacao", "VALIDO") == "VALIDO" and o.get("valor") is not None]
-    return sorted(validas, key=lambda o: o["data_referencia"], reverse=True)[:2]
+    return sorted(_validas(observacoes, serie, ate), key=lambda o: o["data_referencia"], reverse=True)[:2]
+
+
+def _por_entidade(observacoes, serie, ate: date) -> list[tuple[object, list[dict]]]:
+    """[(entidade, 2 últimas)] só das entidades da publicação corrente (até JANELA_ENTIDADE da mais recente).
+
+    Série com várias entidades (portos, municípios, manchetes, WASDE) vira um item por entidade;
+    entidade que parou de ser publicada não reaparece como se fosse atual.
+    """
+    grupos: dict = {}
+    for o in _validas(observacoes, serie, ate):
+        grupos.setdefault(o.get("entidade"), []).append(o)
+    if not grupos:
+        return []
+    for lista in grupos.values():
+        lista.sort(key=lambda o: o["data_referencia"], reverse=True)
+    mais_recente = max(lista[0]["data_referencia"] for lista in grupos.values())
+    corte = mais_recente - JANELA_ENTIDADE
+    vivos = [(e, lista[:2]) for e, lista in grupos.items() if lista[0]["data_referencia"] >= corte]
+    return sorted(vivos, key=lambda par: _chave_entidade(par[0]))
+
+
+def _chave_entidade(e):
+    if e is None:
+        return (0, 0, "")
+    s = str(e)
+    return (1, int(s), "") if s.isdigit() else (2, 0, s)
+
+
+JANELA_ENTIDADE = timedelta(days=7)
+_DETALHE = ("titulo", "link", "veiculo", "tags", "posicao")
 
 
 def montar(d: date, observacoes: list[dict], *, fontes_ok_hoje: set[str], modo: str | None = None,
            feriados=frozenset(), data_conab: date | None = None, dados=None) -> list[dict]:
-    """Itens exibíveis da edição `d`. observacoes: {serie, data_referencia, valor, situacao?}."""
+    """Itens exibíveis da edição `d`, um por (série, entidade).
+
+    observacoes: {serie, data_referencia, valor, situacao?, entidade?, campos?}.
+    """
     dados = dados or config.carregar()
     modo = modo or config.modo_distribuicao(dados)
     todas = config.series(dados)
@@ -88,32 +124,37 @@ def montar(d: date, observacoes: list[dict], *, fontes_ok_hoje: set[str], modo: 
             meta = todas[serie]
             if not config.exibivel(serie, modo, dados):
                 continue
-            ult = _ultimas(observacoes, serie, d)
-            atual = ult[0] if ult else None
-            contingencia = atual is not None and meta["fonte"] not in fontes_ok_hoje
-            exibida, meta_exibida, reserva = serie, meta, False
+            grupos = _por_entidade(observacoes, serie, d) or [(None, [])]
             fb = meta.get("fallback")
-            if fb and (atual is None or contingencia) and config.exibivel(fb, modo, dados):
-                # Reserva identificada: só quando a primária falta hoje e a reserva é mais recente.
-                ult_fb = _ultimas(observacoes, fb, d)
-                if ult_fb and (atual is None or ult_fb[0]["data_referencia"] > atual["data_referencia"]):
-                    ult, atual, exibida, meta_exibida, reserva = ult_fb, ult_fb[0], fb, todas[fb], True
-                    contingencia = True
-            variacao = _variacao(atual["valor"], ult[1]["valor"]) if len(ult) == 2 else None
-            ref = atual["data_referencia"] if atual else None
-            rotulo_etq = (f"Reserva: {meta_exibida['rotulo']} de {ref.day:02d}/{ref.month:02d}" if reserva
-                          else etiqueta.format(dd=f"{ref.day:02d}", mm=f"{ref.month:02d}") if contingencia
-                          else None)
-            itens.append({
-                "data_edicao": d, "modulo": modulo, "item": serie, "rotulo": meta["rotulo"],
-                "valor": _num(atual["valor"]) if atual else None, "unidade": meta["unidade"],
-                "variacao_pct": variacao, "cor": cor(variacao),
-                "data_referencia": ref,
-                "contingencia": contingencia,
-                "etiqueta": rotulo_etq,
-                "serie_exibida": exibida, "reserva": reserva,
-                "fonte": meta_exibida["fonte"], "direito_uso": meta_exibida["direito_uso"],
-            })
+            for entidade, ult in grupos:
+                atual = ult[0] if ult else None
+                contingencia = atual is not None and meta["fonte"] not in fontes_ok_hoje
+                exibida, meta_exibida, reserva = serie, meta, False
+                if fb and len(grupos) == 1 and (atual is None or contingencia) and config.exibivel(fb, modo, dados):
+                    # Reserva identificada: só quando a primária falta hoje e a reserva é mais recente.
+                    ult_fb = _ultimas(observacoes, fb, d)
+                    if ult_fb and (atual is None or ult_fb[0]["data_referencia"] > atual["data_referencia"]):
+                        ult, atual, exibida, meta_exibida, reserva = ult_fb, ult_fb[0], fb, todas[fb], True
+                        entidade, contingencia = atual.get("entidade"), True
+                variacao = _variacao(atual["valor"], ult[1]["valor"]) if len(ult) == 2 else None
+                ref = atual["data_referencia"] if atual else None
+                rotulo_etq = (f"Reserva: {meta_exibida['rotulo']} de {ref.day:02d}/{ref.month:02d}" if reserva
+                              else etiqueta.format(dd=f"{ref.day:02d}", mm=f"{ref.month:02d}") if contingencia
+                              else None)
+                campos = (atual or {}).get("campos") or {}
+                itens.append({
+                    "data_edicao": d, "modulo": modulo, "item": serie, "rotulo": meta["rotulo"],
+                    "entidade": entidade, "varias_entidades": len(grupos) > 1,
+                    "valor": _num(atual["valor"]) if atual else None, "unidade": meta["unidade"],
+                    "variacao_pct": variacao, "cor": cor(variacao),
+                    "data_referencia": ref,
+                    "natureza": (atual or {}).get("natureza"),
+                    "contingencia": contingencia,
+                    "etiqueta": rotulo_etq,
+                    "serie_exibida": exibida, "reserva": reserva,
+                    "fonte": meta_exibida["fonte"], "direito_uso": meta_exibida["direito_uso"],
+                    "detalhe": {k: campos[k] for k in _DETALHE if k in campos},
+                })
     return itens
 
 
@@ -127,5 +168,10 @@ def texto(itens: list[dict]) -> str:
         valor = "sem dado" if i["valor"] is None else f"{i['valor']} {i['unidade'] or ''}".strip()
         var = "" if i["variacao_pct"] is None else f" ({'+' if i['variacao_pct'] > 0 else ''}{i['variacao_pct']}% {i['cor']})"
         tag = f" [{i['etiqueta']}]" if i["etiqueta"] else ""
-        linhas.append(f"- {i['rotulo']}: {valor}{var}{tag}")
+        ent = f" — {i['entidade']}" if i.get("varias_entidades") else ""
+        titulo = (i.get("detalhe") or {}).get("titulo")
+        if titulo:
+            linhas.append(f"- {titulo} ({(i.get('detalhe') or {}).get('veiculo', '')}){tag}")
+            continue
+        linhas.append(f"- {i['rotulo']}{ent}: {valor}{var}{tag}")
     return "\n".join(linhas).strip() + "\n"
