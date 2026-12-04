@@ -66,8 +66,17 @@ def fontes_frescas(ultimas: dict, agora: datetime, dados=None) -> set[str]:
             if f.get("coletor") and any(c in ok_registro for c in f["coletor"])}
 
 
-def consultar_observacoes(projeto, dataset, d: date, series: list[str], *, cliente=None, sdk=None):
-    """Última revisão de cada identidade (por data_coleta), só das séries pedidas."""
+def janelas_longas(series: list[str], dados) -> dict[str, int]:
+    """Séries mensais com comparação de anos: janela de (anos + 1) anos + 1 mês, em dias."""
+    meta = config.series(dados)
+    return {s: (meta[s]["comparar_anos"] + 1) * 366 + 31 for s in series if meta[s].get("comparar_anos")}
+
+
+def consultar_observacoes(projeto, dataset, d: date, series: list[str], longas: dict[str, int] | None = None, *,
+                          cliente=None, sdk=None):
+    """Última revisão de cada identidade (por data_coleta), só das séries pedidas.
+
+    `longas` = {série: dias}: séries mensais que precisam de anos anteriores (comparação)."""
     if sdk is None:
         from google.cloud import bigquery as sdk
     cliente = cliente or sdk.Client(project=projeto, location="southamerica-east1")
@@ -88,12 +97,16 @@ def consultar_observacoes(projeto, dataset, d: date, series: list[str], *, clien
         "TO_JSON_STRING(JSON_QUERY(campos, '$.por_produto')) AS por_produto, "
         "JSON_VALUE(campos, '$.abrangencia') AS abrangencia "
         f"FROM `{projeto}.{dataset}.nivon_observacoes` "
-        "WHERE data_referencia BETWEEN DATE_SUB(@d, INTERVAL @janela DAY) AND @d "
+        "WHERE data_referencia BETWEEN DATE_SUB(@d, INTERVAL @janela_longa DAY) AND @d "
+        "AND data_referencia >= IF(JSON_VALUE(campos, '$.serie') IN UNNEST(@longas), "
+        "DATE_SUB(@d, INTERVAL @janela_longa DAY), DATE_SUB(@d, INTERVAL @janela DAY)) "
         "AND JSON_VALUE(campos, '$.serie') IN UNNEST(@series) "
         "QUALIFY ROW_NUMBER() OVER (PARTITION BY identidade ORDER BY data_coleta DESC) = 1")
     P = sdk.ScalarQueryParameter
     cfg = sdk.QueryJobConfig(
         query_parameters=[P("d", "DATE", d), P("janela", "INT64", JANELA_DIAS),
+                          P("janela_longa", "INT64", max([JANELA_DIAS, *(longas or {}).values()])),
+                          sdk.ArrayQueryParameter("longas", "STRING", sorted(longas or {})),
                           sdk.ArrayQueryParameter("series", "STRING", series)],
         maximum_bytes_billed=LIMITE_BYTES)
     out = []
@@ -595,27 +608,63 @@ def _mes_ano(d: date) -> str:
     return f"{_MESES_LONGOS[d.month - 1]}/{d:%y}"
 
 
+_MES_CURTO = ("jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez")
+
+
+def _mc(d: date) -> str:
+    return f"{_MES_CURTO[d.month - 1].title()}/{d:%y}"
+
+
+def _pct_cel(var, base=None) -> str:
+    """Variação % com o valor de comparação (mil t) embaixo; '—' sem base."""
+    if var is None:
+        return "—"
+    cls = "up" if var > 0 else "dn" if var < 0 else "nt"
+    sub = f"<br><span class='ref'>{_num_br(_d(base) / 1000, 0)}</span>" if base is not None else ""
+    return f"<span class='{cls} vc'>{'+' if var > 0 else ''}{_num_br(var, 1)}%</span>{sub}"
+
+
+def _mensal_comparado(itens: list[tuple[str, dict]], ref: date, titulo: str, icone: str, fonte: str) -> str:
+    """Mês × mesmo mês do ano anterior × média dos anos anteriores × mês anterior, e acumulado do ano."""
+    from nivon.terminal.boletim import _mes
+    anos = sorted({a for _, i in itens for a in ((i.get("comparacao") or {}).get("anos_media") or [])})
+    media = f"Média {str(anos[0])[2:]}–{str(anos[-1])[2:]}" if anos else "Média anos"
+    cab = ["Produto", "Mil t", _mc(ref.replace(year=ref.year - 1)), media, _mc(_mes(ref, 1))]
+    linhas, acum = [], []
+    for nome, i in itens:
+        c = i.get("comparacao") or {}
+        cls = " class='tot'" if nome == "Total" else ""
+        linhas.append(f"<tr{cls}><td>{nome}</td><td class='v'>{_cel(_d(i['valor']) / 1000, 0)}</td>"
+                      f"<td class='v'>{_pct_cel(c.get('var_ano_anterior'), c.get('ano_anterior'))}</td>"
+                      f"<td class='v'>{_pct_cel(c.get('var_media'), c.get('media_anos'))}</td>"
+                      f"<td class='v'>{_pct_cel(c.get('var_mes_anterior'), c.get('mes_anterior'))}</td></tr>")
+        acum.append(f"<tr{cls}><td>{nome}</td><td class='v'>{_cel(_d(c.get('acumulado')) / 1000 if c.get('acumulado') is not None else None, 0)}</td>"
+                    f"<td class='v'>{_cel(_d(c.get('acumulado_ano_anterior')) / 1000 if c.get('acumulado_ano_anterior') is not None else None, 0)}</td>"
+                    f"<td class='v'>{_pct_cel(c.get('var_acumulado'))}</td></tr>")
+    periodo = f"Jan–{_MES_CURTO[ref.month - 1].title()}"
+    return (_secao(f"{titulo} — {_mes_ano(ref)}", icone, cab, linhas,
+                   f"{fonte} Colunas de comparação: variação do mês contra cada base; embaixo, a base em mil t. "
+                   + (f"Média = mesmo mês de {anos[0]} a {anos[-1]}. " if anos else
+                      "Média dos anos anteriores aparece quando houver 2+ anos na base. ")
+                   + "— = base ainda não coletada.")
+            + _secao(f"{titulo} — acumulado {periodo}", "Σ",
+                     ["Produto", f"{ref.year}", f"{ref.year - 1}", "Var."], acum,
+                     "Soma de janeiro até o mês; só aparece com todos os meses presentes nos dois anos."))
+
+
 def _tabela_exportacao(lista: list[dict], e) -> str:
-    """Secex (mês fechado) + ANEC (semana por porto e mês programado), uma linha por produto."""
+    """Secex e ANEC mensais comparados (ano anterior, média de anos, mês anterior, acumulado)
+    + ANEC semanal por porto."""
     por = {(i["item"], i["entidade"]): i for i in lista}
-    rot = dict(_EXP_PRODUTOS)
     partes = []
 
     sec = [i for i in lista if i["item"] == "secex.exportacao_t" and i["valor"] is not None]
     if sec:
         ref = max(i["data_referencia"] for i in sec)
-        linhas = []
-        for prod, nome in _EXP_PRODUTOS:
-            i = por.get(("secex.exportacao_t", prod))
-            if not i or i["data_referencia"] != ref:
-                continue
-            md = (por.get(("secex.media_diaria_embarque", prod)) or {}).get("valor")
-            linhas.append(f"<tr><td>{nome}</td><td class='v'>{_cel(_d(i['valor']) / 1000, 0)}</td>"
-                          f"<td class='v'>{_cel(_d(md) / 1000 if md is not None else None, 1)}</td>"
-                          f"<td class='v'>{_seta(i)}</td></tr>")
-        partes.append(_secao(f"Secex — {_mes_ano(ref)}", "🚢", ["Produto", "Mês (mil t)", "Por dia útil", "Var."],
-                             linhas, "Exportação do mês fechado (Comex Stat). Por dia útil = mil t/dia útil. "
-                             "Var. = contra o mês anterior."))
+        itens = [(nome, por[("secex.exportacao_t", p)]) for p, nome in _EXP_PRODUTOS
+                 if ("secex.exportacao_t", p) in por and por[("secex.exportacao_t", p)]["data_referencia"] == ref]
+        partes.append(_mensal_comparado(itens, ref, "Secex", "🚢",
+                                        "Exportação do mês fechado (Comex Stat, oficial)."))
 
     sem = [i for i in lista if i["item"] == "anec.embarque_semanal" and i["valor"] is not None]
     if sem:
@@ -634,26 +683,25 @@ def _tabela_exportacao(lista: list[dict], e) -> str:
             cels = [soma(prod, ("santos",)), soma(prod, ("paranagua",)), soma(prod, _ARCO_NORTE), _d(tot["valor"])]
             linhas.append(f"<tr><td>{nome}</td>" + "".join(
                 f"<td class='v'>{_cel(v / 1000 if v is not None else None, 0)}</td>" for v in cels) + "</tr>")
+        fim = ref + timedelta(days=6)
+        idade = (lista[0]["data_edicao"] - fim).days if lista and lista[0].get("data_edicao") else 0
+        aviso = (f"<b>Atenção: última publicação da ANEC cobre até {fim:%d/%m} (há {idade} dias).</b> "
+                 if idade > 10 else "")
         partes.append(_secao(f"ANEC — semana de {ref:%d/%m}", "⚓",
                              ["Produto", "Santos", "Paranaguá", "Arco Norte", "Total"], linhas,
-                             "Embarques por porto em mil t (semana corrente = programação de navios, projetado). "
+                             aviso + "Embarques por porto em mil t (semana corrente = programação de navios, projetado). "
                              "Arco Norte = Barcarena, Itacoatiara, Santarém, Itaqui e Santana. Total inclui os "
                              "demais portos (Rio Grande, São Francisco do Sul, Vitória etc.)."))
 
     men = [i for i in lista if i["item"] == "anec.embarque_mensal" and i["valor"] is not None]
     if men:
         ref = max(i["data_referencia"] for i in men)
-        linhas = []
-        for prod, nome in _EXP_PRODUTOS + (("total", "Total"),):
-            i = por.get(("anec.embarque_mensal", prod))
-            if not i or i["data_referencia"] != ref:
-                continue
-            cls = " class='tot'" if prod == "total" else ""
-            linhas.append(f"<tr{cls}><td>{nome}</td><td class='v'>{_cel(_d(i['valor']) / 1000, 0)}</td>"
-                          f"<td class='v'>{_seta(i)}</td></tr>")
-        partes.append(_secao(f"ANEC — {_mes_ano(ref)}", "📅", ["Produto", "Mês (mil t)", "Var."], linhas,
-                             "Embarques do mês segundo a ANEC (inclui navios programados: projetado). "
-                             "Var. = contra o mês anterior."))
+        itens = [(nome, por[("anec.embarque_mensal", p)]) for p, nome in _EXP_PRODUTOS + (("total", "Total"),)
+                 if ("anec.embarque_mensal", p) in por
+                 and por[("anec.embarque_mensal", p)]["data_referencia"] == ref]
+        partes.append(_mensal_comparado(itens, ref, "ANEC", "📅",
+                                        "Embarques do mês segundo a ANEC (mês corrente inclui navios programados: "
+                                        "projetado)."))
     return "".join(partes) or _secao("Exportação", "🚢", ["—"], ["<tr><td>sem dado</td></tr>"])
 
 
@@ -884,7 +932,7 @@ def main(argv=None, *, env=None, consultar=consultar_observacoes, ultimas=ultima
                     | {lim for s, meta in config.series(dados).items() if (lim := meta.get("limite"))})
     status, codigo, gravados, resumo = "FALHA", 1, [], {}
     try:
-        obs = consultar(projeto, dataset, d, series) if series else []
+        obs = consultar(projeto, dataset, d, series, janelas_longas(series, dados)) if series else []
         try:
             frescas = fontes_frescas(ultimas(projeto), t0, dados)
         except Exception as exc:  # sem saúde: tudo sai como contingência, nunca como dado fresco

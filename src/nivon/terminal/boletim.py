@@ -104,6 +104,41 @@ def _limites(observacoes, serie, entidade, ate: date) -> list[tuple[date, Decima
             for o in lista]
 
 
+def _mes(d: date, n: int) -> date:
+    """1º dia do mês `n` meses antes de `d` (n negativo = depois)."""
+    m = d.year * 12 + d.month - 1 - n
+    return date(m // 12, m % 12 + 1, 1)
+
+
+def _comparacao_mensal(observacoes, serie, entidade, ref: date | None, anos: int) -> dict | None:
+    """Série mensal: mesmo mês do ano anterior, média do mesmo mês nos `anos` anteriores
+    (só com 2+ anos presentes), mês anterior e acumulado jan..mês contra o mesmo período do ano
+    anterior (só com todos os meses presentes nos dois anos; nunca soma parcial)."""
+    if ref is None:
+        return None
+    por: dict[date, Decimal] = {}
+    for o in sorted(_validas(observacoes, serie, ref), key=lambda o: o["data_referencia"], reverse=True):
+        if str(o.get("entidade")) == str(entidade):
+            por.setdefault(o["data_referencia"], _num(o["valor"]))
+    atual = por.get(ref)
+    if atual is None:
+        return None
+    ano_ant = por.get(ref.replace(year=ref.year - 1))
+    anteriores = [por[k] for a in range(1, anos + 1) if (k := ref.replace(year=ref.year - a)) in por]
+    media = (sum(anteriores) / len(anteriores)).quantize(Decimal("0.001")) if len(anteriores) >= 2 else None
+    mes_ant = por.get(_mes(ref, 1))
+    meses = [date(ref.year, m, 1) for m in range(1, ref.month + 1)]
+    acum = sum(por[m] for m in meses) if all(m in por for m in meses) else None
+    meses_ant = [m.replace(year=ref.year - 1) for m in meses]
+    acum_ant = sum(por[m] for m in meses_ant) if all(m in por for m in meses_ant) else None
+    return {"ano_anterior": ano_ant, "var_ano_anterior": _variacao(atual, ano_ant),
+            "media_anos": media, "anos_media": [ref.year - a for a in range(1, anos + 1)
+                                                 if ref.replace(year=ref.year - a) in por] if media else [],
+            "var_media": _variacao(atual, media),
+            "mes_anterior": mes_ant, "var_mes_anterior": _variacao(atual, mes_ant),
+            "acumulado": acum, "acumulado_ano_anterior": acum_ant, "var_acumulado": _variacao(acum, acum_ant)}
+
+
 def _um_por_dia(lista: list[dict]) -> list[dict]:
     """Uma observação por data (a primeira da lista já ordenada), para histórico sem duplicata."""
     vistos, out = set(), []
@@ -232,6 +267,9 @@ def montar(d: date, observacoes: list[dict], *, fontes_ok_hoje: set[str], modo: 
                     # limite oficial da estação (ANA Sala de Situação) por dia: [(dia, limite, referência)]
                     "limites": (_limites(observacoes, meta["limite"], entidade, d)
                                 if hist and meta.get("limite") else None),
+                    # série mensal (Secex, ANEC): ano anterior, média de anos, mês anterior, acumulado
+                    "comparacao": (_comparacao_mensal(observacoes, exibida, entidade, ref, meta["comparar_anos"])
+                                   if meta.get("comparar_anos") else None),
                 })
     return itens
 

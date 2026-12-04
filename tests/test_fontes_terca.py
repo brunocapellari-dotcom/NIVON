@@ -19,7 +19,17 @@ class Secex(unittest.TestCase):
     def test_pedidos_um_por_ano(self):
         ps = comexstat.pedidos(AGORA)
         anos = [json.loads(p.corpo)["period"] for p in ps if p.metodo == "POST"]
-        self.assertEqual(anos, [{"from": "2025-11", "to": "2025-12"}, {"from": "2026-01", "to": "2026-12"}])
+        # desde janeiro do ano anterior: acumulado do ano x mesmo período do ano anterior
+        self.assertEqual(anos, [{"from": "2025-01", "to": "2025-12"}, {"from": "2026-01", "to": "2026-12"}])
+
+    def test_carga_historica_por_variavel(self):
+        ps = comexstat.pedidos(AGORA, {"NIVON_HISTORICO_DESDE": "2015-01"})
+        anos = [json.loads(p.corpo)["period"] for p in ps if p.metodo == "POST"]
+        self.assertEqual(anos[0], {"from": "2015-01", "to": "2015-12"})
+        self.assertEqual(len(anos), 12)
+        for ruim in ("1990-01", "jan/2015"):
+            with self.assertRaises(ErroFonte):
+                comexstat.pedidos(AGORA, {"NIVON_HISTORICO_DESDE": ruim})
 
     def test_soma_ncms_media_diaria_e_publicacao(self):
         p = [p for p in comexstat.pedidos(AGORA) if p.metodo == "POST"][0]

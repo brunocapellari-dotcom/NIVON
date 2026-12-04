@@ -1,6 +1,7 @@
 """Job nivon-boletim: data da edição, frescor das fontes, render seguro e fail-closed (sem nuvem)."""
 import unittest
 from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
 
 from nivon.carga import edicao_boletim as e
 
@@ -198,11 +199,8 @@ class Tabelas(unittest.TestCase):
         self.assertNotIn("Arroz", html)
 
     def test_exportacao_tabelas_compactas_por_produto(self):
-        out, set_ = date(2026, 10, 1), date(2026, 9, 1)
         sem, ant = date(2026, 11, 15), date(2026, 11, 8)
-        obs = [o("secex.exportacao_t", set_, "5000000", "soja"), o("secex.exportacao_t", out, "6344000", "soja"),
-               o("secex.media_diaria_embarque", out, "288363", "soja"),
-               o("anec.embarque_semanal", sem, "318000", "soja|santos"),
+        obs = [o("anec.embarque_semanal", sem, "318000", "soja|santos"),
                o("anec.embarque_semanal", sem, "65000", "soja|paranagua"),
                o("anec.embarque_semanal", sem, "100000", "soja|santarem"),
                o("anec.embarque_semanal", sem, "54000", "soja|sao_luis_itaqui"),
@@ -210,14 +208,41 @@ class Tabelas(unittest.TestCase):
                o("anec.embarque_semanal", sem, "1190000", "soja|total"),
                o("anec.embarque_mensal", date(2026, 11, 1), "4395000", "soja")]
         html = self.montar(obs, "exportacao")
-        self.assertIn("Secex — outubro/26", html)
-        self.assertIn("<tr><td>Soja</td><td class='v'>6.344</td><td class='v'>288,4</td>", html)
-        self.assertIn("+26,88%", html)
         self.assertIn("ANEC — semana de 15/11", html)
         self.assertIn("<tr><td>Soja</td><td class='v'>318</td><td class='v'>65</td><td class='v'>154</td>"
                       "<td class='v'>1.190</td></tr>", html)
+        self.assertIn("Atenção: última publicação da ANEC cobre até 21/11", html)  # edição 07/12: 16 dias
         self.assertIn("ANEC — novembro/26", html)
         self.assertNotIn("_", html.split("<body")[1].split("Variação contra")[0].replace("class='", ""))
+
+    def test_secex_compara_ano_anterior_media_mes_anterior_e_acumulado(self):
+        obs = []
+        for ano in range(2021, 2027):
+            for mes in range(1, 12):
+                obs.append(o("secex.exportacao_t", date(ano, mes, 1), str(1000 * (ano - 2020) + mes), "soja"))
+        html = self.montar(obs, "exportacao")
+        self.assertIn("Secex — novembro/26", html)
+        self.assertIn("<td class='v'>Nov/25</td>", html)
+        self.assertIn("Média 21–25", html)
+        self.assertIn("<td class='v'>Out/26</td>", html)
+        # nov/26 = 6011; nov/25 = 5011 (+20,0%); média 21-25 = 3011 (+99,6%); out/26 = 6010 (+0,0%)
+        self.assertIn("<tr><td>Soja</td><td class='v'>6</td><td class='v'><span class='up vc'>+20,0%</span>"
+                      "<br><span class='ref'>5</span></td><td class='v'><span class='up vc'>+99,6%</span>", html)
+        self.assertIn("Secex — acumulado Jan–Nov", html)
+        # acumulado 2026 = 11*6000 + 66 = 66066; 2025 = 55066 -> +20,0%
+        self.assertIn("<tr><td>Soja</td><td class='v'>66</td><td class='v'>55</td>"
+                      "<td class='v'><span class='up vc'>+20,0%</span></td></tr>", html)
+
+    def test_acumulado_e_media_nunca_parciais(self):
+        from nivon.terminal.boletim import _comparacao_mensal
+        obs = [o("secex.exportacao_t", date(2026, m, 1), "10", "soja") for m in (1, 3)]  # falta fevereiro
+        obs += [o("secex.exportacao_t", date(2025, m, 1), "5", "soja") for m in (1, 2, 3)]
+        c = _comparacao_mensal(obs, "secex.exportacao_t", "soja", date(2026, 3, 1), 5)
+        self.assertIsNone(c["acumulado"])
+        self.assertIsNone(c["var_acumulado"])
+        self.assertIsNone(c["media_anos"])  # só 1 ano anterior: sem média
+        self.assertEqual(c["var_ano_anterior"], Decimal("100.00"))
+        self.assertIsNone(c["mes_anterior"])  # fevereiro ausente
 
     def test_combustiveis_s10_e_s500_lado_a_lado_mt_primeiro(self):
         sab = date(2026, 11, 28)

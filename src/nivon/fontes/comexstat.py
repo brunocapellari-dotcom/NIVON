@@ -23,6 +23,8 @@ PRODUTOS = {
     "52010020": "algodao", "17011400": "acucar", "09011110": "cafe", "15071000": "oleo_soja",
 }
 MESES_HISTORICO = 13
+PAUSA_S = 3  # API pública do Comex Stat limita a taxa de pedidos
+HISTORICO_MIN = "1997-01"  # início da série mensal do Comex Stat
 
 
 def _mes_anterior(d: date, n: int) -> str:
@@ -31,9 +33,16 @@ def _mes_anterior(d: date, n: int) -> str:
 
 
 def pedidos(agora: datetime, env=None) -> list[Pedido]:
-    """Um POST por ano civil: a API devolve só o primeiro ano quando o período cruza o ano."""
+    """Um POST por ano civil: a API devolve só o primeiro ano quando o período cruza o ano.
+
+    Diário: desde janeiro do ano anterior (acumulado do ano x ano anterior) ou 13 meses, o que vier
+    antes. Carga histórica (uma vez, para comparação com a média dos anos e treino da IA):
+    NIVON_HISTORICO_DESDE=AAAA-MM."""
     hoje = agora.date()
-    inicio, fim = _mes_anterior(hoje, MESES_HISTORICO), _mes_anterior(hoje, 0)
+    inicio, fim = min(_mes_anterior(hoje, MESES_HISTORICO), f"{hoje.year - 1}-01"), _mes_anterior(hoje, 0)
+    desde = historico_desde(env)
+    if desde:
+        inicio = desde[:7]
     out = [Pedido("atualizacao", f"{BASE}/general/dates/updated", ("application/json",),
                   contexto={"tipo": "atualizacao"})]
     for ano in range(int(inicio[:4]), int(fim[:4]) + 1):
@@ -46,6 +55,20 @@ def pedidos(agora: datetime, env=None) -> list[Pedido]:
                           metodo="POST", corpo=json.dumps(corpo).encode(),
                           cabecalhos={"Content-Type": "application/json"}, contexto={"tipo": "exportacao"}))
     return out
+
+
+def historico_desde(env) -> str | None:
+    """NIVON_HISTORICO_DESDE (AAAA-MM ou AAAA-MM-DD) validado; None fora da carga histórica."""
+    v = (env or {}).get("NIVON_HISTORICO_DESDE")
+    if not v:
+        return None
+    try:
+        d = date.fromisoformat(v[:7] + "-01")
+    except ValueError as exc:
+        raise ErroFonte("NIVON_HISTORICO_DESDE inválido (use AAAA-MM)") from exc
+    if f"{d:%Y-%m}" < HISTORICO_MIN:
+        raise ErroFonte(f"NIVON_HISTORICO_DESDE antes de {HISTORICO_MIN}")
+    return f"{d:%Y-%m}"
 
 
 def dias_uteis(ano: int, mes: int) -> int:

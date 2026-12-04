@@ -499,7 +499,8 @@
         },
         "exportacao_t": {
           "unidade": "t",
-          "rotulo": "Exportação mensal (t)"
+          "rotulo": "Exportação mensal (t)",
+          "comparar_anos": 5
         },
         "exportacao_usd": {
           "unidade": "US$ FOB",
@@ -524,7 +525,8 @@
         },
         "embarque_mensal": {
           "unidade": "t",
-          "rotulo": "Embarques mensais por produto (ANEC)"
+          "rotulo": "Embarques mensais por produto (ANEC)",
+          "comparar_anos": 5
         }
       },
       "nota": "PDF semanal público da biblioteca anec.com.br; termos de uso não explícitos, uso interno autorizado pelo Bruno em 03/12/2026. Semana corrente e mês com * = programação de navios (PROJETADO). Publicação irregular no site novo."
