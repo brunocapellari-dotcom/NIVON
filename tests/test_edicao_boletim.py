@@ -170,10 +170,10 @@ class Tabelas(unittest.TestCase):
                             ("acum_7d", "36.4"), ("acum_15d", "75"), ("chuva_7d", "46"), ("umidade_solo", "34.2"))]
         html = self.montar(obs, "clima")
         # colunas da planilha: hoje, temperatura hoje, acumulados 7/15, previsão 7 dias, umidade do solo
-        self.assertIn("<td>Cidade</td><td class='v'>Previsão hoje (mm)</td><td class='v'>Temperatura hoje (°C)</td>"
-                      "<td class='v'>Acumulado 7 dias (mm)</td><td class='v'>Acumulado 15 dias (mm)</td>"
+        self.assertIn("<td>Cidade</td><td class='v'>Previsão hoje (mm)</td><td class='v'>Temp. hoje (°C)</td>"
+                      "<td class='v'>Acum. 7 dias (mm)</td><td class='v'>Acum. 15 dias (mm)</td>"
                       "<td class='v'>Previsão 7 dias (mm)</td><td class='v'>Umidade do solo</td>", html)
-        self.assertIn("<tr><td>Campo Novo do Parecis</td><td class='v'>4</td><td class='v'>21 a 33</td>"
+        self.assertIn("<tr><td>Campo Novo do Parecis</td><td class='v'>4</td><td class='v'>21–33</td>"
                       "<td class='v'>36</td><td class='v'>75</td><td class='v'>46</td><td class='v'>34%</td></tr>", html)
         self.assertNotIn("campo_novo", html)
 
@@ -188,14 +188,14 @@ class Tabelas(unittest.TestCase):
         self.assertNotIn("itaqui", html.lower())  # recorte: só Paranaguá e Santos
         # tabela única da planilha: Porto | Tipo | Produto | QTD. Navios | Tons previstas | Espera média
         self.assertIn("<td>Porto</td><td class='v'>Tipo</td><td class='v'>Produto</td><td class='v'>QTD. Navios</td>"
-                      "<td class='v'>Tons previstas</td><td class='v'>Espera média</td>", html)
+                      "<td class='v'>Tons previstas</td><td class='v'>Espera média (dias)</td>", html)
         self.assertIn("<tr><td rowspan='7'><b>Paranaguá</b></td><td rowspan='5'>Exportação</td><td>Açúcar</td>", html)
-        self.assertIn("<td>Soja</td><td class='v'>2</td><td class='v'>100</td><td class='v'>10,0 dias</td>", html)
+        self.assertIn("<td>Soja</td><td class='v'>2</td><td class='v'>100</td><td class='v'>10,0</td>", html)
         self.assertIn("<td rowspan='2'>Importação</td><td>Fertilizante</td>", html)
         self.assertIn("<tr class='tot'><td rowspan='7'><b>Total</b></td>", html)
         # total: 3 navios, 150 t, espera ponderada (10*2 + 40*1)/3 = 20
         self.assertIn("<tr class='tot'><td>Soja</td><td class='v'>3</td><td class='v'>150</td>"
-                      "<td class='v'>20,0 dias</td></tr>", html)
+                      "<td class='v'>20,0</td></tr>", html)
         ordem = [html.index(x) for x in ("<b>Paranaguá</b>", "<b>Santos</b>", "<b>Total</b>")]
         self.assertEqual(ordem, sorted(ordem))
 

@@ -216,13 +216,14 @@ tr.c2 td{color:#5b6b5e;font-size:.85rem}
 .etq{display:inline-block;font-size:.72rem;color:#7a5200;background:#fff1c9;padding:1px 6px;border-radius:4px;margin-left:4px}
 .ref{color:#7b867d;font-size:.75rem;white-space:nowrap}
 .nota{color:#7b867d;font-size:.75rem;margin:.4rem 10px}
-table.tab td{padding:5px 6px}.vc{font-size:.8em;font-weight:600}tr.tot td{font-weight:700;border-top:2px solid #cfd8cc}
+table.tab{font-size:.8rem}table.tab td{padding:5px 4px}table.tab tr.c2 td{white-space:normal;font-size:.7rem;line-height:1.15;vertical-align:bottom}.rol{overflow-x:auto}.vc{font-size:.8em;font-weight:600}tr.tot td{font-weight:700;border-top:2px solid #cfd8cc}
 .comp{color:#7b867d;font-size:.75rem}.nota.lim{color:#17402a;font-size:.85rem}
 .nt-lista{list-style:none;margin:0;padding:0}.nt-lista li{padding:8px 12px;border-bottom:1px solid #eef0ea}
 .nt-lista a{color:#17402a;font-weight:700;text-decoration:none}.nt-lista small{display:block;color:#7b867d;font-size:.75rem}
 .rs{margin:3px 0 2px;color:#3d4a40;font-size:.88rem;line-height:1.35}
 .aviso{background:#fdecea;padding:10px;border-radius:8px;margin-top:12px}
 footer{color:#7b867d;font-size:.78rem;margin:18px 2px}
+@media(max-width:480px){.pg{padding:8px}table.tab{font-size:.74rem}table.tab td{padding:4px 3px}}
 """
 
 
@@ -321,10 +322,10 @@ def _cartao_historico(i: dict, e) -> str:
     nota = ("<p class='nota'>Referência e limite: Sala de Situação ANA; dia ainda sem boletim usa o último limite "
             "publicado. Em Estiagem o limite é a Cota 95% da estação. Diferença = nível − limite "
             "(negativo = abaixo do limite).</p>") if limites else ""
-    return (f"<section class='cartao'><h3>🌊 {e(titulo)}{etq}</h3>{topo}<table class='tab'>"
+    return (f"<section class='cartao'><h3>🌊 {e(titulo)}{etq}</h3>{topo}<div class='rol'><table class='tab'>"
             "<tr class='c2'><td>Data</td><td class='v'>Nível (cm)</td><td>Referência</td>"
             "<td class='v'>Limite (cm)</td><td class='v'>Diferença (cm)</td></tr>"
-            + "".join(linhas) + "</table>" + nota + "</section>")
+            + "".join(linhas) + "</table></div>" + nota + "</section>")
 
 
 # ---- relatórios em tabela (formato pedido pelo Bruno: uma linha por cidade/produto/UF/terminal) ----
@@ -341,8 +342,8 @@ def _secao(titulo: str, icone: str, cab: list[str], linhas: list[str], nota: str
     num = " class='v'"
     th = "".join(f"<td{num if n else ''}>{c}</td>" for n, c in enumerate(cab))
     rodape = f"<p class='nota'>{nota}</p>" if nota else ""
-    return (f"<section class='cartao'><h3>{icone} {titulo}</h3><table class='tab'><tr class='c2'>{th}</tr>"
-            + "".join(linhas) + "</table>" + rodape + "</section>")
+    return (f"<section class='cartao'><h3>{icone} {titulo}</h3><div class='rol'><table class='tab'>"
+            f"<tr class='c2'>{th}</tr>" + "".join(linhas) + "</table></div>" + rodape + "</section>")
 
 
 def _nome(i: dict) -> str:
@@ -350,8 +351,8 @@ def _nome(i: dict) -> str:
     return str(det.get("nome") or str(i.get("entidade") or "").replace("_", " ").title())
 
 
-_CLIMA_COLUNAS = (("clima.chuva_hoje", "Previsão hoje (mm)"), ("temperatura", "Temperatura hoje (°C)"),
-                  ("clima.acum_7d", "Acumulado 7 dias (mm)"), ("clima.acum_15d", "Acumulado 15 dias (mm)"),
+_CLIMA_COLUNAS = (("clima.chuva_hoje", "Previsão hoje (mm)"), ("temperatura", "Temp. hoje (°C)"),
+                  ("clima.acum_7d", "Acum. 7 dias (mm)"), ("clima.acum_15d", "Acum. 15 dias (mm)"),
                   ("clima.chuva_7d", "Previsão 7 dias (mm)"), ("clima.umidade_solo", "Umidade do solo"))
 
 
@@ -369,7 +370,7 @@ def _tabela_clima(lista: list[dict], e) -> str:
         for serie, _ in _CLIMA_COLUNAS:
             if serie == "temperatura":
                 mn, mx = v("clima.temp_min_hoje", c), v("clima.temp_max_hoje", c)
-                cels.append("—" if mn is None and mx is None else f"{_cel(mn)} a {_cel(mx)}")
+                cels.append("—" if mn is None and mx is None else f"{_cel(mn)}–{_cel(mx)}")
             else:
                 cels.append(_cel(v(serie, c), 0, "%" if serie == "clima.umidade_solo" else ""))
         linhas.append(f"<tr><td>{e(nome)}</td>" + "".join(f"<td class='v'>{x}</td>" for x in cels) + "</tr>")
@@ -378,7 +379,7 @@ def _tabela_clima(lista: list[dict], e) -> str:
     ref = max((i["data_referencia"] for i in lista if i["data_referencia"]), default=None)
     quando = f" — {ref:%d/%m}" if ref else ""
     return _secao(f"Clima nos polos de MT{quando}", "🌦️", ["Cidade"] + [c for _, c in _CLIMA_COLUNAS],
-                  linhas, "Previsão hoje, temperatura hoje (mínima a máxima) e previsão 7 dias (hoje + 6): previsão "
+                  linhas, "Previsão hoje, temperatura hoje (mínima–máxima) e previsão 7 dias (hoje + 6): previsão "
                   "Open-Meteo. Acumulado 7 e 15 dias: chuva até ontem, estimativa de modelo, não pluviômetro. "
                   "Umidade do solo: % do volume de água na camada de 9 a 27 cm.")
 
@@ -431,11 +432,11 @@ def _tabela_portos(lista: list[dict], e) -> str:
             cel_tipo = (f"<td rowspan='{len(mesmo)}'>{'Exportação' if fluxo == 'exportacao' else 'Importação'}</td>"
                         if k == 0 or linhas[k - 1][0] != fluxo else "")
             corpo.append(f"<tr{cls}>{cel_porto}{cel_tipo}<td>{rot}</td><td class='v'>{_cel(n)}</td>"
-                         f"<td class='v'>{_cel(t)}</td><td class='v'>{_cel(esp, 1, ' dias')}</td></tr>")
+                         f"<td class='v'>{_cel(t)}</td><td class='v'>{_cel(esp, 1)}</td></tr>")
     ref = max((i["data_referencia"] for i in lista if i["data_referencia"]), default=None)
     quando = f" — {ref:%d/%m}" if ref else ""
     return _secao(f"Line-up Paranaguá e Santos{quando}", "⚓",
-                  ["Porto", "Tipo", "Produto", "QTD. Navios", "Tons previstas", "Espera média"], corpo,
+                  ["Porto", "Tipo", "Produto", "QTD. Navios", "Tons previstas", "Espera média (dias)"], corpo,
                   "Fila de navios não atracados no line-up oficial de cada porto. Espera média = dias desde a "
                   "chegada; no Total, média ponderada pelos navios já chegados.")
 
