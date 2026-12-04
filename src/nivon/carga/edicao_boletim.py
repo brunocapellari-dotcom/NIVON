@@ -41,6 +41,7 @@ _MODULOS = {
     "resumo_mercado": "Mercado", "noticias": "Notícias", "hidrologia": "Rios (ANA)", "clima": "Clima MT",
     "portos": "Portos (line-up)", "exportacao": "Exportação", "combustiveis": "Combustíveis",
     "fretes": "Fretes", "safra_brasil": "Safra Brasil", "safra_eua_argentina": "Safra EUA e Argentina",
+    "fundos": "Fundos (CFTC)",
     "especial_mensal": "Especial mensal",
 }
 
@@ -140,7 +141,7 @@ CARTOES_MERCADO = (
                                   "bcb.ptax_venda", "b3.di_futuro")),
 )
 _ICONES = {"noticias": "📰", "hidrologia": "🌊", "clima": "🌦️", "portos": "⚓", "exportacao": "🚢",
-           "combustiveis": "⛽", "fretes": "🚚", "safra_brasil": "🌱", "safra_eua_argentina": "🌎",
+           "combustiveis": "⛽", "fretes": "🚚", "safra_brasil": "🌱", "safra_eua_argentina": "🌎", "fundos": "🏦",
            "especial_mensal": "📊"}
 
 
@@ -356,7 +357,28 @@ _CLIMA_COLUNAS = (("clima.chuva_hoje", "Previsão hoje (mm)"), ("temperatura", "
                   ("clima.chuva_7d", "Previsão 7 dias (mm)"), ("clima.umidade_solo", "Umidade do solo"))
 
 
+_ESTACOES_ONI = ("DJF", "JFM", "FMA", "MAM", "AMJ", "MJJ", "JJA", "JAS", "ASO", "SON", "OND", "NDJ")
+
+
+def _linha_enso(i: dict | None) -> str:
+    """Contexto ENSO (NOAA ONI): fase e intensidade pela última estação de 3 meses."""
+    if not i or i.get("valor") is None or not i.get("data_referencia"):
+        return ""
+    v, ref = _d(i["valor"]), i["data_referencia"]
+    a = abs(v)
+    if a < Decimal("0.5"):
+        fase = "neutro"
+    else:
+        forca = ("fraco" if a < 1 else "moderado" if a < Decimal("1.5") else "forte" if a < 2 else "muito forte")
+        fase = f"{'El Niño' if v > 0 else 'La Niña'} {forca}"
+    sinal = "+" if v > 0 else ""
+    return (f"<b>ENSO (NOAA): {fase}</b>, anomalia ONI {sinal}{_num_br(v, 2)} °C no trimestre "
+            f"{_ESTACOES_ONI[ref.month - 1]} {ref.year}. ")
+
+
 def _tabela_clima(lista: list[dict], e) -> str:
+    enso = next((i for i in lista if i["item"] == "enso.oni"), None)
+    lista = [i for i in lista if i["item"] != "enso.oni"]
     por = {(i["item"], i["entidade"]): i for i in lista}
     cidades = list(dict.fromkeys(i["entidade"] for i in lista if i["entidade"] is not None))
 
@@ -379,9 +401,10 @@ def _tabela_clima(lista: list[dict], e) -> str:
     ref = max((i["data_referencia"] for i in lista if i["data_referencia"]), default=None)
     quando = f" — {ref:%d/%m}" if ref else ""
     return _secao(f"Clima nos polos de MT{quando}", "🌦️", ["Cidade"] + [c for _, c in _CLIMA_COLUNAS],
-                  linhas, "Previsão hoje, temperatura hoje (mínima–máxima) e previsão 7 dias (hoje + 6): previsão "
+                  linhas, _linha_enso(enso) + "Previsão hoje, temperatura hoje (mínima–máxima) e previsão 7 dias (hoje + 6): previsão "
                   "Open-Meteo. Acumulado 7 e 15 dias: chuva até ontem, estimativa de modelo, não pluviômetro. "
-                  "Umidade do solo: % do volume de água na camada de 9 a 27 cm.")
+                  "Umidade do solo: % do volume de água na camada de 9 a 27 cm."
+                  + (" ENSO: El Niño/La Niña pela anomalia de TSM no Pacífico (≥ +0,5 °C / ≤ −0,5 °C)." if enso else ""))
 
 
 _PORTOS = (("paranagua", "Paranaguá"), ("santos", "Santos"))
@@ -700,7 +723,56 @@ def _tabela_exportacao(lista: list[dict], e) -> str:
         partes.append(_mensal_comparado(itens, ref, "ANEC", "📅",
                                         "Embarques do mês segundo a ANEC (mês corrente inclui navios programados: "
                                         "projetado)."))
+    partes.append(_importacao_fertilizantes(lista, por))
     return "".join(partes) or _secao("Exportação", "🚢", ["—"], ["<tr><td>sem dado</td></tr>"])
+
+
+_FERTILIZANTES = (("ureia", "Ureia"), ("kcl", "Cloreto de potássio"), ("map", "MAP"),
+                  ("nitrato_amonio", "Nitrato de amônio"), ("npk", "NPK"))
+
+
+def _importacao_fertilizantes(lista: list[dict], por: dict) -> str:
+    """Secex importação mensal: volume comparado (como a exportação) + preço médio CIF em US$/t."""
+    vol = [i for i in lista if i["item"] == "secex.importacao_fert_t" and i["valor"] is not None]
+    if not vol:
+        return ""
+    ref = max(i["data_referencia"] for i in vol)
+
+    def do_mes(serie, p):
+        i = por.get((serie, p))
+        return i if i and i["valor"] is not None and i["data_referencia"] == ref else None
+
+    itens = [(nome, do_mes("secex.importacao_fert_t", p)) for p, nome in _FERTILIZANTES]
+    itens = [(n, i) for n, i in itens if i]
+    from nivon.terminal.boletim import _mes
+    linhas = []
+    for p, nome in _FERTILIZANTES:
+        i = do_mes("secex.importacao_fert_cif_usd_t", p)
+        if not i:
+            continue
+        c = i.get("comparacao") or {}
+        linhas.append(f"<tr><td>{nome}</td><td class='v'>{_cel(_d(i['valor']), 0)}</td>"
+                      + "".join(f"<td class='v'>{_cel(_d(c.get(k)), 0) if c.get(k) is not None else '—'}"
+                                f"{_var_pct(c.get(v))}</td>"
+                                for k, v in (("mes_anterior", "var_mes_anterior"),
+                                             ("ano_anterior", "var_ano_anterior"))) + "</tr>")
+    preco = (_secao(f"Fertilizantes — preço médio de importação, {_mes_ano(ref)}", "💲",
+                    ["Produto", "US$/t CIF", _mc(_mes(ref, 1)), _mc(ref.replace(year=ref.year - 1))], linhas,
+                    "Valor CIF ÷ peso líquido importado no mês (Comex Stat): preço médio calculado, não cotação. "
+                    "Embaixo, a variação do mês atual contra cada base.") if linhas else "")
+    return (_mensal_comparado(itens, ref, "Importação de fertilizantes", "🧪",
+                              "Importação do mês fechado (Comex Stat, oficial). NCM: ureia 3102.10.10, "
+                              "KCl 3104.20.90, MAP 3105.40.00, NPK 3105.20.00, nitrato de amônio 3102.30.00.")
+            + preco) if itens else preco
+
+
+def _var_pct(var) -> str:
+    """Variação atual contra a base, abaixo do valor-base."""
+    if var is None:
+        return ""
+    v = _d(var)
+    cls = "up" if v > 0 else "dn" if v < 0 else "nt"
+    return f"<br><span class='{cls} vc'>atual {'+' if v > 0 else ''}{_num_br(v, 1)}%</span>"
 
 
 def _var_curta(i: dict | None) -> str:
@@ -732,7 +804,40 @@ def _tabela_combustiveis(lista: list[dict], e) -> str:
             + (_cartao("Outros", "⛽", resto, e, por_entidade=True) if resto else ""))
 
 
-TABELAS = {"clima": _tabela_clima, "portos": _tabela_portos, "safra_brasil": _tabela_conab,
+_FUNDOS = (("soja", "Soja CBOT"), ("farelo_soja", "Farelo CBOT"), ("oleo_soja", "Óleo de soja CBOT"),
+           ("milho", "Milho CBOT"), ("trigo", "Trigo CBOT"), ("algodao", "Algodão ICE"),
+           ("acucar", "Açúcar ICE"), ("cafe", "Café ICE"))
+
+
+def _tabela_fundos(lista: list[dict], e) -> str:
+    """CFTC COT: posição dos fundos (managed money) por mercado, em contratos."""
+    por = {(i["item"], i["entidade"]): i for i in lista if i["valor"] is not None}
+    liq = [i for i in lista if i["item"] == "cftc.fundos_liquido" and i["valor"] is not None]
+    ref = max((i["data_referencia"] for i in liq), default=None)
+    linhas = []
+    for p, nome in _FUNDOS:
+        i = por.get(("cftc.fundos_liquido", p))
+        if not i or i["data_referencia"] != ref:
+            continue
+        v = _d(i["valor"])
+        ant = _d(i.get("valor_anterior"))
+        delta = None if ant is None else v - ant
+        cls = "up" if v > 0 else "dn" if v < 0 else "nt"
+        dcls = "" if delta is None else "up" if delta > 0 else "dn" if delta < 0 else "nt"
+        cels = [_cel(_d((por.get(("cftc.fundos_comprado", p)) or {}).get("valor")), 0),
+                _cel(_d((por.get(("cftc.fundos_vendido", p)) or {}).get("valor")), 0),
+                f"<span class='{cls}'>{'+' if v > 0 else ''}{_num_br(v, 0)}</span>",
+                "—" if delta is None else f"<span class='{dcls}'>{'+' if delta > 0 else ''}{_num_br(delta, 0)}</span>"]
+        linhas.append(f"<tr><td>{nome}</td>" + "".join(f"<td class='v'>{c}</td>" for c in cels) + "</tr>")
+    titulo = "Fundos nas bolsas dos EUA (CFTC)" + (f" — posição de {ref:%d/%m}" if ref else "")
+    return _secao(titulo, "🏦", ["Mercado", "Comprados", "Vendidos", "Líquido", "Var. semana"],
+                  linhas or ["<tr><td>sem dado</td></tr>"],
+                  "Contratos futuros dos fundos (managed money), relatório COT da CFTC: posição de terça, "
+                  "publicada na sexta. Líquido = comprados − vendidos; positivo = fundos apostando em alta. "
+                  "Var. semana = líquido contra o relatório anterior.")
+
+
+TABELAS = {"clima": _tabela_clima, "fundos": _tabela_fundos, "portos": _tabela_portos, "safra_brasil": _tabela_conab,
            "exportacao": _tabela_exportacao, "combustiveis": _tabela_combustiveis,
            "especial_mensal": _tabela_especial}
 

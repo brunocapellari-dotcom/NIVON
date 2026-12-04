@@ -18,13 +18,13 @@ def por_id(regs):
 class Secex(unittest.TestCase):
     def test_pedidos_um_por_ano(self):
         ps = comexstat.pedidos(AGORA)
-        anos = [json.loads(p.corpo)["period"] for p in ps if p.metodo == "POST"]
+        anos = [json.loads(p.corpo)["period"] for p in ps if p.contexto["tipo"] == "exportacao"]
         # desde janeiro do ano anterior: acumulado do ano x mesmo período do ano anterior
         self.assertEqual(anos, [{"from": "2025-01", "to": "2025-12"}, {"from": "2026-01", "to": "2026-12"}])
 
     def test_carga_historica_por_variavel(self):
         ps = comexstat.pedidos(AGORA, {"NIVON_HISTORICO_DESDE": "2015-01"})
-        anos = [json.loads(p.corpo)["period"] for p in ps if p.metodo == "POST"]
+        anos = [json.loads(p.corpo)["period"] for p in ps if p.contexto["tipo"] == "exportacao"]
         self.assertEqual(anos[0], {"from": "2015-01", "to": "2015-12"})
         self.assertEqual(len(anos), 12)
         for ruim in ("1990-01", "jan/2015"):
@@ -44,6 +44,25 @@ class Secex(unittest.TestCase):
         md = r["secex.media_diaria_embarque|farelo_soja|2026-10-01"]
         self.assertEqual((md["valor"], md["natureza"], md["campos"]["dias_uteis"]), ("90.9", "INFERIDO", 22))
         self.assertEqual(md["publicacao"], "2026-11-06")
+
+    def test_importacao_de_fertilizantes_volume_e_preco_cif(self):
+        ps = [p for p in comexstat.pedidos(AGORA) if p.contexto["tipo"] == "importacao_fert"]
+        self.assertEqual(len(ps), 2)  # um por ano, como a exportação
+        corpo = json.loads(ps[0].corpo)
+        self.assertEqual((corpo["flow"], sorted(corpo["filters"][0]["values"])), ("import", sorted(comexstat.FERTILIZANTES)))
+        self.assertIn("metricCIF", corpo["metrics"])
+        lista = [{"coNcm": "31021010", "year": "2026", "monthNumber": "10", "metricKG": "1000000000",
+                  "metricFOB": "450000000", "metricCIF": "497000000"}]
+        r = por_id(comexstat.normalizar(ps[1], json.dumps({"success": True, "data": {"list": lista}}).encode(), AGORA))
+        self.assertEqual(r["secex.importacao_fert_t|ureia|2026-10-01"]["valor"], "1000000")
+        preco = r["secex.importacao_fert_cif_usd_t|ureia|2026-10-01"]
+        self.assertEqual((preco["valor"], preco["natureza"]), ("497.00", "INFERIDO"))
+        lista[0]["metricCIF"] = "9000000000000"  # US$ 9.000/t: erro de unidade, não preço
+        with self.assertRaises(ErroFonte):
+            comexstat.normalizar(ps[1], json.dumps({"success": True, "data": {"list": lista}}).encode(), AGORA)
+        lista[0].update(coNcm="12019000", metricCIF="1")  # soja não é fertilizante
+        with self.assertRaises(ErroFonte):
+            comexstat.normalizar(ps[1], json.dumps({"success": True, "data": {"list": lista}}).encode(), AGORA)
 
     def test_ncm_desconhecido_e_sem_success_falham(self):
         p = [p for p in comexstat.pedidos(AGORA) if p.metodo == "POST"][0]

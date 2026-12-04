@@ -33,7 +33,7 @@ class Periodo(unittest.TestCase):
 class Secex(unittest.TestCase):
     def test_um_pedido_por_ano_ate_o_limite(self):
         ps = comexstat.pedidos(AGORA, {"NIVON_HISTORICO_DESDE": "2015-03", "NIVON_HISTORICO_ATE": "2016-06-30"})
-        anos = [json.loads(p.corpo)["period"] for p in ps if p.metodo == "POST"]
+        anos = [json.loads(p.corpo)["period"] for p in ps if p.contexto["tipo"] == "exportacao"]
         self.assertEqual(anos, [{"from": "2015-03", "to": "2015-12"}, {"from": "2016-01", "to": "2016-06"}])
 
 
@@ -48,7 +48,8 @@ class Bcb(unittest.TestCase):
             self.assertTrue(urlsplit(p.url).hostname in bcb.HOSTS)
 
     def test_diario_inalterado(self):
-        self.assertEqual([p.chave for p in bcb.pedidos(AGORA, {})], ["ptax", "selic_meta"])
+        self.assertEqual([p.chave for p in bcb.pedidos(AGORA, {})], ["ptax", "selic_meta", "focus"])
+        self.assertFalse(any(p.chave == "focus" for p in bcb.pedidos(AGORA, {"NIVON_HISTORICO_DESDE": "2020-01"})))
 
 
 def resposta_arquivo(ini: date, fim: date, chuva_dia=1.0, solo=0.25):

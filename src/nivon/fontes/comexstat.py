@@ -16,12 +16,16 @@ from nivon.fontes.base import ErroFonte, Pedido, decimal, obs, periodo_historico
 NOME = "secex"
 DATASET = "SECEX_COMEXSTAT_EXPORTACAO"
 HOSTS = frozenset({"api-comexstat.mdic.gov.br"})
-SERIES = frozenset({"secex.media_diaria_embarque", "secex.exportacao_t", "secex.exportacao_usd"})
+SERIES = frozenset({"secex.media_diaria_embarque", "secex.exportacao_t", "secex.exportacao_usd",
+                    "secex.importacao_fert_t", "secex.importacao_fert_cif_usd_t"})
 BASE = "https://api-comexstat.mdic.gov.br"
 PRODUTOS = {
     "12019000": "soja", "10059010": "milho", "23040010": "farelo_soja", "23040090": "farelo_soja",
     "52010020": "algodao", "17011400": "acucar", "09011110": "cafe", "15071000": "oleo_soja",
 }
+# Importação de fertilizantes (insumo da safra de MT): volume e preço médio CIF (US$/t = CIF / t).
+FERTILIZANTES = {"31021010": "ureia", "31042090": "kcl", "31054000": "map", "31052000": "npk",
+                 "31023000": "nitrato_amonio"}
 MESES_HISTORICO = 13
 PAUSA_S = 3  # API pública do Comex Stat limita a taxa de pedidos
 HISTORICO_MIN = date(1997, 1, 1)  # início da série mensal do Comex Stat
@@ -54,6 +58,12 @@ def pedidos(agora: datetime, env=None) -> list[Pedido]:
         out.append(Pedido(f"exportacao_{ano}", f"{BASE}/general?language=pt", ("application/json",),
                           metodo="POST", corpo=json.dumps(corpo).encode(),
                           cabecalhos={"Content-Type": "application/json"}, contexto={"tipo": "exportacao"}))
+        corpo = {"flow": "import", "monthDetail": True, "period": {"from": de, "to": ate},
+                 "filters": [{"filter": "ncm", "values": sorted(FERTILIZANTES)}],
+                 "details": ["ncm"], "metrics": ["metricFOB", "metricKG", "metricCIF"]}
+        out.append(Pedido(f"importacao_fert_{ano}", f"{BASE}/general?language=pt", ("application/json",),
+                          metodo="POST", corpo=json.dumps(corpo).encode(),
+                          cabecalhos={"Content-Type": "application/json"}, contexto={"tipo": "importacao_fert"}))
     return out
 
 
@@ -70,6 +80,8 @@ def normalizar(pedido: Pedido, raw: bytes, agora: datetime) -> list[dict]:
         return [obs(fonte="secex", serie="secex.atualizacao", entidade="comexstat",
                     referencia=f"{int(u['year']):04d}-{int(u['monthNumber']):02d}", valor=None, unidade=None,
                     publicacao=u["updated"], extra={"data_coleta": agora.isoformat()})]
+    if pedido.contexto["tipo"] == "importacao_fert":
+        return _importacao(d["data"]["list"], agora)
     soma: dict[tuple[str, int, int], list[Decimal]] = {}
     for item in d["data"]["list"]:
         produto = PRODUTOS.get(str(item["coNcm"]))
@@ -97,6 +109,29 @@ def normalizar(pedido: Pedido, raw: bytes, agora: datetime) -> list[dict]:
         regs.append(obs(fonte="secex", serie="secex.media_diaria_embarque", entidade=produto, referencia=ref,
                         valor=(t / du).quantize(Decimal("0.1")), unidade="t/dia útil", natureza="INFERIDO",
                         extra={**extra, "dias_uteis": du, "metodo": "t do mês / dias de seg a sex (sem feriados)"}))
+    return regs
+
+
+def _importacao(lista: list[dict], agora: datetime) -> list[dict]:
+    regs = []
+    for item in lista:
+        produto = FERTILIZANTES.get(str(item["coNcm"]))
+        if produto is None:
+            raise ErroFonte(f"NCM de fertilizante fora da lista: {item['coNcm']}")
+        ano, mes = int(item["year"]), int(item["monthNumber"])
+        kg, cif = decimal(item.get("metricKG")), decimal(item.get("metricCIF"))
+        ref = f"{ano:04d}-{mes:02d}-01"
+        extra = {"competencia": ref[:7], "data_coleta": agora.isoformat(), "ncm": str(item["coNcm"]),
+                 "fob_usd": str(decimal(item.get("metricFOB"))), "cif_usd": str(cif), "fluxo": "importacao"}
+        t = kg / 1000 if kg is not None else None
+        regs.append(obs(fonte="secex", serie="secex.importacao_fert_t", entidade=produto, referencia=ref,
+                        valor=t, unidade="t", extra=extra))
+        preco = (cif / t).quantize(Decimal("0.01")) if cif is not None and t else None
+        if preco is not None and not Decimal(20) <= preco <= Decimal(5000):
+            raise ErroFonte(f"Preço CIF implausível {preco} US$/t em {produto} {ref[:7]}")
+        regs.append(obs(fonte="secex", serie="secex.importacao_fert_cif_usd_t", entidade=produto, referencia=ref,
+                        valor=preco, unidade="US$/t CIF", natureza="INFERIDO",
+                        extra={**extra, "metodo": "CIF do mês / toneladas do mês"}))
     return regs
 
 

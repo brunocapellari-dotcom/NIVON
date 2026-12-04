@@ -9,7 +9,7 @@
   ],
   "fontes": {
     "bcb": {
-      "nome": "Banco Central (PTAX, Selic)",
+      "nome": "Banco Central (PTAX, Selic, Focus)",
       "direito_uso": "aberto_oficial",
       "situacao": "ativa",
       "coletor": [
@@ -27,9 +27,21 @@
         "selic_meta": {
           "unidade": "% a.a.",
           "rotulo": "Selic meta Copom"
+        },
+        "focus_cambio_ano": {
+          "unidade": "BRL/USD",
+          "rotulo": "Focus: dólar no fim do ano (mediana)"
+        },
+        "focus_cambio_prox": {
+          "unidade": "BRL/USD",
+          "rotulo": "Focus: dólar no fim do próximo ano"
+        },
+        "focus_selic_prox": {
+          "unidade": "% a.a.",
+          "rotulo": "Focus: Selic no fim do próximo ano"
         }
       },
-      "nota": "PTAX venda (Olinda, boletim de fechamento) e meta Selic (SGS 432, só dias até hoje) pelo adaptador bcb; o coletor ptax segue alimentando nivon_core.ptax_quotes."
+      "nota": "PTAX venda (Olinda, boletim de fechamento) e meta Selic (SGS 432, só dias até hoje) pelo adaptador bcb; o coletor ptax segue alimentando nivon_core.ptax_quotes. Focus (Expectativas, mediana, PROJETADO): dólar fim do ano e do próximo, Selic fim do próximo ano. Selic do Focus é coletada para a IA, mas fica fora do boletim (Selic foi retirada do boletim a pedido)."
     },
     "dolar_fechamento": {
       "nome": "Dólar comercial fechamento 17h (D-1)",
@@ -160,6 +172,50 @@
         }
       },
       "nota": "Reserva do Brent BZ=F (Yahoo). Spot, não contrato futuro; atraso de 1-2 dias úteis. Só aparece no boletim quando o Brent do dia falta, sempre com etiqueta de reserva."
+    },
+    "enso": {
+      "nome": "NOAA CPC Oceanic Niño Index (ONI)",
+      "direito_uso": "aberto_oficial",
+      "situacao": "ativa",
+      "coletor": [
+        "enso"
+      ],
+      "intervalo_h": 24,
+      "backfill_desde": "1950-01-01",
+      "segredos": [],
+      "series": {
+        "oni": {
+          "unidade": "°C",
+          "rotulo": "ENSO: anomalia ONI (Niño 3.4)"
+        }
+      },
+      "nota": "Domínio público (governo dos EUA). Média móvel de 3 meses da anomalia de TSM no Niño 3.4; >= +0,5 El Niño, <= -0,5 La Niña. Últimas estações são revisadas pela NOAA."
+    },
+    "cftc": {
+      "nome": "CFTC Commitments of Traders (desagregado, só futuros)",
+      "direito_uso": "aberto_oficial",
+      "situacao": "ativa",
+      "coletor": [
+        "cftc"
+      ],
+      "intervalo_h": 24,
+      "backfill_desde": "2010-01-01",
+      "segredos": [],
+      "series": {
+        "fundos_comprado": {
+          "unidade": "contratos",
+          "rotulo": "Fundos: posição comprada"
+        },
+        "fundos_vendido": {
+          "unidade": "contratos",
+          "rotulo": "Fundos: posição vendida"
+        },
+        "fundos_liquido": {
+          "unidade": "contratos",
+          "rotulo": "Fundos: posição líquida"
+        }
+      },
+      "nota": "Domínio público (governo dos EUA). Managed money; posição de terça publicada na sexta. Líquido = comprado − vendido (calculado)."
     },
     "b3": {
       "nome": "B3 (etanol hidratado, DI futuro)",
@@ -495,7 +551,7 @@
       "nota": "Substituto da CDP oficial (fora do ar). Fonte de terceiro, mantida separada das séries oficiais e restrita ao uso interno até confirmar termos de uso com a Serveporto. Line-up sem datas nos últimos 30 dias é tratado como desatualizado."
     },
     "secex": {
-      "nome": "MDIC Comex Stat",
+      "nome": "MDIC Comex Stat (exportação e importação de fertilizantes)",
       "direito_uso": "aberto_oficial",
       "situacao": "ativa",
       "coletor": [
@@ -517,6 +573,16 @@
         "exportacao_usd": {
           "unidade": "US$ FOB",
           "rotulo": "Exportação mensal (US$ FOB)"
+        },
+        "importacao_fert_t": {
+          "unidade": "t",
+          "rotulo": "Importação de fertilizantes (t)",
+          "comparar_anos": 5
+        },
+        "importacao_fert_cif_usd_t": {
+          "unidade": "US$/t CIF",
+          "rotulo": "Preço médio CIF de importação (US$/t)",
+          "comparar_anos": 5
         }
       }
     },
@@ -786,7 +852,9 @@
           "bcb.ptax_venda",
           "brent.brent_c1",
           "b3.etanol",
-          "b3.di_futuro"
+          "b3.di_futuro",
+          "bcb.focus_cambio_ano",
+          "bcb.focus_cambio_prox"
         ]
       },
       "noticias": {
@@ -826,7 +894,8 @@
           "clima.acum_7d",
           "clima.acum_15d",
           "clima.chuva_7d",
-          "clima.umidade_solo"
+          "clima.umidade_solo",
+          "enso.oni"
         ]
       },
       "portos": {
@@ -847,7 +916,9 @@
           "secex.media_diaria_embarque",
           "secex.exportacao_t",
           "anec.embarque_semanal",
-          "anec.embarque_mensal"
+          "anec.embarque_mensal",
+          "secex.importacao_fert_t",
+          "secex.importacao_fert_cif_usd_t"
         ]
       },
       "combustiveis": {
@@ -876,6 +947,16 @@
           "usda.export_sales",
           "usda.embarques_semana",
           "argentina.progresso_ar"
+        ]
+      },
+      "fundos": {
+        "dias": [
+          "seg"
+        ],
+        "itens": [
+          "cftc.fundos_liquido",
+          "cftc.fundos_comprado",
+          "cftc.fundos_vendido"
         ]
       }
     },

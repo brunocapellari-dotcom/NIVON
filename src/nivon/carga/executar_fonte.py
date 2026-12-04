@@ -39,6 +39,8 @@ ADAPTADORES = {
     "antt_boletim": "nivon.fontes.antt_ferrovia",
     "argentina": "nivon.fontes.argentina",
     "brent_eia": "nivon.fontes.brent_eia",
+    "enso": "nivon.fontes.enso_noaa",
+    "cftc": "nivon.fontes.cftc_cot",
     "anec": "nivon.fontes.anec",
     "noticias_agricolas": "nivon.fontes.noticias_agricolas",
     "ana_telemetria": "nivon.fontes.ana_telemetria",

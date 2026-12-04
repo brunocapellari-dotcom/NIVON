@@ -1,0 +1,140 @@
+"""ENSO (NOAA ONI), CFTC COT (fundos) e seus relatórios; importação de fertilizantes no relatório.
+
+Fixtures pequenos e artificiais (sem dado real versionado)."""
+import json
+import unittest
+from datetime import date, datetime, timezone
+
+from nivon.carga import edicao_boletim as e
+from nivon.fontes import cftc_cot, enso_noaa
+from nivon.fontes.base import ErroFonte
+
+AGORA = datetime(2026, 12, 4, 12, 0, tzinfo=timezone.utc)
+
+ONI = b"""SEAS  YR   TOTAL   ANOM
+  NDJ 2025  26.30  -0.40
+  DJF 2026  26.60  -0.20
+  JFM 2026  27.10   0.10
+  SON 2026  29.44   2.73
+"""
+
+
+def cot(cod="005602", d="2026-11-24", comprado="169684", vendido="41994", spread="143889", oi="1010173", **k):
+    return {"cftc_contract_market_code": cod, "report_date_as_yyyy_mm_dd": f"{d}T00:00:00.000",
+            "futonly_or_combined": "FutOnly", "open_interest_all": oi, "m_money_positions_long_all": comprado,
+            "m_money_positions_short_all": vendido, "m_money_positions_spread": spread,
+            "change_in_m_money_long_all": "-638", "change_in_m_money_short_all": "-14698",
+            "contract_units": "(CONTRACTS OF 5,000 BUSHELS)", **k}
+
+
+class Enso(unittest.TestCase):
+    def test_referencia_no_mes_central_e_fase(self):
+        regs = enso_noaa.ler_oni(ONI, AGORA)
+        self.assertEqual([(r["referencia"], r["valor"]) for r in regs],
+                         [("2025-12-01", "-0.40"), ("2026-01-01", "-0.20"), ("2026-02-01", "0.10"),
+                          ("2026-10-01", "2.73")])
+        ult = regs[-1]["campos"]
+        self.assertEqual((ult["estacao"], ult["fase"], ult["tsm_total_c"]), ("SON 2026", "el_nino", "29.44"))
+        self.assertEqual(enso_noaa.fase(enso_noaa.decimal("-0.5")), "la_nina")
+
+    def test_historico_filtra_periodo(self):
+        regs = enso_noaa.ler_oni(ONI, AGORA, desde=date(2026, 1, 1), ate=date(2026, 2, 28))
+        self.assertEqual([r["referencia"] for r in regs], ["2026-01-01", "2026-02-01"])
+
+    def test_formato_inesperado_recusa(self):
+        for corpo in (b"SEAS YR ANOM\nDJF 2026 -0.2\n",                 # cabeçalho mudou
+                      ONI + b"  XYZ 2026  27.00   0.10\n",              # estação desconhecida
+                      ONI.replace(b"2.73", b"9.73"),                    # anomalia implausível
+                      ONI + b"  DJF 2027  27.00   0.10\n",              # estação futura
+                      ONI.replace(b"JFM 2026", b"DJF 2026")):           # duplicada
+            with self.assertRaises(ErroFonte):
+                enso_noaa.ler_oni(corpo, AGORA)
+
+    def test_pedido_unico_no_host_permitido(self):
+        (p,) = enso_noaa.pedidos(AGORA, {})
+        self.assertTrue(p.url.startswith("https://www.cpc.ncep.noaa.gov/"))
+
+
+class Cftc(unittest.TestCase):
+    def test_comprado_vendido_e_liquido_inferido(self):
+        regs = cftc_cot.normalizar(None, json.dumps([cot()]).encode(), AGORA)
+        self.assertEqual([(r["campos"]["serie"], r["valor"], r["natureza"]) for r in regs],
+                         [("cftc.fundos_comprado", "169684", "OBSERVADO"),
+                          ("cftc.fundos_vendido", "41994", "OBSERVADO"),
+                          ("cftc.fundos_liquido", "127690", "INFERIDO")])
+        c = regs[0]["campos"]
+        self.assertEqual((c["entidade"], regs[0]["referencia"], c["open_interest"], c["publicacao_prevista"]),
+                         ("soja", "2026-11-24", 1010173, "2026-11-27"))
+
+    def test_dado_incoerente_recusa(self):
+        for linha in (cot(cod="999999"),                                  # mercado não pedido
+                      cot(futonly_or_combined="Combined"),                 # outro relatório
+                      cot(d="2026-11-27"),                                 # sexta: não é data de posição
+                      cot(d="2026-12-08"),                                 # futura
+                      cot(comprado="12a"),                                 # número inválido
+                      cot(comprado="1500000", vendido="900000")):          # acima do open interest
+            with self.assertRaises(ErroFonte):
+                cftc_cot.ler_cot([linha], AGORA)
+        with self.assertRaises(ErroFonte):
+            cftc_cot.ler_cot([cot(), cot()], AGORA)                        # duplicada
+
+    def test_pedido_filtra_mercados_e_janela(self):
+        (p,) = cftc_cot.pedidos(AGORA, {})
+        self.assertTrue(p.url.startswith("https://publicreporting.cftc.gov/resource/72hh-3qpy.json?"))
+        self.assertIn("005602", p.url)
+        hist = cftc_cot.pedidos(AGORA, {"NIVON_HISTORICO_DESDE": "2024-01-01", "NIVON_HISTORICO_ATE": "2025-12-31"})
+        self.assertEqual([p.chave for p in hist], ["cot_2024", "cot_2025"])
+
+
+def o(serie, d, valor, entidade=None, **campos):
+    return {"serie": serie, "entidade": entidade, "data_referencia": d, "valor": valor,
+            "natureza": "OBSERVADO", "campos": campos}
+
+
+class Relatorios(unittest.TestCase):
+    D = date(2026, 12, 7)
+
+    def montar(self, obs, modulo):
+        from nivon.terminal import boletim
+        itens = boletim.montar(self.D, obs, fontes_ok_hoje={"clima", "enso", "cftc", "secex"}, modo="interno",
+                               modulos=[modulo])
+        return e.render_html(itens, self.D, repeticao=False, gerado_em=AGORA)
+
+    def test_enso_vira_linha_de_contexto_no_clima_e_nao_cidade(self):
+        obs = [o("clima.chuva_7d", self.D, "46", "sorriso", nome="Sorriso"),
+               o("enso.oni", date(2026, 10, 1), "2.73", "nino34")]
+        html = self.montar(obs, "clima")
+        self.assertIn("ENSO (NOAA): El Niño muito forte</b>, anomalia ONI +2,73 °C no trimestre SON 2026", html)
+        self.assertNotIn("<td>Nino34</td>", html)
+        self.assertIn("<td>Sorriso</td>", html)
+
+    def test_fundos_liquido_e_variacao_da_semana(self):
+        obs = []
+        for d, comp, vend in ((date(2026, 11, 17), "150000", "60000"), (date(2026, 11, 24), "169684", "41994")):
+            obs += [o("cftc.fundos_comprado", d, comp, "soja", nome="Soja CBOT"),
+                    o("cftc.fundos_vendido", d, vend, "soja", nome="Soja CBOT"),
+                    o("cftc.fundos_liquido", d, str(int(comp) - int(vend)), "soja", nome="Soja CBOT")]
+        obs.append(o("cftc.fundos_liquido", date(2026, 11, 24), "-72837", "milho", nome="Milho CBOT"))
+        html = self.montar(obs, "fundos")
+        self.assertIn("posição de 24/11", html)
+        self.assertIn("<tr><td>Soja CBOT</td><td class='v'>169.684</td><td class='v'>41.994</td>"
+                      "<td class='v'><span class='up'>+127.690</span></td>"
+                      "<td class='v'><span class='up'>+37.690</span></td></tr>", html)
+        self.assertIn("<span class='dn'>-72.837</span>", html)
+
+    def test_fertilizantes_volume_e_preco_cif(self):
+        set26, out26 = date(2026, 9, 1), date(2026, 10, 1)
+        obs = [o("secex.importacao_fert_t", set26, "800000", "ureia"),
+               o("secex.importacao_fert_t", out26, "900000", "ureia"),
+               o("secex.importacao_fert_cif_usd_t", set26, "450.00", "ureia"),
+               o("secex.importacao_fert_cif_usd_t", out26, "468.00", "ureia")]
+        html = self.montar(obs, "exportacao")
+        self.assertIn("Importação de fertilizantes — ", html)
+        self.assertIn("<tr><td>Ureia</td><td class='v'>900</td>", html)
+        self.assertIn("preço médio de importação", html)
+        self.assertIn("<tr><td>Ureia</td><td class='v'>468</td><td class='v'>450<br>"
+                      "<span class='up vc'>atual +4,0%</span></td>", html)
+
+
+if __name__ == "__main__":
+    unittest.main()

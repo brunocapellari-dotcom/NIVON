@@ -1,4 +1,8 @@
-"""Banco Central: PTAX venda (Olinda/PTAX) e meta Selic Copom (SGS 432) para o boletim.
+"""Banco Central: PTAX venda (Olinda/PTAX), meta Selic Copom (SGS 432) e Focus para o boletim.
+
+Focus (Olinda/Expectativas, ExpectativasMercadoAnuais, baseCalculo 0): mediana do mercado para o
+dólar no fim do ano corrente e do próximo e para a Selic no fim do próximo ano. Referência = data
+da pesquisa (sexta); é expectativa -> natureza PROJETADO.
 
 PTAX: boletim de fechamento do dia (CotacaoDolarPeriodo), referência = data da cotação.
 Selic: SGS 432 publica a meta vigente por dia e pode trazer dias à frente (meta já
@@ -11,6 +15,7 @@ from __future__ import annotations
 import json
 from datetime import date, datetime, timedelta
 from decimal import Decimal
+from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
 from nivon.fontes.base import ErroFonte, Pedido, decimal, obs, periodo_historico
@@ -18,7 +23,14 @@ from nivon.fontes.base import ErroFonte, Pedido, decimal, obs, periodo_historico
 NOME = "bcb"
 DATASET = "BCB_PTAX_SELIC_BOLETIM"
 HOSTS = frozenset({"olinda.bcb.gov.br", "api.bcb.gov.br"})
-SERIES = frozenset({"bcb.ptax_venda", "bcb.selic_meta"})
+SERIES = frozenset({"bcb.ptax_venda", "bcb.selic_meta", "bcb.focus_cambio_ano", "bcb.focus_cambio_prox",
+                    "bcb.focus_selic_prox"})
+FOCUS = "https://olinda.bcb.gov.br/olinda/servico/Expectativas/versao/v1/odata/ExpectativasMercadoAnuais"
+FOCUS_JANELA_DIAS = 21
+# (indicador Olinda, anos à frente do ano da pesquisa) -> série; faixa de plausibilidade da mediana
+FOCUS_SERIES = {("Câmbio", 0): "bcb.focus_cambio_ano", ("Câmbio", 1): "bcb.focus_cambio_prox",
+                ("Selic", 1): "bcb.focus_selic_prox"}
+FOCUS_FAIXA = {"Câmbio": (Decimal("0.5"), Decimal("50")), "Selic": (Decimal(0), Decimal(100))}
 SP = ZoneInfo("America/Sao_Paulo")
 JANELA_DIAS = 10
 OLINDA = "https://olinda.bcb.gov.br/olinda/servico/PTAX/versao/v1/odata"
@@ -50,7 +62,38 @@ def pedidos(agora: datetime, env=None) -> list[Pedido]:
     ini = hoje - timedelta(days=JANELA_DIAS)
     selic = "https://api.bcb.gov.br/dados/serie/bcdata.sgs.432/dados/ultimos/20?formato=json"
     return [Pedido("ptax", _ptax_url(ini, hoje), ("application/json",), contexto={"tipo": "ptax"}),
-            Pedido("selic_meta", selic, ("application/json",), contexto={"tipo": "selic"})]
+            Pedido("selic_meta", selic, ("application/json",), contexto={"tipo": "selic"}),
+            Pedido("focus", _focus_url(hoje - timedelta(days=FOCUS_JANELA_DIAS)), ("application/json",),
+                   contexto={"tipo": "focus"})]
+
+
+def _focus_url(desde: date) -> str:
+    filtro = quote(f"(Indicador eq 'Câmbio' or Indicador eq 'Selic') and baseCalculo eq 0 and Data ge '{desde}'")
+    return f"{FOCUS}?$filter={filtro}&$orderby=Data%20desc&$top=200&$format=json"
+
+
+def _focus(dados, agora) -> list[dict]:
+    regs = []
+    for x in (dados or {}).get("value", []):
+        ind, data = x.get("Indicador"), date.fromisoformat(str(x.get("Data")))
+        try:
+            frente = int(x.get("DataReferencia")) - data.year
+        except (TypeError, ValueError):
+            continue  # referência não anual (ex.: trimestre): fora do boletim
+        serie = FOCUS_SERIES.get((ind, frente))
+        if serie is None:
+            continue
+        v = decimal(x.get("Mediana"))
+        lo, hi = FOCUS_FAIXA[ind]
+        if v is None or not lo <= v <= hi:
+            raise ErroFonte(f"Focus {ind} fora de faixa: {x.get('Mediana')}")
+        regs.append(obs(fonte="bcb", serie=serie, entidade="mercado", referencia=data, valor=v,
+                        unidade="BRL/USD" if ind == "Câmbio" else "% a.a.", natureza="PROJETADO",
+                        extra={"ano_referencia": int(x["DataReferencia"]), "media": str(decimal(x.get("Media"))),
+                               "desvio_padrao": str(decimal(x.get("DesvioPadrao"))),
+                               "respondentes": x.get("numeroRespondentes"), "estatistica": "mediana",
+                               "data_coleta": agora.isoformat()}))
+    return regs
 
 
 def _ptax(dados, agora) -> list[dict]:
@@ -86,6 +129,10 @@ def _selic(dados, agora) -> list[dict]:
 
 def normalizar(pedido: Pedido, raw: bytes, agora: datetime) -> list[dict]:
     dados = json.loads(raw)
+    if pedido.contexto["tipo"] == "focus":
+        if not isinstance(dados, dict):
+            raise ErroFonte("Focus: JSON inesperado")
+        return _focus(dados, agora)
     if pedido.contexto["tipo"] == "ptax":
         if not isinstance(dados, dict):
             raise ErroFonte("PTAX: JSON inesperado")
