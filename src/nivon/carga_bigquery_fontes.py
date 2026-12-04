@@ -69,7 +69,9 @@ def planejar_carga(*,arquivo,project_id,dataset_id,max_bytes_billed=LIMITE_MERGE
                 dt = datetime.fromisoformat(obj["coletado_em"].replace("Z","+00:00"))
                 if dt.utcoffset() is None:
                     raise ValueError("coleta sem timezone")
-                if obj["publicacao"] is not None:
+                # Data de publicação só com dia (boletim semanal/mensal) é válida e preservada como texto;
+                # instante com hora exige fuso.
+                if obj["publicacao"] is not None and not re.fullmatch(r"\d{4}-\d{2}-\d{2}",obj["publicacao"]):
                     pub = datetime.fromisoformat(obj["publicacao"].replace("Z","+00:00"))
                     if pub.utcoffset() is None:
                         raise ValueError("publicacao sem timezone")

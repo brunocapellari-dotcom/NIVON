@@ -93,7 +93,7 @@ def normalizar(pedido: Pedido, raw: bytes, agora: datetime) -> list[dict]:
 
 def consolidar(registros: list[dict], agora: datetime) -> list[dict]:
     """Propaga a data de publicação do ComexStat para o mês que ela cobre."""
-    pub = {r["referencia"]: r["publicacao"] for r in registros if r["campos"]["serie"] == "secex.atualizacao"}
+    pub = {r["referencia"][:7]: r["publicacao"] for r in registros if r["campos"]["serie"] == "secex.atualizacao"}
     out = []
     for r in registros:
         p = pub.get(r["referencia"][:7])

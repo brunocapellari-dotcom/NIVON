@@ -13,6 +13,8 @@ Conteúdo baixado é UNTRUSTED_EXTERNAL: só vira dado depois de validado pelo p
 """
 from __future__ import annotations
 
+import re
+
 import time
 from dataclasses import dataclass, field
 from datetime import date, datetime
@@ -118,6 +120,8 @@ def obs(*, fonte: str, serie: str, entidade: str, referencia: date | str, valor,
     if natureza not in NATUREZAS:
         raise ErroFonte(f"natureza inválida: {natureza}")
     ref = referencia.isoformat() if isinstance(referencia, date) else str(referencia)
+    if re.fullmatch(r"\d{4}-\d{2}", ref):  # referência mensal: 1º dia do mês (carga exige DATE)
+        ref += "-01"
     pub = publicacao.isoformat() if isinstance(publicacao, (date, datetime)) else publicacao
     identidade = f"{serie}|{entidade}|{ref}"
     if len(identidade) > 180:
@@ -126,4 +130,15 @@ def obs(*, fonte: str, serie: str, entidade: str, referencia: date | str, valor,
     return {"identidade": identidade, "referencia": ref, "competencia": ref[:7], "publicacao": pub,
             "natureza": natureza, "unidade": unidade, "valor": v,
             "campos": {"fonte": fonte, "serie": serie, "entidade": entidade,
-                       "data_referencia": ref, "data_publicacao": pub, **(extra or {})}}
+                       "data_referencia": ref, "data_publicacao": pub, **_json_puro(extra or {})}}
+
+
+def _json_puro(v):
+    """Decimal -> texto exato (o ledger serializa campos em JSON estrito)."""
+    if isinstance(v, Decimal):
+        return format(v, "f")
+    if isinstance(v, dict):
+        return {k: _json_puro(x) for k, x in v.items()}
+    if isinstance(v, (list, tuple)):
+        return [_json_puro(x) for x in v]
+    return v
