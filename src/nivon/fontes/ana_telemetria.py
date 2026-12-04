@@ -116,10 +116,11 @@ def ler_sala(texto: str) -> tuple[date, dict[str, list[tuple[date, Decimal, str,
 
 
 def _texto_pdf(raw: bytes) -> str:
-    import pypdf  # extra "pdf" da imagem do coletor
-    import io
-    if not raw.startswith(b"%PDF"):
+    if not raw.startswith(b"%PDF"):  # antes de carregar o leitor: HTML de bloqueio nunca vira PDF
         raise ErroFonte("Sala de Situação: resposta não é PDF")
+    import io
+
+    import pypdf  # extra "pdf" da imagem do coletor
     try:
         leitor = pypdf.PdfReader(io.BytesIO(raw))
         if not 0 < len(leitor.pages) <= PDF_PAGINAS_MAX:
