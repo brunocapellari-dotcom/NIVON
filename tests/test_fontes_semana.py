@@ -81,7 +81,11 @@ def resposta_clima(chuva, solo=0.315):
     from datetime import date, timedelta
     dias = [(date(2026, 12, 3) + timedelta(days=n - 15)).isoformat() for n in range(len(chuva))]
     horas = [f"{d}T{h:02d}:00" for d in dias for h in range(24)]
-    return [{"daily_units": {"precipitation_sum": "mm"}, "daily": {"time": dias, "precipitation_sum": chuva},
+    tmax = [30 + n % 5 for n in range(len(chuva))]
+    tmin = [19 + n % 3 for n in range(len(chuva))]
+    return [{"daily_units": {"precipitation_sum": "mm", "temperature_2m_max": "°C", "temperature_2m_min": "°C"},
+             "daily": {"time": dias, "precipitation_sum": chuva, "temperature_2m_max": tmax,
+                       "temperature_2m_min": tmin},
              "hourly": {"time": horas, "soil_moisture_9_to_27cm": [solo] * len(horas)}}
             for _ in clima.MUNICIPIOS]
 
@@ -99,10 +103,26 @@ class Clima(unittest.TestCase):
         self.assertEqual(r["clima.chuva_7d|sorriso|2026-12-03"]["valor"], "20")  # 03/12 a 09/12
         self.assertEqual(r["clima.chuva_7d|sorriso|2026-12-03"]["natureza"], "PROJETADO")
         self.assertEqual(r["clima.umidade_solo|sorriso|2026-12-03"]["valor"], "31.5")
+        # hoje (03/12, índice 15): chuva 2 mm, máxima 30 °C (15 % 5 = 0), mínima 19 °C (15 % 3 = 0); previsão
+        self.assertEqual(r["clima.chuva_hoje|sorriso|2026-12-03"]["valor"], "2")
+        self.assertEqual(r["clima.temp_max_hoje|sorriso|2026-12-03"]["valor"], "30")
+        self.assertEqual(r["clima.temp_min_hoje|sorriso|2026-12-03"]["valor"], "19")
+        self.assertEqual(r["clima.temp_max_hoje|sorriso|2026-12-03"]["natureza"], "PROJETADO")
+        self.assertIn("temperature_2m_max", self.P.url)
         self.assertEqual(r["clima.umidade_solo|campo_novo_do_parecis|2026-12-03"]["campos"]["nome"],
                          "Campo Novo do Parecis")
         with self.assertRaises(ErroFonte):
             clima.normalizar(self.P, json.dumps(resposta_clima(passado + futuro, solo=1.5)).encode(), AGORA)
+
+    def test_temperatura_implausivel_ou_sem_unidade_recusa(self):
+        dados = resposta_clima([1] * 23)
+        dados[0]["daily"]["temperature_2m_max"][15] = 61
+        with self.assertRaises(ErroFonte):
+            clima.normalizar(self.P, json.dumps(dados).encode(), AGORA)
+        dados = resposta_clima([1] * 23)
+        dados[0]["daily_units"]["temperature_2m_min"] = "°F"
+        with self.assertRaises(ErroFonte):
+            clima.normalizar(self.P, json.dumps(dados).encode(), AGORA)
 
     def test_buraco_na_previsao_vira_none_e_numero_de_locais(self):
         chuva = [1] * 15 + [0, None] + [1] * 6

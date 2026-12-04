@@ -166,10 +166,15 @@ class Tabelas(unittest.TestCase):
 
     def test_clima_uma_linha_por_cidade_com_nome_bonito(self):
         obs = [o(f"clima.{s}", self.D, v, "campo_novo_do_parecis", nome="Campo Novo do Parecis")
-               for s, v in (("acum_7d", "36.4"), ("acum_15d", "75"), ("chuva_7d", "46"), ("umidade_solo", "34.2"))]
+               for s, v in (("chuva_hoje", "4.2"), ("temp_min_hoje", "21.4"), ("temp_max_hoje", "33.1"),
+                            ("acum_7d", "36.4"), ("acum_15d", "75"), ("chuva_7d", "46"), ("umidade_solo", "34.2"))]
         html = self.montar(obs, "clima")
-        self.assertIn("<tr><td>Campo Novo do Parecis</td><td class='v'>36</td><td class='v'>75</td>"
-                      "<td class='v'>46</td><td class='v'>34%</td></tr>", html)
+        # colunas da planilha: hoje, temperatura hoje, acumulados 7/15, previsão 7 dias, umidade do solo
+        self.assertIn("<td>Cidade</td><td class='v'>Previsão hoje (mm)</td><td class='v'>Temperatura hoje (°C)</td>"
+                      "<td class='v'>Acumulado 7 dias (mm)</td><td class='v'>Acumulado 15 dias (mm)</td>"
+                      "<td class='v'>Previsão 7 dias (mm)</td><td class='v'>Umidade do solo</td>", html)
+        self.assertIn("<tr><td>Campo Novo do Parecis</td><td class='v'>4</td><td class='v'>21 a 33</td>"
+                      "<td class='v'>36</td><td class='v'>75</td><td class='v'>46</td><td class='v'>34%</td></tr>", html)
         self.assertNotIn("campo_novo", html)
 
     def test_portos_paranagua_santos_e_total_ponderado(self):
@@ -180,11 +185,19 @@ class Tabelas(unittest.TestCase):
             obs += [o("portos.navios", self.D, n, ent, navios_chegados=cheg), o("portos.tonelagem", self.D, t, ent),
                     o("portos.espera_media", self.D, esp, ent, navios_chegados=cheg)]
         html = self.montar(obs, "portos")
-        self.assertIn("PARANAGUÁ".lower(), html.lower())
         self.assertNotIn("itaqui", html.lower())  # recorte: só Paranaguá e Santos
+        # tabela única da planilha: Porto | Tipo | Produto | QTD. Navios | Tons previstas | Espera média
+        self.assertIn("<td>Porto</td><td class='v'>Tipo</td><td class='v'>Produto</td><td class='v'>QTD. Navios</td>"
+                      "<td class='v'>Tons previstas</td><td class='v'>Espera média</td>", html)
+        self.assertIn("<tr><td rowspan='7'><b>Paranaguá</b></td><td rowspan='5'>Exportação</td><td>Açúcar</td>", html)
+        self.assertIn("<td>Soja</td><td class='v'>2</td><td class='v'>100</td><td class='v'>10,0 dias</td>", html)
+        self.assertIn("<td rowspan='2'>Importação</td><td>Fertilizante</td>", html)
+        self.assertIn("<tr class='tot'><td rowspan='7'><b>Total</b></td>", html)
         # total: 3 navios, 150 t, espera ponderada (10*2 + 40*1)/3 = 20
-        self.assertIn("<tr><td>Soja</td><td class='v'>3</td><td class='v'>150 t</td><td class='v'>20,0 dias</td></tr>",
-                      html)
+        self.assertIn("<tr class='tot'><td>Soja</td><td class='v'>3</td><td class='v'>150</td>"
+                      "<td class='v'>20,0 dias</td></tr>", html)
+        ordem = [html.index(x) for x in ("<b>Paranaguá</b>", "<b>Santos</b>", "<b>Total</b>")]
+        self.assertEqual(ordem, sorted(ordem))
 
     def test_conab_so_soja_milho_algodao_e_grupo_incompleto_omitido(self):
         ref = date(2026, 11, 27)

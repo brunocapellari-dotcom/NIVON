@@ -1,9 +1,10 @@
-"""Clima nos polos produtores de MT: chuva acumulada (7 e 15 dias), próximos 7 dias e umidade do solo.
+"""Clima nos polos produtores de MT: previsão de hoje (chuva, máxima e mínima), chuva acumulada (7 e 15
+dias), próximos 7 dias e umidade do solo.
 
 Fonte: Open-Meteo Forecast API (sem chave), uma chamada com todos os municípios, com
 `past_days` para o acumulado. Acumulado passado e umidade do solo são estimativa de modelo
 (ESTIMADO, não pluviômetro); próximos 7 dias é previsão (PROJETADO). Referência = data de
-emissão (America/Sao_Paulo). Plano gratuito é para uso não comercial: distribuição externa
+emissão (America/Sao_Paulo). Chuva e temperatura de hoje são previsão (PROJETADO). Plano gratuito é para uso não comercial: distribuição externa
 paga exige plano comercial da Open-Meteo (ver config/fontes.yaml).
 """
 from __future__ import annotations
@@ -19,7 +20,9 @@ from nivon.fontes.base import ErroFonte, Pedido, decimal, obs, periodo_historico
 NOME = "clima"
 DATASET = "CLIMA_PREVISAO_MT"
 HOSTS = frozenset({"api.open-meteo.com", "archive-api.open-meteo.com"})
-SERIES = frozenset({"clima.acum_7d", "clima.acum_15d", "clima.chuva_7d", "clima.umidade_solo"})
+SERIES = frozenset({"clima.chuva_hoje", "clima.temp_max_hoje", "clima.temp_min_hoje", "clima.acum_7d",
+                    "clima.acum_15d", "clima.chuva_7d", "clima.umidade_solo"})
+TEMPERATURAS = (("temperature_2m_max", "clima.temp_max_hoje"), ("temperature_2m_min", "clima.temp_min_hoje"))
 SP = ZoneInfo("America/Sao_Paulo")
 # município -> (lat, lon) da sede (IBGE)
 MUNICIPIOS = {
@@ -65,7 +68,8 @@ def pedidos(agora: datetime, env=None) -> list[Pedido]:
             out.append(Pedido(f"arquivo_{ano}", f"{ARQUIVO}?{q}", ("application/json",),
                               contexto={"tipo": "arquivo", "inicio": ini.isoformat(), "fim": fim.isoformat()}))
         return out
-    q = urlencode({"latitude": lats, "longitude": lons, "daily": "precipitation_sum", "hourly": SOLO,
+    diario = ",".join(["precipitation_sum"] + [c for c, _ in TEMPERATURAS])
+    q = urlencode({"latitude": lats, "longitude": lons, "daily": diario, "hourly": SOLO,
                    "past_days": PASSADO, "forecast_days": FUTURO + 1, "timezone": "America/Sao_Paulo"})
     return [Pedido("previsao_mt", f"https://api.open-meteo.com/v1/forecast?{q}", ("application/json",))]
 
@@ -80,6 +84,21 @@ def _chuva_diaria(loc: dict, nome: str) -> list[tuple[str, Decimal | None]]:
         if not Decimal(0) <= v <= Decimal(500):
             raise ErroFonte(f"Open-Meteo: chuva diária implausível {v} em {nome}")
     return serie
+
+
+def _temperaturas_hoje(loc: dict, nome: str, hoje: str) -> dict[str, Decimal | None]:
+    """Máxima e mínima previstas para hoje (°C), por série."""
+    d = loc.get("daily") or {}
+    dias, out = d.get("time") or [], {}
+    for campo, serie in TEMPERATURAS:
+        vals = d.get(campo) or []
+        if (loc.get("daily_units") or {}).get(campo) != "°C" or len(vals) != len(dias):
+            raise ErroFonte(f"Open-Meteo: temperatura inválida para {nome}")
+        v = decimal(dict(zip(dias, vals)).get(hoje))
+        if v is not None and not Decimal(-10) <= v <= Decimal(50):
+            raise ErroFonte(f"Open-Meteo: temperatura implausível {v} em {nome}")
+        out[serie] = v
+    return out
 
 
 def _umidade(v, nome) -> Decimal | None:
@@ -151,6 +170,12 @@ def normalizar(pedido: Pedido, raw: bytes, agora: datetime) -> list[dict]:
                             valor=soma(janela, n), unidade="mm", natureza="ESTIMADO",
                             extra={**base, "janela_dias": n, "inicio": janela[0][0] if janela else None,
                                    "fim": janela[-1][0] if janela else None}))
+        hoje_v = futuro[0][1] if futuro and futuro[0][0] == hoje else None
+        regs.append(obs(fonte="clima", serie="clima.chuva_hoje", entidade=nome, referencia=emissao,
+                        valor=hoje_v, unidade="mm", natureza="PROJETADO", extra={**base, "dia": hoje}))
+        for serie, v in _temperaturas_hoje(loc, nome, hoje).items():
+            regs.append(obs(fonte="clima", serie=serie, entidade=nome, referencia=emissao, valor=v, unidade="°C",
+                            natureza="PROJETADO", extra={**base, "dia": hoje}))
         janela = futuro[:FUTURO]
         regs.append(obs(fonte="clima", serie="clima.chuva_7d", entidade=nome, referencia=emissao,
                         valor=soma(janela, FUTURO), unidade="mm", natureza="PROJETADO",

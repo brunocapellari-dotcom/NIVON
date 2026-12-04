@@ -295,9 +295,8 @@ def _limite_do_dia(limites, dia):
 
 
 def _cartao_historico(i: dict, e) -> str:
-    """Estação de rio: cota dos últimos dias, variação diária e da semana (mais recente no topo).
-
-    Com limite da ANA (Sala de Situação): referência, limite e diferença (cota - limite) por dia."""
+    """Estação de rio no formato da tabela da Sala de Situação da ANA (mais recente no topo):
+    Data | Nível (cm) | Referência | Limite (cm) | Diferença (cm), com diferença = nível − limite."""
     det = i.get("detalhe") or {}
     titulo = str(i["rotulo"]).replace("Cota ", "") + (f" — rio {det['rio']}" if det.get("rio") else "")
     hist = i.get("historico") or []
@@ -305,41 +304,27 @@ def _cartao_historico(i: dict, e) -> str:
         return (f"<section class='cartao'><h3>🌊 {e(titulo)}</h3><table><tr><td>sem dado</td></tr></table>"
                 "</section>")
     limites = i.get("limites") or []
-    vigente = limites[0] if limites else None  # (dia do boletim, limite, referência) mais recente
     linhas = []
     for n, (dia, v) in enumerate(hist):
-        ant = hist[n + 1][1] if n + 1 < len(hist) else None
-        rot = f"{dia.day:02d}/{dia.month:02d}" + (f" <span class='ref'>até {e(det['hora_leitura'])}</span>"
-                                                    if n == 0 and det.get("hora_leitura") else "")
-        extra = ""
-        if vigente:
-            lim = _limite_do_dia(limites, dia)
-            if lim is None:
-                extra = "<td class='p'>—</td>"
-            else:
-                outro = ("" if lim[1:] == vigente[1:] else
-                         f"<br><span class='ref'>{e(lim[2] or '—')} · limite {_cm(lim[1])}</span>")
-                extra = f"<td class='p'>{_delta(v - lim[1])}{outro}</td>"
-        linhas.append(f"<tr><td>{rot}</td><td class='v'>{_cm(v)}</td>"
-                      f"<td class='p'>{_delta(v - ant if ant is not None else None)}</td>{extra}</tr>")
-    semana = (f"<tr class='c2'><td>Em {len(hist) - 1} dias</td><td></td>"
-              f"<td class='p'>{_delta(hist[0][1] - hist[-1][1])}</td>{'<td></td>' if vigente else ''}</tr>"
-              if len(hist) > 1 else "")
+        rot = f"{dia.day:02d}/{dia.month:02d}/{dia.year}" + (
+            f"<br><span class='ref'>até {e(det['hora_leitura'])}</span>" if n == 0 and det.get("hora_leitura") else "")
+        lim = _limite_do_dia(limites, dia)
+        ref, lim_cm, dif = ("—", "—", "—") if lim is None else (
+            e(lim[2] or "—"), _num_br(Decimal(lim[1]), 0), _delta(v - lim[1]).replace(" cm", ""))
+        linhas.append(f"<tr><td>{rot}</td><td class='v'>{_num_br(Decimal(v), 0)}</td><td>{ref}</td>"
+                      f"<td class='v'>{lim_cm}</td><td class='v'>{dif}</td></tr>")
     etq = f" <span class='etq'>{e(i['etiqueta'])}</span>" if i.get("etiqueta") else ""
-    cab = "<td class='p'>Dif. limite</td>" if vigente else ""
-    topo = nota = ""
+    topo = ""
     if i.get("limites") == []:  # estação com limite no catálogo, mas sem boletim da Sala no banco
         topo = ("<p class='nota lim'>Referência e limite da ANA: <b>sem boletim da Sala de Situação coletado</b> "
                 "(ver saúde da fonte ana_telemetria).</p>")
-    if vigente:
-        topo = (f"<p class='nota lim'>Referência: <b>{e(vigente[2] or '—')}</b> · Limite: <b>{_cm(vigente[1])}</b>"
-                f" <span class='ref'>(ANA {vigente[0].day:02d}/{vigente[0].month:02d})</span></p>")
-        nota = ("<p class='nota'>Referência e limite: Sala de Situação ANA; dia ainda sem boletim usa o último "
-                "limite. Em Estiagem o limite é a Cota 95% da estação (nível superado em 95% do tempo). "
-                "Dif. limite = cota − limite (negativo = abaixo do limite).</p>")
-    return (f"<section class='cartao'><h3>🌊 {e(titulo)}{etq}</h3>{topo}<table>"
-            f"<tr class='c2'><td>Dia</td><td class='v'>Cota</td><td class='p'>Δ dia</td>{cab}</tr>"
-            + "".join(linhas) + semana + "</table>" + nota + "</section>")
+    nota = ("<p class='nota'>Referência e limite: Sala de Situação ANA; dia ainda sem boletim usa o último limite "
+            "publicado. Em Estiagem o limite é a Cota 95% da estação. Diferença = nível − limite "
+            "(negativo = abaixo do limite).</p>") if limites else ""
+    return (f"<section class='cartao'><h3>🌊 {e(titulo)}{etq}</h3>{topo}<table class='tab'>"
+            "<tr class='c2'><td>Data</td><td class='v'>Nível (cm)</td><td>Referência</td>"
+            "<td class='v'>Limite (cm)</td><td class='v'>Diferença (cm)</td></tr>"
+            + "".join(linhas) + "</table>" + nota + "</section>")
 
 
 # ---- relatórios em tabela (formato pedido pelo Bruno: uma linha por cidade/produto/UF/terminal) ----
@@ -365,29 +350,37 @@ def _nome(i: dict) -> str:
     return str(det.get("nome") or str(i.get("entidade") or "").replace("_", " ").title())
 
 
-_CLIMA_COLUNAS = (("clima.acum_7d", "Últ. 7d"), ("clima.acum_15d", "Últ. 15d"),
-                  ("clima.chuva_7d", "Próx. 7d"), ("clima.umidade_solo", "Solo"))
+_CLIMA_COLUNAS = (("clima.chuva_hoje", "Previsão hoje (mm)"), ("temperatura", "Temperatura hoje (°C)"),
+                  ("clima.acum_7d", "Acumulado 7 dias (mm)"), ("clima.acum_15d", "Acumulado 15 dias (mm)"),
+                  ("clima.chuva_7d", "Previsão 7 dias (mm)"), ("clima.umidade_solo", "Umidade do solo"))
 
 
 def _tabela_clima(lista: list[dict], e) -> str:
     por = {(i["item"], i["entidade"]): i for i in lista}
     cidades = list(dict.fromkeys(i["entidade"] for i in lista if i["entidade"] is not None))
+
+    def v(serie, c):
+        return (por.get((serie, c)) or {}).get("valor")
+
     linhas = []
     for c in cidades:
         nome = next(_nome(i) for i in lista if i["entidade"] == c)
         cels = []
         for serie, _ in _CLIMA_COLUNAS:
-            v = (por.get((serie, c)) or {}).get("valor")
-            cels.append(_cel(v, 0, "%" if serie == "clima.umidade_solo" else ""))
+            if serie == "temperatura":
+                mn, mx = v("clima.temp_min_hoje", c), v("clima.temp_max_hoje", c)
+                cels.append("—" if mn is None and mx is None else f"{_cel(mn)} a {_cel(mx)}")
+            else:
+                cels.append(_cel(v(serie, c), 0, "%" if serie == "clima.umidade_solo" else ""))
         linhas.append(f"<tr><td>{e(nome)}</td>" + "".join(f"<td class='v'>{x}</td>" for x in cels) + "</tr>")
     if not linhas:
         linhas.append("<tr><td>sem dado</td></tr>")
     ref = max((i["data_referencia"] for i in lista if i["data_referencia"]), default=None)
     quando = f" — {ref:%d/%m}" if ref else ""
-    return _secao(f"Chuva (mm) e umidade do solo{quando}", "🌦️", ["Cidade"] + [c for _, c in _CLIMA_COLUNAS],
-                  linhas, "Acumulado (7 e 15 dias até ontem) e umidade do solo: estimativa de modelo Open-Meteo, "
-                  "não pluviômetro. Últ. 7d/15d = chuva acumulada até ontem; Próx. 7d = previsão. "
-                  "Solo = umidade do solo, % do volume de água na camada de 9 a 27 cm.")
+    return _secao(f"Clima nos polos de MT{quando}", "🌦️", ["Cidade"] + [c for _, c in _CLIMA_COLUNAS],
+                  linhas, "Previsão hoje, temperatura hoje (mínima a máxima) e previsão 7 dias (hoje + 6): previsão "
+                  "Open-Meteo. Acumulado 7 e 15 dias: chuva até ontem, estimativa de modelo, não pluviômetro. "
+                  "Umidade do solo: % do volume de água na camada de 9 a 27 cm.")
 
 
 _PORTOS = (("paranagua", "Paranaguá"), ("santos", "Santos"))
@@ -397,53 +390,54 @@ _PORTOS_LINHAS = (("exportacao", "acucar", "Açúcar"), ("exportacao", "soja", "
 
 
 def _tabela_portos(lista: list[dict], e) -> str:
+    """Tabela única como a planilha do Bruno: Porto | Tipo | Produto | Navios | Tons previstas | Espera média,
+    Paranaguá, Santos e Total (Paranaguá + Santos), cada um com Exportação e Importação."""
     por = {(i["item"].split(".")[-1], i["entidade"]): i for i in lista}
 
     def val(campo, porto, fluxo, prod):
-        i = por.get((campo, f"{porto}|{fluxo}|{prod}"))
-        return (i or {}).get("valor"), (i or {})
+        i = por.get((campo, f"{porto}|{fluxo}|{prod}")) or {}
+        return i.get("valor"), i
 
-    cab = ["Produto", "Navios", "Toneladas", "Espera média"]
-    partes = []
+    grupos = []  # (nome do porto, [(fluxo, rótulo, navios, toneladas, espera)])
     totais: dict[tuple, list] = {}
     for porto, nome in _PORTOS:
-        linhas, fluxo_atual = [], None
         tem = any(str(k[1]).startswith(porto + "|") for k in por)
+        linhas = []
         for fluxo, prod, rot in _PORTOS_LINHAS:
-            if fluxo != fluxo_atual:
-                linhas.append(f"<tr class='c2'><td colspan='4'>{'Exportação' if fluxo == 'exportacao' else 'Importação'}"
-                              "</td></tr>")
-                fluxo_atual = fluxo
             n, _ = val("navios", porto, fluxo, prod)
             t, _ = val("tonelagem", porto, fluxo, prod)
             esp, ie = val("espera_media", porto, fluxo, prod)
             pesos = (ie.get("detalhe") or {}).get("navios_chegados") or n
-            totais.setdefault((fluxo, prod, rot), []).append((n, t, esp, pesos))
-            linhas.append(f"<tr><td>{rot}</td><td class='v'>{_cel(n)}</td>"
-                          f"<td class='v'>{_cel(t, 0, ' t')}</td><td class='v'>{_cel(esp, 1, ' dias')}</td></tr>")
-        if not tem:
-            linhas = ["<tr><td colspan='4'>sem dado (line-up não coletado)</td></tr>"]
-        partes.append(_secao(e(nome), "⚓", cab, linhas))
-    linhas, fluxo_atual = [], None
-    for (fluxo, prod, rot), vals in totais.items():
-        if fluxo != fluxo_atual:
-            linhas.append(f"<tr class='c2'><td colspan='4'>{'Exportação' if fluxo == 'exportacao' else 'Importação'}"
-                          "</td></tr>")
-            fluxo_atual = fluxo
+            totais.setdefault((fluxo, rot), []).append((n, t, esp, pesos))
+            linhas.append((fluxo, rot, n, t, esp))
+        grupos.append((nome, linhas if tem else None))
+    linhas = []
+    for (fluxo, rot), vals in totais.items():
         ns = [Decimal(n) for n, *_ in vals if n is not None]
         ts = [Decimal(t) for _, t, *_ in vals if t is not None]
         ps = [(Decimal(esp), Decimal(p)) for _, _, esp, p in vals if esp is not None and p]
-        n = sum(ns) if ns else None
-        t = sum(ts) if ts else None
-        esp = (sum(a * b for a, b in ps) / sum(b for _, b in ps)) if ps else None
-        linhas.append(f"<tr><td>{rot}</td><td class='v'>{_cel(n)}</td><td class='v'>{_cel(t, 0, ' t')}</td>"
-                      f"<td class='v'>{_cel(esp, 1, ' dias')}</td></tr>")
+        linhas.append((fluxo, rot, sum(ns) if ns else None, sum(ts) if ts else None,
+                       (sum(a * b for a, b in ps) / sum(b for _, b in ps)) if ps else None))
+    grupos.append(("Total", linhas))
+    corpo = []
+    for nome, linhas in grupos:
+        cls = " class='tot'" if nome == "Total" else ""
+        if linhas is None:
+            corpo.append(f"<tr><td>{e(nome)}</td><td colspan='5'>sem dado (line-up não coletado)</td></tr>")
+            continue
+        for k, (fluxo, rot, n, t, esp) in enumerate(linhas):
+            cel_porto = f"<td rowspan='{len(linhas)}'><b>{e(nome)}</b></td>" if k == 0 else ""
+            mesmo = [x for x in linhas if x[0] == fluxo]
+            cel_tipo = (f"<td rowspan='{len(mesmo)}'>{'Exportação' if fluxo == 'exportacao' else 'Importação'}</td>"
+                        if k == 0 or linhas[k - 1][0] != fluxo else "")
+            corpo.append(f"<tr{cls}>{cel_porto}{cel_tipo}<td>{rot}</td><td class='v'>{_cel(n)}</td>"
+                         f"<td class='v'>{_cel(t)}</td><td class='v'>{_cel(esp, 1, ' dias')}</td></tr>")
     ref = max((i["data_referencia"] for i in lista if i["data_referencia"]), default=None)
-    partes.append(_secao("Total (Paranaguá + Santos)", "Σ", cab, linhas,
-                         "Fila de navios não atracados no line-up oficial de cada porto"
-                         + (f" ({ref:%d/%m})" if ref else "") + ". Espera média = dias desde a chegada; no total, "
-                         "média ponderada pelos navios já chegados."))
-    return "".join(partes)
+    quando = f" — {ref:%d/%m}" if ref else ""
+    return _secao(f"Line-up Paranaguá e Santos{quando}", "⚓",
+                  ["Porto", "Tipo", "Produto", "QTD. Navios", "Tons previstas", "Espera média"], corpo,
+                  "Fila de navios não atracados no line-up oficial de cada porto. Espera média = dias desde a "
+                  "chegada; no Total, média ponderada pelos navios já chegados.")
 
 
 _CULTURAS = {"soja": "Soja", "milho_1a": "Milho 1ª safra", "milho_2a": "Milho 2ª safra", "milho": "Milho",

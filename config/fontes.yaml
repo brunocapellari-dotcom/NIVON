@@ -365,6 +365,18 @@
       "backfill_desde": "2015-01-01",
       "segredos": [],
       "series": {
+        "chuva_hoje": {
+          "unidade": "mm",
+          "rotulo": "Previsão hoje (mm)"
+        },
+        "temp_max_hoje": {
+          "unidade": "°C",
+          "rotulo": "Temperatura máxima hoje (°C)"
+        },
+        "temp_min_hoje": {
+          "unidade": "°C",
+          "rotulo": "Temperatura mínima hoje (°C)"
+        },
         "acum_7d": {
           "unidade": "mm",
           "rotulo": "Acumulado 7 dias (mm)"
@@ -375,7 +387,7 @@
         },
         "chuva_7d": {
           "unidade": "mm",
-          "rotulo": "Próximos 7 dias (mm)"
+          "rotulo": "Previsão 7 dias (mm)"
         },
         "umidade_solo": {
           "unidade": "%",
@@ -808,6 +820,9 @@
           "qui"
         ],
         "itens": [
+          "clima.chuva_hoje",
+          "clima.temp_max_hoje",
+          "clima.temp_min_hoje",
           "clima.acum_7d",
           "clima.acum_15d",
           "clima.chuva_7d",
