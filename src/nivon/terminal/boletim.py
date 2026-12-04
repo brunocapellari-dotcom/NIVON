@@ -103,7 +103,7 @@ def _chave_entidade(e):
 
 
 JANELA_ENTIDADE = timedelta(days=7)
-_DETALHE = ("titulo", "link", "veiculo", "tags", "posicao")
+_DETALHE = ("titulo", "link", "veiculo", "tags", "posicao", "contrato", "vencimento")
 
 
 def montar(d: date, observacoes: list[dict], *, fontes_ok_hoje: set[str], modo: str | None = None,

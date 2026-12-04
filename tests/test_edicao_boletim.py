@@ -42,16 +42,19 @@ class Gerar(unittest.TestCase):
 
     def test_edicao_por_entidade_e_noticia_escapada(self):
         seg = date(2026, 12, 7)
-        obs = [o("cbot.soja_c1", date(2026, 12, 4), "1050.25", "ZS=F"),
-               o("cbot.soja_c1", seg, "1060.75", "ZS=F"),
+        obs = [o("cbot.soja_c1", date(2026, 12, 4), "1050.25", "ZSF27.CBT", vencimento="2027-01"),
+               o("cbot.soja_c1", seg, "1060.75", "ZSF27.CBT", vencimento="2027-01"),
+               o("dolar_fechamento.usd_brl_17h", seg, "5.6782", "BRL=X"),
                o("clima.chuva_7d", seg, "35.2", "Sorriso"), o("clima.chuva_7d", seg, "12", "Sinop"),
                o("noticias.manchetes", seg, "0.4", "1", titulo="<script>x</script> Soja sobe",
                  link="javascript:alert(1)", veiculo="Teste")]
         cod, arq, saude = self.rodar(obs)
         self.assertEqual(cod, 0)
         html = arq["boletim/2026-12-07.html"][0]
-        self.assertIn("Soja CBOT 1º</td>", html)  # entidade única não poluí o rótulo
-        self.assertIn("1.060,75", html)
+        self.assertIn("Soja jan/27<", html)  # contrato pelo vencimento; entidade única não polui o rótulo
+        self.assertIn("R$ 5,6782", html)
+        self.assertIn("Cotações — fechamento 07/12", html)
+        self.assertIn("1.060,75 ¢/bu", html)
         self.assertIn("+1,00%", html)
         self.assertIn("Sorriso", html)
         self.assertIn("Sinop", html)

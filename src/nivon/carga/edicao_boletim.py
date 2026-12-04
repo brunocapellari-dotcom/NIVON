@@ -67,7 +67,8 @@ def consultar_observacoes(projeto, dataset, d: date, series: list[str], *, clien
         "SELECT JSON_VALUE(campos, '$.serie') AS serie, JSON_VALUE(campos, '$.entidade') AS entidade, "
         "data_referencia, valor, natureza, "
         "JSON_VALUE(campos, '$.titulo') AS titulo, JSON_VALUE(campos, '$.link') AS link, "
-        "JSON_VALUE(campos, '$.veiculo') AS veiculo, JSON_VALUE(campos, '$.posicao') AS posicao "
+        "JSON_VALUE(campos, '$.veiculo') AS veiculo, JSON_VALUE(campos, '$.posicao') AS posicao, "
+        "JSON_VALUE(campos, '$.contrato') AS contrato, JSON_VALUE(campos, '$.vencimento') AS vencimento "
         f"FROM `{projeto}.{dataset}.nivon_observacoes` "
         "WHERE data_referencia BETWEEN DATE_SUB(@d, INTERVAL @janela DAY) AND @d "
         "AND JSON_VALUE(campos, '$.serie') IN UNNEST(@series) "
@@ -79,75 +80,213 @@ def consultar_observacoes(projeto, dataset, d: date, series: list[str], *, clien
         maximum_bytes_billed=LIMITE_BYTES)
     out = []
     for r in cliente.query(sql, job_config=cfg).result():
-        campos = {k: r[k] for k in ("titulo", "link", "veiculo", "posicao") if r[k] is not None}
+        campos = {k: r[k] for k in ("titulo", "link", "veiculo", "posicao", "contrato", "vencimento")
+                  if r[k] is not None}
         out.append({"serie": r["serie"], "entidade": r["entidade"], "data_referencia": r["data_referencia"],
                     "valor": r["valor"], "natureza": r["natureza"], "campos": campos})
     return out
 
 
+_MESES = ("jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez")
+_SEMANA = ("Segunda-feira", "Terça-feira", "Quarta-feira", "Quinta-feira", "Sexta-feira", "Sábado", "Domingo")
+_MESES_LONGOS = ("janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro",
+                 "outubro", "novembro", "dezembro")
+# Cartões do bloco de cotações (ordem de exibição); o que não estiver aqui cai em "Outros indicadores".
+CARTOES_MERCADO = (
+    ("Chicago — CBOT", "🌱", ("cbot.soja_c1", "cbot.soja_c2", "cbot.milho_c1", "cbot.milho_c2",
+                              "cbot.trigo_c1", "cbot.trigo_c2")),
+    ("Mercado físico", "🌾", ("cepea.soja_paranagua", "imea.soja_sorriso", "cepea.milho_campinas",
+                              "imea.milho_sorriso", "imea.algodao_pluma", "imea.paridade_soja_mt",
+                              "cepea.acucar_cristal", "cepea.premio_paranagua")),
+    ("Nova York — ICE", "🌐", ("ice.cafe_c1", "ice.cafe_c2", "ice.algodao_c1", "ice.algodao_c2",
+                               "ice.acucar_c1", "ice.acucar_c2")),
+    ("Energia e economia", "⚡", ("b3.etanol", "brent.brent_c1", "dolar_fechamento.usd_brl_17h",
+                                  "bcb.ptax_venda", "bcb.selic_meta", "b3.di_futuro")),
+)
+_ICONES = {"noticias": "📰", "hidrologia": "🌊", "clima": "🌦️", "portos": "⚓", "exportacao": "🚢",
+           "combustiveis": "⛽", "fretes": "🚚", "safra_brasil": "🌱", "safra_eua_argentina": "🌎",
+           "especial_mensal": "📊"}
+
+
+def _num_br(v: Decimal, casas: int = 2) -> str:
+    s = f"{v:,.{casas}f}"
+    return s.replace(",", "§").replace(".", ",").replace("§", ".")
+
+
 def _fmt(v: Decimal | None) -> str:
     if v is None:
         return "sem dado"
-    casas = 0 if abs(v) >= 100_000 else 2
-    s = f"{v:,.{casas}f}"
-    return s.replace(",", "§").replace(".", ",").replace("§", ".")
+    return _num_br(v, 0 if abs(v) >= 100_000 else 2)
+
+
+def _valor(v: Decimal | None, unidade: str | None) -> str:
+    """Valor com a unidade no formato de mesa: R$ 136,75/sc, 1.273,25 ¢/bu, US$ 95,33/barril."""
+    if v is None:
+        return "sem dado"
+    u = unidade or ""
+    if u == "BRL/USD":
+        return f"R$ {_num_br(v, 4)}"
+    if u.startswith("R$/"):
+        return f"R$ {_fmt(v)}/{u[3:]}"
+    if u.startswith("US$/"):
+        return f"US$ {_fmt(v)}/{'barril' if u == 'US$/bbl' else u[4:]}"
+    if u.startswith("US¢/"):
+        return f"{_fmt(v)} ¢/{u[4:]}"
+    if u.startswith("%"):
+        return f"{_fmt(v)}{u}"
+    return f"{_fmt(v)} {u}".strip()
+
+
+def _rotulo(i: dict) -> str:
+    venc = (i.get("detalhe") or {}).get("vencimento")
+    if venc and len(venc) == 7 and i["item"].endswith(("_c1", "_c2")):
+        produto = i["rotulo"].split(" ")[0]
+        return f"{produto} {_MESES[int(venc[5:]) - 1]}/{venc[2:4]}"
+    rotulo = i["rotulo"]
+    return rotulo + (f" — {i['entidade']}" if i.get("varias_entidades") else "")
 
 
 def _link_seguro(url) -> str | None:
     return url if isinstance(url, str) and url.startswith(("https://", "http://")) else None
 
 
+_CSS = """
+*{box-sizing:border-box}body{margin:0;background:#f6f3e8;color:#1d2a1f;font-family:'Segoe UI',system-ui,sans-serif}
+.pg{max-width:900px;margin:0 auto;padding:16px}
+header{background:linear-gradient(120deg,#fffdf5 55%,#e9dfb8);border-bottom:3px solid #b8901f;padding:18px 16px 12px;border-radius:12px}
+h1{margin:0;font-size:clamp(1.5rem,5vw,2.3rem);line-height:1.05;font-weight:900;color:#17402a;letter-spacing:-.5px}
+h1 span{color:#a8801a;display:block}
+.sub{margin-top:8px;color:#17402a;font-size:.95rem}.sub b{font-weight:600}
+.faixa{background:linear-gradient(90deg,#17402a,#2f6b3d);color:#fff;font-weight:800;text-transform:uppercase;
+ letter-spacing:.3px;padding:10px 14px;border-radius:10px;margin:20px 0 10px;font-size:1.15rem}
+.grade{display:grid;grid-template-columns:1fr;gap:10px}
+@media(min-width:640px){.grade{grid-template-columns:1fr 1fr}}
+.cartao{background:#fff;border-radius:10px;box-shadow:0 1px 3px rgba(0,0,0,.12);overflow:hidden}
+.cartao h3{margin:0;padding:8px 12px;font-size:.95rem;text-transform:uppercase;color:#fff;
+ background:linear-gradient(90deg,#1f5132,#5f8f4e)}
+.cartao.ouro h3{background:linear-gradient(90deg,#6b4a0c,#b8901f)}
+table{width:100%;border-collapse:collapse;font-size:.93rem}
+td{padding:6px 10px;border-bottom:1px solid #eef0ea;vertical-align:middle}
+td.v{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+td.p{text-align:right;white-space:nowrap;width:1%;font-weight:600}
+tr.c2 td{color:#5b6b5e;font-size:.85rem}
+.s{display:inline-block;width:18px;height:18px;border-radius:50%;color:#fff;font-size:.62rem;
+ text-align:center;line-height:18px;margin-right:4px;vertical-align:1px}
+.up{color:#1b7f2a}.up .s{background:#1b9a3a}.dn{color:#c62828}.dn .s{background:#d32f2f}.nt{color:#666}
+.etq{display:inline-block;font-size:.72rem;color:#7a5200;background:#fff1c9;padding:1px 6px;border-radius:4px;margin-left:4px}
+.ref{color:#7b867d;font-size:.75rem;white-space:nowrap}
+.nt-lista{list-style:none;margin:0;padding:0}.nt-lista li{padding:8px 12px;border-bottom:1px solid #eef0ea}
+.nt-lista a{color:#17402a;font-weight:600;text-decoration:none}.nt-lista small{color:#7b867d}
+.aviso{background:#fdecea;padding:10px;border-radius:8px;margin-top:12px}
+footer{color:#7b867d;font-size:.78rem;margin:18px 2px}
+"""
+
+
+def _seta(i: dict) -> str:
+    var = i.get("variacao_pct")
+    if var is None:
+        return ""
+    cls, s = ("up", "▲") if var > 0 else ("dn", "▼") if var < 0 else ("nt", "")
+    sinal = "+" if var > 0 else ""
+    marca = f"<span class='s'>{s}</span>" if s else ""
+    return f"<span class='{cls}'>{marca}{sinal}{_num_br(var)}%</span>"
+
+
+_TRADUZ = {"siembra": "plantio", "cosecha": "colheita"}
+
+
+def _entidade(i: dict) -> str:
+    partes = [_TRADUZ.get(p, p) for p in str(i.get("entidade") or "").split("|") if p]
+    return " · ".join(p[:1].upper() + p[1:] for p in partes) or i["rotulo"]
+
+
+def _linha(i: dict, e, rotulo: str | None = None) -> str:
+    etq = f"<span class='etq'>{e(i['etiqueta'])}</span>" if i.get("etiqueta") else ""
+    ref = i.get("data_referencia")
+    nat = i.get("natureza")
+    nota = f"{ref:%d/%m}" if ref else ""
+    if nat and nat != "OBSERVADO":
+        nota += f" · {nat.lower()}"
+    cls = " class='c2'" if i["item"].endswith("_c2") else ""
+    return (f"<tr{cls}><td>{e(rotulo or _rotulo(i))}{etq}<br><span class='ref'>{e(nota)}</span></td>"
+            f"<td class='v'>{e(_valor(i['valor'], i.get('unidade')))}</td><td class='p'>{_seta(i)}</td></tr>")
+
+
+def _cartao(titulo: str, icone: str, itens: list[dict], e, ouro=False, por_entidade=False) -> str:
+    if not itens:
+        return ""
+    corpo = "".join(_linha(i, e, _entidade(i) if por_entidade else None) for i in itens)
+    return (f"<section class='cartao{' ouro' if ouro else ''}'><h3>{icone} {e(titulo)}</h3>"
+            f"<table>{corpo}</table></section>")
+
+
+def _data_longa(d: date) -> str:
+    return f"{_SEMANA[d.weekday()]}, {d.day} de {_MESES_LONGOS[d.month - 1]} de {d.year}"
+
+
 def render_html(itens: list[dict], d: date, *, repeticao: bool, gerado_em: datetime) -> str:
     e = html.escape  # todo texto vindo de fonte é UNTRUSTED_EXTERNAL
     titulo = f"Boletim NIVON — {d:%d/%m/%Y}"
-    partes = [
-        "<!doctype html><html lang='pt-BR'><head><meta charset='utf-8'>",
-        "<meta name='viewport' content='width=device-width,initial-scale=1'>",
-        f"<title>{e(titulo)}</title><style>",
-        "body{font-family:system-ui,sans-serif;max-width:860px;margin:0 auto;padding:16px;color:#1b1b1b;background:#fff}",
-        "h1{font-size:1.4rem;margin:0}h2{font-size:1.1rem;margin:24px 0 6px;border-bottom:2px solid #2e7d32}",
-        "table{width:100%;border-collapse:collapse;font-size:.92rem}td{padding:4px 6px;border-bottom:1px solid #eee}",
-        "td.n{text-align:right;white-space:nowrap}.verde{color:#1b7f2a}.vermelho{color:#c62828}",
-        ".etq{font-size:.78rem;color:#8a5a00;background:#fff4d6;padding:1px 5px;border-radius:4px}",
-        ".meta{color:#666;font-size:.8rem}.aviso{background:#fdecea;padding:8px;border-radius:6px}",
-        "</style></head><body>",
-        f"<h1>{e(titulo)}</h1>",
-        f"<p class='meta'>Uso interno — não distribuir. Gerado em {gerado_em.astimezone(SP):%d/%m/%Y %H:%M} (Brasília).</p>",
-    ]
+    partes = ["<!doctype html><html lang='pt-BR'><head><meta charset='utf-8'>",
+              "<meta name='viewport' content='width=device-width,initial-scale=1'>",
+              f"<title>{e(titulo)}</title><style>{_CSS}</style></head><body><div class='pg'>",
+              "<header><h1>Resumo estratégico <span>do agronegócio</span></h1>",
+              f"<div class='sub'>📅 <b>{e(_data_longa(d))}</b> · Boletim NIVON · uso interno</div></header>"]
     if repeticao:
-        partes.append(f"<p class='aviso'>Sem edição hoje (fim de semana/feriado). Abaixo, a edição de {d:%d/%m} "
-                      "com os dados mais recentes coletados.</p>")
-    modulo = None
+        partes.append(f"<p class='aviso'>Sem edição hoje (fim de semana/feriado). Abaixo, a edição de "
+                      f"{d:%d/%m} com os dados mais recentes coletados.</p>")
+    por_modulo: dict[str, list[dict]] = {}
     for i in itens:
-        if i["modulo"] != modulo:
-            if modulo is not None:
-                partes.append("</table>")
-            modulo = i["modulo"]
-            partes.append(f"<h2>{e(_MODULOS.get(modulo, modulo))}</h2><table>")
-        det = i.get("detalhe") or {}
-        etq = f" <span class='etq'>{e(i['etiqueta'])}</span>" if i.get("etiqueta") else ""
-        if det.get("titulo"):
+        por_modulo.setdefault(i["modulo"], []).append(i)
+
+    mercado = por_modulo.pop("resumo_mercado", [])
+    if mercado:
+        refs = [i["data_referencia"] for i in mercado if i["item"].startswith("cbot.") and i["data_referencia"]]
+        fech = f" — fechamento {max(refs):%d/%m}" if refs else ""
+        partes.append(f"<div class='faixa'>📈 Cotações{fech}</div><div class='grade'>")
+        usados = set()
+        for n, (nome, icone, series) in enumerate(CARTOES_MERCADO):
+            sel = [i for s in series for i in mercado if i["item"] == s]
+            usados.update(id(i) for i in sel)
+            partes.append(_cartao(nome, icone, sel, e, ouro=(n == 3)))
+        resto = [i for i in mercado if id(i) not in usados]
+        partes.append(_cartao("Outros indicadores", "📌", resto, e))
+        partes.append("</div>")
+
+    noticias = por_modulo.pop("noticias", [])
+    if noticias:
+        partes.append("<div class='faixa'>📰 Notícias das últimas 24h</div><section class='cartao'><ul class='nt-lista'>")
+        for i in noticias:
+            det = i.get("detalhe") or {}
+            if not det.get("titulo"):
+                partes.append("<li><small>Sem manchetes coletadas.</small></li>")
+                continue
             link = _link_seguro(det.get("link"))
             t = e(det["titulo"])
             t = f"<a href='{e(link, quote=True)}' rel='noopener noreferrer'>{t}</a>" if link else t
-            partes.append(f"<tr><td>{t} <span class='meta'>{e(str(det.get('veiculo') or ''))}</span>{etq}</td></tr>")
-            continue
-        nome = e(i["rotulo"]) + (f" — {e(str(i['entidade']))}" if i.get("varias_entidades") else "")
-        valor = _fmt(i["valor"]) + (f" {e(i['unidade'])}" if i["valor"] is not None and i.get("unidade") else "")
-        var = i.get("variacao_pct")
-        var_txt = "" if var is None else f"<span class='{i['cor']}'>{'+' if var > 0 else ''}{_fmt(var)}%</span>"
-        ref = i.get("data_referencia")
-        ref_txt = f"{ref:%d/%m}" if ref else ""
-        nat = f" · {e(i['natureza'].lower())}" if i.get("natureza") and i["natureza"] != "OBSERVADO" else ""
-        partes.append(f"<tr><td>{nome}{etq}</td><td class='n'>{valor}</td><td class='n'>{var_txt}</td>"
-                      f"<td class='n meta'>{ref_txt}{nat}</td></tr>")
-    if modulo is not None:
-        partes.append("</table>")
-    else:
+            etq = f"<span class='etq'>{e(i['etiqueta'])}</span>" if i.get("etiqueta") else ""
+            partes.append(f"<li>{t}{etq}<br><small>{e(str(det.get('veiculo') or ''))}</small></li>")
+        partes.append("</ul></section>")
+
+    for modulo, lista in por_modulo.items():
+        nome = _MODULOS.get(modulo, modulo)
+        partes.append(f"<div class='faixa'>{_ICONES.get(modulo, '📌')} {e(nome)}</div><div class='grade'>")
+        # Séries de valor único juntas num cartão; série com várias entidades ganha cartão próprio.
+        partes.append(_cartao(nome, "", [i for i in lista if not i.get("varias_entidades")], e))
+        por_serie: dict[str, list[dict]] = {}
+        for i in lista:
+            if i.get("varias_entidades"):
+                por_serie.setdefault(i["rotulo"], []).append(i)
+        for rotulo, grupo in por_serie.items():
+            partes.append(_cartao(rotulo, "", grupo, e, por_entidade=True))
+        partes.append("</div>")
+
+    if not itens:
         partes.append("<p class='aviso'>Nenhum item programado para esta data.</p>")
-    partes.append("<p class='meta'>Variação: contra a observação anterior da mesma série. "
-                  "“Atualizado em” = fonte sem coleta válida no intervalo; “Reserva” = fonte alternativa identificada.</p>")
-    partes.append("</body></html>")
+    partes.append(f"<footer>Variação contra a observação anterior da mesma série. “Atualizado em” = fonte sem "
+                  f"coleta válida no intervalo; “Reserva” = fonte alternativa identificada. Gerado em "
+                  f"{gerado_em.astimezone(SP):%d/%m/%Y %H:%M} (Brasília). Uso interno — não distribuir.</footer>")
+    partes.append("</div></body></html>")
     return "\n".join(partes)
 
 
