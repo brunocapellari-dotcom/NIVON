@@ -26,7 +26,13 @@ class Usda(unittest.TestCase):
         self.assertNotIn("k" * 40, ps["esr_soja_2027"].url)
         self.assertNotIn("key=", url_publica(ps["nass_soja_progress"].url))
         sem = {p.chave: p for p in usda.pedidos(AGORA, {})}
-        self.assertEqual(sem["esr_soja_2027"].cabecalhos, {})
+        # sem chave válida: DEMO_KEY pública, só safra corrente de EUA/BR/AR/mundo (< 30 pedidos/h)
+        self.assertEqual(sem["esr_soja_2027"].cabecalhos, {"X-Api-Key": "DEMO_KEY"})
+        self.assertIn("psd_soja_BR_2026", sem)
+        self.assertNotIn("psd_soja_BR_2025", sem)
+        self.assertNotIn("psd_soja_CH_2026", sem)
+        self.assertNotIn("nass_soja_progress", sem)  # QuickStats sem chave pública
+        self.assertLess(sum(1 for x in sem.values() if "api.fas.usda.gov" in x.url), 30)
 
     def test_esr_soma_destinos_e_publicacao_so_na_ultima_semana(self):
         p = {p.chave: p for p in usda.pedidos(AGORA, {})}
@@ -48,7 +54,7 @@ class Usda(unittest.TestCase):
             usda.normalizar(p["esr_soja_2027"], json.dumps([{**linhas[0], "unitId": 9}]).encode(), AGORA)
 
     def test_psd_projetado_safra_corrente(self):
-        p = {p.chave: p for p in usda.pedidos(AGORA, {})}
+        p = {p.chave: p for p in usda.pedidos(AGORA, {"AGROBR_USDA_API_KEY": "k"})}
         item = {"commodityCode": "2222000", "countryCode": "BR", "calendarYear": "2026", "month": "11",
                 "attributeId": 28, "unitId": 8, "value": 186000.0}
         r = usda.normalizar(p["psd_soja_BR_2026"], json.dumps([item, {**item, "attributeId": 999}]).encode(), AGORA)
@@ -59,7 +65,7 @@ class Usda(unittest.TestCase):
         self.assertEqual(antigo[0]["natureza"], "ESTIMADO")
 
     def test_nass_estagio_e_faixa(self):
-        p = {p.chave: p for p in usda.pedidos(AGORA, {})}["nass_soja_progress"]
+        p = {p.chave: p for p in usda.pedidos(AGORA, {"NIVON_NASS_API_KEY": "n"})}["nass_soja_progress"]
         d = {"data": [{"short_desc": "SOYBEANS - PROGRESS, MEASURED IN PCT HARVESTED", "week_ending": "2026-11-22",
                        "Value": "95", "load_time": "2026-11-23 16:00:00", "reference_period_desc": "WEEK #47"}]}
         r = usda.normalizar(p, json.dumps(d).encode(), AGORA)

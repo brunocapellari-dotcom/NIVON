@@ -49,7 +49,7 @@ Cria, se faltar:
 bash scripts/preparar_segredos_coletor.sh
 ```
 
-O script pede `NIVON_ANA_IDENTIFICADOR`, `NIVON_ANA_SENHA` e `AGROBR_USDA_API_KEY`, que são os mesmos valores dos secrets do GitHub, e `NIVON_NASS_API_KEY` (chave gratuita do NASS QuickStats, em https://quickstats.nass.usda.gov/api, para o Crop Progress). Sem a chave do NASS, só o Crop Progress falha e isso aparece em `saude_fontes`; Export Sales e WASDE usam a chave do USDA. A digitação não aparece na tela. Enter vazio mantém o valor atual. Só a SA do coletor recebe acesso de leitura, segredo por segredo.
+O script pede `NIVON_ANA_IDENTIFICADOR`, `NIVON_ANA_SENHA` e `AGROBR_USDA_API_KEY`, que são os mesmos valores dos secrets do GitHub, e `NIVON_NASS_API_KEY` (chave gratuita do NASS QuickStats, em https://quickstats.nass.usda.gov/api, para o Crop Progress). O deploy testa cada chave na própria API antes de montar no job (o valor nunca aparece). Chave recusada não é montada: Export Sales e WASDE passam a usar a `DEMO_KEY` pública do api.data.gov, com menos pedidos, e o Crop Progress fica de fora até haver chave válida do NASS. Desde 04/12/2026 a ANA vem da telemetria pública (sem login): os segredos da ANA não são mais usados pelo coletor. A digitação não aparece na tela. Enter vazio mantém o valor atual. Só a SA do coletor recebe acesso de leitura, segredo por segredo.
 
 ## 4. Deploy do coletor e do Cloud Scheduler
 
@@ -66,7 +66,7 @@ O script:
 
 - publica o Cloud Run Job `nivon-boletim` (mesma imagem e mesma SA, 512 MiB, limite de 10 min) e o agendador `nivon-boletim-diario` com `40 9 * * *` UTC, ou seja, **06h40 em Brasília**, todos os dias.
 
-As três primeiras janelas terminam antes do corte das 06h30 do boletim. Cada execução roda apenas as fontes vencidas (intervalo de cada uma em `src/nivon/carga/registro_fontes.py`): ptax, ana, conab, antt_ferrovia e os adaptadores do boletim (mercado, b3, noticias, clima, portos, secex, anp, deral, usda, bcb, cepea, imea, conab_boletim, antt_boletim, fretes, argentina, brent_eia, anec e noticias_agricolas).
+As três primeiras janelas terminam antes do corte das 06h30 do boletim. Cada execução roda apenas as fontes vencidas (intervalo de cada uma em `src/nivon/carga/registro_fontes.py`): ptax, conab, antt_ferrovia e os adaptadores do boletim (mercado, b3, noticias, clima, portos, secex, anp, deral, usda, bcb, cepea, imea, conab_boletim, antt_boletim, fretes, argentina, brent_eia, anec, noticias_agricolas e ana_telemetria).
 
 ## 5. Primeira execução e verificação
 

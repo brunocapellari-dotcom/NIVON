@@ -612,19 +612,19 @@
       "series": {
         "crop_progress": {
           "unidade": "%",
-          "rotulo": "Crop Progress EUA (estágio)"
+          "rotulo": "Crop Progress (estágio das lavouras)"
         },
         "crop_condition": {
           "unidade": "%",
-          "rotulo": "Condição das lavouras EUA"
+          "rotulo": "Condição das lavouras"
         },
         "export_sales": {
           "unidade": "t",
-          "rotulo": "Vendas líquidas semanais EUA"
+          "rotulo": "vendas líquidas de exportação"
         },
         "embarques_semana": {
           "unidade": "t",
-          "rotulo": "Embarques semanais EUA"
+          "rotulo": "embarques de exportação"
         },
         "compromissos_safra": {
           "unidade": "t",
@@ -686,7 +686,7 @@
       "series": {
         "progresso_ar": {
           "unidade": "%",
-          "rotulo": "Plantio/colheita Argentina (MAGyP)"
+          "rotulo": "avanço de plantio e colheita (% da área, total país)"
         }
       },
       "nota": "Substitui a Bolsa de Cereales (403 a coletores identificados). Avance de siembra/cosecha nacional (TOTAL PAÍS) do PDF semanal do Ministério; entidade = cultura|siembra/cosecha."
@@ -873,6 +873,7 @@
           "usda.crop_progress",
           "usda.crop_condition",
           "usda.export_sales",
+          "usda.embarques_semana",
           "argentina.progresso_ar"
         ]
       }

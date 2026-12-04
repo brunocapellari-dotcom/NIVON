@@ -1,7 +1,9 @@
 """USDA: Export Sales (FAS ESR), WASDE (FAS PSD, mesma base do relatório) e Crop Progress (NASS).
 
 Chaves vêm do Secret Manager como variáveis de ambiente, nunca do repositório:
-  AGROBR_USDA_API_KEY  chave api.data.gov -> cabeçalho X-Api-Key (ESR e PSD)
+  AGROBR_USDA_API_KEY  chave api.data.gov -> cabeçalho X-Api-Key (ESR e PSD). Sem chave (o deploy
+                       só monta a chave que a API aceitou), usa DEMO_KEY, a chave pública do
+                       api.data.gov (limite ~30 pedidos/h por IP): pede só o essencial.
   NIVON_NASS_API_KEY   chave QuickStats -> só aceita parâmetro `key` na URL; o executor
                        remove `key` da URL antes de gravar RAW/origem.
 Sem chave, o pedido é feito sem ela e falha (401/403): a ausência aparece em saude_fontes.
@@ -40,6 +42,8 @@ PSD_PAISES = {"US": "eua", "BR": "brasil", "AR": "argentina", "CH": "china", "wo
 PSD_ATRIBUTOS = {4: "area_colhida", 28: "producao", 57: "importacao", 88: "exportacao", 7: "esmagamento",
                  125: "consumo_domestico", 176: "estoque_final", 184: "produtividade"}
 PSD_UNIDADES = {4: "mil ha", 8: "mil t", 26: "t/ha"}
+DEMO_KEY = "DEMO_KEY"  # chave pública do api.data.gov, sem cadastro
+PSD_PAISES_DEMO = ("US", "BR", "AR", "world")  # 6 ESR + 20 PSD < 30 pedidos/h
 NASS_PRODUTOS = {"SOYBEANS": "soja", "CORN": "milho", "WHEAT": "trigo"}
 
 
@@ -55,7 +59,8 @@ def _anos_psd(agora: datetime) -> tuple[int, int]:
 
 def pedidos(agora: datetime, env=None) -> list[Pedido]:
     env = env or {}
-    fas = {"X-Api-Key": env["AGROBR_USDA_API_KEY"]} if env.get("AGROBR_USDA_API_KEY") else {}
+    demo = not env.get("AGROBR_USDA_API_KEY")
+    fas = {"X-Api-Key": DEMO_KEY if demo else env["AGROBR_USDA_API_KEY"]}
     out = [Pedido("esr_divulgacoes", f"{FAS}/esr/datareleasedates", JSON, cabecalhos=fas,
                   contexto={"tipo": "esr_datas"})]
     for cod, (prod, inicio) in ESR.items():
@@ -65,12 +70,16 @@ def pedidos(agora: datetime, env=None) -> list[Pedido]:
     anos = _anos_psd(agora)
     for cod, prod in PSD.items():
         for pais in PSD_PAISES:
-            for ano in anos:
+            if demo and pais not in PSD_PAISES_DEMO:
+                continue
+            for ano in (anos[1:] if demo else anos):  # DEMO_KEY: só a safra corrente
                 url = (f"{FAS}/psd/commodity/{cod}/world/year/{ano}" if pais == "world"
                        else f"{FAS}/psd/commodity/{cod}/country/{pais}/year/{ano}")
                 out.append(Pedido(f"psd_{prod}_{pais}_{ano}", url, JSON, cabecalhos=fas,
                                   contexto={"tipo": "psd", "produto": prod, "pais": PSD_PAISES[pais],
                                             "ano_safra": ano, "corrente": ano == anos[1]}))
+    if not env.get("NIVON_NASS_API_KEY"):
+        return out  # QuickStats não tem chave pública: sem chave válida, Crop Progress fica de fora
     ano_cp = agora.year if agora.month >= 4 else agora.year - 1
     for com, prod in NASS_PRODUTOS.items():
         for cat in ("PROGRESS", "CONDITION"):

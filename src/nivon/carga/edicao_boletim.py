@@ -145,7 +145,11 @@ def _valor(v: Decimal | None, unidade: str | None) -> str:
     if u.startswith("US¢/"):
         return f"{_fmt(v)} ¢/{u[4:]}"
     if u.startswith("%"):
-        return f"{_fmt(v)}{u}"
+        return f"{_num_br(v, 0 if v == v.to_integral_value() else 1)}{u}"
+    if u == "t" and abs(v) >= 1_000_000:
+        return f"{_num_br(v / 1_000_000, 2)} mi t"
+    if u == "t" and abs(v) >= 1_000:
+        return f"{_num_br(v / 1_000, 1)} mil t"
     return f"{_fmt(v)} {u}".strip()
 
 
@@ -196,6 +200,11 @@ footer{color:#7b867d;font-size:.78rem;margin:18px 2px}
 
 
 def _seta(i: dict) -> str:
+    if str(i.get("unidade") or "").startswith("%") and i.get("valor") is not None \
+            and i.get("valor_anterior") is not None:
+        pp = i["valor"] - i["valor_anterior"]  # percentual: diferença em pontos, não % sobre %
+        cls = "up" if pp > 0 else "dn" if pp < 0 else "nt"
+        return f"<span class='{cls}'>{'+' if pp > 0 else ''}{_num_br(pp, 0 if pp == pp.to_integral_value() else 1)} p.p.</span>"
     var = i.get("variacao_pct")
     if var is None:
         return ""
@@ -205,7 +214,12 @@ def _seta(i: dict) -> str:
     return f"<span class='{cls}'>{marca}{sinal}{_num_br(var)}%</span>"
 
 
-_TRADUZ = {"siembra": "plantio", "cosecha": "colheita"}
+_TRADUZ = {"siembra": "plantio", "cosecha": "colheita", "algodao": "algodão", "girassol": "girassol",
+           "farelo_soja": "farelo de soja", "oleo_soja": "óleo de soja", "feijao": "feijão",
+           "cevada": "cevada", "amendoim": "amendoim", "aveia": "aveia", "centeio": "centeio"}
+# Módulo com mais de uma fonte/país: cada cartão diz de onde é o dado.
+PAIS_FONTE = {"usda": ("🇺🇸", "Estados Unidos (USDA)"), "argentina": ("🇦🇷", "Argentina (MAGyP)")}
+_TEMPORADA_NASS = range(4, 12)  # Crop Progress semanal: abril a novembro
 
 
 def _entidade(i: dict) -> str:
@@ -214,6 +228,9 @@ def _entidade(i: dict) -> str:
 
 
 def _linha(i: dict, e, rotulo: str | None = None) -> str:
+    if i["valor"] is None and i["item"].startswith("usda.crop_") and i["data_edicao"].month not in _TEMPORADA_NASS:
+        return (f"<tr><td>{e(rotulo or _rotulo(i))}<br><span class='ref'>relatório semanal de abril a novembro"
+                f"</span></td><td class='v'>entressafra</td><td class='p'></td></tr>")
     etq = f"<span class='etq'>{e(i['etiqueta'])}</span>" if i.get("etiqueta") else ""
     ref = i.get("data_referencia")
     nat = i.get("natureza")
@@ -371,14 +388,22 @@ def render_html(itens: list[dict], d: date, *, repeticao: bool, gerado_em: datet
             partes.append("</div>")
             continue
         partes.append(f"<div class='faixa'>{_ICONES.get(modulo, '📌')} {e(nome)}</div><div class='grade'>")
-        # Séries de valor único juntas num cartão; série com várias entidades ganha cartão próprio.
-        partes.append(_cartao(nome, "", [i for i in lista if not i.get("varias_entidades")], e))
-        por_serie: dict[str, list[dict]] = {}
-        for i in lista:
-            if i.get("varias_entidades"):
-                por_serie.setdefault(i["rotulo"], []).append(i)
-        for rotulo, grupo in por_serie.items():
-            partes.append(_cartao(rotulo, "", grupo, e, por_entidade=True))
+        fontes = list(dict.fromkeys(i["fonte"] for i in lista))
+        por_pais = len(fontes) > 1 and all(f in PAIS_FONTE for f in fontes)
+        for fonte in (fontes if por_pais else [None]):
+            grupo_fonte = [i for i in lista if fonte is None or i["fonte"] == fonte]
+            icone, pais = PAIS_FONTE[fonte] if fonte else ("", "")
+            # Séries de valor único juntas num cartão; série com várias entidades ganha cartão próprio.
+            partes.append(_cartao(pais or nome, icone, [i for i in grupo_fonte if not i.get("varias_entidades")], e))
+            por_serie: dict[str, list[dict]] = {}
+            for i in grupo_fonte:
+                if i.get("varias_entidades"):
+                    por_serie.setdefault(i["rotulo"], []).append(i)
+            for rotulo, grupo in por_serie.items():
+                ref = max((i["data_referencia"] for i in grupo if i["data_referencia"]), default=None)
+                quando = f" — semana até {ref:%d/%m}" if ref and grupo[0].get("unidade") == "t" else ""
+                titulo = (f"{pais.split(' (')[0]}: {rotulo}" if pais else rotulo) + quando
+                partes.append(_cartao(titulo, icone, grupo, e, por_entidade=True))
         partes.append("</div>")
 
     if not itens:

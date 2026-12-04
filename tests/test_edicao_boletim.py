@@ -87,6 +87,28 @@ class Gerar(unittest.TestCase):
         self.assertEqual(self.rodar([], env={**ENV, "NIVON_BQ_PROJECT": "outro"})[0], 3)
 
 
+class Safra(unittest.TestCase):
+    def test_eua_e_argentina_separados_entressafra_e_pontos(self):
+        from nivon.terminal import boletim
+        sex = date(2026, 12, 4)
+        obs = [o("usda.export_sales", date(2026, 11, 26), "1427074", "soja"),
+               o("usda.export_sales", date(2026, 11, 19), "755700", "soja"),
+               o("usda.export_sales", date(2026, 11, 26), "1325053", "milho"),
+               o("argentina.progresso_ar", date(2026, 12, 3), "48", "soja|siembra"),
+               o("argentina.progresso_ar", date(2026, 11, 26), "39", "soja|siembra"),
+               o("argentina.progresso_ar", date(2026, 12, 3), "38", "algodao|siembra")]
+        itens = [i for i in boletim.montar(sex, obs, fontes_ok_hoje={"usda", "argentina"}, modo="interno")
+                 if i["modulo"] == "safra_eua_argentina"]
+        html = e.render_html(itens, sex, repeticao=False, gerado_em=AGORA)
+        self.assertIn("🇺🇸 Estados Unidos (USDA)", html)
+        self.assertIn("Estados Unidos: vendas líquidas de exportação — semana até 26/11", html)
+        self.assertIn("🇦🇷 Argentina: avanço de plantio e colheita", html)
+        self.assertIn("entressafra", html)        # Crop Progress em dezembro
+        self.assertIn("1,43 mi t", html)
+        self.assertIn("+9 p.p.", html)            # 48% contra 39%: pontos, não %
+        self.assertIn("Algodão · Plantio", html)
+
+
 class Artefatos(unittest.TestCase):
     def test_deploy_cria_job_e_agenda_do_boletim(self):
         from pathlib import Path

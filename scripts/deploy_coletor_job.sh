@@ -25,20 +25,30 @@ REV=$(git rev-parse --short=12 HEAD)
 bq show --format=none "$P:nivon_core.saude_fontes" || { echo TABELA_SAUDE_AUSENTE; exit 3; }
 # Credenciais vêm do Secret Manager (scripts/preparar_segredos_coletor.sh), nunca de env em texto.
 # Só monta segredo de fonte ativa no coletor e que já existe; fonte sem credencial falha e aparece em saude_fontes.
+# Cada chave é testada na própria API antes de montar (valor só via stdin, nunca em argv/log).
+# Chave recusada não é montada: o adaptador USDA usa a DEMO_KEY pública (ver nivon.fontes.usda).
+# ANA saiu do job em 04/12/2026 (telemetria pública, sem login): segredos ANA não são montados.
+chave() { gcloud secrets versions access latest --secret="$1" --project="$P" 2>/dev/null; }
+testa_usda() { chave agrobr-usda-api-key | sed 's/^/X-Api-Key: /' | curl -s -m 30 -o /dev/null \
+  -w '%{http_code}' -H @- https://api.fas.usda.gov/api/esr/commodities; }
+testa_nass() { printf 'url = "https://quickstats.nass.usda.gov/api/get_counts/?key=%s&commodity_desc=CORN&year=2025&agg_level_desc=NATIONAL"\n' \
+  "$(chave nivon-nass-api-key)" | curl -s -m 30 -o /dev/null -w '%{http_code}' -K -; }
 SEGREDOS=()
-for par in NIVON_ANA_IDENTIFICADOR=nivon-ana-identificador NIVON_ANA_SENHA=nivon-ana-senha \
-           AGROBR_USDA_API_KEY=agrobr-usda-api-key NIVON_NASS_API_KEY=nivon-nass-api-key; do
-  # Exige versão habilitada: segredo criado sem valor quebraria o --set-secrets ...:latest.
-  if gcloud secrets versions describe latest --secret="${par#*=}" --project="$P" >/dev/null 2>&1; then
-    SEGREDOS+=("${par}:latest")
-  else
-    echo "AVISO: segredo ${par#*=} ausente; fonte correspondente vai falhar até ser criado"
+RECUSADOS=()
+for par in AGROBR_USDA_API_KEY=agrobr-usda-api-key NIVON_NASS_API_KEY=nivon-nass-api-key; do
+  if [[ "$(gcloud secrets versions describe latest --secret="${par#*=}" --project="$P" --format='value(state)' 2>/dev/null)" != ENABLED ]]; then
+    echo "AVISO: segredo ${par#*=} sem versão habilitada; não montado"; continue
   fi
+  if [[ "$par" == AGROBR* ]]; then codigo="$(testa_usda)"; else codigo="$(testa_nass)"; fi
+  if [[ "$codigo" == 200 ]]; then SEGREDOS+=("${par}:latest"); echo "CHAVE_OK ${par#*=}"
+  else echo "AVISO: ${par#*=} recusada pela API (HTTP $codigo); não montada"; RECUSADOS+=("${par%%=*}"); fi
 done
 # Sem segredo visível (ausente ou conta de deploy sem leitura): não passa flag e o job
 # mantém os segredos já montados (nunca limpa segredos do job).
 ARG_SEGREDOS=()
-if ((${#SEGREDOS[@]})); then ARG_SEGREDOS=(--set-secrets="$(IFS=,; echo "${SEGREDOS[*]}")"); fi
+if ((${#SEGREDOS[@]})); then ARG_SEGREDOS=(--set-secrets="$(IFS=,; echo "${SEGREDOS[*]}")")
+elif ((${#RECUSADOS[@]})); then  # só tira do job a chave que a própria API acabou de recusar
+  ARG_SEGREDOS=(--remove-secrets="$(IFS=,; echo "${RECUSADOS[*]}")"); fi
 IMAGE="$R-docker.pkg.dev/$P/$REPO/$JOB:$REV"
 gcloud builds submit . --project="$P" --region="$R" \
   --config=infra/google_cloud/cloudbuild.coletor.yaml --substitutions="_IMAGE_URI=$IMAGE"

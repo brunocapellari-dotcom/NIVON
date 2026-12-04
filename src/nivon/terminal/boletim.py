@@ -203,6 +203,8 @@ def montar(d: date, observacoes: list[dict], *, fontes_ok_hoje: set[str], modo: 
                     "entidade": entidade, "varias_entidades": len(grupos) > 1,
                     "valor": _num(atual["valor"]) if atual else None, "unidade": meta["unidade"],
                     "variacao_pct": variacao, "cor": cor(variacao),
+                    "valor_anterior": _num(ult[1]["valor"]) if len(ult) == 2 else None,
+                    "ref_anterior": ult[1]["data_referencia"] if len(ult) == 2 else None,
                     "data_referencia": ref,
                     "natureza": (atual or {}).get("natureza"),
                     "contingencia": contingencia,
