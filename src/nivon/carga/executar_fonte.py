@@ -151,7 +151,8 @@ def main(argv=None) -> int:
         raise PermissionError("gate de escrita das fontes do boletim fechado")
     r = executar(a.fonte, base=a.base, projeto=env.get("NIVON_BQ_PROJECT"),
                  dataset=env.get("NIVON_BQ_DATASET"), bucket=env.get("NIVON_GCS_BUCKET"))
-    print(json.dumps(r, ensure_ascii=False, indent=2, default=str))
+    # uma linha só: no Cloud Logging vira uma entrada (jsonPayload) com fonte, status e falhas juntos
+    print(json.dumps(r, ensure_ascii=False, default=str))
     return 0 if r["status"] in ("OK", "SEM_DADO_NOVO") else 1
 
 
