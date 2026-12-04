@@ -142,3 +142,29 @@ def _json_puro(v):
     if isinstance(v, (list, tuple)):
         return [_json_puro(x) for x in v]
     return v
+
+
+def periodo_historico(env, minimo: date, hoje: date) -> tuple[date, date] | None:
+    """Carga histórica única (treino da IA / médias de anos): NIVON_HISTORICO_DESDE e, opcional,
+    NIVON_HISTORICO_ATE (AAAA-MM-DD ou AAAA-MM). Fora dela: None (coleta diária normal).
+
+    ATE evita sobrescrever dias já coletados ao vivo (identidade serie|entidade|referência)."""
+    env = env or {}
+    desde_txt = env.get("NIVON_HISTORICO_DESDE")
+    if not desde_txt:
+        return None
+
+    def data(txt, nome):
+        txt = str(txt).strip()
+        try:
+            return date.fromisoformat(txt if len(txt) == 10 else txt + "-01")
+        except ValueError as exc:
+            raise ErroFonte(f"{nome} inválido (use AAAA-MM-DD)") from exc
+
+    desde = data(desde_txt, "NIVON_HISTORICO_DESDE")
+    ate = data(env["NIVON_HISTORICO_ATE"], "NIVON_HISTORICO_ATE") if env.get("NIVON_HISTORICO_ATE") else hoje
+    if desde < minimo:
+        raise ErroFonte(f"NIVON_HISTORICO_DESDE antes de {minimo.isoformat()} (início da fonte)")
+    if ate > hoje or ate < desde:
+        raise ErroFonte("NIVON_HISTORICO_ATE fora do intervalo")
+    return desde, ate

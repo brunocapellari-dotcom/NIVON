@@ -120,6 +120,27 @@ Abrir: https://storage.cloud.google.com/nivon-data-raw-2026/boletim/teste/ultimo
 
 Em sábado, domingo ou feriado o job grava de novo a edição do último dia útil, marcada como repetição, com os dados mais recentes. O status de cada geração aparece em `saude_fontes` com `fonte = 'boletim'`. A entrega por e-mail ou mensagem entra quando o canal for escolhido.
 
+## 5c. Carga histórica (uma vez; médias de anos e treino da IA)
+
+O mesmo job `nivon-coletor`, numa execução avulsa com variáveis só daquela execução (o agendamento não muda). Com `NIVON_HISTORICO_DESDE` o coletor ignora o intervalo da fonte e exige a lista de fontes. `NIVON_HISTORICO_ATE` evita regravar dias já coletados ao vivo.
+
+| Fonte | Desde | O que vem |
+|---|---|---|
+| `secex` | 1997 | exportação mensal por produto (t, US$) |
+| `bcb` | 1994 (Selic 1999) | PTAX diária e meta Selic |
+| `clima` | 2015 | chuva acumulada 7/15 dias e umidade do solo por cidade (reanálise ERA5; ~1 min por ano) |
+| `anp` | 2023 | diesel S-10/S-500 semanal por UF (rodar um ano por execução: arquivos grandes) |
+| `usda` | 2000 | Export Sales semanais por safra e WASDE/PSD; exige a chave `AGROBR_USDA_API_KEY`; blocos de ~6 anos |
+
+```bash
+H() { gcloud run jobs execute nivon-coletor --region=southamerica-east1 --wait \
+  --update-env-vars="^@^NIVON_COLETOR_FONTES=$1@NIVON_HISTORICO_DESDE=$2@NIVON_HISTORICO_ATE=$3"; }
+H secex,bcb 2000-01-01 2026-11-30 && H clima 2015-01-01 2026-11-30 && \
+for a in 2023 2024 2025; do H anp $a-01-01 $a-12-31; done && H anp 2026-01-01 2026-10-31
+```
+
+Sem dados históricos públicos utilizáveis (acumulam a partir da coleta diária): IMEA (a API só expõe a última cotação), B3 ajustes (consulta histórica só pelo site, sem arquivo aberto), CEPEA, ANEC (o site novo só tem 2026; o ano anterior no PDF é imagem), line-up dos portos e notícias. ANA: série consistida diária vem da HidroWeb (adaptador próprio, pendente).
+
 ## 6. Opcional: conferir o WIF do GitHub (somente leitura)
 
 ```bash

@@ -15,11 +15,11 @@ Crop Progress: % nacional por estágio e condição das lavouras (OBSERVADO, pes
 from __future__ import annotations
 
 import json
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from urllib.parse import urlencode
 
-from nivon.fontes.base import ErroFonte, Pedido, decimal, obs
+from nivon.fontes.base import ErroFonte, Pedido, decimal, obs, periodo_historico
 
 NOME = "usda"
 DATASET = "USDA_ESR_PSD_CROP_PROGRESS"
@@ -45,6 +45,29 @@ PSD_UNIDADES = {4: "mil ha", 8: "mil t", 26: "t/ha"}
 DEMO_KEY = "DEMO_KEY"  # chave pública do api.data.gov, sem cadastro
 PSD_PAISES_DEMO = ("US", "BR", "AR", "world")  # 6 ESR + 20 PSD < 30 pedidos/h
 NASS_PRODUTOS = {"SOYBEANS": "soja", "CORN": "milho", "WHEAT": "trigo"}
+HISTORICO_MIN = date(2000, 1, 1)
+PAUSA_S = 1
+
+
+def _pedidos_historicos(agora: datetime, hist: tuple[date, date], fas: dict) -> list[Pedido]:
+    """Carga histórica (exige chave própria: DEMO_KEY não comporta): ESR por ano-safra e PSD por
+    safra, de NIVON_HISTORICO_DESDE até a safra corrente. Rodar em blocos de ~6 anos (limite de
+    pedidos por execução)."""
+    out = []
+    for cod, (prod, inicio) in ESR.items():
+        for my in range(hist[0].year, min(hist[1].year, _ano_safra_esr(agora, inicio) - 1) + 1):
+            out.append(Pedido(f"esr_{prod}_{my}", f"{FAS}/esr/exports/commodityCode/{cod}/allCountries/marketYear/{my}",
+                              JSON, cabecalhos=fas, contexto={"tipo": "esr", "produto": prod, "ano_safra": my}))
+    corrente = _anos_psd(agora)[1]
+    for cod, prod in PSD.items():
+        for pais in PSD_PAISES:
+            for ano in range(hist[0].year, min(hist[1].year, corrente - 1) + 1):
+                url = (f"{FAS}/psd/commodity/{cod}/world/year/{ano}" if pais == "world"
+                       else f"{FAS}/psd/commodity/{cod}/country/{pais}/year/{ano}")
+                out.append(Pedido(f"psd_{prod}_{pais}_{ano}", url, JSON, cabecalhos=fas,
+                                  contexto={"tipo": "psd", "produto": prod, "pais": PSD_PAISES[pais],
+                                            "ano_safra": ano, "corrente": False}))
+    return out
 
 
 def _ano_safra_esr(agora: datetime, inicio: int) -> int:
@@ -61,6 +84,11 @@ def pedidos(agora: datetime, env=None) -> list[Pedido]:
     env = env or {}
     demo = not env.get("AGROBR_USDA_API_KEY")
     fas = {"X-Api-Key": DEMO_KEY if demo else env["AGROBR_USDA_API_KEY"]}
+    hist = periodo_historico(env, HISTORICO_MIN, agora.date())
+    if hist:
+        if demo:
+            raise ErroFonte("carga histórica da USDA exige AGROBR_USDA_API_KEY (DEMO_KEY: ~30 pedidos/h)")
+        return _pedidos_historicos(agora, hist, fas)
     out = [Pedido("esr_divulgacoes", f"{FAS}/esr/datareleasedates", JSON, cabecalhos=fas,
                   contexto={"tipo": "esr_datas"})]
     for cod, (prod, inicio) in ESR.items():

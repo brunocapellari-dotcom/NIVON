@@ -13,7 +13,7 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
-from nivon.fontes.base import ErroFonte, Pedido, decimal, obs
+from nivon.fontes.base import ErroFonte, Pedido, decimal, obs, periodo_historico
 
 NOME = "bcb"
 DATASET = "BCB_PTAX_SELIC_BOLETIM"
@@ -24,13 +24,32 @@ JANELA_DIAS = 10
 OLINDA = "https://olinda.bcb.gov.br/olinda/servico/PTAX/versao/v1/odata"
 
 
+PAUSA_S = 1  # carga histórica: dezenas de pedidos ao mesmo provedor
+HISTORICO_MIN = date(1994, 7, 1)  # PTAX em real; SGS 432 desde 1999
+
+
+def _ptax_url(ini: date, fim: date) -> str:
+    return (f"{OLINDA}/CotacaoDolarPeriodo(dataInicial=@dataInicial,dataFinalCotacao=@dataFinalCotacao)"
+            f"?@dataInicial='{ini:%m-%d-%Y}'&@dataFinalCotacao='{fim:%m-%d-%Y}'&$format=json")
+
+
 def pedidos(agora: datetime, env=None) -> list[Pedido]:
     hoje = agora.astimezone(SP).date()
+    hist = periodo_historico(env, HISTORICO_MIN, hoje)
+    if hist:  # carga histórica: PTAX e Selic por ano (SGS limita a janela de séries diárias)
+        out = []
+        for ano in range(hist[0].year, hist[1].year + 1):
+            ini, fim = max(hist[0], date(ano, 1, 1)), min(hist[1], date(ano, 12, 31))
+            out.append(Pedido(f"ptax_{ano}", _ptax_url(ini, fim), ("application/json",), contexto={"tipo": "ptax"}))
+            if ano < 1999:  # SGS 432 começa em 1999
+                continue
+            out.append(Pedido(f"selic_meta_{ano}", "https://api.bcb.gov.br/dados/serie/bcdata.sgs.432/dados?formato="
+                              f"json&dataInicial={ini:%d/%m/%Y}&dataFinal={fim:%d/%m/%Y}", ("application/json",),
+                              contexto={"tipo": "selic"}))
+        return out
     ini = hoje - timedelta(days=JANELA_DIAS)
-    ptax = (f"{OLINDA}/CotacaoDolarPeriodo(dataInicial=@dataInicial,dataFinalCotacao=@dataFinalCotacao)"
-            f"?@dataInicial='{ini:%m-%d-%Y}'&@dataFinalCotacao='{hoje:%m-%d-%Y}'&$format=json")
     selic = "https://api.bcb.gov.br/dados/serie/bcdata.sgs.432/dados/ultimos/20?formato=json"
-    return [Pedido("ptax", ptax, ("application/json",), contexto={"tipo": "ptax"}),
+    return [Pedido("ptax", _ptax_url(ini, hoje), ("application/json",), contexto={"tipo": "ptax"}),
             Pedido("selic_meta", selic, ("application/json",), contexto={"tipo": "selic"})]
 
 

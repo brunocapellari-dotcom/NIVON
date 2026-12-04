@@ -187,6 +187,15 @@ class Main(unittest.TestCase):
         self.assertEqual(self.rodar([], consultar=quebrada), 0)
         self.assertEqual(len(self.registros[0][0]), len(FONTES))
 
+    def test_carga_historica_exige_fontes_e_ignora_intervalo(self):
+        env = {**ENV, "NIVON_HISTORICO_DESDE": "2015-01-01"}
+        with self.assertRaises(SystemExit):
+            self.rodar([], env=env)
+        ultimas = {n: AGORA for n in FONTES}
+        self.assertEqual(self.rodar([], env={**env, "NIVON_COLETOR_FONTES": "secex,bcb"},
+                                    consultar=lambda p: ultimas), 0)
+        self.assertEqual(len(self.registros[0][0]), 2)  # as duas, mesmo coletadas "agora"
+
     def test_forcar_ignora_intervalo(self):
         ultimas = {n: AGORA for n in FONTES}
         self.assertEqual(self.rodar(["--forcar"], consultar=lambda p: ultimas), 0)
