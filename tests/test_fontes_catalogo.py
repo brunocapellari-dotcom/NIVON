@@ -26,7 +26,7 @@ class Catalogo(unittest.TestCase):
             self.assertTrue(config.exibivel(sid, "interno"), sid)
             self.assertFalse(config.exibivel(sid, "externo"), sid)
         for sid in ("imea.paridade_soja_mt", "bcb.ptax_venda", "ana.cota_16030000", "anp.diesel_s10",
-                    "fretes_informados.frete_mercado", "fretes.piso_antt", "conab.progresso_safra", "usda.crop_progress",
+                    "fretes_informados.frete_mercado", "conab.progresso_safra", "usda.crop_progress",
                     "argentina.progresso_ar", "antt.tu_rondonopolis_santos"):
             self.assertTrue(config.exibivel(sid, "externo"), sid)
 

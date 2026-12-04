@@ -66,7 +66,7 @@ O script:
 
 - publica o Cloud Run Job `nivon-boletim` (mesma imagem e mesma SA, 512 MiB, limite de 10 min) e o agendador `nivon-boletim-diario` com `40 9 * * *` UTC, ou seja, **06h40 em Brasília**, todos os dias.
 
-As três primeiras janelas terminam antes do corte das 06h30 do boletim. Cada execução roda apenas as fontes vencidas (intervalo de cada uma em `src/nivon/carga/registro_fontes.py`): ptax, conab, antt_ferrovia e os adaptadores do boletim (mercado, b3, noticias, clima, portos, secex, anp, deral, usda, bcb, cepea, imea, conab_boletim, antt_boletim, fretes, argentina, brent_eia, anec, noticias_agricolas e ana_telemetria).
+As três primeiras janelas terminam antes do corte das 06h30 do boletim. Cada execução roda apenas as fontes vencidas (intervalo de cada uma em `src/nivon/carga/registro_fontes.py`): ptax, conab, antt_ferrovia e os adaptadores do boletim (mercado, b3, noticias, clima, portos, secex, anp, usda, bcb, cepea, imea, conab_boletim, antt_boletim, argentina, brent_eia, anec, noticias_agricolas e ana_telemetria).
 
 ## 5. Primeira execução e verificação
 

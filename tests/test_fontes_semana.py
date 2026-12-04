@@ -1,11 +1,11 @@
-"""USDA (ESR, PSD, NASS), clima Open-Meteo, DERAL e remoção de chave da URL (dados artificiais)."""
+"""USDA (ESR, PSD, NASS), clima Open-Meteo e remoção de chave da URL (dados artificiais)."""
 import json
 import unittest
 from datetime import datetime, timezone
 
 from nivon.carga.executar_fonte import ADAPTADORES, coletar, url_publica
 from nivon.fontes import clima_open_meteo as clima
-from nivon.fontes import deral, usda
+from nivon.fontes import usda
 from nivon.fontes.base import ErroFonte
 
 AGORA = datetime(2026, 12, 3, 9, 0, tzinfo=timezone.utc)
@@ -110,38 +110,6 @@ class Clima(unittest.TestCase):
         self.assertIsNone(r["clima.chuva_7d|sinop|2026-12-03"]["valor"])
         with self.assertRaises(ErroFonte):
             clima.normalizar(self.P, json.dumps(resposta_clima(chuva)[:3]).encode(), AGORA)
-
-
-GRADE = [
-    ["", "SITUAÇÃO DAS LAVOURAS"],
-    ["SAFRAS", "Área (%)", "", "", "Condição* (%)", "", "", "", "Fase* (%)"],
-    ["", "Plantada", "Colhida", "", "Ruim", "Média", "Boa", "", "Germinação", "Des. Vegetativo", "Floração"],
-    ["SAFRA 2026/27", "", ""],
-    ["Batata (1ª safra)", 100.0, 11.0, "", 2.0, 31.0, 67.0, "", 2.0, 26.0, "-"],
-    ["Soja (1ª safra)", 98.0, "-", "", 1.0, 15.0, 84.0, "", 4.0, 54.0, 29.0],
-    ["Trigo", 100.0, 80.0, "", 5.0, 20.0, 75.0, "", "-", "-", "-"],
-    ["Fonte: SEAB / DERAL", "", "", "", "", "", "", "", "", " Referente a", 46356.0],
-    ["", "", "", "", "", "", "", "", "", "", "semana 49"],
-]
-
-
-class Deral(unittest.TestCase):
-    def test_grade(self):
-        r = por_id(deral.ler_grade(GRADE, AGORA))
-        self.assertEqual(r["deral.plantada|pr|soja_1|2026-11-30"]["valor"], "98.0")
-        self.assertIsNone(r["deral.colhida|pr|soja_1|2026-11-30"]["valor"])
-        self.assertEqual(r["deral.cond_boa|pr|trigo|2026-11-30"]["valor"], "75.0")
-        self.assertEqual(r["deral.plantada|pr|soja_1|2026-11-30"]["campos"]["safra"], "2026/27")
-        self.assertEqual(r["deral.plantada|pr|soja_1|2026-11-30"]["campos"]["semana"], 49)
-        self.assertFalse(any("batata" in k for k in r))
-
-    def test_sem_data_ou_percentual_absurdo(self):
-        with self.assertRaises(ErroFonte):
-            deral.ler_grade(GRADE[:-2], AGORA)
-        ruim = [list(l) for l in GRADE]
-        ruim[5][1] = 180.0
-        with self.assertRaises(ErroFonte):
-            deral.ler_grade(ruim, AGORA)
 
 
 class ChaveNuncaNoRaw(unittest.TestCase):

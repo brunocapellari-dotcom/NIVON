@@ -1,5 +1,5 @@
 """Cobertura do boletim (toda série ativa tem coletor) e adaptadores BCB, CEPEA, IMEA, Conab,
-ANTT ferrovia, fretes e Argentina/MAGyP. Dados artificiais, nunca cópia de dado real."""
+ANTT ferrovia e Argentina/MAGyP. Dados artificiais, nunca cópia de dado real."""
 import importlib
 import json
 import unittest
@@ -8,9 +8,9 @@ from datetime import date, datetime, timezone
 
 from nivon.carga import executar_fonte as ex
 from nivon.carga.registro_fontes import FONTES
-from nivon.fontes import antt_ferrovia, argentina, bcb, brent_eia, cepea, conab, fretes, imea
+from nivon.fontes import antt_ferrovia, argentina, bcb, brent_eia, cepea, conab, imea
 from nivon.fontes.base import ErroFonte, Pedido
-from nivon.nucleo import config, referencias
+from nivon.nucleo import config
 
 AGORA = datetime(2026, 12, 3, 12, 0, tzinfo=timezone.utc)
 # coletores legados (fora de nivon.fontes) que gravam séries do catálogo
@@ -54,6 +54,12 @@ class Cobertura(unittest.TestCase):
     def test_coletores_do_catalogo_existem_no_job(self):
         usados = {c for f in self.d["fontes"].values() for c in f["coletor"] or []}
         self.assertEqual(usados, set(FONTES))
+
+    def test_fretes_e_deral_descontinuados(self):  # Bruno, 04/12/2026: sem uso no boletim
+        for n in ("fretes", "deral"):
+            self.assertNotIn(n, self.d["fontes"])
+            self.assertNotIn(n, FONTES)
+            self.assertNotIn(n, ex.ADAPTADORES)
 
     def test_rodovias_retirado(self):
         self.assertNotIn("rodovias", self.d["fontes"])
@@ -305,97 +311,6 @@ class AnttFerrovia(unittest.TestCase):
         ps = antt_ferrovia.seguintes(antt_ferrovia.pedidos(AGORA)[0],
                                      json.dumps({"success": True, "result": {"resources": res}}).encode(), AGORA)
         self.assertEqual([p.contexto["ano"] for p in ps], [2025, 2026])
-
-
-class Fretes(unittest.TestCase):
-    ref = referencias.fretes()
-
-    def test_portaria_confere_coeficientes(self):
-        texto = " ".join(f"{v['ccd_rs_km']:.4f} {v['cc_rs']:.2f}".replace(".", ",")
-                         for v in self.ref["veiculos_antt"].values())
-        fretes.conferir_portaria(f"<p>{texto}</p>", self.ref)
-        with self.assertRaises(ErroFonte):
-            fretes.conferir_portaria("<p>tabela nova</p>", self.ref)
-
-    def test_piso_por_rota_e_pedagio_ausente_vira_none(self):
-        r = por_id(fretes.calcular(self.ref, AGORA))
-        vig = self.ref["piso_antt"]["vigencia_desde"]
-        k = f"fretes.piso_antt|sorriso_santos|rodotrem_9_eixos|graneleiro|{vig}"
-        esperado = referencias.piso_antt_rs_t("sorriso_santos", "rodotrem_9_eixos", "graneleiro", self.ref)
-        self.assertEqual(r[k]["valor"], str(esperado))
-        self.assertEqual(len(r), 6 * 3 * 2 * 2)
-        if self.ref["rotas"]["sorriso_santos"]["pedagio_rs_eixo"] is None:
-            self.assertIsNone(r[k.replace("piso_antt", "pedagio_t")]["valor"])
-
-
-def tabela_antt(rotulos, valores_6_eixos, primeira_vazia=False):
-    pre = "<td></td>" if primeira_vazia else ""
-    cab = "".join(f"<th>{r}</th>" for r in rotulos)
-    v = "".join(f"<td>{x}</td>" for x in valores_6_eixos)
-    return (f"<table><tr>{pre}<th>Categoria</th><th>Tipo</th><th>Eixos</th><th>Rodagem</th><th>Multiplicador</th>"
-            f"<th>Valores</th></tr><tr>{cab}</tr>"
-            f"<tr>{pre}<td>1</td><td>Automóvel</td><td>2</td><td>Simples</td><td>1,0</td>{v}</tr>"
-            f"<tr>{pre}<td>8</td><td>Caminhão com reboque</td><td>6</td><td>Dupla</td><td>6,0</td>{v}</tr></table>")
-
-
-class Pedagio(unittest.TestCase):
-    ref = referencias.fretes()
-
-    def test_tarifa_por_eixo_nos_tres_formatos_da_antt(self):
-        self.assertEqual(fretes.ler_tarifas(tabela_antt(["Praça 1", "Praça 2"], ["39,60", "45,00"]), "x"),
-                         {1: Decimal("6.6000"), 2: Decimal("7.5000")})
-        t = fretes.ler_tarifas(tabela_antt(["P1", "P2", "P3"], ["64,80", "64,80", "470,40"]), "via-brasil")
-        self.assertEqual(t[3], Decimal("78.4000"))  # Trairão: tarifa só de caminhão
-        faixa = fretes.ler_tarifas(tabela_antt(["P1 a P7"], ["41,40"], primeira_vazia=True), "ecovias-do-cerrado")
-        self.assertEqual(sorted(faixa), list(range(1, 8)))
-        self.assertEqual(faixa[2], Decimal("6.9000"))
-        self.assertEqual(fretes.ler_tarifas(tabela_antt(["P1", "P2"], ["60,00", "-"]), "x"), {1: Decimal("10.0000")})
-
-    def test_layout_divergente_falha(self):
-        with self.assertRaises(ErroFonte):
-            fretes.ler_tarifas(tabela_antt(["P1", "P2"], ["60,00"]), "x")
-        with self.assertRaises(ErroFonte):
-            fretes.ler_tarifas("<table><tr><td>sem linha de 6 eixos</td></tr></table>", "x")
-
-    def test_aba_da_antt_vira_pedido_seguinte(self):
-        base = "https://www.gov.br/antt/pt-br/assuntos/rodovias/concessionarias/lista-de-concessoes/pr-vias/tarifas-de-pedagio"
-        p = Pedido("tarifa_pr-vias", base, ("text/html",), contexto={"tipo": "tarifa", "concessao": "pr-vias"})
-        html = f'<div data-url="{base}/tarifas-de-pedagio"></div><div data-url="{base}/revisoes-e-reajustes"></div>'
-        seg = fretes.seguintes(p, html.encode(), AGORA)
-        self.assertEqual([x.url for x in seg], [f"{base}/tarifas-de-pedagio"])
-        self.assertEqual(fretes.normalizar(p, html.encode(), AGORA), [])
-        self.assertEqual(fretes.seguintes(p, tabela_antt(["P1"], ["60,00"]).encode(), AGORA), [])
-
-    def test_praca_desativada_na_base_sem_parar_falha(self):
-        ids = [x["id_sem_parar"] for r in self.ref["rotas"].values() for x in r["pedagio"]["pracas"]]
-        ativo = "id_praca,situacao\n" + "".join(f"{i},ativa\n" for i in ids)
-        fretes.conferir_pracas(ativo.encode(), self.ref)
-        with self.assertRaises(ErroFonte):
-            fretes.conferir_pracas(ativo.replace(f"{ids[0]},ativa", f"{ids[0]},encerrada").encode(), self.ref)
-
-    def test_soma_por_rota_e_nunca_parcial(self):
-        tarifas = {c: {n: Decimal(1) for n in range(1, 10)} for c in self.ref["pedagio"]["concessoes"]}
-        r = fretes.pedagio_por_rota(self.ref, tarifas, AGORA)
-        n_rond = len(self.ref["rotas"]["sorriso_rondonopolis"]["pedagio"]["pracas"])
-        self.assertEqual(r["sorriso_rondonopolis"]["valor"], Decimal(n_rond))
-        self.assertIsNone(r["sorriso_santos"]["valor"])          # praças SP sem tarifa automática
-        self.assertTrue(r["sorriso_santos"]["faltando"])
-        self.assertIsNone(r["sapezal_porto_velho"]["valor"])     # sem praça mapeada: None, nunca 0
-        sem = fretes.pedagio_por_rota(self.ref, {}, AGORA)
-        self.assertIsNone(sem["sorriso_rondonopolis"]["valor"])
-
-    def test_consolidar_exige_portaria_e_base_conferida(self):
-        tar = [{"_fretes": "tarifa", "concessao": c, "tarifas": {n: Decimal(2) for n in range(1, 10)}}
-               for c in self.ref["pedagio"]["concessoes"]]
-        self.assertEqual(fretes.consolidar(tar, AGORA), [])
-        r = por_id(fretes.consolidar([{"_fretes": "portaria"}, {"_fretes": "sem_parar"}] + tar, AGORA))
-        vig = self.ref["piso_antt"]["vigencia_desde"]
-        x = r[f"fretes.pedagio_t|sorriso_rondonopolis|rodotrem_9_eixos|graneleiro|{vig}"]
-        n = len(self.ref["rotas"]["sorriso_rondonopolis"]["pedagio"]["pracas"])
-        cap = self.ref["veiculos_antt"]["rodotrem_9_eixos"]["capacidade_liquida_t"]["graneleiro"]
-        self.assertEqual(Decimal(x["valor"]), (Decimal(2 * n) * 9 / Decimal(str(cap))).quantize(Decimal("0.01")))
-        sem_base = por_id(fretes.consolidar([{"_fretes": "portaria"}] + tar, AGORA))
-        self.assertIsNone(sem_base[f"fretes.pedagio_t|sorriso_rondonopolis|rodotrem_9_eixos|graneleiro|{vig}"]["valor"])
 
 
 PAG_AR = """AVANCE DE LA SIEMBRA DE SOJA                                   26
