@@ -1,4 +1,4 @@
-"""Notícias RSS: Top 8 do dia com sentimento (-1/0/+1) e tags. Só título + link (direito de uso).
+"""Notícias RSS (Canal Rural, Globo Rural, Agência Brasil e Safras & Mercado por produto): Top 8 do dia com sentimento (-1/0/+1) e tags. Só título + link (direito de uso).
 
 Feeds que bloqueiam coletores (403) não são usados nem contornados.
 Sentimento e tags são regras léxicas determinísticas -> natureza INFERIDO.
@@ -27,6 +27,12 @@ FEEDS = {
     "globo_rural": "https://globorural.globo.com/rss/globorural/",
     "agencia_brasil_economia": "https://agenciabrasil.ebc.com.br/rss/economia/feed.xml",
 }
+# Safras & Mercado: feed oficial (WordPress) por produto. O produto do feed vira tag da notícia; os 7 feeds
+# contam como um só veículo no limite de 3 por veículo do Top 8.
+SAFRAS = {"milho": "milho", "soja": "soja", "fertilizantes": "insumos", "clima": "clima",
+          "acucar-e-etanol": "acucar_etanol", "algodao": "algodao", "trigo": "trigo"}
+FEEDS.update({f"safras_{k.replace('-', '_')}": f"https://safras.com.br/commodity/{k}/feed/" for k in SAFRAS})
+TAG_DO_FEED = {f"safras_{k.replace('-', '_')}": v for k, v in SAFRAS.items()}
 HOSTS = frozenset(urlsplit(u).hostname for u in FEEDS.values())
 SERIES = frozenset({"noticias.manchetes"})
 MIME = ("application/rss+xml", "application/xml", "text/xml", "application/atom+xml")
@@ -43,8 +49,9 @@ TAGS = {
     "mercado": ("preco*", "cotac*", "chicago", "dolar", "export*", "import*", "china", "premio*"),
     "safra": ("safra*", "plantio", "colheita*", "conab", "usda", "produtividade", "lavoura*"),
     "politica": ("tarifa*", "imposto*", "juros", "selic"),
+    "insumos": ("fertilizant*", "adubo*", "potassio", "ureia", "fosfat*", "defensivo*"),
 }
-NUCLEO = {"soja", "milho", "algodao", "cafe", "acucar_etanol", "trigo", "logistica", "clima", "safra"}
+NUCLEO = {"soja", "milho", "algodao", "cafe", "acucar_etanol", "trigo", "logistica", "clima", "safra", "insumos"}
 POSITIVO = ("alta", "altas", "sobe", "sobem", "subiu", "avanc*", "recorde*", "valoriz*", "ganho*", "cresce*",
             "aument*", "melhora*", "recupera*", "supera*", "acordo", "libera*", "regulariza*")
 NEGATIVO = ("queda*", "cai", "caem", "caiu", "recua*", "recuo", "perda*", "perde*", "seca", "quebra*", "atraso*",
@@ -77,8 +84,8 @@ def sentimento(titulo: str) -> int:
     return (pos > neg) - (neg > pos)
 
 
-def relevancia(titulo: str) -> int:
-    tg = tags(titulo)
+def relevancia(titulo: str, tg: list[str] | None = None) -> int:
+    tg = tags(titulo) if tg is None else tg
     if not NUCLEO & set(tg):
         return 0  # sem tema agro/logístico central: não entra no Top 8
     peso = {"soja": 3, "milho": 3, "logistica": 3, "safra": 2, "clima": 2, "mercado": 2, "algodao": 2}
@@ -113,12 +120,14 @@ def normalizar(pedido: Pedido, raw: bytes, agora: datetime) -> list[dict]:
         if not agora - JANELA <= quando <= agora + timedelta(minutes=5):
             continue
         sent, tg = sentimento(titulo), tags(titulo)
+        if pedido.chave in TAG_DO_FEED:
+            tg = sorted(set(tg) | {TAG_DO_FEED[pedido.chave]})
         chave = hashlib.sha256(link.encode()).hexdigest()[:16]
         regs.append(obs(fonte="noticias", serie="noticias.item", entidade=chave,
                         referencia=quando.astimezone(SP).date(), valor=sent, unidade="sentimento",
                         natureza="INFERIDO", publicacao=quando.astimezone(timezone.utc),
                         extra={"titulo": titulo, "link": link, "veiculo": pedido.chave, "tags": tg,
-                               "relevancia": relevancia(titulo), "metodo": "lexico_v1",
+                               "relevancia": relevancia(titulo, tg), "metodo": "lexico_v1",
                                "conteudo": "UNTRUSTED_EXTERNAL", "data_coleta": agora.isoformat()}))
     return regs
 
@@ -133,11 +142,12 @@ def consolidar(registros: list[dict], agora: datetime) -> list[dict]:
         t = _norm(c["titulo"]).strip()
         if c["entidade"] in vistos or t in titulos or c["relevancia"] == 0:
             continue
-        if por_veiculo.get(c["veiculo"], 0) >= 3:
+        veiculo = "safras" if c["veiculo"].startswith("safras_") else c["veiculo"]
+        if por_veiculo.get(veiculo, 0) >= 3:
             continue
         vistos.add(c["entidade"])
         titulos.add(t)
-        por_veiculo[c["veiculo"]] = por_veiculo.get(c["veiculo"], 0) + 1
+        por_veiculo[veiculo] = por_veiculo.get(veiculo, 0) + 1
         top.append(r)
         if len(top) == TOP:
             break

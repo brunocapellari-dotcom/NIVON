@@ -64,5 +64,23 @@ class Noticias(unittest.TestCase):
         self.assertEqual(len({r["campos"]["titulo"].lower() for r in top}), 6)
 
 
+    def test_safras_tag_do_produto_e_um_veiculo_so(self):
+        self.assertEqual(len([k for k in n.FEEDS if k.startswith("safras_")]), 7)
+        self.assertIn("safras.com.br", n.HOSTS)
+        # título sem palavra de tema: o produto do feed garante a tag e a relevância
+        f = Pedido("safras_fertilizantes", n.FEEDS["safras_fertilizantes"], n.MIME)
+        r = n.normalizar(f, rss([("Line-up aponta importação de 8,7 mi de t em novembro",
+                                  "https://safras.com.br/x", AGORA)]), AGORA)[0]
+        self.assertIn("insumos", r["campos"]["tags"])
+        self.assertGreater(r["campos"]["relevancia"], 0)
+        regs = []
+        for i, k in enumerate(("safras_milho", "safras_soja", "safras_trigo", "safras_algodao", "safras_clima")):
+            p = Pedido(k, n.FEEDS[k], n.MIME)
+            regs += n.normalizar(p, rss([(f"Mercado de soja notícia {i}", f"https://safras.com.br/{i}",
+                                          AGORA - timedelta(minutes=i))]), AGORA)
+        top = [r for r in n.consolidar(regs, AGORA) if r["campos"]["serie"] == "noticias.manchetes"]
+        self.assertEqual(len(top), 3)  # 5 feeds da Safras = 1 veículo, no máximo 3 no Top 8
+
+
 if __name__ == "__main__":
     unittest.main()
