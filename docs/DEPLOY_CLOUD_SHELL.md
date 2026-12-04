@@ -96,9 +96,10 @@ Uma execução `OK` **não** prova que o dado está fresco. O frescor de cada s�
 
 ## 5b. Ver o boletim
 
-O job grava no bucket privado (nada público):
-- `gs://nivon-data-raw-2026/boletim/AAAA-MM-DD.html` e `.txt`;
-- `gs://nivon-data-raw-2026/boletim/ultimo.html`, sempre a edição mais recente.
+O job grava no bucket privado (nada público) **um relatório por módulo do dia** (Mercado e notícias, Rios, Clima, Portos, Fretes, Safra...):
+- `gs://nivon-data-raw-2026/boletim/ultimo.html`: índice da edição mais recente, com o link de cada relatório;
+- `gs://nivon-data-raw-2026/boletim/<relatorio>.html` (ex.: `mercado.html`, `hidrologia.html`): a versão mais recente de cada relatório;
+- `gs://nivon-data-raw-2026/boletim/AAAA-MM-DD/<relatorio>.html`, o índice `AAAA-MM-DD.html` e o texto `AAAA-MM-DD.txt`: histórico.
 
 No navegador, logado com a conta dona do projeto: https://storage.cloud.google.com/nivon-data-raw-2026/boletim/ultimo.html
 

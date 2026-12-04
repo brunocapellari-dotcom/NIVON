@@ -1,8 +1,11 @@
 """Cloud Run Job `nivon-boletim`: monta a edição do dia e grava HTML/texto privados no GCS.
 
 Lê `nivon_observacoes` (BigQuery) e a saúde das fontes, chama o montador puro
-(`nivon.terminal.boletim`) e grava `gs://<bucket>/boletim/AAAA-MM-DD.{html,txt}`
-mais `boletim/ultimo.html`. Nada é público: o objeto herda o IAM privado do bucket.
+(`nivon.terminal.boletim`) e grava **um relatório por módulo do dia** (Mercado com notícias,
+Rios, Clima, Portos...) em `gs://<bucket>/boletim/AAAA-MM-DD/<relatorio>.html` e na cópia
+fixa `boletim/<relatorio>.html`, mais o índice `boletim/ultimo.html` (e `AAAA-MM-DD.html`) com
+o link de cada relatório e o texto `AAAA-MM-DD.txt`. Nada é público: o objeto herda o IAM
+privado do bucket; os links usam storage.cloud.google.com (exige login do dono).
 Entrega por e-mail/mensagem fica para quando o canal for escolhido.
 
 Fim de semana/feriado: gera de novo a edição do último dia útil (marcada), para
@@ -29,6 +32,10 @@ SP = ZoneInfo("America/Sao_Paulo")
 JANELA_DIAS = 400  # séries mensais (Conab, Secex, ANTT) precisam de ~1 ano para variação
 LIMITE_BYTES = 500_000_000
 PREFIXO = "boletim"
+URL_GCS = "https://storage.cloud.google.com"
+# Resumo de Mercado da especificação = cotações + notícias, num relatório só.
+RELATORIO_DO_MODULO = {"resumo_mercado": "mercado", "noticias": "mercado"}
+NOME_RELATORIO = {"mercado": "Mercado e notícias"}
 _MODULOS = {
     "resumo_mercado": "Mercado", "noticias": "Notícias", "hidrologia": "Rios (ANA)", "clima": "Clima MT",
     "portos": "Portos (line-up)", "exportacao": "Exportação", "combustiveis": "Combustíveis",
@@ -229,14 +236,59 @@ def _data_longa(d: date) -> str:
     return f"{_SEMANA[d.weekday()]}, {d.day} de {_MESES_LONGOS[d.month - 1]} de {d.year}"
 
 
-def render_html(itens: list[dict], d: date, *, repeticao: bool, gerado_em: datetime) -> str:
+def relatorios(itens: list[dict]) -> list[tuple[str, str, list[dict]]]:
+    """[(slug, nome, itens)] na ordem da grade: um relatório por módulo; cotações + notícias juntas."""
+    out: dict[str, tuple[str, list[dict]]] = {}
+    for i in itens:
+        slug = RELATORIO_DO_MODULO.get(i["modulo"], i["modulo"])
+        nome = NOME_RELATORIO.get(slug) or _MODULOS.get(i["modulo"], i["modulo"])
+        out.setdefault(slug, (nome, []))[1].append(i)
+    return [(slug, nome, lista) for slug, (nome, lista) in out.items()]
+
+
+def _url(bucket: str, nome: str) -> str:
+    return f"{URL_GCS}/{bucket}/{PREFIXO}/{nome}"
+
+
+def _abertura(titulo: str, d: date, e, subtitulo: str) -> list[str]:
+    return ["<!doctype html><html lang='pt-BR'><head><meta charset='utf-8'>",
+            "<meta name='viewport' content='width=device-width,initial-scale=1'>",
+            f"<title>{e(titulo)}</title><style>{_CSS}</style></head><body><div class='pg'>",
+            f"<header><h1>{subtitulo}</h1>",
+            f"<div class='sub'>📅 <b>{e(_data_longa(d))}</b> · Boletim NIVON · uso interno</div></header>"]
+
+
+def render_indice(rels: list[tuple[str, str, list[dict]]], d: date, *, bucket: str, repeticao: bool,
+                  gerado_em: datetime) -> str:
+    """Índice da edição: um cartão por relatório, com link e contagem de itens sem dado."""
+    e = html.escape
+    partes = _abertura(f"Boletim NIVON — {d:%d/%m/%Y}", d, e, "Relatórios do dia <span>NIVON</span>")
+    if repeticao:
+        partes.append(f"<p class='aviso'>Sem edição hoje (fim de semana/feriado). Relatórios de {d:%d/%m}.</p>")
+    partes.append("<section class='cartao'><ul class='nt-lista'>")
+    for slug, nome, lista in rels:
+        com = sum(1 for i in lista if i["valor"] is not None or (i.get("detalhe") or {}).get("titulo"))
+        icone = "📈" if slug == "mercado" else _ICONES.get(slug, "📌")
+        link = e(_url(bucket, f"{slug}.html"), quote=True)
+        partes.append(f"<li><a href='{link}'>{icone} {e(nome)}</a>"
+                      f"<small>{com} de {len(lista)} itens com dado</small></li>")
+    if not rels:
+        partes.append("<li><small>Nenhum relatório programado para esta data.</small></li>")
+    partes.append("</ul></section>")
+    partes.append(f"<footer>Gerado em {gerado_em.astimezone(SP):%d/%m/%Y %H:%M} (Brasília). "
+                  "Uso interno — não distribuir.</footer></div></body></html>")
+    return "\n".join(partes)
+
+
+def render_html(itens: list[dict], d: date, *, repeticao: bool, gerado_em: datetime,
+                relatorio: str | None = None, indice_url: str | None = None) -> str:
     e = html.escape  # todo texto vindo de fonte é UNTRUSTED_EXTERNAL
-    titulo = f"Boletim NIVON — {d:%d/%m/%Y}"
-    partes = ["<!doctype html><html lang='pt-BR'><head><meta charset='utf-8'>",
-              "<meta name='viewport' content='width=device-width,initial-scale=1'>",
-              f"<title>{e(titulo)}</title><style>{_CSS}</style></head><body><div class='pg'>",
-              "<header><h1>Resumo estratégico <span>do agronegócio</span></h1>",
-              f"<div class='sub'>📅 <b>{e(_data_longa(d))}</b> · Boletim NIVON · uso interno</div></header>"]
+    titulo = f"{relatorio} — {d:%d/%m/%Y}" if relatorio else f"Boletim NIVON — {d:%d/%m/%Y}"
+    cab = (f"{e(relatorio)} <span>NIVON</span>" if relatorio
+           else "Resumo estratégico <span>do agronegócio</span>")
+    partes = _abertura(titulo, d, e, cab)
+    if indice_url:
+        partes.append(f"<p class='sub'><a href='{e(indice_url, quote=True)}'>← Todos os relatórios do dia</a></p>")
     if repeticao:
         partes.append(f"<p class='aviso'>Sem edição hoje (fim de semana/feriado). Abaixo, a edição de "
                       f"{d:%d/%m} com os dados mais recentes coletados.</p>")
@@ -260,7 +312,7 @@ def render_html(itens: list[dict], d: date, *, repeticao: bool, gerado_em: datet
 
     noticias = por_modulo.pop("noticias", [])
     if noticias:
-        partes.append("<div class='faixa'>📰 Notícias das últimas 24h</div><section class='cartao'><ul class='nt-lista'>")
+        partes.append("<div class='faixa'>📰 Notícias relevantes</div><section class='cartao'><ul class='nt-lista'>")
         for i in noticias:
             det = i.get("detalhe") or {}
             if not det.get("titulo"):
@@ -345,15 +397,23 @@ def main(argv=None, *, env=None, consultar=consultar_observacoes, ultimas=ultima
             frescas = set()
         itens = boletim.montar(d, obs, fontes_ok_hoje=frescas, dados=dados)
         com_valor = sum(1 for i in itens if i["valor"] is not None)
-        html_txt = render_html(itens, d, repeticao=repeticao, gerado_em=t0)
+        rels = relatorios(itens)
+        H = "text/html; charset=utf-8"
+        indice = render_indice(rels, d, bucket=bucket, repeticao=repeticao, gerado_em=t0)
         txt = (f"Boletim NIVON {d:%d/%m/%Y}" + (" (repetição: fim de semana/feriado)" if repeticao else "")
                + "\n" + boletim.texto(itens))
-        arquivos = {f"{PREFIXO}/{d.isoformat()}.html": (html_txt, "text/html; charset=utf-8"),
+        arquivos = {f"{PREFIXO}/{d.isoformat()}.html": (indice, H),
                     f"{PREFIXO}/{d.isoformat()}.txt": (txt, "text/plain; charset=utf-8"),
-                    f"{PREFIXO}/ultimo.html": (html_txt, "text/html; charset=utf-8")}
+                    f"{PREFIXO}/ultimo.html": (indice, H)}
+        for slug, nome, lista in rels:
+            pagina = render_html(lista, d, repeticao=repeticao, gerado_em=t0, relatorio=nome,
+                                 indice_url=_url(bucket, "ultimo.html"))
+            arquivos[f"{PREFIXO}/{d.isoformat()}/{slug}.html"] = (pagina, H)
+            arquivos[f"{PREFIXO}/{slug}.html"] = (pagina, H)
         gravados = gravar(bucket, arquivos)
         resumo = {"edicao": d.isoformat(), "repeticao": repeticao, "itens": len(itens), "com_valor": com_valor,
-                  "contingencia": sum(1 for i in itens if i["contingencia"]), "observacoes": len(obs)}
+                  "contingencia": sum(1 for i in itens if i["contingencia"]), "observacoes": len(obs),
+                  "relatorios": [slug for slug, _, _ in rels]}
         # Edição de dia útil sem nenhum valor é falha (fica visível em saude_fontes), mas o arquivo é gravado.
         if com_valor or not itens:
             status, codigo = "OK", 0

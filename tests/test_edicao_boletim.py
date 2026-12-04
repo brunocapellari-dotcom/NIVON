@@ -50,22 +50,31 @@ class Gerar(unittest.TestCase):
                  link="javascript:alert(1)", veiculo="Teste")]
         cod, arq, saude = self.rodar(obs)
         self.assertEqual(cod, 0)
-        html = arq["boletim/2026-12-07.html"][0]
+        indice = arq["boletim/2026-12-07.html"][0]
+        self.assertEqual(arq["boletim/ultimo.html"][0], indice)
+        # um relatório por módulo: mercado (cotações + notícias) separado do clima, com link no índice
+        self.assertIn("https://storage.cloud.google.com/bucket-teste/boletim/mercado.html", indice)
+        self.assertIn("https://storage.cloud.google.com/bucket-teste/boletim/clima.html", indice)
+        self.assertEqual(arq["boletim/mercado.html"][0], arq["boletim/2026-12-07/mercado.html"][0])
+        html = arq["boletim/mercado.html"][0]
+        clima = arq["boletim/clima.html"][0]
+        self.assertNotIn("Sinop", html)  # clima fica no relatório próprio
+        self.assertIn("Todos os relatórios do dia", html)
         self.assertIn("Soja jan/27<", html)  # contrato pelo vencimento; entidade única não polui o rótulo
         self.assertIn("R$ 5,6782", html)
         self.assertIn("Cotações — fechamento 07/12", html)
         self.assertIn("1.060,75 ¢/bu", html)
         self.assertIn("+1,00%", html)
-        self.assertIn("Sorriso", html)
-        self.assertIn("Sinop", html)
+        self.assertIn("Sorriso", clima)
+        self.assertIn("Sinop", clima)
         self.assertNotIn("<script>", html)
         self.assertNotIn("javascript:", html)
-        self.assertEqual(arq["boletim/ultimo.html"][0], html)
         self.assertIn("boletim/2026-12-07.txt", arq)
         self.assertEqual(saude[0]["fonte"], "boletim")
         self.assertEqual(saude[0]["status"], "OK")
         # cepea sem coleta fresca: sai como contingência, nunca como dado do dia
         self.assertIn("sem dado", html)
+        self.assertIn("boletim/hidrologia.html", arq)
 
     def test_dia_util_sem_nenhum_valor_falha_mas_grava(self):
         cod, arq, saude = self.rodar([])
