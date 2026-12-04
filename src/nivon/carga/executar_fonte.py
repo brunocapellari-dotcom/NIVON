@@ -40,6 +40,7 @@ ADAPTADORES = {
     "argentina": "nivon.fontes.argentina",
     "brent_eia": "nivon.fontes.brent_eia",
     "enso": "nivon.fontes.enso_noaa",
+    "antt_mdfe": "nivon.fontes.antt_mdfe",
     "cftc": "nivon.fontes.cftc_cot",
     "anec": "nivon.fontes.anec",
     "noticias_agricolas": "nivon.fontes.noticias_agricolas",

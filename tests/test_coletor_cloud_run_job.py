@@ -30,7 +30,7 @@ class Runner:
         return subprocess.CompletedProcess(cmd, 0)
 
 
-BOLETIM = ("mercado", "b3", "noticias", "clima", "portos", "secex", "anp", "usda", "bcb", "cepea", "imea", "conab_boletim", "antt_boletim", "argentina", "brent_eia", "enso", "cftc", "anec", "noticias_agricolas", "ana_telemetria")
+BOLETIM = ("mercado", "b3", "noticias", "clima", "portos", "secex", "anp", "usda", "bcb", "cepea", "imea", "conab_boletim", "antt_boletim", "argentina", "brent_eia", "enso", "cftc", "antt_mdfe", "anec", "noticias_agricolas", "ana_telemetria")
 
 
 class Fontes(unittest.TestCase):
@@ -209,7 +209,7 @@ class Vencimento(unittest.TestCase):
                           "conab": timedelta(hours=24), "antt_ferrovia": timedelta(days=7),
                           "ana_telemetria": timedelta(hours=6), "bcb": timedelta(hours=6),
                           "conab_boletim": timedelta(hours=24), "antt_boletim": timedelta(days=7),
-                          "argentina": timedelta(hours=24), "brent_eia": timedelta(hours=24), "enso": timedelta(hours=24), "cftc": timedelta(hours=24), "anec": timedelta(hours=24), "noticias_agricolas": timedelta(hours=1),
+                          "argentina": timedelta(hours=24), "brent_eia": timedelta(hours=24), "enso": timedelta(hours=24), "cftc": timedelta(hours=24), "antt_mdfe": timedelta(hours=24), "anec": timedelta(hours=24), "noticias_agricolas": timedelta(hours=1),
                           "mercado": timedelta(hours=5), "b3": timedelta(hours=5), "noticias": timedelta(hours=1),
                           "clima": timedelta(hours=12), "portos": timedelta(hours=12),
                           "secex": timedelta(hours=24), "anp": timedelta(hours=24),

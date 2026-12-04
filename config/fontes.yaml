@@ -791,20 +791,32 @@
       "nota": "antt_boletim soma por mês o CSV Produção Origem Destino (dados.antt.gov.br): exportação Rondonópolis→Baixada Santista (soja, milho, farelo, açúcar) e importação Baixada→Rondonópolis (fertilizantes) e Replan→Rondonópolis (diesel). 04/12/2026: TU mensal de grãos/açúcar por terminal de origem (Rondonópolis, Alto Araguaia, Itiquira, Dom Aquino, Uberaba, Araguari, Rio Verde, São Simão, Porto Nacional, Palmeirante, Porto Franco), pedido do Bruno."
     },
     "antt_mdfe": {
-      "nome": "ANTT MDF-e (movimentação rodoviária de cargas)",
+      "nome": "ANTT Painel de Movimentação de Cargas (MDF-e + RNTRC)",
       "direito_uso": "aberto_oficial",
-      "situacao": "pendente",
-      "coletor": null,
-      "intervalo_h": 720,
-      "backfill_desde": null,
+      "situacao": "ativa",
+      "coletor": [
+        "antt_mdfe"
+      ],
+      "intervalo_h": 24,
+      "backfill_desde": "2024-07-01",
       "segredos": [],
       "series": {
-        "mdfe_mt": {
+        "chegada_origem_t": {
           "unidade": "t",
-          "rotulo": "Fluxo rodoviário MT (MDF-e)"
+          "rotulo": "Chegada rodoviária por origem (MDF-e)"
+        },
+        "chegada_t": {
+          "unidade": "t",
+          "rotulo": "Chegada rodoviária no terminal/porto (MDF-e)",
+          "comparar_anos": 2
+        },
+        "saida_mt_t": {
+          "unidade": "t",
+          "rotulo": "Saída rodoviária de MT por UF de destino (MDF-e)",
+          "comparar_anos": 2
         }
       },
-      "nota": "Só publicado em painel Power BI (sem CSV nos dados abertos). Não usamos a API interna do Power BI. Caminhos: exportação manual mensal do painel para gs://.../entrada/antt_mdfe/ (ingestão em nivon.antt_mdfe_volumes) ou pedido via LAI (Fala.BR) de série mensal por UF."
+      "nota": "Painel Power BI público da ANTT (sem CSV nos dados abertos, sem exportação). Por decisão do responsável em 04/12/2026, lido pela consulta pública do 'Publicar na Web' (só a chave pública da página da ANTT, só leitura, um mês por pedido, fail-closed se o modelo mudar). Toneladas declaradas no MDF-e (INFORMADO): não cobre produtor rural com NF-e própria nem carga sem NCM; é piso. O painel completa/revisa os meses recentes: a coleta diária relê os 3 últimos. Ingestão de CSV oficial (nivon.antt_mdfe_volumes) segue válida se a ANTT publicar arquivo."
     },
     "fretes_informados": {
       "nome": "Frete de mercado informado pelo Bruno",
@@ -957,6 +969,15 @@
           "cftc.fundos_liquido",
           "cftc.fundos_comprado",
           "cftc.fundos_vendido"
+        ]
+      },
+      "fluxo_rodoviario": {
+        "dias": [
+          "qua"
+        ],
+        "itens": [
+          "antt_mdfe.chegada_t",
+          "antt_mdfe.saida_mt_t"
         ]
       }
     },

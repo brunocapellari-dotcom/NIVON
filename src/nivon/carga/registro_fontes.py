@@ -99,6 +99,7 @@ _FONTES_BOLETIM = {
     "antt_boletim": ("ANTT SIADE: TU mensal Rondonópolis <-> Baixada Santista por produto", 168),
     "argentina": ("MAGyP Informe Semanal: avance de siembra/cosecha Argentina", 24),
     "brent_eia": ("EIA Brent spot (FRED DCOILBRENTEU): reserva do Brent BZ=F", 24),
+    "antt_mdfe": ("ANTT painel MDF-e: chegadas rodoviárias nos terminais/portos e saídas de MT por produto", 24),
     "enso": ("NOAA CPC ONI: anomalia trimestral do Niño 3.4 (El Niño/La Niña)", 24),
     "cftc": ("CFTC COT desagregado: posição dos fundos (managed money) por mercado", 24),
     "anec": ("ANEC Shipment Flow: embarques semanais por porto e mensais por produto", 24),

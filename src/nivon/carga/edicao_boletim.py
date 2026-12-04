@@ -41,7 +41,7 @@ _MODULOS = {
     "resumo_mercado": "Mercado", "noticias": "Notícias", "hidrologia": "Rios (ANA)", "clima": "Clima MT",
     "portos": "Portos (line-up)", "exportacao": "Exportação", "combustiveis": "Combustíveis",
     "fretes": "Fretes", "safra_brasil": "Safra Brasil", "safra_eua_argentina": "Safra EUA e Argentina",
-    "fundos": "Fundos (CFTC)",
+    "fundos": "Fundos (CFTC)", "fluxo_rodoviario": "Fluxo rodoviário (MDF-e)",
     "especial_mensal": "Especial mensal",
 }
 
@@ -96,6 +96,8 @@ def consultar_observacoes(projeto, dataset, d: date, series: list[str], longas: 
         "JSON_VALUE(campos, '$.semana_anterior') AS semana_anterior, "
         "JSON_VALUE(campos, '$.mesma_semana_ano_anterior') AS mesma_semana_ano_anterior, "
         "TO_JSON_STRING(JSON_QUERY(campos, '$.por_produto')) AS por_produto, "
+        "TO_JSON_STRING(JSON_QUERY(campos, '$.principais')) AS principais, "
+        "JSON_VALUE(campos, '$.produto') AS produto, "
         "JSON_VALUE(campos, '$.abrangencia') AS abrangencia "
         f"FROM `{projeto}.{dataset}.nivon_observacoes` "
         "WHERE data_referencia BETWEEN DATE_SUB(@d, INTERVAL @janela_longa DAY) AND @d "
@@ -115,10 +117,11 @@ def consultar_observacoes(projeto, dataset, d: date, series: list[str], longas: 
         campos = {k: r[k] for k in ("titulo", "link", "veiculo", "posicao", "contrato", "vencimento", "resumo", "categoria",
                                       "relevancia", "posicao_home", "rio", "hora_leitura",
                                       "estado_referencia", "nome", "uf", "navios_chegados", "semana_anterior",
-                                      "mesma_semana_ano_anterior", "por_produto", "abrangencia")
+                                      "mesma_semana_ano_anterior", "por_produto", "principais", "produto", "abrangencia")
                   if r[k] is not None and r[k] != "null"}
-        if isinstance(campos.get("por_produto"), str):
-            campos["por_produto"] = json.loads(campos["por_produto"])
+        for k in ("por_produto", "principais"):
+            if isinstance(campos.get(k), str):
+                campos[k] = json.loads(campos[k])
         out.append({"serie": r["serie"], "entidade": r["entidade"], "data_referencia": r["data_referencia"],
                     "valor": r["valor"], "natureza": r["natureza"], "campos": campos})
     return out
@@ -141,7 +144,7 @@ CARTOES_MERCADO = (
                                   "bcb.ptax_venda", "b3.di_futuro")),
 )
 _ICONES = {"noticias": "📰", "hidrologia": "🌊", "clima": "🌦️", "portos": "⚓", "exportacao": "🚢",
-           "combustiveis": "⛽", "fretes": "🚚", "safra_brasil": "🌱", "safra_eua_argentina": "🌎", "fundos": "🏦",
+           "combustiveis": "⛽", "fretes": "🚚", "safra_brasil": "🌱", "safra_eua_argentina": "🌎", "fundos": "🏦", "fluxo_rodoviario": "🚛",
            "especial_mensal": "📊"}
 
 
@@ -215,7 +218,7 @@ tr.c2 td{color:#5b6b5e;font-size:.85rem}
  text-align:center;line-height:18px;margin-right:4px;vertical-align:1px}
 .up{color:#1b7f2a}.up .s{background:#1b9a3a}.dn{color:#c62828}.dn .s{background:#d32f2f}.nt{color:#666}
 .etq{display:inline-block;font-size:.72rem;color:#7a5200;background:#fff1c9;padding:1px 6px;border-radius:4px;margin-left:4px}
-.ref{color:#7b867d;font-size:.75rem;white-space:nowrap}
+.ref{color:#7b867d;font-size:.75rem;white-space:nowrap}.ref.qb{white-space:normal}
 .nota{color:#7b867d;font-size:.75rem;margin:.4rem 10px}
 table.tab{font-size:.8rem}table.tab td{padding:5px 4px}table.tab tr.c2 td{white-space:normal;font-size:.7rem;line-height:1.15;vertical-align:bottom}.rol{overflow-x:auto}.vc{font-size:.8em;font-weight:600}tr.tot td{font-weight:700;border-top:2px solid #cfd8cc}
 .comp{color:#7b867d;font-size:.75rem}.nota.lim{color:#17402a;font-size:.85rem}
@@ -837,7 +840,60 @@ def _tabela_fundos(lista: list[dict], e) -> str:
                   "Var. semana = líquido contra o relatório anterior.")
 
 
-TABELAS = {"clima": _tabela_clima, "fundos": _tabela_fundos, "portos": _tabela_portos, "safra_brasil": _tabela_conab,
+def _mil(v) -> str:
+    return _num_br(_d(v) / 1000, 0)
+
+
+def _linha_fluxo(i: dict, e, cls: str = "") -> str:
+    """Produto (+ 3 principais origens/destinos em mil t) | mil t | vs ano anterior | vs mês anterior."""
+    det = i.get("detalhe") or {}
+    c = i.get("comparacao") or {}
+    top = [f"{e(str(p.get('nome', '?')))} {_mil(p['t'])}" for p in (det.get("principais") or [])
+           if isinstance(p, dict) and p.get("t") is not None and _d(p["t"]) >= 1000][:3]
+    sub = f"<br><span class='ref qb'>{' · '.join(top)}</span>" if top else ""
+    return (f"<tr{cls}><td>{e(str(det.get('produto') or i.get('entidade')))}{sub}</td>"
+            f"<td class='v'>{_mil(i['valor'])}</td>"
+            f"<td class='v'>{_pct_cel(c.get('var_ano_anterior'), c.get('ano_anterior'))}</td>"
+            f"<td class='v'>{_pct_cel(c.get('var_mes_anterior'), c.get('mes_anterior'))}</td></tr>")
+
+
+def _tabela_fluxo(lista: list[dict], e) -> str:
+    """ANTT MDF-e: chegadas rodoviárias em cada terminal/porto por produto e saídas de MT por produto."""
+    from nivon.terminal.boletim import _mes
+    validos = [i for i in lista if i["valor"] is not None and i["data_referencia"]]
+    if not validos:
+        return _secao("Fluxo rodoviário (MDF-e)", "🚛", ["—"], ["<tr><td>sem dado</td></tr>"])
+    ref = max(i["data_referencia"] for i in validos)
+    do_mes = [i for i in validos if i["data_referencia"] == ref and _d(i["valor"]) >= 1000]
+    cab = lambda primeira: [primeira, "Mil t", _mc(ref.replace(year=ref.year - 1)), _mc(_mes(ref, 1))]
+    partes = []
+
+    saidas = sorted((i for i in do_mes if i["item"] == "antt_mdfe.saida_mt_t"
+                     and str(i["entidade"]).startswith("total|")), key=lambda i: -_d(i["valor"]))
+    if saidas:
+        partes.append(_secao(f"Saídas rodoviárias de MT — {_mes_ano(ref)}", "🚛", cab("Produto (principais UFs)"),
+                             [_linha_fluxo(i, e) for i in saidas],
+                             "Toneladas com origem em MT por produto (NCM), todas as UFs de destino, incluindo "
+                             "dentro de MT. Embaixo do produto: principais UFs de destino em mil t."))
+
+    hubs: dict[str, list[dict]] = {}
+    for i in do_mes:
+        if i["item"] == "antt_mdfe.chegada_t":
+            hubs.setdefault((i.get("detalhe") or {}).get("nome") or str(i["entidade"]).split("|")[0], []).append(i)
+    for nome, itens in sorted(hubs.items(), key=lambda kv: -sum(_d(i["valor"]) for i in kv[1])):
+        itens.sort(key=lambda i: -_d(i["valor"]))
+        total = sum(_d(i["valor"]) for i in itens)
+        partes.append(_secao(f"{e(nome)} — chegadas {_mes_ano(ref)}: {_mil(total)} mil t", "📍",
+                             cab("Produto (principais origens)"), [_linha_fluxo(i, e) for i in itens], ""))
+    partes.append(f"<p class='nota'>Fonte: ANTT, Painel de Movimentação de Cargas (MDF-e + RNTRC), toneladas "
+                  f"declaradas no MDF-e por município de origem/destino e NCM. É piso: não cobre produtor rural "
+                  f"com nota própria, MEI e carga sem NCM. O mês mais recente ({_mc(ref)}) ainda pode ser "
+                  f"completado pela ANTT. Comparações: variação contra cada mês; embaixo, a base em mil t. "
+                  f"Só produtos com 1 mil t ou mais no mês.</p>")
+    return "".join(partes)
+
+
+TABELAS = {"clima": _tabela_clima, "fundos": _tabela_fundos, "fluxo_rodoviario": _tabela_fluxo, "portos": _tabela_portos, "safra_brasil": _tabela_conab,
            "exportacao": _tabela_exportacao, "combustiveis": _tabela_combustiveis,
            "especial_mensal": _tabela_especial}
 

@@ -198,7 +198,7 @@ def _relevantes(observacoes, serie, d: date, ranking: dict, feriados=frozenset()
 
 _DETALHE = ("titulo", "resumo", "link", "veiculo", "categoria", "tags", "posicao", "contrato", "vencimento",
             "rio", "hora_leitura", "nome", "uf", "navios_chegados", "semana_anterior", "mesma_semana_ano_anterior",
-            "por_produto", "abrangencia")
+            "por_produto", "principais", "produto", "abrangencia")
 
 
 def montar(d: date, observacoes: list[dict], *, fontes_ok_hoje: set[str], modo: str | None = None,
