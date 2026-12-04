@@ -328,6 +328,9 @@ def _cartao_historico(i: dict, e) -> str:
     etq = f" <span class='etq'>{e(i['etiqueta'])}</span>" if i.get("etiqueta") else ""
     cab = "<td class='p'>Dif. limite</td>" if vigente else ""
     topo = nota = ""
+    if i.get("limites") == []:  # estação com limite no catálogo, mas sem boletim da Sala no banco
+        topo = ("<p class='nota lim'>Referência e limite da ANA: <b>sem boletim da Sala de Situação coletado</b> "
+                "(ver saúde da fonte ana_telemetria).</p>")
     if vigente:
         topo = (f"<p class='nota lim'>Referência: <b>{e(vigente[2] or '—')}</b> · Limite: <b>{_cm(vigente[1])}</b>"
                 f" <span class='ref'>(ANA {vigente[0].day:02d}/{vigente[0].month:02d})</span></p>")

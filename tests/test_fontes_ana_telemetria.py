@@ -157,6 +157,15 @@ class Relatorio(unittest.TestCase):
         self.assertIn("<span class='up'>+14 cm</span><br><span class='ref'>Normal · limite 290 cm</span>", html)
         self.assertIn("Cota 95%", html)
 
+    def test_sem_boletim_da_sala_avisa_em_vez_de_sumir(self):
+        obs = [{"serie": f"ana.cota_{EST}", "entidade": EST, "data_referencia": date(2026, 12, d),
+                "valor": Decimal(v), "campos": {}} for d, v in ((4, 297), (3, 300))]
+        itens = boletim.montar(date(2026, 12, 4), obs, fontes_ok_hoje={"ana"}, modo="interno")
+        rio = next(i for i in itens if i["item"] == f"ana.cota_{EST}")
+        html = eb.render_html([rio], date(2026, 12, 4), repeticao=False, gerado_em=AGORA)
+        self.assertIn("sem boletim da Sala de Situação coletado", html)
+        self.assertNotIn("Dif. limite", html)
+
 
 if __name__ == "__main__":
     unittest.main()
