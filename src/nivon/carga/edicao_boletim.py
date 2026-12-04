@@ -336,7 +336,8 @@ def _cel(v, casas=0, suf="") -> str:
 
 
 def _secao(titulo: str, icone: str, cab: list[str], linhas: list[str], nota: str = "") -> str:
-    th = "".join(f"<td{' class=\'v\'' if n else ''}>{c}</td>" for n, c in enumerate(cab))
+    num = " class='v'"
+    th = "".join(f"<td{num if n else ''}>{c}</td>" for n, c in enumerate(cab))
     rodape = f"<p class='nota'>{nota}</p>" if nota else ""
     return (f"<section class='cartao'><h3>{icone} {titulo}</h3><table class='tab'><tr class='c2'>{th}</tr>"
             + "".join(linhas) + "</table>" + rodape + "</section>")
