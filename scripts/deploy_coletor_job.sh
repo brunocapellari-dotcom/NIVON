@@ -39,8 +39,11 @@ for par in AGROBR_USDA_API_KEY=agrobr-usda-api-key NIVON_NASS_API_KEY=nivon-nass
   if [[ "$(gcloud secrets versions describe latest --secret="${par#*=}" --project="$P" --format='value(state)' 2>/dev/null)" != ENABLED ]]; then
     echo "AVISO: segredo ${par#*=} sem versão habilitada; não montado"; continue
   fi
-  if [[ "$par" == AGROBR* ]]; then codigo="$(testa_usda)"; else codigo="$(testa_nass)"; fi
+  # Teste nunca derruba o deploy (set -e): sem resposta (rede/timeout) = não verificada, monta assim mesmo.
+  if [[ "$par" == AGROBR* ]]; then codigo="$(testa_usda || true)"; else codigo="$(testa_nass || true)"; fi
+  codigo="${codigo:-000}"
   if [[ "$codigo" == 200 ]]; then SEGREDOS+=("${par}:latest"); echo "CHAVE_OK ${par#*=}"
+  elif [[ "$codigo" == 000 ]]; then SEGREDOS+=("${par}:latest"); echo "AVISO: ${par#*=} não verificada (sem resposta da API); montada"
   else echo "AVISO: ${par#*=} recusada pela API (HTTP $codigo); não montada"; RECUSADOS+=("${par%%=*}"); fi
 done
 # Sem segredo visível (ausente ou conta de deploy sem leitura): não passa flag e o job
