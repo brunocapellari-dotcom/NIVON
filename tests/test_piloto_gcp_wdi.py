@@ -1,6 +1,6 @@
 """Contratos do piloto: sem rede por padrão, ordem RAW→manifesto→MERGE→leitura."""
 import unittest
-from nivon.piloto_gcp_wdi import executar_piloto, GATES, ErroPilotoGCP
+from nivon.experimental.piloto_gcp_wdi import executar_piloto, GATES, ErroPilotoGCP
 
 GCP={"projeto":"nivon-data","dataset":"nivon_raw","bucket":"nivon-data-raw-2026"}
 

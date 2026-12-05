@@ -1,0 +1,162 @@
+"""Carga histórica única (NIVON_HISTORICO_DESDE/ATE): Secex, BCB e clima. Dados artificiais."""
+import json
+import unittest
+from datetime import date, datetime, timedelta, timezone
+from urllib.parse import parse_qs, urlsplit
+
+from nivon.fontes import anp_lpc as anp, bcb, clima_open_meteo as clima, comexstat, usda
+from nivon.fontes.base import ErroFonte, periodo_historico
+
+AGORA = datetime(2026, 12, 4, 12, 0, tzinfo=timezone.utc)
+HOJE = date(2026, 12, 4)
+
+
+class Periodo(unittest.TestCase):
+    def test_sem_variavel_e_coleta_normal(self):
+        self.assertIsNone(periodo_historico({}, date(2015, 1, 1), HOJE))
+        self.assertIsNone(periodo_historico(None, date(2015, 1, 1), HOJE))
+
+    def test_desde_e_ate(self):
+        self.assertEqual(periodo_historico({"NIVON_HISTORICO_DESDE": "2015-01"}, date(2015, 1, 1), HOJE),
+                         (date(2015, 1, 1), HOJE))
+        self.assertEqual(periodo_historico({"NIVON_HISTORICO_DESDE": "2015-01-01", "NIVON_HISTORICO_ATE": "2026-11-30"},
+                                           date(2015, 1, 1), HOJE), (date(2015, 1, 1), date(2026, 11, 30)))
+
+    def test_recusa_invalido_antes_da_fonte_ou_futuro(self):
+        for env in ({"NIVON_HISTORICO_DESDE": "jan/2015"}, {"NIVON_HISTORICO_DESDE": "2014-12-31"},
+                    {"NIVON_HISTORICO_DESDE": "2015-01-01", "NIVON_HISTORICO_ATE": "2027-01-01"},
+                    {"NIVON_HISTORICO_DESDE": "2020-01-01", "NIVON_HISTORICO_ATE": "2019-01-01"}):
+            with self.assertRaises(ErroFonte, msg=env):
+                periodo_historico(env, date(2015, 1, 1), HOJE)
+
+
+class Secex(unittest.TestCase):
+    def test_um_pedido_por_ano_ate_o_limite(self):
+        ps = comexstat.pedidos(AGORA, {"NIVON_HISTORICO_DESDE": "2015-03", "NIVON_HISTORICO_ATE": "2016-06-30"})
+        anos = [json.loads(p.corpo)["period"] for p in ps if p.contexto["tipo"] == "exportacao"]
+        self.assertEqual(anos, [{"from": "2015-03", "to": "2015-12"}, {"from": "2016-01", "to": "2016-06"}])
+
+
+class Bcb(unittest.TestCase):
+    def test_ptax_e_selic_por_ano(self):
+        ps = bcb.pedidos(AGORA, {"NIVON_HISTORICO_DESDE": "1998-06-01", "NIVON_HISTORICO_ATE": "2000-03-31"})
+        chaves = [p.chave for p in ps]
+        self.assertEqual(chaves, ["ptax_1998", "ptax_1999", "selic_meta_1999", "ptax_2000", "selic_meta_2000"])
+        self.assertIn("@dataInicial='06-01-1998'", ps[0].url)
+        self.assertIn("dataInicial=01/01/2000&dataFinal=31/03/2000", ps[-1].url)
+        for p in ps:
+            self.assertTrue(urlsplit(p.url).hostname in bcb.HOSTS)
+
+    def test_diario_inalterado(self):
+        self.assertEqual([p.chave for p in bcb.pedidos(AGORA, {})], ["ptax", "selic_meta", "focus"])
+        self.assertFalse(any(p.chave == "focus" for p in bcb.pedidos(AGORA, {"NIVON_HISTORICO_DESDE": "2020-01"})))
+
+
+def resposta_arquivo(ini: date, fim: date, chuva_dia=1.0, solo=0.25):
+    dias = [(ini + timedelta(days=k)).isoformat() for k in range((fim - ini).days + 1)]
+    horas = [f"{d}T{h:02d}:00" for d in dias for h in range(24)]
+    loc = {"daily_units": {"precipitation_sum": "mm"},
+           "daily": {"time": dias, "precipitation_sum": [chuva_dia] * len(dias)},
+           "hourly": {"time": horas, clima.SOLO_ARQUIVO: [solo] * len(horas)}}
+    return [loc] * len(clima.MUNICIPIOS)
+
+
+class Clima(unittest.TestCase):
+    def test_pedidos_por_ano_com_aquecimento_de_15_dias_e_atraso(self):
+        ps = clima.pedidos(AGORA, {"NIVON_HISTORICO_DESDE": "2025-06-01"})
+        self.assertEqual([p.chave for p in ps], ["arquivo_2025", "arquivo_2026"])
+        q = parse_qs(urlsplit(ps[0].url).query)
+        self.assertEqual(q["start_date"], ["2025-05-17"])  # 15 dias antes: acumulado do 1º dia completo
+        self.assertEqual(urlsplit(ps[0].url).hostname, "archive-api.open-meteo.com")
+        self.assertEqual(ps[1].contexto["fim"], "2026-11-28")  # reanálise com ~6 dias de atraso
+        self.assertNotIn("forecast", ps[0].url)
+
+    def test_normaliza_um_registro_por_dia_sem_previsao(self):
+        p = clima.pedidos(AGORA, {"NIVON_HISTORICO_DESDE": "2025-01-10", "NIVON_HISTORICO_ATE": "2025-01-11"})[0]
+        raw = json.dumps(resposta_arquivo(date(2024, 12, 26), date(2025, 1, 11))).encode()
+        regs = clima.normalizar(p, raw, AGORA)
+        por = {(r["campos"]["serie"], r["campos"]["entidade"], r["referencia"]): r for r in regs}
+        self.assertEqual(len(regs), 2 * 3 * len(clima.MUNICIPIOS))
+        self.assertEqual(por[("clima.acum_7d", "sorriso", "2025-01-10")]["valor"], "7.0")
+        self.assertEqual(por[("clima.acum_15d", "sorriso", "2025-01-10")]["valor"], "15.0")
+        u = por[("clima.umidade_solo", "sorriso", "2025-01-11")]
+        self.assertEqual(u["valor"], "25.0")
+        self.assertTrue(u["campos"]["carga_historica"])
+        self.assertIn("reanálise", u["campos"]["camada"])
+        self.assertFalse(any(r["campos"]["serie"] == "clima.chuva_7d" for r in regs))
+
+    def test_acumulado_com_dia_faltando_fica_none(self):
+        p = clima.pedidos(AGORA, {"NIVON_HISTORICO_DESDE": "2025-01-10", "NIVON_HISTORICO_ATE": "2025-01-10"})[0]
+        dados = resposta_arquivo(date(2024, 12, 26), date(2025, 1, 10))
+        dados = [json.loads(json.dumps(x)) for x in dados]
+        dados[0]["daily"]["precipitation_sum"][-2] = None  # 08/01 sem dado em Sorriso
+        regs = clima.normalizar(p, json.dumps(dados).encode(), AGORA)
+        por = {(r["campos"]["serie"], r["campos"]["entidade"]): r for r in regs}
+        self.assertIsNone(por[("clima.acum_7d", "sorriso")]["valor"])
+        self.assertEqual(por[("clima.acum_7d", "sinop")]["valor"], "7.0")
+
+
+BASE_ANP = "https://www.gov.br/anp/pt-br/centrais-de-conteudo/dados-abertos/arquivos/shpc/dsan"
+CAB = ("Regiao - Sigla;Estado - Sigla;Municipio;Revenda;CNPJ da Revenda;Nome da Rua;Numero Rua;Complemento;Bairro;"
+       "Cep;Produto;Data da Coleta;Valor de Venda;Valor de Compra;Unidade de Medida;Bandeira\n")
+
+
+def csv_anp(dias_precos):
+    linhas = [f"CO;MT;SORRISO;POSTO {i};X;R;1;;B;0;DIESEL S10;{d};{p};;R$ / litro;B\n"
+              for i, (d, p) in enumerate(dias_precos)]
+    return (CAB + "".join(linhas)).encode()
+
+
+class Anp(unittest.TestCase):
+    ENV = {"NIVON_HISTORICO_DESDE": "2026-09-01", "NIVON_HISTORICO_ATE": "2026-10-31"}
+
+    def test_indice_vira_um_csv_por_mes_nos_dois_formatos_de_nome(self):
+        p = anp.pedidos(AGORA, self.ENV)[0]
+        self.assertEqual(p.contexto["tipo"], "indice")
+        html = (f'<a href="{BASE_ANP}/2026/09-dados-abertos-precos-2026-09-diesel-gnv.csv">'
+                f'<a href="{BASE_ANP}/2026/10-diesel-gnv.csv"><a href="{BASE_ANP}/2026/08-diesel-gnv.csv">'
+                f'<a href="https://outro.host/dsan/2026/10-diesel-gnv.csv">')
+        seg = anp.seguintes(p, html.encode(), AGORA)
+        self.assertEqual([x.chave for x in seg], ["diesel_2026_09", "diesel_2026_10"])
+        self.assertTrue(all(x.url.startswith(BASE_ANP) for x in seg))
+        with self.assertRaises(ErroFonte):  # mês faltando: nunca série com buraco silencioso
+            anp.seguintes(p, f'<a href="{BASE_ANP}/2026/10-diesel-gnv.csv">'.encode(), AGORA)
+
+    def test_semana_que_cruza_o_mes_junta_os_dois_arquivos(self):
+        p = anp.pedidos(AGORA, self.ENV)[0]
+        ctx = {"tipo": "mensal", "periodo": p.contexto["periodo"]}
+        from nivon.fontes.base import Pedido
+        set_ = anp.normalizar(Pedido("a", "u", ("text/csv",), contexto=ctx),
+                              csv_anp([("29/09/2026", "7,00")] * 3 + [("01/09/2026", "9,00")] * 5), AGORA)
+        out = anp.normalizar(Pedido("b", "u", ("text/csv",), contexto=ctx),
+                             csv_anp([("01/10/2026", "8,00")] * 3), AGORA)
+        regs = anp.consolidar(set_ + out, AGORA)
+        por = {r["referencia"]: r for r in regs}
+        self.assertEqual(por["2026-10-03"]["valor"], "7.500")  # 3x7 + 3x8 de dois arquivos, 6 postos
+        self.assertEqual(por["2026-10-03"]["campos"]["postos"], 6)
+        self.assertTrue(por["2026-10-03"]["campos"]["carga_historica"])
+        self.assertNotIn("2026-09-05", por)  # semana 30/08-05/09 começa antes do período: amostra parcial
+
+    def test_coleta_semanal_inalterada(self):
+        self.assertEqual([p.chave for p in anp.pedidos(AGORA, {})], ["ultimas_4_semanas"])
+
+
+class Usda(unittest.TestCase):
+    def test_exige_chave_propria(self):
+        with self.assertRaises(ErroFonte):
+            usda.pedidos(AGORA, {"NIVON_HISTORICO_DESDE": "2015-01-01"})
+
+    def test_esr_e_psd_ate_a_safra_anterior_a_corrente(self):
+        env = {"AGROBR_USDA_API_KEY": "chave-ficticia", "NIVON_HISTORICO_DESDE": "2021-01-01"}
+        ps = usda.pedidos(AGORA, env)
+        self.assertLessEqual(len(ps), 200)  # cabe no limite de pedidos por execução
+        esr = {p.chave for p in ps if p.chave.startswith("esr_soja")}
+        self.assertEqual(esr, {f"esr_soja_{a}" for a in range(2021, 2027)})  # 2027 = corrente (coleta diária)
+        psd = {p.contexto["ano_safra"] for p in ps if p.contexto["tipo"] == "psd"}
+        self.assertEqual(psd, set(range(2021, 2026)))
+        self.assertFalse(any(p.contexto.get("corrente") for p in ps))
+        self.assertFalse(any("chave-ficticia" in p.url for p in ps))  # chave só no cabeçalho
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -4,7 +4,8 @@ Fica em `nivon.carga` para não colidir com os subpacotes de `nivon.fontes` (F2)
 
 Cada fonte reaproveita, sem reescrever, o pipeline que já roda no GitHub
 Actions: mesmos módulos e argumentos dos workflows `ptax-bcb-direto-gcp`,
-`antt-ferrovia-gcp`, `conab-gcp-operacao` e `maritimo-gcp-primeiro-lote`.
+`antt-ferrovia-gcp`, `conab-gcp-operacao` e `fontes-agro-gcp`.
+A lista de fontes ativas deve bater com `config/fontes.yaml` (teste).
 Bruto com hash, carga idempotente e readback ficam com esses pipelines.
 """
 from __future__ import annotations
@@ -70,20 +71,45 @@ def _conab(c):
     ]
 
 
-def _selic(c):
-    # Meta Selic Copom (SGS 432) -> nivon_observacoes, com RAW por SHA no GCS e readback.
-    return [_py("nivon.sgs11_gcp", "--executar", "--serie", 432, "--base", c.trabalho / "sgs432")]
-
-
 def _ana(c):
     # Cotas das 4 estações do boletim; credenciais via Secret Manager (--set-secrets no deploy).
     return [_py("nivon.ana_gcp", "--executar", "--base", c.trabalho / "ana")]
 
 
-def _maritimo(c):
-    return [_py("nivon.maritimo_gcp_job")]
+def _boletim(nome):
+    """Adaptadores de src/nivon/fontes via nivon.carga.executar_fonte (RAW por SHA -> nivon_observacoes)."""
+    return lambda c: [_py("nivon.carga.executar_fonte", "--fonte", nome, "--base", c.trabalho / nome, "--executar")]
 
 
+_GATE_BOLETIM = {"NIVON_FONTES_BOLETIM_WRITE_APPROVED": "true"}
+# nome -> (descrição, intervalo mínimo entre coletas)
+_FONTES_BOLETIM = {
+    "mercado": ("CBOT/ICE 1º e 2º contratos, Brent e dólar 17h (Yahoo chart) -> nivon_observacoes", 5),
+    "b3": ("B3 ajustes DI, etanol e milho -> nivon_observacoes", 5),
+    "noticias": ("Notícias RSS Top 8 com sentimento e tags -> nivon_observacoes", 1),
+    "clima": ("Previsão de chuva 7/15 dias em 10 municípios de MT (Open-Meteo)", 12),
+    "portos": ("Line-up de 6 portos por fluxo e produto (oficial + agência)", 12),
+    "secex": ("Secex/ComexStat exportação mensal do agro", 24),
+    "anp": ("ANP diesel S10/S500 por UF (semanal)", 24),
+    "usda": ("USDA Export Sales, WASDE (PSD) e Crop Progress", 24),
+    "bcb": ("BCB PTAX venda (Olinda), meta Selic (SGS 432) e Focus (câmbio/Selic)", 6),
+    "cepea": ("CEPEA soja Paranaguá, milho ESALQ/B3, açúcar cristal e prêmio implícito", 24),
+    "imea": ("IMEA preços Sorriso, pluma, paridade, comercialização e frete de grãos", 24),
+    "conab_boletim": ("Conab levantamento mensal (Brasil/MT) e progresso semanal por UF", 24),
+    "antt_boletim": ("ANTT SIADE: TU mensal Rondonópolis <-> Baixada Santista por produto", 168),
+    "argentina": ("MAGyP Informe Semanal: avance de siembra/cosecha Argentina", 24),
+    "brent_eia": ("EIA Brent spot (FRED DCOILBRENTEU): reserva do Brent BZ=F", 24),
+    "antt_mdfe": ("ANTT painel MDF-e: chegadas rodoviárias nos terminais/portos e saídas de MT por produto", 24),
+    "enso": ("NOAA CPC ONI: anomalia trimestral do Niño 3.4 (El Niño/La Niña)", 24),
+    "cftc": ("CFTC COT desagregado: posição dos fundos (managed money) por mercado", 24),
+    "anec": ("ANEC Shipment Flow: embarques semanais por porto e mensais por produto", 24),
+    "noticias_agricolas": ("Notícias Agrícolas: itens da página inicial com nota de relevância", 1),
+    "ana_telemetria": ("ANA telemetria pública: cota diária das 4 estações, últimos 10 dias", 6),
+}
+
+
+# selic, cepea e imea legados foram substituídos pelos adaptadores bcb, cepea e imea
+# (mesmas fontes, gravando as séries do catálogo lidas pelo boletim).
 FONTES = {
     # O script só carrega com os dois gates; ficam restritos à fonte ptax no job implantado.
     "ptax": Fonte("ptax", "PTAX BCB -> nivon_core.ptax_quotes (MERGE por quote_id)", _ptax,
@@ -93,16 +119,13 @@ FONTES = {
                            _antt, timedelta(days=7)),
     "conab": Fonte("conab", "CONAB XLSX oficiais -> GCS por SHA + BigQuery só novos", _conab,
                    timedelta(hours=24)),
-    "selic": Fonte("selic", "Meta Selic BCB SGS 432 -> nivon_observacoes (boletim)", _selic,
-                   timedelta(hours=24), env={"NIVON_SGS11_GCP_WRITE_APPROVED": "true",
-                                             "NIVON_RAW_ARCHIVE_APPROVED": "true",
-                                             "NIVON_ZERO_COST_BQ_APPROVED": "true",
-                                             "NIVON_SGS11_EVIDENCIA_USO":
-                                                 "BCB dados abertos SGS, uso proprio com citacao da fonte"}),
-    "ana": Fonte("ana", "ANA 4 estações (Itacoatiara, Porto Velho, Itaituba, Santarém) -> nivon_observacoes",
-                 _ana, timedelta(hours=24), env={"NIVON_ANA_GCP_WRITE_APPROVED": "true"}),
-    "maritimo": Fonte("maritimo", "Imbituba + PortWatch -> GCS + BigQuery idempotente",
-                      _maritimo, timedelta(hours=6), env={"NIVON_MARITIMO_COLETA_HABILITADA": "true",
-                                      "NIVON_MARITIMO_FONTES": "imbituba",
-                                      "NIVON_PORTWATCH_COLETA_HABILITADA": "true"}),
+    # ANA HidroWebService (nivon.ana_gcp, login SSO) saiu do job em 04/12/2026: as cotas do boletim
+    # vêm da telemetria pública (adaptador ana_telemetria). _ana fica para backfill consistido.
 }
+FONTES.update({n: Fonte(n, desc, _boletim(n), timedelta(hours=h), env=dict(_GATE_BOLETIM))
+               for n, (desc, h) in _FONTES_BOLETIM.items()})
+# Tabela de fretes do Bruno (PDF privado no bucket, entrada/fretes/): sem rede externa, só GCS -> BigQuery.
+FONTES["fretes_informados"] = Fonte(
+    "fretes_informados", "Fretes informados (PDF MT Históricos no GCS) -> nivon_observacoes",
+    lambda c: [_py("nivon.carga.fretes_informados", "--base", c.trabalho / "fretes_informados", "--executar")],
+    timedelta(hours=24), env=dict(_GATE_BOLETIM))

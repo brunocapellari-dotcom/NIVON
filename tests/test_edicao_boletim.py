@@ -1,0 +1,315 @@
+"""Job nivon-boletim: data da edição, frescor das fontes, render seguro e fail-closed (sem nuvem)."""
+import unittest
+from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
+
+from nivon.carga import edicao_boletim as e
+
+AGORA = datetime(2026, 12, 7, 9, 40, tzinfo=timezone.utc)  # segunda 06h40 Brasília
+ENV = {"NIVON_BOLETIM_HABILITADO": "true", "NIVON_BQ_PROJECT": "nivon-data",
+       "NIVON_BQ_DATASET": "nivon_raw", "NIVON_GCS_BUCKET": "bucket-teste"}
+
+
+def o(serie, d, valor, entidade=None, **campos):
+    return {"serie": serie, "entidade": entidade, "data_referencia": d, "valor": valor,
+            "natureza": "OBSERVADO", "campos": campos}
+
+
+class Datas(unittest.TestCase):
+    def test_fim_de_semana_repete_sexta(self):
+        self.assertEqual(e.data_edicao(date(2026, 12, 5)), (date(2026, 12, 4), True))
+        self.assertEqual(e.data_edicao(date(2026, 12, 6)), (date(2026, 12, 4), True))
+        self.assertEqual(e.data_edicao(date(2026, 12, 7)), (date(2026, 12, 7), False))
+
+    def test_feriado_repete_ultimo_dia_util(self):
+        from nivon.nucleo import config
+        fer = config.feriados()
+        self.assertIn(date(2026, 12, 25), fer)
+        self.assertEqual(e.data_edicao(date(2026, 12, 25), fer), (date(2026, 12, 24), True))
+        self.assertEqual(e.data_edicao(date(2027, 1, 1), fer), (date(2026, 12, 31), True))
+        self.assertEqual(e.data_edicao(date(2027, 2, 9), fer), (date(2027, 2, 5), True))   # Carnaval seg+ter
+
+    def test_feriados_cobrem_o_proximo_ano(self):
+        """Alarme operacional: a partir de dezembro a lista precisa ter o ano seguinte."""
+        from nivon.nucleo import config
+        hoje = date.today()
+        alvo = hoje.year + 1 if hoje.month == 12 else hoje.year
+        self.assertTrue(any(x.year == alvo for x in config.feriados()), f"renovar boletim.feriados para {alvo}")
+
+    def test_feriado_invalido_ou_repetido_recusado(self):
+        import json
+        from nivon.nucleo import config
+        for datas in (["2027-13-01"], ["2027-01-01", "2027-01-01"], ["2027-02-01", "2027-01-01"]):
+            ruim = json.loads(json.dumps(config.carregar()))
+            ruim["boletim"]["feriados"]["datas"] = datas
+            with self.assertRaises(config.ErroCatalogo):
+                config.validar(ruim)
+
+    def test_frescor_respeita_intervalo_do_coletor(self):
+        ult = {"mercado": AGORA - timedelta(hours=1), "anec": AGORA - timedelta(hours=20),
+               "cepea": AGORA - timedelta(days=3), "boletim": AGORA}
+        frescas = e.fontes_frescas(ult, AGORA)
+        self.assertTrue({"cbot", "ice", "brent", "dolar_fechamento", "anec"} <= frescas)
+        self.assertNotIn("cepea", frescas)
+
+
+class Gerar(unittest.TestCase):
+    def rodar(self, obs, argv=None, env=ENV):
+        gravados, saude = {}, []
+
+        def gravar(bucket, arquivos):
+            gravados.update(arquivos)
+            return [f"gs://{bucket}/{k}" for k in arquivos]
+
+        cod = e.main(argv or [], env=env, consultar=lambda *a: obs, ultimas=lambda p: {"mercado": AGORA},
+                     gravar=gravar, registrar=lambda r, **k: saude.extend(r), agora=lambda: AGORA)
+        return cod, gravados, saude
+
+    def test_modo_teste_gera_todos_os_relatorios_fora_do_boletim_do_dia(self):
+        sab = date(2026, 12, 5)  # sábado: a grade normal não teria relatório nenhum
+        obs = [o("clima.chuva_7d", sab, "35.2", "Sorriso"), o("dolar_fechamento.usd_brl_17h", sab, "5.6", "BRL=X")]
+        cod, arq, saude = self.rodar(obs, ["--data", "2026-12-05", "--todos-modulos"])
+        self.assertEqual(cod, 0)
+        self.assertTrue(arq)
+        self.assertTrue(all(k.startswith("boletim/teste/") for k in arq))
+        indice = arq["boletim/teste/ultimo.html"][0]
+        self.assertIn("Edição de TESTE", indice)
+        for slug in ("mercado", "clima", "hidrologia", "portos", "safra_eua_argentina"):
+            self.assertIn(f"bucket-teste/boletim/teste/{slug}.html", indice)
+        self.assertIn("Edição de TESTE", arq["boletim/teste/clima.html"][0])
+        self.assertEqual(saude, [])  # teste não entra em saude_fontes
+
+    def test_natal_no_job_repete_a_vespera_marcada(self):
+        natal = datetime(2026, 12, 25, 9, 40, tzinfo=timezone.utc)
+        gravados = {}
+        cod = e.main([], env=ENV, consultar=lambda *a: [o("dolar_fechamento.usd_brl_17h", date(2026, 12, 24), "5.6", "BRL=X")],
+                     ultimas=lambda p: {"mercado": natal}, gravar=lambda b, a: gravados.update(a) or list(a),
+                     registrar=lambda r, **k: None, agora=lambda: natal)
+        self.assertEqual(cod, 0)
+        self.assertIn("boletim/2026-12-24.html", gravados)
+        self.assertIn("Sem edição hoje", gravados["boletim/mercado.html"][0])
+
+    def test_selic_fora_do_boletim(self):
+        seg = date(2026, 12, 7)
+        cod, arq, _ = self.rodar([o("bcb.selic_meta", seg, "10.5", "copom"),
+                                  o("dolar_fechamento.usd_brl_17h", seg, "5.6", "BRL=X")])
+        self.assertNotIn("Selic", arq["boletim/mercado.html"][0])
+
+    def test_edicao_por_entidade_e_noticia_escapada(self):
+        seg = date(2026, 12, 7)
+        obs = [o("cbot.soja_c1", date(2026, 12, 4), "1050.25", "ZSF27.CBT", vencimento="2027-01"),
+               o("cbot.soja_c1", seg, "1060.75", "ZSF27.CBT", vencimento="2027-01"),
+               o("dolar_fechamento.usd_brl_17h", seg, "5.6782", "BRL=X"),
+               o("clima.chuva_7d", seg, "35.2", "Sorriso"), o("clima.chuva_7d", seg, "12", "Sinop"),
+               o("noticias.manchetes", seg, "0.4", "1", titulo="<script>x</script> Soja sobe",
+                 link="javascript:alert(1)", veiculo="Teste")]
+        cod, arq, saude = self.rodar(obs)
+        self.assertEqual(cod, 0)
+        indice = arq["boletim/2026-12-07.html"][0]
+        self.assertEqual(arq["boletim/ultimo.html"][0], indice)
+        # um relatório por módulo: mercado (cotações + notícias) separado do clima, com link no índice
+        self.assertIn("https://storage.cloud.google.com/bucket-teste/boletim/mercado.html", indice)
+        self.assertIn("https://storage.cloud.google.com/bucket-teste/boletim/clima.html", indice)
+        self.assertEqual(arq["boletim/mercado.html"][0], arq["boletim/2026-12-07/mercado.html"][0])
+        html = arq["boletim/mercado.html"][0]
+        clima = arq["boletim/clima.html"][0]
+        self.assertNotIn("Sinop", html)  # clima fica no relatório próprio
+        self.assertIn("Todos os relatórios do dia", html)
+        self.assertIn("Soja jan/27<", html)  # contrato pelo vencimento; entidade única não polui o rótulo
+        self.assertIn("R$ 5,6782", html)
+        self.assertIn("Cotações — fechamento 07/12", html)
+        self.assertIn("1.060,75 ¢/bu", html)
+        self.assertIn("+1,00%", html)
+        self.assertIn("Sorriso", clima)
+        self.assertIn("Sinop", clima)
+        self.assertNotIn("<script>", html)
+        self.assertNotIn("javascript:", html)
+        self.assertIn("boletim/2026-12-07.txt", arq)
+        self.assertEqual(saude[0]["fonte"], "boletim")
+        self.assertEqual(saude[0]["status"], "OK")
+        # cepea sem coleta fresca: sai como contingência, nunca como dado do dia
+        self.assertIn("sem dado", html)
+        self.assertIn("boletim/hidrologia.html", arq)
+
+    def test_dia_util_sem_nenhum_valor_falha_mas_grava(self):
+        cod, arq, saude = self.rodar([])
+        self.assertEqual(cod, 1)
+        self.assertIn("boletim/2026-12-07.html", arq)
+        self.assertEqual(saude[0]["status"], "FALHA")
+
+    def test_fail_closed(self):
+        self.assertEqual(self.rodar([], env={**ENV, "NIVON_BOLETIM_HABILITADO": "false"})[0], 3)
+        self.assertEqual(self.rodar([], env={**ENV, "NIVON_BQ_PROJECT": "outro"})[0], 3)
+
+
+class Safra(unittest.TestCase):
+    def test_eua_e_argentina_separados_entressafra_e_pontos(self):
+        from nivon.terminal import boletim
+        sex = date(2026, 12, 4)
+        obs = [o("usda.export_sales", date(2026, 11, 26), "1427074", "soja"),
+               o("usda.export_sales", date(2026, 11, 19), "755700", "soja"),
+               o("usda.export_sales", date(2026, 11, 26), "1325053", "milho"),
+               o("argentina.progresso_ar", date(2026, 12, 3), "48", "soja|siembra"),
+               o("argentina.progresso_ar", date(2026, 11, 26), "39", "soja|siembra"),
+               o("argentina.progresso_ar", date(2026, 12, 3), "38", "algodao|siembra")]
+        itens = [i for i in boletim.montar(sex, obs, fontes_ok_hoje={"usda", "argentina"}, modo="interno")
+                 if i["modulo"] == "safra_eua_argentina"]
+        html = e.render_html(itens, sex, repeticao=False, gerado_em=AGORA)
+        self.assertIn("🇺🇸 Estados Unidos (USDA)", html)
+        self.assertIn("Estados Unidos: vendas líquidas de exportação — semana até 26/11", html)
+        self.assertIn("🇦🇷 Argentina: avanço de plantio e colheita", html)
+        self.assertIn("entressafra", html)        # Crop Progress em dezembro
+        self.assertIn("1,43 mi t", html)
+        self.assertIn("+9 p.p.", html)            # 48% contra 39%: pontos, não %
+        self.assertIn("Algodão · Plantio", html)
+
+
+class Artefatos(unittest.TestCase):
+    def test_deploy_cria_job_e_agenda_do_boletim(self):
+        from pathlib import Path
+        t = (Path(__file__).resolve().parents[1] / "scripts/deploy_coletor_job.sh").read_text()
+        self.assertIn("nivon.carga.edicao_boletim", t)
+        self.assertIn("NIVON_BOLETIM_HABILITADO=true", t)
+        self.assertIn('BOLETIM_CRON="${NIVON_BOLETIM_CRON:-40 9 * * *}"', t)
+
+
+class Versao(unittest.TestCase):
+    def test_rodape_mostra_o_commit_da_imagem(self):
+        import os
+        from unittest import mock
+        with mock.patch.dict(os.environ, {"NIVON_REVISAO": "9d95bbb8abcd"}):
+            html = e.render_html([], date(2026, 12, 4), repeticao=False, gerado_em=AGORA)
+        self.assertIn("· versão 9d95bbb8abcd.", html)
+        with mock.patch.dict(os.environ, {"NIVON_REVISAO": "<script>"}):
+            self.assertNotIn("<script>", e.render_html([], date(2026, 12, 4), repeticao=False, gerado_em=AGORA))
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+class Tabelas(unittest.TestCase):
+    """Formato pedido pelo Bruno (04/12): uma linha por cidade / produto / UF, sem grupos poluídos."""
+    D = date(2026, 12, 7)
+
+    def montar(self, obs, modulo):
+        from nivon.terminal import boletim
+        itens = boletim.montar(self.D, obs, fontes_ok_hoje={"clima", "portos", "conab", "argentina", "antt"},
+                               modo="interno", modulos=[modulo])
+        return e.render_html(itens, self.D, repeticao=False, gerado_em=AGORA)
+
+    def test_clima_uma_linha_por_cidade_com_nome_bonito(self):
+        obs = [o(f"clima.{s}", self.D, v, "campo_novo_do_parecis", nome="Campo Novo do Parecis")
+               for s, v in (("chuva_hoje", "4.2"), ("temp_min_hoje", "21.4"), ("temp_max_hoje", "33.1"),
+                            ("acum_7d", "36.4"), ("acum_15d", "75"), ("chuva_7d", "46"), ("umidade_solo", "34.2"))]
+        html = self.montar(obs, "clima")
+        # colunas da planilha: hoje, temperatura hoje, acumulados 7/15, previsão 7 dias, umidade do solo
+        self.assertIn("<td>Cidade</td><td class='v'>Previsão hoje (mm)</td><td class='v'>Temp. hoje (°C)</td>"
+                      "<td class='v'>Acum. 7 dias (mm)</td><td class='v'>Acum. 15 dias (mm)</td>"
+                      "<td class='v'>Previsão 7 dias (mm)</td><td class='v'>Umidade do solo</td>", html)
+        self.assertIn("<tr><td>Campo Novo do Parecis</td><td class='v'>4</td><td class='v'>21–33</td>"
+                      "<td class='v'>36</td><td class='v'>75</td><td class='v'>46</td><td class='v'>34%</td></tr>", html)
+        self.assertNotIn("campo_novo", html)
+
+    def test_portos_paranagua_santos_e_total_ponderado(self):
+        obs = []
+        for porto, n, t, esp, cheg in (("paranagua", 2, 100, "10", 2), ("santos", 1, 50, "40", 1),
+                                       ("itaqui", 9, 999, "1", 9)):
+            ent = f"{porto}|exportacao|soja"
+            obs += [o("portos.navios", self.D, n, ent, navios_chegados=cheg), o("portos.tonelagem", self.D, t, ent),
+                    o("portos.espera_media", self.D, esp, ent, navios_chegados=cheg)]
+        html = self.montar(obs, "portos")
+        self.assertNotIn("itaqui", html.lower())  # recorte: só Paranaguá e Santos
+        # tabela única da planilha: Porto | Tipo | Produto | QTD. Navios | Tons previstas | Espera média
+        self.assertIn("<td>Porto</td><td>Tipo</td><td>Produto</td><td class='v'>QTD. Navios</td>"
+                      "<td class='v'>Tons previstas</td><td class='v'>Espera média (dias)</td>", html)
+        self.assertIn("<tr><td rowspan='7'><b>Paranaguá</b></td><td rowspan='5'>Exportação</td><td>Açúcar</td>", html)
+        self.assertIn("<td>Soja</td><td class='v'>2</td><td class='v'>100</td><td class='v'>10,0</td>", html)
+        self.assertIn("<td rowspan='2'>Importação</td><td>Fertilizante</td>", html)
+        self.assertIn("<tr class='tot'><td rowspan='7'><b>Total</b></td>", html)
+        # total: 3 navios, 150 t, espera ponderada (10*2 + 40*1)/3 = 20
+        self.assertIn("<tr class='tot'><td>Soja</td><td class='v'>3</td><td class='v'>150</td>"
+                      "<td class='v'>20,0</td></tr>", html)
+        ordem = [html.index(x) for x in ("<b>Paranaguá</b>", "<b>Santos</b>", "<b>Total</b>")]
+        self.assertEqual(ordem, sorted(ordem))
+
+    def test_conab_so_soja_milho_algodao_e_grupo_incompleto_omitido(self):
+        ref = date(2026, 11, 27)
+        obs = [o("conab.progresso_safra", ref, "90", "soja|semeadura|mato_grosso", semana_anterior="80"),
+               o("conab.progresso_safra", ref, "50", "soja|semeadura|parana"),
+               o("conab.progresso_safra", ref, "70", "soja|semeadura|amostra_nacional", abrangencia="2 estados"),
+               o("conab.progresso_safra", ref, "10", "algodao|semeadura|bahia"),
+               o("conab.progresso_safra", ref, "5", "algodao|semeadura|amostra_nacional", abrangencia="2 estados"),
+               o("conab.progresso_safra", ref, "40", "arroz|semeadura|rio_grande_do_sul")]
+        html = self.montar(obs, "safra_brasil")
+        self.assertIn("<tr><td>MT</td><td class='v'>90%</td><td class='v'>80%</td>", html)
+        self.assertIn("<tr class='tot'><td>Brasil</td><td class='v'>70%</td>", html)
+        self.assertNotIn("Arroz", html)
+        self.assertNotIn("<td>BA</td>", html)  # algodão sem MT: não publica parcial
+        self.assertIn("Omitido por falta de algum estado", html)
+
+    def test_argentina_so_quatro_culturas(self):
+        obs = [o("argentina.progresso_ar", self.D, "48", "soja|siembra"),
+               o("argentina.progresso_ar", self.D, "56", "milho|siembra"),
+               o("argentina.progresso_ar", self.D, "97", "arroz|siembra")]
+        html = self.montar(obs, "safra_eua_argentina")
+        self.assertIn("Soja · Plantio", html)
+        self.assertNotIn("Arroz", html)
+
+    def test_exportacao_tabelas_compactas_por_produto(self):
+        sem, ant = date(2026, 11, 15), date(2026, 11, 8)
+        obs = [o("anec.embarque_semanal", sem, "318000", "soja|santos"),
+               o("anec.embarque_semanal", sem, "65000", "soja|paranagua"),
+               o("anec.embarque_semanal", sem, "100000", "soja|santarem"),
+               o("anec.embarque_semanal", sem, "54000", "soja|sao_luis_itaqui"),
+               o("anec.embarque_semanal", ant, "999000", "soja|barcarena"),  # semana velha: fora da soma
+               o("anec.embarque_semanal", sem, "1190000", "soja|total"),
+               o("anec.embarque_mensal", date(2026, 11, 1), "4395000", "soja")]
+        html = self.montar(obs, "exportacao")
+        self.assertIn("ANEC — semana de 15/11", html)
+        self.assertIn("<tr><td>Soja</td><td class='v'>318</td><td class='v'>65</td><td class='v'>154</td>"
+                      "<td class='v'>1.190</td></tr>", html)
+        self.assertIn("Atenção: última publicação da ANEC cobre até 21/11", html)  # edição 07/12: 16 dias
+        self.assertIn("ANEC — novembro/26", html)
+        self.assertNotIn("_", html.split("<body")[1].split("Variação contra")[0].replace("class='", ""))
+
+    def test_secex_compara_ano_anterior_media_mes_anterior_e_acumulado(self):
+        obs = []
+        for ano in range(2021, 2027):
+            for mes in range(1, 12):
+                obs.append(o("secex.exportacao_t", date(ano, mes, 1), str(1000 * (ano - 2020) + mes), "soja"))
+        html = self.montar(obs, "exportacao")
+        self.assertIn("Secex — novembro/26", html)
+        self.assertIn("<td class='v'>Nov/25</td>", html)
+        self.assertIn("Média 21–25", html)
+        self.assertIn("<td class='v'>Out/26</td>", html)
+        # nov/26 = 6011; nov/25 = 5011 (+20,0%); média 21-25 = 3011 (+99,6%); out/26 = 6010 (+0,0%)
+        self.assertIn("<tr><td>Soja</td><td class='v'>6</td><td class='v'><span class='up vc'>+20,0%</span>"
+                      "<br><span class='ref'>5</span></td><td class='v'><span class='up vc'>+99,6%</span>", html)
+        self.assertIn("Secex — acumulado Jan–Nov", html)
+        # acumulado 2026 = 11*6000 + 66 = 66066; 2025 = 55066 -> +20,0%
+        self.assertIn("<tr><td>Soja</td><td class='v'>66</td><td class='v'>55</td>"
+                      "<td class='v'><span class='up vc'>+20,0%</span></td></tr>", html)
+
+    def test_acumulado_e_media_nunca_parciais(self):
+        from nivon.terminal.boletim import _comparacao_mensal
+        obs = [o("secex.exportacao_t", date(2026, m, 1), "10", "soja") for m in (1, 3)]  # falta fevereiro
+        obs += [o("secex.exportacao_t", date(2025, m, 1), "5", "soja") for m in (1, 2, 3)]
+        c = _comparacao_mensal(obs, "secex.exportacao_t", "soja", date(2026, 3, 1), 5)
+        self.assertIsNone(c["acumulado"])
+        self.assertIsNone(c["var_acumulado"])
+        self.assertIsNone(c["media_anos"])  # só 1 ano anterior: sem média
+        self.assertEqual(c["var_ano_anterior"], Decimal("100.00"))
+        self.assertIsNone(c["mes_anterior"])  # fevereiro ausente
+
+    def test_combustiveis_s10_e_s500_lado_a_lado_mt_primeiro(self):
+        sab = date(2026, 11, 28)
+        obs = [o("anp.diesel_s10", sab, "7.06", "GO"), o("anp.diesel_s10", sab, "7.48", "MT"),
+               o("anp.diesel_s500", sab, "7.25", "MT"), o("anp.diesel_s10", date(2026, 11, 21), "7.4673", "MT")]
+        from nivon.terminal import boletim
+        itens = boletim.montar(self.D, obs, fontes_ok_hoje={"anp"}, modo="interno", modulos=["combustiveis"])
+        html = e.render_html(itens, self.D, repeticao=False, gerado_em=AGORA)
+        self.assertLess(html.index("<td>MT</td>"), html.index("<td>GO</td>"))
+        self.assertIn("<tr><td>MT</td><td class='v'>R$ 7,48<br><span class='up vc'>+0,2%</span></td>"
+                      "<td class='v'>R$ 7,25</td></tr>", html)
+        self.assertIn("semana até 28/11", html)

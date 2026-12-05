@@ -1,7 +1,7 @@
 # Boletim Diário de Inteligência de Mercado e Logística (Agro)
 
 Especificação do produto definida pelo Bruno em 03/12/2026. Esta especificação passa a orientar o que o NIVON coleta.
-O catálogo legível por máquina está em `config/boletim_catalogo.v1.json` e é verificado por `tests/test_boletim_catalogo.py`.
+O catálogo legível por máquina é o arquivo único `config/fontes.yaml` (fontes, direitos, grade do boletim e `modo_distribuicao`), lido por `src/nivon/nucleo/config.py` e verificado por `tests/test_fontes_catalogo.py`.
 
 ## Produto
 
@@ -21,6 +21,28 @@ O catálogo legível por máquina está em `config/boletim_catalogo.v1.json` e �
 | Quinta | Meteorologia |
 | Sexta | USDA Crop Progress, Bolsa de Cereales de Buenos Aires, USDA Export Sales |
 | Dia 15 (especial) | IMEA comercialização e O&D MT, WASDE, levantamento Conab, Secex mensal + média ANP, ANTT SIADE Rondonópolis→Santos + tarifa-teto, BI TRC/MDF-e |
+
+### Calendário de divulgação (grade em produção a partir de 07/12/2026)
+
+Cada relatório sai no dia em que a fonte já publicou o dado novo. Fonte canônica: `config/fontes.yaml` (`boletim.modulos[*].dias`); o especial usa o token `especial_mensal` (dia 15 ou 1º dia útil após o levantamento Conab).
+
+| Relatório | Dia | Por que nesse dia (publicação da fonte) |
+|---|---|---|
+| Cotações + notícias | seg–sex | CBOT/ICE/B3/Yahoo, CEPEA e IMEA fecham no dia útil anterior |
+| Rios (ANA telemetria) | seg–sex | telemetria horária; 7 dias de histórico |
+| Clima + ENSO | seg, qui | previsões 7/15 dias; NOAA ONI mensal |
+| Fundos (CFTC COT) | seg | CFTC publica na sexta 15h30 ET (posição de terça) |
+| Line-up dos portos | ter | agências/autoridades atualizam no início da semana |
+| Exportação (Secex + ANEC) e fertilizantes | ter | Secex semanal sai na segunda; ANEC na terça |
+| Combustíveis (ANP) | ter | levantamento semanal publicado na sexta/segunda |
+| **Fretes** | ter | IMEA (frete atual), tabela mensal do Bruno (histórico) e MDF-e (volume da rota) |
+| Safra Brasil (Conab progresso) | qua | Conab publica na segunda/terça |
+| Safra EUA/Argentina | sex | Crop Progress (seg), Export Sales (qui), MAGyP (qui) |
+| Especial mensal + **Fluxo rodoviário (MDF-e)** | dia 15 | WASDE, Conab, IMEA comercialização, ANTT SIADE e painel MDF-e (mês fechado) |
+
+**Fretes (terça):** uma tabela por origem (Sorriso, Sinop, Sapezal, Querência, Rondonópolis) com frete atual IMEA, mesmo mês do ano anterior e média do mesmo mês nos anos anteriores (tabela "MT Históricos" informada pelo Bruno, PDF privado em `gs://nivon-data-raw-2026/entrada/fretes/`, nunca no GitHub) e volume MDF-e da rota no último mês. Códigos da tabela: TRO = Rondonópolis, STOS = Santos, TIA = Araguari, PVH/MTBA = Porto Velho (Sapezal) ou Miritituba/Itaituba (Sorriso e Sinop), TIPA = Palmeirante. CSV semanal opcional no contrato de `config/fretes_rotas.yaml` (série `frete_mercado`).
+
+**Fluxo rodoviário (dia 15):** painel MDF-e da ANTT, origem só em MT/RO/PA, produtos soja, milho e farelo, destinos Rondonópolis, Dom Aquino, Alto Araguaia, Itiquira, Itaituba (Miritituba), Santarém, Porto Velho, Rio Verde, São Simão (GO), Araguari, Uberaba, Santos/Guarujá, Paranaguá, São Francisco do Sul, Barcarena e Palmeirante.
 
 **Resumo de Mercado (diário):** CBOT soja/milho/trigo (1º e 2º contratos), ICE café/algodão/açúcar, CEPEA soja Paranaguá/milho/açúcar, IMEA soja/milho Sorriso e algodão, prêmio da soja em Paranaguá, paridade MT (IMEA), dólar comercial (17h) + PTAX, etanol B3, Brent, Selic/DI futuro e 8 notícias via RSS (Notícias Agrícolas, Canal Rural, Agrolink, MAPA).
 
@@ -54,7 +76,11 @@ Antes de escrever qualquer coletor, reaproveitar estes. Nenhum roda em produçã
 
 Sem código em lugar nenhum: CBOT, ICE, B3 (etanol, DI), prêmio, paridade, DNIT/PRF, piso ANTT/pedágio, Rio Grande.
 
-## Direitos de uso (uso próprio, sem venda)
+## Direitos de uso
+
+Decisão de 03/12/2026: `modo_distribuicao` em `config/fontes.yaml`. No modo `interno` (padrão) tudo é exibido. No `externo`, o montador oculta toda série com `direito_uso = uso_interno_ia` (CEPEA, prêmio Paranaguá, CBOT/ICE/Brent via Yahoo, B3, dólar 17h).
+
+### Histórico: análise para uso próprio
 
 Como o boletim é de uso próprio e não é redistribuído, a maior parte dos bloqueios comerciais deixa de se aplicar. Restam estes cuidados:
 
@@ -72,7 +98,7 @@ Se um dia o boletim for compartilhado com terceiros ou vendido, esta tabela prec
 
 O coletor atual (`src/nivon/carga/registro_fontes.py`) tem 4 fontes escritas à mão. Na proposta, ele passa a ser guiado pelo catálogo:
 
-1. **Catálogo como fonte da necessidade:** `config/boletim_catalogo.v1.json` diz, para cada item, o módulo, a frequência, a fonte, o horário-limite e os direitos. Um item com `status: pronto` exige código existente e direitos resolvidos; o teste bloqueia o contrário.
+1. **Catálogo como fonte da necessidade:** `config/fontes.yaml` diz, para cada fonte, as séries, o direito de uso, a situação (`ativa`, `em_construcao`, `pendente`) e o intervalo; e, para o boletim, os módulos por dia. Fonte `ativa` precisa estar no coletor (teste).
 2. **Um adaptador por fonte, com contrato único:** cada adaptador recebe o contexto e devolve linhas com `fonte`, `serie`, `valor`, `unidade`, `data_referencia`, `data_publicacao`, `data_coleta`, `classe` (OBSERVADO etc.) e o hash do bruto. O adaptador reaproveita os módulos que já existem em vez de reescrevê-los.
 3. **Tabela única para o boletim:** `nivon_raw.nivon_observacoes`, que já existe no código (`sql/bigquery/002_observacoes_fontes_reais.sql`). A carga é idempotente por dataset_id+identidade+fingerprint, guarda revisões e tem RAW por SHA no GCS. A saúde de cada fonte fica em `saude_fontes`.
 4. **Agenda por janela:** o Cloud Scheduler roda o coletor às 03h15, 05h15 e 06h15 BRT (mais 14h15 e 20h15), e cada execução coleta só o que está vencido. Fontes mensais e semanais só rodam nos seus dias.

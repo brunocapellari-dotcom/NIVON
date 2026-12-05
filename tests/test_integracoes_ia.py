@@ -7,12 +7,12 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from nivon.integracoes_ia.core import (PoliticaIntegracao, ErroIntegracao,
+from nivon.experimental.integracoes_ia.core import (PoliticaIntegracao, ErroIntegracao,
     catalogo, diagnostico, dominio_publico_autorizado, evidencia,
     hash_texto, limitar_contexto)
-from nivon.integracoes_ia.provedores import (consultar_firecrawl,
+from nivon.experimental.integracoes_ia.provedores import (consultar_firecrawl,
     listar_paperclip, consultar_hindsight, consultar_pageindex)
-from nivon.integracoes_ia.engenharia import (aceite_trabalho, dependencias_python,
+from nivon.experimental.integracoes_ia.engenharia import (aceite_trabalho, dependencias_python,
     importar_graphify, gerar_skill_rascunho)
 
 

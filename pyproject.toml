@@ -13,7 +13,8 @@ dependencies = []
 agro = ["agrobr==2.0.0", "beautifulsoup4==4.12.3"]
 forecast = ["pandas>=2.2,<3", "statsforecast>=2,<3"]
 ports = ["pdfplumber>=0.11,<1", "httpx>=0.28,<1", "beautifulsoup4>=4.12,<5"]
-excel = ["openpyxl>=3.1,<4"]
+excel = ["openpyxl>=3.1,<4", "xlrd==2.0.1"]
+pdf = ["pypdf==6.17.0", "pdfplumber>=0.11,<1"]
 # Bibliotecas opcionais de aquisicao de dados; NAO sao instaladas no terminal M1.
 # Instalar somente nos coletores que precisam delas: pip install -e '.[fontes]'
 fontes = [

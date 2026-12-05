@@ -1,0 +1,183 @@
+"""ANTT painel MDF-e (consulta pública Power BI): decodificação DSR estrita, recorte e relatório.
+
+Respostas sintéticas no formato DSR do Power BI (sem dado real versionado)."""
+import json
+import unittest
+from datetime import date, datetime, timezone
+
+from nivon.carga import edicao_boletim as e
+from nivon.fontes import antt_mdfe as a
+from nivon.fontes.base import ErroFonte
+
+AGORA = datetime(2026, 12, 4, 12, 0, tzinfo=timezone.utc)
+OUT = date(2026, 10, 1)
+MS_OUT = int(datetime(2026, 10, 1, tzinfo=timezone.utc).timestamp() * 1000)
+NOMES_CHEG = [s["Name"] for s in a.SELECT_CHEGADAS]
+NOMES_SAI = [s["Name"] for s in a.SELECT_SAIDAS]
+
+
+def resposta(nomes, linhas, *, completo=True, extra_ds=None):
+    """Monta DSR v2 sem compressão (sem R/Ø), como o painel devolve para linhas distintas."""
+    s = [{"N": f"G{i}", "T": 1} for i in range(len(nomes))]
+    dm = [{"S": s, "C": linhas[0]}] + [{"C": x} for x in linhas[1:]] if linhas else []
+    ds = {"N": "DS0", "PH": [{"DM0": dm}], "IC": completo, **(extra_ds or {})}
+    return {"results": [{"result": {"data": {"descriptor": {"Select": [{"Name": n} for n in nomes]},
+                                             "dsr": {"Version": 2, "DS": [ds]}}}}]}
+
+
+def norm(tipo, corpo, m=OUT):
+    p = a._pedido(tipo, m)
+    return a.normalizar(p, json.dumps(corpo).encode(), AGORA)
+
+
+CHEG = [[MS_OUT, 5107602, 5107925, "Sorriso", "MT", "1005", 154270, 3200],
+        [MS_OUT, 5107602, 5106224, "Nova Mutum", "MT", "1005", 148444, 3100],
+        [MS_OUT, 5107602, -1, "(N/I)", "MT", "1005", 50, 1],
+        [MS_OUT, 5107602, 5107925, "Sorriso", "MT", "2304", 9000, 200],
+        [MS_OUT, 1503606, 5107909, "Sinop", "MT", "1005", 104723, 2100],
+        [MS_OUT, 3548500, 1100205, "Porto Velho", "RO", "1201", 700, 20],     # Santos
+        [MS_OUT, 3518701, 1100205, "Porto Velho", "RO", "1201", 300, 10]]     # Guarujá: mesmo hub
+
+
+class Dsr(unittest.TestCase):
+    def test_repeticao_nulos_e_dicionario(self):
+        resp = resposta(["x", "y", "z"], [])
+        resp["results"][0]["result"]["data"]["dsr"]["DS"][0]["PH"][0]["DM0"] = [
+            {"S": [{"N": "G0", "T": 1}, {"N": "G1", "T": 1, "DN": "D0"}, {"N": "M0", "T": 4}], "C": [1, 0, 10]},
+            {"C": [20], "R": 3},          # repete as duas primeiras colunas
+            {"C": [2], "Ø": 6}]           # colunas 1 e 2 nulas
+        resp["results"][0]["result"]["data"]["dsr"]["DS"][0]["ValueDicts"] = {"D0": ["MT"]}
+        self.assertEqual(a.linhas_dsr(resp, ["x", "y", "z"]), [[1, "MT", 10], [1, "MT", 20], [2, None, None]])
+
+    def test_formato_mudou_ou_incompleto_recusa(self):
+        for resp, nomes in ((resposta(["outra"], [[1]]), ["x"]),                     # colunas mudaram
+                            (resposta(["x"], [[1]], completo=False), ["x"]),          # truncada
+                            (resposta(["x"], [[1]], extra_ds={"RT": [["a"]]}), ["x"]),  # tem continuação
+                            (resposta(["x"], [[1, 2]]), ["x"]),                       # linha longa
+                            ({"erro": "x"}, ["x"])):                                  # fora do formato
+            with self.assertRaises(ErroFonte):
+                a.linhas_dsr(resp, nomes)
+
+
+class Adaptador(unittest.TestCase):
+    def test_chegadas_detalhe_agregado_rota_e_principais_origens(self):
+        regs = norm("chegadas", resposta(NOMES_CHEG, CHEG))
+        det = {r["identidade"]: r for r in regs if r["campos"]["serie"] == "antt_mdfe.chegada_origem_t"}
+        self.assertIn("antt_mdfe.chegada_origem_t|5107602|1005|NI-MT|2026-10-01", det)
+        agg = {r["campos"]["entidade"]: r for r in regs if r["campos"]["serie"] == "antt_mdfe.chegada_t"}
+        rondo = agg["rondonopolis|1005"]
+        self.assertEqual((rondo["valor"], rondo["natureza"], rondo["unidade"]), ("302764", "INFORMADO", "t"))
+        c = rondo["campos"]
+        self.assertEqual((c["nome"], c["produto"], c["mdfes"], c["origens"]), ("Rondonópolis (MT)", "Milho", 6301, 3))
+        self.assertEqual([p["nome"] for p in c["principais"]],
+                         ["Sorriso", "Nova Mutum", "(município não identificado, MT)"])
+        self.assertEqual(agg["itaituba|1005"]["campos"]["nome"], "Itaituba (Miritituba) (PA)")
+        self.assertEqual(agg["santos_guaruja|1201"]["valor"], "1000")          # Santos + Guarujá somados
+        rota = {r["campos"]["entidade"]: r for r in regs if r["campos"]["serie"] == "antt_mdfe.rota_t"}
+        self.assertEqual(set(rota), {"sorriso|rondonopolis", "sinop|itaituba"})  # Nova Mutum não é origem de rota
+        self.assertEqual(rota["sorriso|rondonopolis"]["valor"], "163270")         # milho + farelo
+        self.assertEqual({p["nome"] for p in rota["sorriso|rondonopolis"]["campos"]["principais"]},
+                         {"Milho", "Farelo de soja"})
+
+    def test_saidas_por_uf_de_origem_e_total(self):
+        linhas = [[MS_OUT, "MT", "MT", "1005", 2821728, 60000], [MS_OUT, "MT", "PA", "1005", 1286656, 25000],
+                  [MS_OUT, "RO", None, "1201", 10, 1]]
+        regs = {r["campos"]["entidade"]: r for r in norm("saidas", resposta(NOMES_SAI, linhas))}
+        self.assertEqual(regs["MT|1005"]["valor"], "4108384")
+        self.assertEqual([p["nome"] for p in regs["MT|1005"]["campos"]["principais"]], ["MT", "PA"])
+        self.assertEqual(regs["MT>PA|1005"]["campos"]["nome"], "MT → PA")
+        self.assertIn("RO>NI|1201", regs)
+
+    def test_dado_fora_do_recorte_ou_incoerente_recusa(self):
+        base = CHEG[0]
+        ruins = [[MS_OUT - 86400000] + base[1:],                    # outro mês
+                 [base[0], 3550308] + base[2:],                      # destino fora da lista (São Paulo)
+                 base[:2] + [123] + base[3:],                        # município inválido
+                 base[:4] + ["GO"] + base[5:],                       # origem fora de MT/RO/PA
+                 base[:2] + [9999999, "(N/I)", "EX"] + base[5:],     # exterior
+                 base[:5] + ["1001"] + base[6:],                     # trigo: fora do recorte
+                 base[:6] + [-5, 1],                                 # tonelada negativa
+                 base[:6] + [1, 1.5],                                # contagem não inteira
+                 base[:4] + ["Mato Grosso"] + base[5:]]              # UF inválida
+        for linha in ruins:
+            with self.assertRaises(ErroFonte, msg=str(linha)):
+                norm("chegadas", resposta(NOMES_CHEG, [linha]))
+        with self.assertRaises(ErroFonte):
+            norm("chegadas", resposta(NOMES_CHEG, [base, base]))    # duplicada
+        with self.assertRaises(ErroFonte):
+            norm("saidas", resposta(NOMES_SAI, [[MS_OUT, "GO", "SP", "1201", 1, 1]]))
+
+    def test_consulta_filtra_recorte_no_painel(self):
+        for tipo in ("chegadas", "saidas"):
+            corpo = a._pedido(tipo, OUT).corpo.decode()
+            for uf in ("'MT'", "'RO'", "'PA'"):
+                self.assertIn(uf, corpo)
+            for ncm in ("'1201'", "'1005'", "'2304'"):
+                self.assertIn(ncm, corpo)
+        self.assertIn("3518701L", a._pedido("chegadas", OUT).corpo.decode())   # Guarujá
+
+    def test_mes_sem_dado_ainda_nao_e_falha(self):
+        self.assertEqual(norm("chegadas", resposta(NOMES_CHEG, []), m=date(2026, 12, 1)), [])
+
+    def test_pedidos_um_mes_por_consulta_e_so_chave_publica(self):
+        ps = a.pedidos(AGORA, {})
+        self.assertEqual([p.chave for p in ps], [f"{t}_{m}" for m in ("2026-09", "2026-10", "2026-11", "2026-12")
+                                                 for t in ("chegadas", "saidas")])
+        p = ps[0]
+        self.assertEqual((p.metodo, p.url), ("POST", a.URL))
+        self.assertEqual(set(p.cabecalhos), {"Content-Type", "X-PowerBI-ResourceKey"})
+        corpo = json.loads(p.corpo)
+        self.assertEqual(corpo["modelId"], a.MODELO)
+        self.assertIn("datetime'2026-09-01T00:00:00'", p.corpo.decode())
+        self.assertIn("datetime'2026-10-01T00:00:00'", p.corpo.decode())
+        hist = a.pedidos(AGORA, {"NIVON_HISTORICO_DESDE": "2024-07-01"})
+        self.assertEqual(len(hist), 2 * 30)  # jul/24..dez/26
+
+
+def o(serie, d, valor, entidade, **campos):
+    return {"serie": serie, "entidade": entidade, "data_referencia": d, "valor": valor,
+            "natureza": "INFORMADO", "campos": campos}
+
+
+class Relatorio(unittest.TestCase):
+    D = date(2026, 12, 15)
+
+    def test_saidas_por_uf_e_chegadas_por_destino_na_ordem_do_recorte(self):
+        from nivon.terminal import boletim
+        prin = [{"nome": "Sorriso", "uf": "MT", "t": "154270"}, {"nome": "Nova <b>Mutum</b>", "uf": "MT", "t": "148444"},
+                {"nome": "Minúsculo", "uf": "MT", "t": "400"}]
+        obs = [o("antt_mdfe.chegada_t", OUT, "1208871", "rondonopolis|1005", nome="Rondonópolis (MT)", produto="Milho",
+                 principais=prin),
+               o("antt_mdfe.chegada_t", date(2026, 9, 1), "1000000", "rondonopolis|1005", nome="Rondonópolis (MT)",
+                 produto="Milho"),
+               o("antt_mdfe.chegada_t", date(2025, 10, 1), "1100000", "rondonopolis|1005", nome="Rondonópolis (MT)",
+                 produto="Milho"),
+               o("antt_mdfe.chegada_t", OUT, "500", "rondonopolis|2304", nome="Rondonópolis (MT)", produto="Farelo de soja"),
+               o("antt_mdfe.chegada_t", OUT, "90000", "porto_velho|1201", nome="Porto Velho (RO)", produto="Soja"),
+               o("antt_mdfe.chegada_t", OUT, "518000", "dom_aquino|1005", nome="Dom Aquino (MT)", produto="Milho"),
+               o("antt_mdfe.chegada_t", date(2025, 10, 1), "600", "dom_aquino|1005", nome="Dom Aquino (MT)",
+                 produto="Milho"),
+               o("antt_mdfe.saida_t", OUT, "5326037", "MT|1005", nome="Saídas de MT", produto="Milho",
+                 principais=[{"nome": "MT", "t": "2821728"}, {"nome": "PA", "t": "1286656"}]),
+               o("antt_mdfe.saida_t", OUT, "1286656", "MT>PA|1005", nome="MT → PA", produto="Milho")]
+        itens = boletim.montar(self.D, obs, fontes_ok_hoje={"antt_mdfe"}, modo="interno", modulos=["fluxo_rodoviario"])
+        html = e.render_html(itens, self.D, repeticao=False, gerado_em=AGORA)
+        self.assertIn("Saídas rodoviárias de MT, RO e PA — outubro/26", html)
+        self.assertIn("Origem MT", html)
+        self.assertIn("MT 2.822 · PA 1.287", html)
+        self.assertIn("Rondonópolis (MT) — chegadas outubro/26: 1.209 mil t", html)
+        self.assertLess(html.index("Rondonópolis (MT) — chegadas"), html.index("Porto Velho (RO) — chegadas"))
+        self.assertIn("Sorriso 154 · Nova &lt;b&gt;Mutum&lt;/b&gt; 148</span>", html)   # escapado; < 1 mil t fora
+        self.assertNotIn("Minúsculo", html)
+        self.assertNotIn("Farelo", html)                                             # < 1 mil t no mês
+        self.assertIn("+9,9%", html)    # contra out/25
+        self.assertIn("+20,9%", html)   # contra set/26
+        self.assertIn("base &lt;1", html)
+        import re
+        self.assertIsNone(re.search(r"<(?![a-zA-Z/!])", html))   # nenhum "<" sem escape na página          # Dom Aquino: base de 600 t não gera % absurdo
+        self.assertNotIn("+86.233", html)
+        self.assertNotIn("MT → PA", html)  # por UF fica no banco; relatório mostra o total com as UFs
+
+
+if __name__ == "__main__":
+    unittest.main()

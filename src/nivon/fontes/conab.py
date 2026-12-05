@@ -1,0 +1,233 @@
+"""Conab: levantamento mensal da safra de grãos (Brasil e MT) e progresso semanal de safra.
+
+Fluxo (links mudam a cada edição, nunca fixados no código):
+  índice do boletim da safra  -> XLSX "site_previsao_de_safra-por_produto-<mes>-<ano>.xlsx" mais recente
+  índice do progresso de safra -> página da semana mais recente -> XLSX "plantio-e-colheita-*.xlsx"
+
+Levantamento: estimativa do mês corrente para a safra corrente = PROJETADO (a safra ainda
+pode mudar); referência = mês do levantamento. Progresso: % semeado/colhido por UF na semana
+(OBSERVADO, pesquisa Conab), referência = último dia da semana informado na planilha.
+"""
+from __future__ import annotations
+
+import io
+import re
+import unicodedata
+from datetime import date, datetime
+from decimal import Decimal
+from html.parser import HTMLParser
+from urllib.parse import urljoin
+
+from nivon.fontes.base import ErroFonte, Pedido, decimal, obs
+
+NOME = "conab"
+DATASET = "CONAB_LEVANTAMENTO_PROGRESSO"
+HOSTS = frozenset({"www.gov.br"})
+SERIES = frozenset({"conab.progresso_safra", "conab.levantamento", "conab.area", "conab.produtividade"})
+SAFRAS = "https://www.gov.br/conab/pt-br/atuacao/informacoes-agropecuarias/safras/"
+IDX_LEV = SAFRAS + "safra-de-graos/boletim-da-safra-de-graos"
+IDX_PROG = SAFRAS + "progresso-de-safra"
+HTML = ("text/html",)
+XLSX = ("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/octet-stream")
+MESES = {m: i + 1 for i, m in enumerate("jan fev mar abr mai jun jul ago set out nov dez".split())}
+RX_LEV = re.compile(r"/(\d+)o-levantamento-safra-(\d{4})-(\d{2})/site_previsao_de_safra-por_produto-([a-z]{3})-(\d{4})\.xlsx$")
+RX_SEMANA = re.compile(r"/progresso-de-safra/acompanhamento-das-lavouras-(\d{2})-(\d{2})-a-(\d{2})-(\d{2})-(\d{2})/")
+RX_PC = re.compile(r"/plantio-e-colheita[^/]*\.xlsx$")
+# linha da planilha (normalizada) -> produto
+PRODUTOS = {"SOJA": "soja", "MILHO TOTAL": "milho", "MILHO 1A SAFRA": "milho_1", "MILHO 2A SAFRA": "milho_2",
+            "ALGODAO EM PLUMA": "algodao_pluma", "ALGODAO - PLUMA": "algodao_pluma", "TRIGO": "trigo"}
+ABAS_BRASIL = {"Produção_Brasil": ("conab.levantamento", "mil t"), "Área_Brasil": ("conab.area", "mil ha"),
+               "Produtividade_Brasil": ("conab.produtividade", "kg/ha")}
+
+
+def _norm(s) -> str:
+    s = "".join(c for c in unicodedata.normalize("NFKD", str(s or "")) if not unicodedata.combining(c))
+    return re.sub(r"\s+", " ", s.replace("ª", "A").replace("º", "O")).strip().upper()
+
+
+def _slug(s) -> str:
+    return re.sub(r"[^a-z0-9]+", "_", _norm(s).lower()).strip("_")
+
+
+class _Links(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.hrefs = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "a":
+            h = dict(attrs).get("href")
+            if h:
+                self.hrefs.append(h)
+
+
+def links(html: str, base: str) -> list[str]:
+    p = _Links()
+    p.feed(html)
+    return [urljoin(base, h).split("#")[0] for h in p.hrefs]
+
+
+def pedidos(agora: datetime, env=None) -> list[Pedido]:
+    return [Pedido("indice_levantamento", IDX_LEV, HTML, contexto={"tipo": "indice_lev"}),
+            Pedido("indice_progresso", IDX_PROG, HTML, contexto={"tipo": "indice_prog"})]
+
+
+def _url_ok(u: str) -> bool:
+    return u.startswith(SAFRAS)
+
+
+def escolher_levantamento(hrefs: list[str]) -> tuple[str, dict] | None:
+    melhor = None
+    for u in hrefs:
+        m = RX_LEV.search(u)
+        if not m or not _url_ok(u) or m.group(4) not in MESES:
+            continue
+        chave = (int(m.group(5)), MESES[m.group(4)])
+        info = {"levantamento": int(m.group(1)), "safra": f"{m.group(2)}/{m.group(3)}",
+                "competencia": date(chave[0], chave[1], 1).isoformat()}
+        if melhor is None or chave > melhor[0]:
+            melhor = (chave, u, info)
+    return None if melhor is None else (melhor[1], melhor[2])
+
+
+def escolher_semana(hrefs: list[str]) -> str | None:
+    melhor = None
+    for u in hrefs:
+        m = RX_SEMANA.search(u + "/")
+        if not m or not _url_ok(u):
+            continue
+        fim = date(2000 + int(m.group(5)), int(m.group(4)), int(m.group(3)))
+        if melhor is None or fim > melhor[0]:
+            melhor = (fim, u)
+    return None if melhor is None else melhor[1]
+
+
+def seguintes(pedido: Pedido, raw: bytes, agora: datetime) -> list[Pedido]:
+    t = pedido.contexto["tipo"]
+    if t not in ("indice_lev", "indice_prog", "semana"):
+        return []
+    hrefs = links(raw.decode("utf-8", errors="replace"), pedido.url)
+    if t == "indice_lev":
+        e = escolher_levantamento(hrefs)
+        if e is None:
+            raise ErroFonte("Conab: XLSX do levantamento não encontrado no índice")
+        return [Pedido("levantamento", e[0], XLSX, contexto={"tipo": "levantamento", **e[1]})]
+    if t == "indice_prog":
+        u = escolher_semana(hrefs)
+        if u is None:
+            raise ErroFonte("Conab: semana de progresso não encontrada no índice")
+        return [Pedido("semana_progresso", u, HTML, contexto={"tipo": "semana"})]
+    xs = [u for u in hrefs if RX_PC.search(u) and _url_ok(u)]
+    if not xs:
+        raise ErroFonte("Conab: planilha plantio-e-colheita não encontrada na página da semana")
+    return [Pedido("progresso", xs[0], XLSX, contexto={"tipo": "progresso"})]
+
+
+def _linhas_xlsx(raw: bytes) -> dict[str, list[list]]:
+    try:
+        import openpyxl
+    except ImportError as exc:  # extra [excel]
+        raise ErroFonte("openpyxl ausente (instalar extra excel)") from exc
+    wb = openpyxl.load_workbook(io.BytesIO(raw), read_only=True, data_only=True)
+    return {ws.title: [[c for c in r if c is not None] for r in ws.iter_rows(values_only=True)]
+            for ws in wb.worksheets}
+
+
+def ler_levantamento(abas: dict[str, list[list]], info: dict, agora: datetime) -> list[dict]:
+    regs = []
+    comum = {"levantamento": info["levantamento"], "safra": info["safra"], "competencia": info["competencia"],
+             "data_coleta": agora.isoformat()}
+
+    def reg(serie, unidade, produto, uf, valor):
+        v = decimal(valor)
+        if v is not None and v < 0:
+            raise ErroFonte(f"Conab {serie}: valor negativo")
+        if v is not None:  # planilha traz ruído de ponto flutuante (148015.90000000002)
+            v = v.quantize(Decimal("1") if unidade == "kg/ha" else Decimal("0.1"))
+        return obs(fonte="conab", serie=serie, entidade=f"{produto}|{uf}|{info['safra']}",
+                   referencia=info["competencia"], valor=v, unidade=unidade, natureza="PROJETADO",
+                   extra={**comum, "produto": produto, "uf": uf})
+
+    for aba, (serie, unidade) in ABAS_BRASIL.items():
+        linhas = abas.get(aba)
+        if linhas is None:
+            raise ErroFonte(f"Conab: aba {aba} ausente")
+        achados = set()
+        for l in linhas:
+            if l and isinstance(l[0], str) and _norm(l[0]) in PRODUTOS and len(l) >= 4:
+                produto = PRODUTOS[_norm(l[0])]
+                if produto in achados:
+                    continue  # culturas de inverno repetem o bloco; 1ª ocorrência é a do produto
+                achados.add(produto)
+                regs.append(reg(serie, unidade, produto, "brasil", l[3]))  # coluna (c) = mês atual
+        if not {"soja", "milho"} <= achados:
+            raise ErroFonte(f"Conab {aba}: soja/milho não encontrados (layout mudou?)")
+    mt = abas.get("MT")
+    if mt is None:
+        raise ErroFonte("Conab: aba MT ausente")
+    achados = set()
+    for l in mt:
+        if l and isinstance(l[0], str) and _norm(l[0]) in PRODUTOS and len(l) >= 9:
+            produto = PRODUTOS[_norm(l[0])]
+            if produto in achados:
+                continue
+            achados.add(produto)
+            # colunas: área (a)(b) var | produtividade (c)(d) var | produção (e)(f) var -> safra atual = b, d, f
+            regs.append(reg("conab.area", "mil ha", produto, "mt", l[2]))
+            regs.append(reg("conab.produtividade", "kg/ha", produto, "mt", l[5]))
+            regs.append(reg("conab.levantamento", "mil t", produto, "mt", l[8]))
+    if not {"soja", "milho"} <= achados:
+        raise ErroFonte("Conab MT: soja/milho não encontrados (layout mudou?)")
+    return regs
+
+
+RX_CULTURA = re.compile(r"^(.+?) - SAFRA (\d{4}(?:/\d{2})?)$")
+
+
+def ler_progresso(linhas: list[list], agora: datetime) -> list[dict]:
+    regs, cultura, safra, operacao, semana = [], None, None, None, None
+    hoje = agora.date()
+    for l in linhas:
+        if not l:
+            continue
+        p = l[0]
+        if isinstance(p, str):
+            n = _norm(p)
+            m = RX_CULTURA.match(n)
+            if m:
+                cultura, safra, operacao, semana = _slug(m.group(1)), m.group(2), None, None
+                continue
+            if n.rstrip("*") in ("SEMEADURA", "COLHEITA"):
+                operacao, semana = n.rstrip("*").lower(), None
+                continue
+        if all(isinstance(c, (datetime, date)) for c in l) and len(l) == 3:
+            semana = [c.date() if isinstance(c, datetime) else c for c in l]
+            continue
+        if (cultura and operacao and semana and isinstance(p, str) and len(l) == 5
+                and all(isinstance(c, (int, float)) for c in l[1:])):
+            if semana[2] > hoje:
+                raise ErroFonte(f"Conab progresso: semana futura {semana[2]}")
+            vals = [Decimal(str(c)) * 100 for c in l[1:]]
+            if any(not Decimal(0) <= v <= Decimal("100.5") for v in vals):
+                raise ErroFonte(f"Conab progresso fora de 0..100: {p} {vals}")
+            uf = "amostra_nacional" if re.match(r"^\d+ (ESTADOS|UFS?)$", _norm(p)) else _slug(p)
+            regs.append(obs(fonte="conab", serie="conab.progresso_safra", entidade=f"{cultura}|{operacao}|{uf}",
+                            referencia=semana[2], valor=vals[2].quantize(Decimal("0.1")), unidade="%",
+                            extra={"safra": safra, "semana_anterior": str(vals[1].quantize(Decimal("0.1"))),
+                                   "mesma_semana_ano_anterior": str(vals[0].quantize(Decimal("0.1"))),
+                                   "media_5_anos": str(vals[3].quantize(Decimal("0.1"))),
+                                   "abrangencia": p if uf == "amostra_nacional" else None,
+                                   "data_coleta": agora.isoformat()}))
+    if not regs:
+        raise ErroFonte("Conab progresso: nenhuma linha reconhecida (layout mudou?)")
+    return regs
+
+
+def normalizar(pedido: Pedido, raw: bytes, agora: datetime) -> list[dict]:
+    t = pedido.contexto["tipo"]
+    if t == "levantamento":
+        return ler_levantamento(_linhas_xlsx(raw), pedido.contexto, agora)
+    if t == "progresso":
+        abas = _linhas_xlsx(raw)
+        return ler_progresso(next(iter(abas.values())), agora)
+    return []  # páginas-índice: só geram pedidos (seguintes)

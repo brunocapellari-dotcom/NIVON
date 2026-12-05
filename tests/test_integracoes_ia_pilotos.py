@@ -6,8 +6,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from nivon.integracoes_ia.core import ErroIntegracao, PoliticaIntegracao, hash_texto
-from nivon.integracoes_ia.pilotos import executar, main
+from nivon.experimental.integracoes_ia.core import ErroIntegracao, PoliticaIntegracao, hash_texto
+from nivon.experimental.integracoes_ia.pilotos import executar, main
 
 APROVADA = PoliticaIntegracao(True, True, ("conab.gov.br", "memo.example.org", "paper.example.org"))
 
@@ -34,7 +34,7 @@ class TestPilotosNivon(unittest.TestCase):
         fake = {"texto": "Nao registrar conteudo sensivel",
                 "evidencia": {"publicavel": False, "validado": False, "sha256": hash_texto("Nao registrar conteudo sensivel"),
                               "natureza": "EXTRAIDO_NAO_VALIDADO"}}
-        with patch("nivon.integracoes_ia.pilotos.provedores.consultar_firecrawl", return_value=fake) as func:
+        with patch("nivon.experimental.integracoes_ia.pilotos.provedores.consultar_firecrawl", return_value=fake) as func:
             resp = executar("firecrawl", origem="https://conab.gov.br/rel", politica=APROVADA)
         func.assert_called_once()
         self.assertEqual(resp["execucao"], "PILOTO_EXTERNO_REAL")
@@ -44,14 +44,14 @@ class TestPilotosNivon(unittest.TestCase):
 
     def test_paperclip_sem_vazar_tarefas_e_titulos(self):
         dados = {"tarefas_externas": [{"id": "privado", "titulo": "secreto"}], "canonica": False}
-        with patch("nivon.integracoes_ia.pilotos.provedores.listar_paperclip", return_value=dados):
+        with patch("nivon.experimental.integracoes_ia.pilotos.provedores.listar_paperclip", return_value=dados):
             out = executar("paperclip", politica=APROVADA)
         self.assertEqual(out["resultado_sanitizado"]["tarefas_lidas"], 1)
         self.assertNotIn("secreto", json.dumps(out))
         self.assertNotIn("privado", json.dumps(out))
 
     def test_hindsight_sem_vazar_memorias(self):
-        with patch("nivon.integracoes_ia.pilotos.provedores.consultar_hindsight",
+        with patch("nivon.experimental.integracoes_ia.pilotos.provedores.consultar_hindsight",
                    return_value={"memorias": [{"texto": "secreto"}], "publicavel": False, "natureza": "MEMORIA_NAO_VALIDADA"}):
             out = executar("hindsight", pergunta="O que mudou?", politica=APROVADA)
         self.assertEqual(out["resultado_sanitizado"]["memorias_encontradas"], 1)
@@ -70,14 +70,14 @@ class TestPilotosNivon(unittest.TestCase):
             doc.write_bytes(b"%PDF-1.4 teste")
             fake = {"documento_sha256": "b" * 64, "resposta": "conclusao confidencial",
                     "natureza": "INFERIDO", "publicavel": False}
-            with patch("nivon.integracoes_ia.pilotos.provedores.consultar_pageindex", return_value=fake):
+            with patch("nivon.experimental.integracoes_ia.pilotos.provedores.consultar_pageindex", return_value=fake):
                 out = executar("pageindex", arquivo=str(doc), pergunta="Qual a conclusao?", politica=APROVADA)
         self.assertNotIn("conclusao confidencial", json.dumps(out))
         self.assertEqual(out["resultado_sanitizado"]["sha256_documento"], "b" * 64)
 
     def test_rejeita_resultado_inseguro(self):
         fake = {"texto": "qualquer", "evidencia": {"publicavel": True, "validado": False, "sha256": "a"*64}}
-        with patch("nivon.integracoes_ia.pilotos.provedores.consultar_firecrawl", return_value=fake):
+        with patch("nivon.experimental.integracoes_ia.pilotos.provedores.consultar_firecrawl", return_value=fake):
             with self.assertRaisesRegex(ErroIntegracao, "FIRECRAWL_PROVENIENCIA_INSEGURA"):
                 executar("firecrawl", origem="https://conab.gov.br/", politica=APROVADA)
 

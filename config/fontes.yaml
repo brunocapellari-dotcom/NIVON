@@ -1,0 +1,1037 @@
+{
+  "versao": 1,
+  "modo_distribuicao": "interno",
+  "_doc": "Catálogo único do NIVON (JSON válido como YAML 1.2). modo_distribuicao: interno exibe tudo; externo oculta direito_uso=uso_interno_ia. situacao: ativa (no coletor) | em_construcao (código existe) | pendente (sem código).",
+  "direitos_exibiveis_externo": [
+    "aberto_oficial",
+    "autorizado",
+    "informado_bruno"
+  ],
+  "fontes": {
+    "bcb": {
+      "nome": "Banco Central (PTAX, Selic, Focus)",
+      "direito_uso": "aberto_oficial",
+      "situacao": "ativa",
+      "coletor": [
+        "ptax",
+        "bcb"
+      ],
+      "intervalo_h": 6,
+      "backfill_desde": "2015-01-01",
+      "segredos": [],
+      "series": {
+        "ptax_venda": {
+          "unidade": "BRL/USD",
+          "rotulo": "Dólar PTAX (venda)"
+        },
+        "selic_meta": {
+          "unidade": "% a.a.",
+          "rotulo": "Selic meta Copom"
+        },
+        "focus_cambio_ano": {
+          "unidade": "BRL/USD",
+          "rotulo": "Focus: dólar no fim do ano (mediana)"
+        },
+        "focus_cambio_prox": {
+          "unidade": "BRL/USD",
+          "rotulo": "Focus: dólar no fim do próximo ano"
+        },
+        "focus_selic_prox": {
+          "unidade": "% a.a.",
+          "rotulo": "Focus: Selic no fim do próximo ano"
+        }
+      },
+      "nota": "PTAX venda (Olinda, boletim de fechamento) e meta Selic (SGS 432, só dias até hoje) pelo adaptador bcb; o coletor ptax segue alimentando nivon_core.ptax_quotes. Focus (Expectativas, mediana, PROJETADO): dólar fim do ano e do próximo, Selic fim do próximo ano. Selic do Focus é coletada para a IA, mas fica fora do boletim (Selic foi retirada do boletim a pedido)."
+    },
+    "dolar_fechamento": {
+      "nome": "Dólar comercial fechamento 17h (D-1)",
+      "direito_uso": "uso_interno_ia",
+      "situacao": "ativa",
+      "coletor": [
+        "mercado"
+      ],
+      "intervalo_h": 5,
+      "backfill_desde": "2015-01-01",
+      "segredos": [],
+      "series": {
+        "usd_brl_17h": {
+          "unidade": "BRL/USD",
+          "rotulo": "Dólar comercial 17h"
+        }
+      },
+      "nota": "dado de mercado; fonte pública sem licença de redistribuição"
+    },
+    "cbot": {
+      "nome": "CBOT via Yahoo Finance (ZS, ZC, ZW)",
+      "direito_uso": "uso_interno_ia",
+      "situacao": "ativa",
+      "coletor": [
+        "mercado"
+      ],
+      "intervalo_h": 5,
+      "backfill_desde": "2015-01-01",
+      "segredos": [],
+      "series": {
+        "soja_c1": {
+          "unidade": "US¢/bu",
+          "rotulo": "Soja CBOT 1º"
+        },
+        "soja_c2": {
+          "unidade": "US¢/bu",
+          "rotulo": "Soja CBOT 2º"
+        },
+        "milho_c1": {
+          "unidade": "US¢/bu",
+          "rotulo": "Milho CBOT 1º"
+        },
+        "milho_c2": {
+          "unidade": "US¢/bu",
+          "rotulo": "Milho CBOT 2º"
+        },
+        "trigo_c1": {
+          "unidade": "US¢/bu",
+          "rotulo": "Trigo CBOT 1º"
+        },
+        "trigo_c2": {
+          "unidade": "US¢/bu",
+          "rotulo": "Trigo CBOT 2º"
+        }
+      },
+      "nota": "Yahoo não autoriza redistribuição; 2º contrato exige código do vencimento e regra de rolagem"
+    },
+    "ice": {
+      "nome": "ICE US via Yahoo Finance (KC, CT, SB)",
+      "direito_uso": "uso_interno_ia",
+      "situacao": "ativa",
+      "coletor": [
+        "mercado"
+      ],
+      "intervalo_h": 5,
+      "backfill_desde": "2015-01-01",
+      "segredos": [],
+      "series": {
+        "cafe_c1": {
+          "unidade": "US¢/lb",
+          "rotulo": "Café ICE 1º"
+        },
+        "cafe_c2": {
+          "unidade": "US¢/lb",
+          "rotulo": "Café ICE 2º"
+        },
+        "algodao_c1": {
+          "unidade": "US¢/lb",
+          "rotulo": "Algodão ICE 1º"
+        },
+        "algodao_c2": {
+          "unidade": "US¢/lb",
+          "rotulo": "Algodão ICE 2º"
+        },
+        "acucar_c1": {
+          "unidade": "US¢/lb",
+          "rotulo": "Açúcar ICE 1º"
+        },
+        "acucar_c2": {
+          "unidade": "US¢/lb",
+          "rotulo": "Açúcar ICE 2º"
+        }
+      },
+      "nota": "idem CBOT"
+    },
+    "brent": {
+      "nome": "Petróleo Brent (BZ=F)",
+      "direito_uso": "uso_interno_ia",
+      "situacao": "ativa",
+      "coletor": [
+        "mercado"
+      ],
+      "intervalo_h": 5,
+      "backfill_desde": "2015-01-01",
+      "segredos": [],
+      "series": {
+        "brent_c1": {
+          "unidade": "US$/bbl",
+          "rotulo": "Brent",
+          "fallback": "brent_eia.brent_spot"
+        }
+      }
+    },
+    "brent_eia": {
+      "nome": "EIA Brent spot FOB Europa (RBRTE, via FRED)",
+      "direito_uso": "aberto_oficial",
+      "situacao": "ativa",
+      "coletor": [
+        "brent_eia"
+      ],
+      "intervalo_h": 24,
+      "backfill_desde": "2015-01-01",
+      "segredos": [],
+      "series": {
+        "brent_spot": {
+          "unidade": "US$/bbl",
+          "rotulo": "Brent spot (EIA)"
+        }
+      },
+      "nota": "Reserva do Brent BZ=F (Yahoo). Spot, não contrato futuro; atraso de 1-2 dias úteis. Só aparece no boletim quando o Brent do dia falta, sempre com etiqueta de reserva."
+    },
+    "enso": {
+      "nome": "NOAA CPC Oceanic Niño Index (ONI)",
+      "direito_uso": "aberto_oficial",
+      "situacao": "ativa",
+      "coletor": [
+        "enso"
+      ],
+      "intervalo_h": 24,
+      "backfill_desde": "1950-01-01",
+      "segredos": [],
+      "series": {
+        "oni": {
+          "unidade": "°C",
+          "rotulo": "ENSO: anomalia ONI (Niño 3.4)"
+        }
+      },
+      "nota": "Domínio público (governo dos EUA). Média móvel de 3 meses da anomalia de TSM no Niño 3.4; >= +0,5 El Niño, <= -0,5 La Niña. Últimas estações são revisadas pela NOAA."
+    },
+    "cftc": {
+      "nome": "CFTC Commitments of Traders (desagregado, só futuros)",
+      "direito_uso": "aberto_oficial",
+      "situacao": "ativa",
+      "coletor": [
+        "cftc"
+      ],
+      "intervalo_h": 24,
+      "backfill_desde": "2010-01-01",
+      "segredos": [],
+      "series": {
+        "fundos_comprado": {
+          "unidade": "contratos",
+          "rotulo": "Fundos: posição comprada"
+        },
+        "fundos_vendido": {
+          "unidade": "contratos",
+          "rotulo": "Fundos: posição vendida"
+        },
+        "fundos_liquido": {
+          "unidade": "contratos",
+          "rotulo": "Fundos: posição líquida"
+        }
+      },
+      "nota": "Domínio público (governo dos EUA). Managed money; posição de terça publicada na sexta. Líquido = comprado − vendido (calculado)."
+    },
+    "b3": {
+      "nome": "B3 (etanol hidratado, DI futuro)",
+      "direito_uso": "uso_interno_ia",
+      "situacao": "ativa",
+      "coletor": [
+        "b3"
+      ],
+      "intervalo_h": 5,
+      "backfill_desde": "2015-01-01",
+      "segredos": [],
+      "series": {
+        "etanol": {
+          "unidade": "R$/m³",
+          "rotulo": "Etanol B3"
+        },
+        "di_futuro": {
+          "unidade": "% a.a.",
+          "rotulo": "DI futuro"
+        },
+        "milho_b3": {
+          "unidade": "R$/sc",
+          "rotulo": "Milho B3 (vencimento mais próximo)"
+        }
+      }
+    },
+    "imea": {
+      "nome": "IMEA",
+      "direito_uso": "autorizado",
+      "situacao": "ativa",
+      "coletor": [
+        "imea"
+      ],
+      "intervalo_h": 24,
+      "backfill_desde": "2015-01-01",
+      "segredos": [],
+      "series": {
+        "soja_sorriso": {
+          "unidade": "R$/sc",
+          "rotulo": "Soja Sorriso"
+        },
+        "milho_sorriso": {
+          "unidade": "R$/sc",
+          "rotulo": "Milho Sorriso"
+        },
+        "algodao_pluma": {
+          "unidade": "R$/@",
+          "rotulo": "Algodão em pluma MT"
+        },
+        "paridade_soja_mt": {
+          "unidade": "R$/sc",
+          "rotulo": "Paridade exportação MT"
+        },
+        "comercializacao": {
+          "unidade": "%",
+          "rotulo": "Comercialização MT"
+        },
+        "frete_graos": {
+          "unidade": "R$/t",
+          "rotulo": "Frete de grãos IMEA (rota)"
+        }
+      },
+      "nota": "autorizado por decisão do Bruno em 03/12/2026; termos formais a arquivar. API pública do app IMEA (api1.imea.com.br). Frete IMEA cobre Sorriso→Rondonópolis/Santos/Paranaguá e Sapezal→Porto Velho; demais rotas IMEA ficam com entidade própria."
+    },
+    "cepea": {
+      "nome": "CEPEA/ESALQ",
+      "direito_uso": "uso_interno_ia",
+      "situacao": "ativa",
+      "coletor": [
+        "cepea"
+      ],
+      "intervalo_h": 24,
+      "backfill_desde": "2015-01-01",
+      "segredos": [],
+      "series": {
+        "soja_paranagua": {
+          "unidade": "R$/sc 60 kg",
+          "rotulo": "Soja Paranaguá (CEPEA)"
+        },
+        "milho_campinas": {
+          "unidade": "R$/sc 60 kg",
+          "rotulo": "Milho ESALQ/B3 Campinas (CEPEA)"
+        },
+        "acucar_cristal": {
+          "unidade": "R$/sc 50 kg",
+          "rotulo": "Açúcar cristal (CEPEA)"
+        },
+        "premio_paranagua": {
+          "unidade": "US¢/bu",
+          "rotulo": "Prêmio implícito Paranaguá (CEPEA US$ − CBOT)"
+        }
+      },
+      "nota": "CC BY-NC 4.0: nunca no modo externo. Prêmio = INFERIDO: CEPEA Paranaguá em US$/sc convertido para US¢/bu menos CBOT ZS=F do mesmo dia (prêmio implícito do físico no porto, não cotação FOB)."
+    },
+    "noticias_agricolas": {
+      "nome": "Notícias Agrícolas (destaques da página inicial)",
+      "direito_uso": "uso_interno_ia",
+      "situacao": "ativa",
+      "coletor": [
+        "noticias_agricolas"
+      ],
+      "intervalo_h": 1,
+      "backfill_desde": null,
+      "segredos": [],
+      "series": {
+        "item": {
+          "unidade": null,
+          "rotulo": "Notícias relevantes (Notícias Agrícolas)",
+          "fallback": "noticias.manchetes",
+          "ranking": {
+            "top": 8,
+            "minimo": 2,
+            "max_por_categoria": 3
+          }
+        }
+      },
+      "nota": "Referência de notícias escolhida pelo Bruno (04/12/2026). Uma leitura da página inicial por hora; robots.txt sem restrição. Páginas de editoria, artigos e RSS do site estão atrás de desafio Cloudflare: não usados nem contornados. O boletim mostra as mais relevantes para o negócio (grãos, logística, clima, safra, mercado) entre tudo o que passou pela página desde o dia útil anterior; notícia sem tema do negócio não entra. Só manchete, resumo e link."
+    },
+    "noticias": {
+      "nome": "RSS Canal Rural, Globo Rural, Agência Brasil e Safras & Mercado",
+      "direito_uso": "uso_interno_ia",
+      "situacao": "ativa",
+      "coletor": [
+        "noticias"
+      ],
+      "intervalo_h": 1,
+      "backfill_desde": null,
+      "segredos": [],
+      "series": {
+        "manchetes": {
+          "unidade": null,
+          "rotulo": "Top 8 manchetes"
+        }
+      },
+      "nota": "só título + link; sem histórico público. Safras: 7 feeds oficiais por produto (milho, soja, fertilizantes, clima, açúcar e etanol, algodão, trigo), contam como um veículo. Reserva do Notícias Agrícolas no boletim."
+    },
+    "ana": {
+      "nome": "ANA telemetria (ServiceANA) + Sala de Situação (boletim diário), públicos, sem login",
+      "nota": "04/12/2026: cotas do boletim pela telemetria pública da ANA (telemetriaws1, sem login), dado bruto não consistido; última leitura de cada dia. O HidroWebService (login SSO, nivon.ana_gcp) fica para histórico consistido quando houver credencial. Referência e limite por estação: boletim diário PDF da Sala de Situação ANA (www.gov.br); em Estiagem o limite é a Cota 95% (nível superado em 95% do tempo); diferença = cota - limite.",
+      "direito_uso": "aberto_oficial",
+      "situacao": "ativa",
+      "coletor": [
+        "ana_telemetria"
+      ],
+      "intervalo_h": 6,
+      "backfill_desde": "2015-01-01",
+      "segredos": [],
+      "series": {
+        "cota_16030000": {
+          "unidade": "cm",
+          "rotulo": "Cota Itacoatiara",
+          "estacao": "16030000",
+          "limite": "ana.limite_16030000"
+        },
+        "cota_15400000": {
+          "unidade": "cm",
+          "rotulo": "Cota Porto Velho",
+          "estacao": "15400000",
+          "limite": "ana.limite_15400000"
+        },
+        "cota_17730000": {
+          "unidade": "cm",
+          "rotulo": "Cota Itaituba",
+          "estacao": "17730000",
+          "limite": "ana.limite_17730000"
+        },
+        "cota_17900000": {
+          "unidade": "cm",
+          "rotulo": "Cota Santarém",
+          "estacao": "17900000",
+          "limite": "ana.limite_17900000"
+        },
+        "limite_16030000": {
+          "unidade": "cm",
+          "rotulo": "Limite ANA Itacoatiara",
+          "estacao": "16030000"
+        },
+        "limite_15400000": {
+          "unidade": "cm",
+          "rotulo": "Limite ANA Porto Velho",
+          "estacao": "15400000"
+        },
+        "limite_17730000": {
+          "unidade": "cm",
+          "rotulo": "Limite ANA Itaituba",
+          "estacao": "17730000"
+        },
+        "limite_17900000": {
+          "unidade": "cm",
+          "rotulo": "Limite ANA Santarém",
+          "estacao": "17900000"
+        }
+      }
+    },
+    "clima": {
+      "nome": "Open-Meteo (previsão, 10 municípios de MT)",
+      "direito_uso": "aberto_oficial",
+      "situacao": "ativa",
+      "coletor": [
+        "clima"
+      ],
+      "intervalo_h": 12,
+      "backfill_desde": "2015-01-01",
+      "segredos": [],
+      "series": {
+        "chuva_hoje": {
+          "unidade": "mm",
+          "rotulo": "Previsão hoje (mm)"
+        },
+        "temp_max_hoje": {
+          "unidade": "°C",
+          "rotulo": "Temperatura máxima hoje (°C)"
+        },
+        "temp_min_hoje": {
+          "unidade": "°C",
+          "rotulo": "Temperatura mínima hoje (°C)"
+        },
+        "acum_7d": {
+          "unidade": "mm",
+          "rotulo": "Acumulado 7 dias (mm)"
+        },
+        "acum_15d": {
+          "unidade": "mm",
+          "rotulo": "Acumulado 15 dias (mm)"
+        },
+        "chuva_7d": {
+          "unidade": "mm",
+          "rotulo": "Previsão 7 dias (mm)"
+        },
+        "umidade_solo": {
+          "unidade": "%",
+          "rotulo": "Umidade do solo (% volume, 9–27 cm)"
+        }
+      },
+      "nota": "Previsão = PROJETADO. Plano gratuito da Open-Meteo é para uso não comercial; distribuição externa paga exige plano comercial."
+    },
+    "portos": {
+      "nome": "Autoridades portuárias (line-up por fluxo e produto)",
+      "direito_uso": "aberto_oficial",
+      "situacao": "ativa",
+      "coletor": [
+        "portos"
+      ],
+      "intervalo_h": 12,
+      "backfill_desde": null,
+      "segredos": [],
+      "series": {
+        "navios": {
+          "unidade": "navios",
+          "rotulo": "Navios na fila (não atracados), por porto/fluxo/produto",
+          "entidades": [
+            "paranagua|",
+            "santos|"
+          ]
+        },
+        "tonelagem": {
+          "unidade": "t",
+          "rotulo": "Toneladas previstas na fila, por porto/fluxo/produto",
+          "entidades": [
+            "paranagua|",
+            "santos|"
+          ]
+        },
+        "espera_media": {
+          "unidade": "dias",
+          "rotulo": "Espera média desde a chegada, por porto/fluxo/produto",
+          "entidades": [
+            "paranagua|",
+            "santos|"
+          ]
+        },
+        "consulta_disponivel": {
+          "unidade": "0/1",
+          "rotulo": "Consulta oficial de line-up disponível"
+        }
+      },
+      "nota": "Entidade = porto|fluxo|produto. Exportação: soja, milho, farelo de soja, DDG/DDGS (farelo de milho) e açúcar. Importação: fertilizantes e diesel. Oficiais: Santos (SPA), Paranaguá (APPA), São Francisco do Sul (APSFS, PDF de programação) e Itaqui (EMAP, consulta suspensa em 2026-12: monitorada por consulta_disponivel). Rio Grande: Portoweb só responde em HTTP sem TLS; CDP oficial fora do ar. Não contornados.",
+      "produtos": {
+        "exportacao": [
+          "soja",
+          "milho",
+          "farelo_soja",
+          "ddgs",
+          "acucar"
+        ],
+        "importacao": [
+          "fertilizantes",
+          "diesel"
+        ]
+      }
+    },
+    "portos_agencia": {
+      "nome": "Agência marítima Serveporto (line-up público de Vila do Conde e Santarém)",
+      "direito_uso": "uso_interno_ia",
+      "situacao": "ativa",
+      "coletor": [
+        "portos"
+      ],
+      "intervalo_h": 12,
+      "backfill_desde": null,
+      "segredos": [],
+      "series": {
+        "navios": {
+          "unidade": "navios",
+          "rotulo": "Navios na fila (agência), por porto/fluxo/produto"
+        },
+        "tonelagem": {
+          "unidade": "t",
+          "rotulo": "Toneladas na fila (agência), por porto/fluxo/produto"
+        },
+        "espera_media": {
+          "unidade": "dias",
+          "rotulo": "Espera média (agência), por porto/fluxo/produto"
+        },
+        "consulta_disponivel": {
+          "unidade": "0/1",
+          "rotulo": "Line-up da agência atualizado"
+        }
+      },
+      "produtos": {
+        "exportacao": [
+          "soja",
+          "milho",
+          "farelo_soja",
+          "ddgs",
+          "acucar"
+        ],
+        "importacao": [
+          "fertilizantes",
+          "diesel"
+        ]
+      },
+      "nota": "Substituto da CDP oficial (fora do ar). Fonte de terceiro, mantida separada das séries oficiais e restrita ao uso interno até confirmar termos de uso com a Serveporto. Line-up sem datas nos últimos 30 dias é tratado como desatualizado."
+    },
+    "secex": {
+      "nome": "MDIC Comex Stat (exportação e importação de fertilizantes)",
+      "direito_uso": "aberto_oficial",
+      "situacao": "ativa",
+      "coletor": [
+        "secex"
+      ],
+      "intervalo_h": 24,
+      "backfill_desde": "2015-01-01",
+      "segredos": [],
+      "series": {
+        "media_diaria_embarque": {
+          "unidade": "t/dia",
+          "rotulo": "Média diária embarcada"
+        },
+        "exportacao_t": {
+          "unidade": "t",
+          "rotulo": "Exportação mensal (t)",
+          "comparar_anos": 5
+        },
+        "exportacao_usd": {
+          "unidade": "US$ FOB",
+          "rotulo": "Exportação mensal (US$ FOB)"
+        },
+        "importacao_fert_t": {
+          "unidade": "t",
+          "rotulo": "Importação de fertilizantes (t)",
+          "comparar_anos": 5
+        },
+        "importacao_fert_cif_usd_t": {
+          "unidade": "US$/t CIF",
+          "rotulo": "Preço médio CIF de importação (US$/t)",
+          "comparar_anos": 5
+        }
+      }
+    },
+    "anec": {
+      "nome": "ANEC Shipment Flow (embarques de grãos, dados Cargonave)",
+      "direito_uso": "uso_interno_ia",
+      "situacao": "ativa",
+      "coletor": [
+        "anec"
+      ],
+      "intervalo_h": 24,
+      "backfill_desde": "2026-01-01",
+      "segredos": [],
+      "series": {
+        "embarque_semanal": {
+          "unidade": "t",
+          "rotulo": "Embarques semanais por porto (ANEC)"
+        },
+        "embarque_mensal": {
+          "unidade": "t",
+          "rotulo": "Embarques mensais por produto (ANEC)",
+          "comparar_anos": 5
+        }
+      },
+      "nota": "PDF semanal público da biblioteca anec.com.br; termos de uso não explícitos, uso interno autorizado pelo Bruno em 03/12/2026. Semana corrente e mês com * = programação de navios (PROJETADO). Publicação irregular no site novo."
+    },
+    "anp": {
+      "nome": "ANP Levantamento de Preços",
+      "direito_uso": "aberto_oficial",
+      "situacao": "ativa",
+      "coletor": [
+        "anp"
+      ],
+      "intervalo_h": 24,
+      "backfill_desde": "2015-01-01",
+      "segredos": [],
+      "series": {
+        "diesel_s10": {
+          "unidade": "R$/L",
+          "rotulo": "Diesel S-10"
+        },
+        "diesel_s500": {
+          "unidade": "R$/L",
+          "rotulo": "Diesel S-500"
+        }
+      }
+    },
+    "conab": {
+      "nome": "Conab",
+      "direito_uso": "aberto_oficial",
+      "situacao": "ativa",
+      "coletor": [
+        "conab",
+        "conab_boletim"
+      ],
+      "intervalo_h": 24,
+      "backfill_desde": "2015-01-01",
+      "segredos": [],
+      "series": {
+        "progresso_safra": {
+          "unidade": "%",
+          "rotulo": "Plantio/colheita por UF (Conab)",
+          "entidades": [
+            "soja|",
+            "milho",
+            "algodao|"
+          ]
+        },
+        "levantamento": {
+          "unidade": "mil t",
+          "rotulo": "Produção estimada (levantamento Conab)"
+        },
+        "area": {
+          "unidade": "mil ha",
+          "rotulo": "Área estimada (levantamento Conab)"
+        },
+        "produtividade": {
+          "unidade": "kg/ha",
+          "rotulo": "Produtividade estimada (levantamento Conab)"
+        }
+      },
+      "nota": "conab_boletim lê o XLSX do levantamento mensal e a planilha semanal plantio-e-colheita (links descobertos nas páginas-índice); o coletor conab legado segue com o histórico."
+    },
+    "usda": {
+      "nome": "USDA (FAS Export Sales, FAS PSD/WASDE, NASS Crop Progress)",
+      "direito_uso": "aberto_oficial",
+      "situacao": "ativa",
+      "coletor": [
+        "usda"
+      ],
+      "intervalo_h": 24,
+      "backfill_desde": "2015-01-01",
+      "segredos": [
+        "agrobr-usda-api-key",
+        "nivon-nass-api-key"
+      ],
+      "series": {
+        "crop_progress": {
+          "unidade": "%",
+          "rotulo": "Crop Progress (estágio das lavouras)"
+        },
+        "crop_condition": {
+          "unidade": "%",
+          "rotulo": "Condição das lavouras"
+        },
+        "export_sales": {
+          "unidade": "t",
+          "rotulo": "vendas líquidas de exportação"
+        },
+        "embarques_semana": {
+          "unidade": "t",
+          "rotulo": "embarques de exportação"
+        },
+        "compromissos_safra": {
+          "unidade": "t",
+          "rotulo": "Compromissos de exportação na safra"
+        },
+        "vendas_pendentes": {
+          "unidade": "t",
+          "rotulo": "Vendas a embarcar"
+        },
+        "vendas_proxima_safra": {
+          "unidade": "t",
+          "rotulo": "Vendas líquidas da próxima safra"
+        },
+        "wasde_producao": {
+          "unidade": "mil t",
+          "rotulo": "WASDE produção"
+        },
+        "wasde_exportacao": {
+          "unidade": "mil t",
+          "rotulo": "WASDE exportação"
+        },
+        "wasde_importacao": {
+          "unidade": "mil t",
+          "rotulo": "WASDE importação"
+        },
+        "wasde_esmagamento": {
+          "unidade": "mil t",
+          "rotulo": "WASDE esmagamento"
+        },
+        "wasde_consumo_domestico": {
+          "unidade": "mil t",
+          "rotulo": "WASDE consumo doméstico"
+        },
+        "wasde_estoque_final": {
+          "unidade": "mil t",
+          "rotulo": "WASDE estoque final"
+        },
+        "wasde_area_colhida": {
+          "unidade": "mil ha",
+          "rotulo": "WASDE área colhida"
+        },
+        "wasde_produtividade": {
+          "unidade": "t/ha",
+          "rotulo": "WASDE produtividade"
+        }
+      },
+      "nota": "ESR e PSD com chave api.data.gov (agrobr-usda-api-key); Crop Progress com chave NASS QuickStats (nivon-nass-api-key)."
+    },
+    "argentina": {
+      "nome": "MAGyP Estimaciones Agrícolas (Informe Semanal oficial)",
+      "direito_uso": "aberto_oficial",
+      "situacao": "ativa",
+      "coletor": [
+        "argentina"
+      ],
+      "intervalo_h": 24,
+      "backfill_desde": "2015-01-01",
+      "segredos": [],
+      "series": {
+        "progresso_ar": {
+          "unidade": "%",
+          "rotulo": "avanço de plantio e colheita (% da área, total país)",
+          "entidades": [
+            "algodao|",
+            "soja|",
+            "milho|",
+            "trigo|"
+          ]
+        }
+      },
+      "nota": "Substitui a Bolsa de Cereales (403 a coletores identificados). Avance de siembra/cosecha nacional (TOTAL PAÍS) do PDF semanal do Ministério; entidade = cultura|siembra/cosecha."
+    },
+    "antt": {
+      "nome": "ANTT (SIADE ferroviário)",
+      "direito_uso": "aberto_oficial",
+      "situacao": "ativa",
+      "coletor": [
+        "antt_ferrovia",
+        "antt_boletim"
+      ],
+      "intervalo_h": 168,
+      "backfill_desde": "2006-01-01",
+      "segredos": [],
+      "series": {
+        "tu_rondonopolis_santos": {
+          "unidade": "t",
+          "rotulo": "TU ferrovia Rondonópolis ↔ Baixada Santista (por produto)"
+        },
+        "tu_terminal": {
+          "unidade": "t",
+          "rotulo": "Volume ferroviário de grãos por terminal de origem (TU/mês)"
+        }
+      },
+      "nota": "antt_boletim soma por mês o CSV Produção Origem Destino (dados.antt.gov.br): exportação Rondonópolis→Baixada Santista (soja, milho, farelo, açúcar) e importação Baixada→Rondonópolis (fertilizantes) e Replan→Rondonópolis (diesel). 04/12/2026: TU mensal de grãos/açúcar por terminal de origem (Rondonópolis, Alto Araguaia, Itiquira, Dom Aquino, Uberaba, Araguari, Rio Verde, São Simão, Porto Nacional, Palmeirante, Porto Franco), pedido do Bruno."
+    },
+    "antt_mdfe": {
+      "nome": "ANTT Painel de Movimentação de Cargas (MDF-e + RNTRC)",
+      "direito_uso": "aberto_oficial",
+      "situacao": "ativa",
+      "coletor": [
+        "antt_mdfe"
+      ],
+      "intervalo_h": 24,
+      "backfill_desde": "2024-07-01",
+      "segredos": [],
+      "series": {
+        "chegada_origem_t": {
+          "unidade": "t",
+          "rotulo": "Chegada rodoviária por município de origem (MDF-e)"
+        },
+        "chegada_t": {
+          "unidade": "t",
+          "rotulo": "Chegada rodoviária no terminal/porto (MDF-e)",
+          "comparar_anos": 2
+        },
+        "rota_t": {
+          "unidade": "t",
+          "rotulo": "Volume rodoviário da rota de frete (MDF-e, soja+milho+farelo)",
+          "comparar_anos": 2
+        },
+        "saida_t": {
+          "unidade": "t",
+          "rotulo": "Saída rodoviária de MT/RO/PA (MDF-e)",
+          "comparar_anos": 2
+        }
+      },
+      "nota": "Painel Power BI público da ANTT (sem CSV nos dados abertos, sem exportação). Por decisão do responsável em 04/12/2026, lido pela consulta pública do 'Publicar na Web' (só a chave pública da página da ANTT, só leitura, um mês por pedido, fail-closed se o modelo mudar). Recorte do Bruno (04/12/2026): 16 destinos (Santos+Guarujá somados), origem MT/RO/PA, soja, milho e farelo. Toneladas declaradas no MDF-e (INFORMADO): não cobre produtor rural com NF-e própria nem carga sem NCM; é piso. O painel completa/revisa os meses recentes: a coleta diária relê os 3 últimos. Ingestão de CSV oficial (nivon.antt_mdfe_volumes) segue válida se a ANTT publicar arquivo."
+    },
+    "fretes_informados": {
+      "nome": "Frete de mercado informado pelo Bruno",
+      "direito_uso": "informado_bruno",
+      "situacao": "ativa",
+      "coletor": [
+        "fretes_informados"
+      ],
+      "intervalo_h": 24,
+      "backfill_desde": "2022-01-01",
+      "segredos": [],
+      "series": {
+        "frete_historico": {
+          "unidade": "R$/t",
+          "rotulo": "Frete histórico informado (média mensal)",
+          "comparar_anos": 5
+        },
+        "frete_mercado": {
+          "unidade": "R$/t",
+          "rotulo": "Frete mercado"
+        }
+      },
+      "nota": "Histórico mensal de frete por rota (tabela 'MT Históricos' do Bruno, PDF) em gs://nivon-data-raw-2026/entrada/fretes/*.pdf (bucket privado; o arquivo nunca vai ao GitHub). Lido por posição (nivon.carga.fretes_informados) e conferido contra a coluna Média do próprio PDF; códigos: TRO=Rondonópolis, STOS=Santos, TIA=Araguari, PVH/MTBA=Porto Velho (Sapezal) ou Miritituba (Sorriso/Sinop), TIPA=Palmeirante. frete_mercado (CSV semanal, contrato em config/fretes_rotas.yaml) segue opcional. imea.frete_graos é o frete atual."
+    }
+  },
+  "boletim": {
+    "disparo_brt": "07:30",
+    "coleta_ate_brt": "06:30",
+    "contingencia": "ultimo_valido_com_etiqueta",
+    "etiqueta_contingencia": "Atualizado em {dd}/{mm}",
+    "feriados": {
+      "nota": "Feriados nacionais e dias sem pregão B3 (Carnaval, Sexta-feira Santa, Corpus Christi): repete a edição do último dia útil. Renovar todo ano (teste falha se faltar o ano seguinte a partir de dezembro).",
+      "datas": [
+        "2026-12-25",
+        "2027-01-01",
+        "2027-02-08",
+        "2027-02-09",
+        "2027-03-26",
+        "2027-04-21",
+        "2027-05-01",
+        "2027-05-27",
+        "2027-09-07",
+        "2027-10-12",
+        "2027-11-02",
+        "2027-11-15",
+        "2027-11-20",
+        "2027-12-25"
+      ]
+    },
+    "modulos": {
+      "resumo_mercado": {
+        "dias": [
+          "seg",
+          "ter",
+          "qua",
+          "qui",
+          "sex"
+        ],
+        "itens": [
+          "cbot.*",
+          "ice.*",
+          "imea.soja_sorriso",
+          "imea.milho_sorriso",
+          "imea.algodao_pluma",
+          "imea.paridade_soja_mt",
+          "cepea.soja_paranagua",
+          "cepea.milho_campinas",
+          "cepea.acucar_cristal",
+          "cepea.premio_paranagua",
+          "dolar_fechamento.usd_brl_17h",
+          "bcb.ptax_venda",
+          "brent.brent_c1",
+          "b3.etanol",
+          "b3.di_futuro",
+          "bcb.focus_cambio_ano",
+          "bcb.focus_cambio_prox"
+        ]
+      },
+      "noticias": {
+        "dias": [
+          "seg",
+          "ter",
+          "qua",
+          "qui",
+          "sex"
+        ],
+        "itens": [
+          "noticias_agricolas.item"
+        ]
+      },
+      "hidrologia": {
+        "dias": [
+          "seg",
+          "ter",
+          "qua",
+          "qui",
+          "sex"
+        ],
+        "itens": [
+          "ana.cota_*"
+        ],
+        "historico_dias": 7
+      },
+      "clima": {
+        "dias": [
+          "seg",
+          "qui"
+        ],
+        "itens": [
+          "clima.chuva_hoje",
+          "clima.temp_max_hoje",
+          "clima.temp_min_hoje",
+          "clima.acum_7d",
+          "clima.acum_15d",
+          "clima.chuva_7d",
+          "clima.umidade_solo",
+          "enso.oni"
+        ]
+      },
+      "portos": {
+        "dias": [
+          "ter"
+        ],
+        "itens": [
+          "portos.navios",
+          "portos.tonelagem",
+          "portos.espera_media"
+        ]
+      },
+      "exportacao": {
+        "dias": [
+          "ter"
+        ],
+        "itens": [
+          "secex.media_diaria_embarque",
+          "secex.exportacao_t",
+          "anec.embarque_semanal",
+          "anec.embarque_mensal",
+          "secex.importacao_fert_t",
+          "secex.importacao_fert_cif_usd_t"
+        ]
+      },
+      "combustiveis": {
+        "dias": [
+          "ter"
+        ],
+        "itens": [
+          "anp.*"
+        ]
+      },
+      "fretes": {
+        "dias": [
+          "ter"
+        ],
+        "itens": [
+          "imea.frete_graos",
+          "fretes_informados.frete_historico",
+          "antt_mdfe.rota_t"
+        ],
+        "historico_dias": 72
+      },
+      "safra_brasil": {
+        "dias": [
+          "qua"
+        ],
+        "itens": [
+          "conab.progresso_safra"
+        ]
+      },
+      "safra_eua_argentina": {
+        "dias": [
+          "sex"
+        ],
+        "itens": [
+          "usda.crop_progress",
+          "usda.crop_condition",
+          "usda.export_sales",
+          "usda.embarques_semana",
+          "argentina.progresso_ar"
+        ]
+      },
+      "fundos": {
+        "dias": [
+          "seg"
+        ],
+        "itens": [
+          "cftc.fundos_liquido",
+          "cftc.fundos_comprado",
+          "cftc.fundos_vendido"
+        ]
+      },
+      "fluxo_rodoviario": {
+        "dias": [
+          "especial_mensal"
+        ],
+        "itens": [
+          "antt_mdfe.chegada_t",
+          "antt_mdfe.saida_t"
+        ]
+      }
+    },
+    "especial_mensal": {
+      "dia": 15,
+      "regra": "dia 15 ou 1º dia útil após o levantamento Conab, o que vier depois",
+      "itens": [
+        "conab.levantamento",
+        "usda.wasde_*",
+        "imea.comercializacao",
+        "antt.tu_terminal"
+      ]
+    }
+  }
+}

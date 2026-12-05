@@ -1,0 +1,86 @@
+"""B3: ajuste do dia anterior dos futuros DI1, etanol hidratado (ETH) e milho (CCM).
+
+Fonte: API pública de cotações do site da B3 (cotacao.b3.com.br, a mesma da página
+de cotações). Usa `prvsDayAdjstmntPric` (ajuste do último pregão), que é o preço
+oficial de referência. A data de referência é o último dia útil anterior ao carimbo
+`Msg.dtTm` da B3; feriado da B3 não é conhecido aqui, por isso a data fica marcada
+como `data_referencia_inferida`.
+direito_uso = uso_interno_ia.
+"""
+from __future__ import annotations
+
+import json
+from datetime import date, datetime, timedelta
+
+from nivon.fontes.base import ErroFonte, Pedido, decimal, obs
+
+NOME = "b3"
+DATASET = "B3_AJUSTES_FUTUROS"
+HOSTS = frozenset({"cotacao.b3.com.br"})
+SERIES = frozenset({"b3.etanol", "b3.di_futuro", "b3.milho_b3"})
+URL = "https://cotacao.b3.com.br/mds/api/v1/DerivativeQuotation/{a}"
+ATIVOS = {
+    "DI1": ("di", "% a.a."),
+    "ETH": ("etanol", "R$/m³"),
+    "CCM": ("milho_b3", "R$/sc"),
+}
+
+
+def pedidos(agora: datetime, env=None) -> list[Pedido]:
+    return [Pedido(a, URL.format(a=a), ("application/json",), contexto={"ativo": a}) for a in ATIVOS]
+
+
+def dia_util_anterior(d: date) -> date:
+    d -= timedelta(days=1)
+    while d.weekday() >= 5:
+        d -= timedelta(days=1)
+    return d
+
+
+def normalizar(pedido: Pedido, raw: bytes, agora: datetime) -> list[dict]:
+    d = json.loads(raw)
+    if (d.get("BizSts") or {}).get("cd") != "OK":
+        raise ErroFonte("B3 respondeu sem status OK")
+    carimbo = datetime.strptime(d["Msg"]["dtTm"], "%Y-%m-%d %H:%M:%S")
+    ref = dia_util_anterior(carimbo.date())
+    ativo = pedido.contexto["ativo"]
+    nome, unidade = ATIVOS[ativo]
+    regs = []
+    for s in d.get("Scty") or []:
+        if (s.get("mkt") or {}).get("cd") != "FUT":
+            continue
+        q, resumo = s.get("SctyQtn") or {}, (s.get("asset") or {}).get("AsstSummry") or {}
+        ajuste = decimal(q.get("prvsDayAdjstmntPric"))
+        if ajuste is None:
+            continue
+        regs.append(obs(fonte="b3", serie=f"b3.{nome}_curva", entidade=s["symb"], referencia=ref,
+                        valor=ajuste, unidade=unidade,
+                        extra={"vencimento": resumo.get("mtrtyCode"), "contratos_abertos": resumo.get("opnCtrcts"),
+                               "data_referencia_inferida": True, "carimbo_b3": d["Msg"]["dtTm"],
+                               "preco": "ajuste do pregão anterior", "data_coleta": agora.isoformat()}))
+    if not regs:
+        raise ErroFonte(f"B3 {ativo}: nenhum futuro com ajuste")
+    return regs
+
+
+def consolidar(registros: list[dict], agora: datetime) -> list[dict]:
+    """Séries do boletim: DI = contrato com mais posições em aberto; etanol/milho = vencimento mais próximo."""
+    extras = []
+    grupos: dict[tuple[str, str], list[dict]] = {}
+    for r in registros:
+        grupos.setdefault((r["campos"]["serie"], r["referencia"]), []).append(r)
+    for (serie, ref), rs in grupos.items():
+        if serie == "b3.di_curva":
+            esc, alvo, regra = max(rs, key=lambda x: x["campos"]["contratos_abertos"] or 0), "b3.di_futuro", \
+                "contrato DI1 com mais posições em aberto"
+        else:
+            vivos = [x for x in rs if (x["campos"]["vencimento"] or "") >= ref]
+            if not vivos:
+                continue
+            esc = min(vivos, key=lambda x: x["campos"]["vencimento"])
+            alvo = "b3.etanol" if serie == "b3.etanol_curva" else "b3.milho_b3"
+            regra = "vencimento mais próximo ainda não vencido"
+        extras.append({**esc, "identidade": f"{alvo}|{ref}",
+                       "campos": {**esc["campos"], "serie": alvo, "contrato": esc["campos"]["entidade"],
+                                  "regra_contrato": regra}})
+    return registros + extras

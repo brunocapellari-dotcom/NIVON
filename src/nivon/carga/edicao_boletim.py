@@ -1,0 +1,1225 @@
+"""Cloud Run Job `nivon-boletim`: monta a edição do dia e grava HTML/texto privados no GCS.
+
+Lê `nivon_observacoes` (BigQuery) e a saúde das fontes, chama o montador puro
+(`nivon.terminal.boletim`) e grava **um relatório por módulo do dia** (Mercado com notícias,
+Rios, Clima, Portos...) em `gs://<bucket>/boletim/AAAA-MM-DD/<relatorio>.html` e na cópia
+fixa `boletim/<relatorio>.html`, mais o índice `boletim/ultimo.html` (e `AAAA-MM-DD.html`) com
+o link de cada relatório e o texto `AAAA-MM-DD.txt`. Nada é público: o objeto herda o IAM
+privado do bucket; os links usam storage.cloud.google.com (exige login do dono).
+Entrega por e-mail/mensagem fica para quando o canal for escolhido.
+
+Fim de semana/feriado: gera de novo a edição do último dia útil (marcada), para
+quem abrir o link ver o fechamento mais recente.
+Fail-closed: sem NIVON_BOLETIM_HABILITADO=true nada é lido nem gravado.
+"""
+from __future__ import annotations
+
+import argparse
+import html
+import json
+import os
+import re
+import sys
+from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
+from zoneinfo import ZoneInfo
+
+from nivon.carga.coletor import FOLGA, PROJETO_ESPERADO, registrar_saude, ultimas_execucoes_ok
+from nivon.carga.registro_fontes import FONTES
+from nivon.nucleo import config
+from nivon.terminal import boletim
+
+SP = ZoneInfo("America/Sao_Paulo")
+JANELA_DIAS = 400  # séries mensais (Conab, Secex, ANTT) precisam de ~1 ano para variação
+LIMITE_BYTES = 500_000_000
+PREFIXO = "boletim"
+URL_GCS = "https://storage.cloud.google.com"
+# Resumo de Mercado da especificação = cotações + notícias, num relatório só.
+RELATORIO_DO_MODULO = {"resumo_mercado": "mercado", "noticias": "mercado"}
+NOME_RELATORIO = {"mercado": "Mercado e notícias"}
+_MODULOS = {
+    "resumo_mercado": "Mercado", "noticias": "Notícias", "hidrologia": "Rios (ANA)", "clima": "Clima MT",
+    "portos": "Portos (line-up)", "exportacao": "Exportação", "combustiveis": "Combustíveis",
+    "fretes": "Fretes", "safra_brasil": "Safra Brasil", "safra_eua_argentina": "Safra EUA e Argentina",
+    "fundos": "Fundos (CFTC)", "fluxo_rodoviario": "Fluxo rodoviário (MDF-e)",
+    "especial_mensal": "Especial mensal",
+}
+
+
+def data_edicao(hoje: date, feriados=frozenset()) -> tuple[date, bool]:
+    """(data da edição, é_repeticao). Fora de dia útil repete o último dia útil."""
+    d = hoje
+    while not boletim.dia_util(d, feriados):
+        d -= timedelta(days=1)
+    return d, d != hoje
+
+
+def fontes_frescas(ultimas: dict, agora: datetime, dados=None) -> set[str]:
+    """Fontes do catálogo cujos coletores tiveram execução OK dentro do próprio intervalo.
+
+    O coletor só roda fonte vencida; "não rodou hoje" não é falha se a última coleta OK
+    ainda está dentro do intervalo (mesma regra de coletor.fontes_vencidas).
+    """
+    dados = dados or config.carregar()
+    ok_registro = {n for n, ult in ultimas.items()
+                   if n in FONTES and ult is not None and agora - ult < FONTES[n].intervalo + FOLGA}
+    return {fid for fid, f in dados["fontes"].items()
+            if f.get("coletor") and any(c in ok_registro for c in f["coletor"])}
+
+
+def janelas_longas(series: list[str], dados) -> dict[str, int]:
+    """Séries mensais com comparação de anos: janela de (anos + 1) anos + 1 mês, em dias."""
+    meta = config.series(dados)
+    return {s: (meta[s]["comparar_anos"] + 1) * 366 + 31 for s in series if meta[s].get("comparar_anos")}
+
+
+def consultar_observacoes(projeto, dataset, d: date, series: list[str], longas: dict[str, int] | None = None, *,
+                          cliente=None, sdk=None):
+    """Última revisão de cada identidade (por data_coleta), só das séries pedidas.
+
+    `longas` = {série: dias}: séries mensais que precisam de anos anteriores (comparação)."""
+    if sdk is None:
+        from google.cloud import bigquery as sdk
+    cliente = cliente or sdk.Client(project=projeto, location="southamerica-east1")
+    sql = (
+        "SELECT JSON_VALUE(campos, '$.serie') AS serie, JSON_VALUE(campos, '$.entidade') AS entidade, "
+        "data_referencia, valor, natureza, "
+        "JSON_VALUE(campos, '$.titulo') AS titulo, JSON_VALUE(campos, '$.link') AS link, "
+        "JSON_VALUE(campos, '$.veiculo') AS veiculo, JSON_VALUE(campos, '$.posicao') AS posicao, "
+        "JSON_VALUE(campos, '$.contrato') AS contrato, JSON_VALUE(campos, '$.vencimento') AS vencimento, "
+        "JSON_VALUE(campos, '$.resumo') AS resumo, JSON_VALUE(campos, '$.categoria') AS categoria, "
+        "SAFE_CAST(JSON_VALUE(campos, '$.relevancia') AS INT64) AS relevancia, "
+        "SAFE_CAST(JSON_VALUE(campos, '$.posicao_home') AS INT64) AS posicao_home, "
+        "JSON_VALUE(campos, '$.rio') AS rio, JSON_VALUE(campos, '$.hora_leitura') AS hora_leitura, "
+        "JSON_VALUE(campos, '$.estado_referencia') AS estado_referencia, JSON_VALUE(campos, '$.nome') AS nome, "
+        "JSON_VALUE(campos, '$.uf') AS uf, SAFE_CAST(JSON_VALUE(campos, '$.navios_chegados') AS INT64) AS navios_chegados, "
+        "JSON_VALUE(campos, '$.semana_anterior') AS semana_anterior, "
+        "JSON_VALUE(campos, '$.mesma_semana_ano_anterior') AS mesma_semana_ano_anterior, "
+        "TO_JSON_STRING(JSON_QUERY(campos, '$.por_produto')) AS por_produto, "
+        "TO_JSON_STRING(JSON_QUERY(campos, '$.principais')) AS principais, "
+        "JSON_VALUE(campos, '$.produto') AS produto, "
+        "JSON_VALUE(campos, '$.abrangencia') AS abrangencia "
+        f"FROM `{projeto}.{dataset}.nivon_observacoes` "
+        "WHERE data_referencia BETWEEN DATE_SUB(@d, INTERVAL @janela_longa DAY) AND @d "
+        "AND data_referencia >= IF(JSON_VALUE(campos, '$.serie') IN UNNEST(@longas), "
+        "DATE_SUB(@d, INTERVAL @janela_longa DAY), DATE_SUB(@d, INTERVAL @janela DAY)) "
+        "AND JSON_VALUE(campos, '$.serie') IN UNNEST(@series) "
+        "QUALIFY ROW_NUMBER() OVER (PARTITION BY identidade ORDER BY data_coleta DESC) = 1")
+    P = sdk.ScalarQueryParameter
+    cfg = sdk.QueryJobConfig(
+        query_parameters=[P("d", "DATE", d), P("janela", "INT64", JANELA_DIAS),
+                          P("janela_longa", "INT64", max([JANELA_DIAS, *(longas or {}).values()])),
+                          sdk.ArrayQueryParameter("longas", "STRING", sorted(longas or {})),
+                          sdk.ArrayQueryParameter("series", "STRING", series)],
+        maximum_bytes_billed=LIMITE_BYTES)
+    out = []
+    for r in cliente.query(sql, job_config=cfg).result():
+        campos = {k: r[k] for k in ("titulo", "link", "veiculo", "posicao", "contrato", "vencimento", "resumo", "categoria",
+                                      "relevancia", "posicao_home", "rio", "hora_leitura",
+                                      "estado_referencia", "nome", "uf", "navios_chegados", "semana_anterior",
+                                      "mesma_semana_ano_anterior", "por_produto", "principais", "produto", "abrangencia")
+                  if r[k] is not None and r[k] != "null"}
+        for k in ("por_produto", "principais"):
+            if isinstance(campos.get(k), str):
+                campos[k] = json.loads(campos[k])
+        out.append({"serie": r["serie"], "entidade": r["entidade"], "data_referencia": r["data_referencia"],
+                    "valor": r["valor"], "natureza": r["natureza"], "campos": campos})
+    return out
+
+
+_MESES = ("jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez")
+_SEMANA = ("Segunda-feira", "Terça-feira", "Quarta-feira", "Quinta-feira", "Sexta-feira", "Sábado", "Domingo")
+_MESES_LONGOS = ("janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro",
+                 "outubro", "novembro", "dezembro")
+# Cartões do bloco de cotações (ordem de exibição); o que não estiver aqui cai em "Outros indicadores".
+CARTOES_MERCADO = (
+    ("Chicago — CBOT", "🌱", ("cbot.soja_c1", "cbot.soja_c2", "cbot.milho_c1", "cbot.milho_c2",
+                              "cbot.trigo_c1", "cbot.trigo_c2")),
+    ("Mercado físico", "🌾", ("cepea.soja_paranagua", "imea.soja_sorriso", "cepea.milho_campinas",
+                              "imea.milho_sorriso", "imea.algodao_pluma", "imea.paridade_soja_mt",
+                              "cepea.acucar_cristal", "cepea.premio_paranagua")),
+    ("Nova York — ICE", "🌐", ("ice.cafe_c1", "ice.cafe_c2", "ice.algodao_c1", "ice.algodao_c2",
+                               "ice.acucar_c1", "ice.acucar_c2")),
+    ("Energia e economia", "⚡", ("b3.etanol", "brent.brent_c1", "dolar_fechamento.usd_brl_17h",
+                                  "bcb.ptax_venda", "b3.di_futuro")),
+)
+_ICONES = {"noticias": "📰", "hidrologia": "🌊", "clima": "🌦️", "portos": "⚓", "exportacao": "🚢",
+           "combustiveis": "⛽", "fretes": "🚚", "safra_brasil": "🌱", "safra_eua_argentina": "🌎", "fundos": "🏦", "fluxo_rodoviario": "🚛",
+           "especial_mensal": "📊"}
+
+
+def _num_br(v: Decimal, casas: int = 2) -> str:
+    s = f"{v:,.{casas}f}"
+    return s.replace(",", "§").replace(".", ",").replace("§", ".")
+
+
+def _fmt(v: Decimal | None) -> str:
+    if v is None:
+        return "sem dado"
+    return _num_br(v, 0 if abs(v) >= 100_000 else 2)
+
+
+def _valor(v: Decimal | None, unidade: str | None) -> str:
+    """Valor com a unidade no formato de mesa: R$ 136,75/sc, 1.273,25 ¢/bu, US$ 95,33/barril."""
+    if v is None:
+        return "sem dado"
+    u = unidade or ""
+    if u == "BRL/USD":
+        return f"R$ {_num_br(v, 4)}"
+    if u.startswith("R$/"):
+        return f"R$ {_fmt(v)}/{u[3:]}"
+    if u.startswith("US$/"):
+        return f"US$ {_fmt(v)}/{'barril' if u == 'US$/bbl' else u[4:]}"
+    if u.startswith("US¢/"):
+        return f"{_fmt(v)} ¢/{u[4:]}"
+    if u.startswith("%"):
+        return f"{_num_br(v, 0 if v == v.to_integral_value() else 1)}{u}"
+    if u == "t" and abs(v) >= 1_000_000:
+        return f"{_num_br(v / 1_000_000, 2)} mi t"
+    if u == "t" and abs(v) >= 1_000:
+        return f"{_num_br(v / 1_000, 1)} mil t"
+    return f"{_fmt(v)} {u}".strip()
+
+
+def _rotulo(i: dict) -> str:
+    venc = (i.get("detalhe") or {}).get("vencimento")
+    if venc and len(venc) == 7 and i["item"].endswith(("_c1", "_c2")):
+        produto = i["rotulo"].split(" ")[0]
+        return f"{produto} {_MESES[int(venc[5:]) - 1]}/{venc[2:4]}"
+    rotulo = i["rotulo"]
+    return rotulo + (f" — {i['entidade']}" if i.get("varias_entidades") else "")
+
+
+def _link_seguro(url) -> str | None:
+    return url if isinstance(url, str) and url.startswith(("https://", "http://")) else None
+
+
+_CSS = """
+*{box-sizing:border-box}body{margin:0;background:#f6f3e8;color:#1d2a1f;font-family:'Segoe UI',system-ui,sans-serif}
+.pg{max-width:900px;margin:0 auto;padding:16px}
+header{background:linear-gradient(120deg,#fffdf5 55%,#e9dfb8);border-bottom:3px solid #b8901f;padding:18px 16px 12px;border-radius:12px}
+h1{margin:0;font-size:clamp(1.5rem,5vw,2.3rem);line-height:1.05;font-weight:900;color:#17402a;letter-spacing:-.5px}
+h1 span{color:#a8801a;display:block}
+.sub{margin-top:8px;color:#17402a;font-size:.95rem}.sub b{font-weight:600}
+.faixa{background:linear-gradient(90deg,#17402a,#2f6b3d);color:#fff;font-weight:800;text-transform:uppercase;
+ letter-spacing:.3px;padding:10px 14px;border-radius:10px;margin:20px 0 10px;font-size:1.15rem}
+.grade{display:grid;grid-template-columns:1fr;gap:10px}
+@media(min-width:640px){.grade{grid-template-columns:1fr 1fr}}
+.cartao{background:#fff;border-radius:10px;box-shadow:0 1px 3px rgba(0,0,0,.12);overflow:hidden}
+.cartao h3{margin:0;padding:8px 12px;font-size:.95rem;text-transform:uppercase;color:#fff;
+ background:linear-gradient(90deg,#1f5132,#5f8f4e)}
+.cartao.ouro h3{background:linear-gradient(90deg,#6b4a0c,#b8901f)}
+table{width:100%;border-collapse:collapse;font-size:.93rem}
+td{padding:6px 10px;border-bottom:1px solid #eef0ea;vertical-align:middle}
+td.v{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+td.p{text-align:right;white-space:nowrap;width:1%;font-weight:600}
+tr.c2 td{color:#5b6b5e;font-size:.85rem}
+.s{display:inline-block;width:18px;height:18px;border-radius:50%;color:#fff;font-size:.62rem;
+ text-align:center;line-height:18px;margin-right:4px;vertical-align:1px}
+.up{color:#1b7f2a}.up .s{background:#1b9a3a}.dn{color:#c62828}.dn .s{background:#d32f2f}.nt{color:#666}
+.etq{display:inline-block;font-size:.72rem;color:#7a5200;background:#fff1c9;padding:1px 6px;border-radius:4px;margin-left:4px}
+.ref{color:#7b867d;font-size:.75rem;white-space:nowrap}.ref.qb{white-space:normal}
+.nota{color:#7b867d;font-size:.75rem;margin:.4rem 10px}
+table.tab{font-size:.8rem}table.tab td{padding:5px 4px}table.tab tr.c2 td{white-space:normal;font-size:.7rem;line-height:1.15;vertical-align:bottom}.rol{overflow-x:auto}.vc{font-size:.8em;font-weight:600}tr.tot td{font-weight:700;border-top:2px solid #cfd8cc}
+.comp{color:#7b867d;font-size:.75rem}.nota.lim{color:#17402a;font-size:.85rem}
+.nt-lista{list-style:none;margin:0;padding:0}.nt-lista li{padding:8px 12px;border-bottom:1px solid #eef0ea}
+.nt-lista a{color:#17402a;font-weight:700;text-decoration:none}.nt-lista small{display:block;color:#7b867d;font-size:.75rem}
+.rs{margin:3px 0 2px;color:#3d4a40;font-size:.88rem;line-height:1.35}
+.aviso{background:#fdecea;padding:10px;border-radius:8px;margin-top:12px}
+footer{color:#7b867d;font-size:.78rem;margin:18px 2px}
+@media(max-width:480px){.pg{padding:8px}table.tab{font-size:.74rem}table.tab td{padding:4px 3px}}
+"""
+
+
+def _seta(i: dict) -> str:
+    if str(i.get("unidade") or "").startswith("%") and i.get("valor") is not None \
+            and i.get("valor_anterior") is not None:
+        pp = i["valor"] - i["valor_anterior"]  # percentual: diferença em pontos, não % sobre %
+        cls = "up" if pp > 0 else "dn" if pp < 0 else "nt"
+        return f"<span class='{cls}'>{'+' if pp > 0 else ''}{_num_br(pp, 0 if pp == pp.to_integral_value() else 1)} p.p.</span>"
+    var = i.get("variacao_pct")
+    if var is None:
+        return ""
+    cls, s = ("up", "▲") if var > 0 else ("dn", "▼") if var < 0 else ("nt", "")
+    sinal = "+" if var > 0 else ""
+    marca = f"<span class='s'>{s}</span>" if s else ""
+    return f"<span class='{cls}'>{marca}{sinal}{_num_br(var)}%</span>"
+
+
+_TRADUZ = {"siembra": "plantio", "cosecha": "colheita", "algodao": "algodão", "girassol": "girassol",
+           "farelo_soja": "farelo de soja", "oleo_soja": "óleo de soja", "feijao": "feijão",
+           "acucar": "açúcar", "cafe": "café", "ddgs": "DDGS",
+           "cevada": "cevada", "amendoim": "amendoim", "aveia": "aveia", "centeio": "centeio"}
+# Módulo com mais de uma fonte/país: cada cartão diz de onde é o dado.
+PAIS_FONTE = {"usda": ("🇺🇸", "Estados Unidos (USDA)"), "argentina": ("🇦🇷", "Argentina (MAGyP)")}
+_TEMPORADA_NASS = range(4, 12)  # Crop Progress semanal: abril a novembro
+
+
+def _entidade(i: dict) -> str:
+    partes = [_TRADUZ.get(p, p.replace("_", " ")) for p in str(i.get("entidade") or "").split("|") if p]
+    return " · ".join(p[:1].upper() + p[1:] for p in partes) or i["rotulo"]
+
+
+def _linha(i: dict, e, rotulo: str | None = None) -> str:
+    if i["valor"] is None and i["item"].startswith("usda.crop_") and i["data_edicao"].month not in _TEMPORADA_NASS:
+        return (f"<tr><td>{e(rotulo or _rotulo(i))}<br><span class='ref'>relatório semanal de abril a novembro"
+                f"</span></td><td class='v'>entressafra</td><td class='p'></td></tr>")
+    etq = f"<span class='etq'>{e(i['etiqueta'])}</span>" if i.get("etiqueta") else ""
+    ref = i.get("data_referencia")
+    nat = i.get("natureza")
+    nota = f"{ref:%d/%m}" if ref else ""
+    if nat and nat != "OBSERVADO":
+        nota += f" · {nat.lower()}"
+    cls = " class='c2'" if i["item"].endswith("_c2") else ""
+    return (f"<tr{cls}><td>{e(rotulo or _rotulo(i))}{etq}<br><span class='ref'>{e(nota)}</span></td>"
+            f"<td class='v'>{e(_valor(i['valor'], i.get('unidade')))}</td><td class='p'>{_seta(i)}</td></tr>")
+
+
+def _cartao(titulo: str, icone: str, itens: list[dict], e, ouro=False, por_entidade=False) -> str:
+    if not itens:
+        return ""
+    corpo = "".join(_linha(i, e, _entidade(i) if por_entidade else None) for i in itens)
+    return (f"<section class='cartao{' ouro' if ouro else ''}'><h3>{icone} {e(titulo)}</h3>"
+            f"<table>{corpo}</table></section>")
+
+
+def _cm(v) -> str:
+    return f"{_num_br(Decimal(v), 0)} cm"
+
+
+def _delta(v) -> str:
+    if v is None:
+        return ""
+    cls = "up" if v > 0 else "dn" if v < 0 else "nt"
+    return f"<span class='{cls}'>{'+' if v > 0 else ''}{_num_br(Decimal(v), 0)} cm</span>"
+
+
+def _limite_do_dia(limites, dia):
+    """Limite vigente no dia: o publicado para o dia ou, se ainda não saiu, o último anterior."""
+    return next(((d, v, ref) for d, v, ref in limites if d <= dia), None)
+
+
+def _cartao_historico(i: dict, e) -> str:
+    """Estação de rio no formato da tabela da Sala de Situação da ANA, sem a coluna Referência (pedido do
+    Bruno, 04/12; mais recente no topo): Data | Nível (cm) | Limite (cm) | Diferença (cm), diferença = nível − limite."""
+    det = i.get("detalhe") or {}
+    titulo = str(i["rotulo"]).replace("Cota ", "") + (f" — rio {det['rio']}" if det.get("rio") else "")
+    hist = i.get("historico") or []
+    if not hist:
+        return (f"<section class='cartao'><h3>🌊 {e(titulo)}</h3><table><tr><td>sem dado</td></tr></table>"
+                "</section>")
+    limites = i.get("limites") or []
+    linhas = []
+    for n, (dia, v) in enumerate(hist):
+        rot = f"{dia.day:02d}/{dia.month:02d}/{dia.year}" + (
+            f"<br><span class='ref'>até {e(det['hora_leitura'])}</span>" if n == 0 and det.get("hora_leitura") else "")
+        lim = _limite_do_dia(limites, dia)
+        lim_cm, dif = ("—", "—") if lim is None else (
+            _num_br(Decimal(lim[1]), 0), _delta(v - lim[1]).replace(" cm", ""))
+        linhas.append(f"<tr><td>{rot}</td><td class='v'>{_num_br(Decimal(v), 0)}</td>"
+                      f"<td class='v'>{lim_cm}</td><td class='v'>{dif}</td></tr>")
+    etq = f" <span class='etq'>{e(i['etiqueta'])}</span>" if i.get("etiqueta") else ""
+    topo = ""
+    if i.get("limites") == []:  # estação com limite no catálogo, mas sem boletim da Sala no banco
+        topo = ("<p class='nota lim'>Limite da ANA: <b>sem boletim da Sala de Situação coletado</b> "
+                "(ver saúde da fonte ana_telemetria).</p>")
+    nota = ("<p class='nota'>Limite: Sala de Situação ANA; dia ainda sem boletim usa o último limite "
+            "publicado. Diferença = nível − limite (negativo = abaixo do limite).</p>") if limites else ""
+    return (f"<section class='cartao'><h3>🌊 {e(titulo)}{etq}</h3>{topo}<div class='rol'><table class='tab'>"
+            "<tr class='c2'><td>Data</td><td class='v'>Nível (cm)</td>"
+            "<td class='v'>Limite (cm)</td><td class='v'>Diferença (cm)</td></tr>"
+            + "".join(linhas) + "</table></div>" + nota + "</section>")
+
+
+# ---- relatórios em tabela (formato pedido pelo Bruno: uma linha por cidade/produto/UF/terminal) ----
+
+def _d(v) -> Decimal | None:
+    return None if v is None or v == "" else Decimal(str(v))
+
+
+def _cel(v, casas=0, suf="") -> str:
+    return "—" if v is None else f"{_num_br(Decimal(v), casas)}{suf}"
+
+
+def _secao(titulo: str, icone: str, cab: list[str], linhas: list[str], nota: str = "", texto: int = 1) -> str:
+    """`texto` = quantas colunas iniciais são texto (cabeçalho à esquerda, como o conteúdo); as demais, números."""
+    num = " class='v'"
+    th = "".join(f"<td{num if n >= texto else ''}>{c}</td>" for n, c in enumerate(cab))
+    rodape = f"<p class='nota'>{nota}</p>" if nota else ""
+    return (f"<section class='cartao'><h3>{icone} {titulo}</h3><div class='rol'><table class='tab'>"
+            f"<tr class='c2'>{th}</tr>" + "".join(linhas) + "</table></div>" + rodape + "</section>")
+
+
+def _nome(i: dict) -> str:
+    det = i.get("detalhe") or {}
+    return str(det.get("nome") or str(i.get("entidade") or "").replace("_", " ").title())
+
+
+_CLIMA_COLUNAS = (("clima.chuva_hoje", "Previsão hoje (mm)"), ("temperatura", "Temp. hoje (°C)"),
+                  ("clima.acum_7d", "Acum. 7 dias (mm)"), ("clima.acum_15d", "Acum. 15 dias (mm)"),
+                  ("clima.chuva_7d", "Previsão 7 dias (mm)"), ("clima.umidade_solo", "Umidade do solo"))
+
+
+_ESTACOES_ONI = ("DJF", "JFM", "FMA", "MAM", "AMJ", "MJJ", "JJA", "JAS", "ASO", "SON", "OND", "NDJ")
+
+
+def _linha_enso(i: dict | None) -> str:
+    """Contexto ENSO (NOAA ONI): fase e intensidade pela última estação de 3 meses."""
+    if not i or i.get("valor") is None or not i.get("data_referencia"):
+        return ""
+    v, ref = _d(i["valor"]), i["data_referencia"]
+    a = abs(v)
+    if a < Decimal("0.5"):
+        fase = "neutro"
+    else:
+        forca = ("fraco" if a < 1 else "moderado" if a < Decimal("1.5") else "forte" if a < 2 else "muito forte")
+        fase = f"{'El Niño' if v > 0 else 'La Niña'} {forca}"
+    sinal = "+" if v > 0 else ""
+    return (f"<b>ENSO (NOAA): {fase}</b>, anomalia ONI {sinal}{_num_br(v, 2)} °C no trimestre "
+            f"{_ESTACOES_ONI[ref.month - 1]} {ref.year}. ")
+
+
+def _tabela_clima(lista: list[dict], e) -> str:
+    enso = next((i for i in lista if i["item"] == "enso.oni"), None)
+    lista = [i for i in lista if i["item"] != "enso.oni"]
+    por = {(i["item"], i["entidade"]): i for i in lista}
+    cidades = list(dict.fromkeys(i["entidade"] for i in lista if i["entidade"] is not None))
+
+    def v(serie, c):
+        return (por.get((serie, c)) or {}).get("valor")
+
+    linhas = []
+    for c in cidades:
+        nome = next(_nome(i) for i in lista if i["entidade"] == c)
+        cels = []
+        for serie, _ in _CLIMA_COLUNAS:
+            if serie == "temperatura":
+                mn, mx = v("clima.temp_min_hoje", c), v("clima.temp_max_hoje", c)
+                cels.append("—" if mn is None and mx is None else f"{_cel(mn)}–{_cel(mx)}")
+            else:
+                cels.append(_cel(v(serie, c), 0, "%" if serie == "clima.umidade_solo" else ""))
+        linhas.append(f"<tr><td>{e(nome)}</td>" + "".join(f"<td class='v'>{x}</td>" for x in cels) + "</tr>")
+    if not linhas:
+        linhas.append("<tr><td>sem dado</td></tr>")
+    ref = max((i["data_referencia"] for i in lista if i["data_referencia"]), default=None)
+    quando = f" — {ref:%d/%m}" if ref else ""
+    return _secao(f"Clima nos polos de MT{quando}", "🌦️", ["Cidade"] + [c for _, c in _CLIMA_COLUNAS],
+                  linhas, _linha_enso(enso) + "Previsão hoje, temperatura hoje (mínima–máxima) e previsão 7 dias (hoje + 6): previsão "
+                  "Open-Meteo. Acumulado 7 e 15 dias: chuva até ontem, estimativa de modelo, não pluviômetro. "
+                  "Umidade do solo: % do volume de água na camada de 9 a 27 cm."
+                  + (" ENSO: El Niño/La Niña pela anomalia de TSM no Pacífico (≥ +0,5 °C / ≤ −0,5 °C)." if enso else ""))
+
+
+_PORTOS = (("paranagua", "Paranaguá"), ("santos", "Santos"))
+_PORTOS_LINHAS = (("exportacao", "acucar", "Açúcar"), ("exportacao", "soja", "Soja"), ("exportacao", "milho", "Milho"),
+                  ("exportacao", "farelo_soja", "Farelo de soja"), ("exportacao", "ddgs", "DDG"),
+                  ("importacao", "fertilizantes", "Fertilizante"), ("importacao", "diesel", "Diesel"))
+
+
+def _tabela_portos(lista: list[dict], e) -> str:
+    """Tabela única como a planilha do Bruno: Porto | Tipo | Produto | Navios | Tons previstas | Espera média,
+    Paranaguá, Santos e Total (Paranaguá + Santos), cada um com Exportação e Importação."""
+    por = {(i["item"].split(".")[-1], i["entidade"]): i for i in lista}
+
+    def val(campo, porto, fluxo, prod):
+        i = por.get((campo, f"{porto}|{fluxo}|{prod}")) or {}
+        return i.get("valor"), i
+
+    grupos = []  # (nome do porto, [(fluxo, rótulo, navios, toneladas, espera)])
+    totais: dict[tuple, list] = {}
+    for porto, nome in _PORTOS:
+        tem = any(str(k[1]).startswith(porto + "|") for k in por)
+        linhas = []
+        for fluxo, prod, rot in _PORTOS_LINHAS:
+            n, _ = val("navios", porto, fluxo, prod)
+            t, _ = val("tonelagem", porto, fluxo, prod)
+            esp, ie = val("espera_media", porto, fluxo, prod)
+            pesos = (ie.get("detalhe") or {}).get("navios_chegados") or n
+            totais.setdefault((fluxo, rot), []).append((n, t, esp, pesos))
+            linhas.append((fluxo, rot, n, t, esp))
+        grupos.append((nome, linhas if tem else None))
+    linhas = []
+    for (fluxo, rot), vals in totais.items():
+        ns = [Decimal(n) for n, *_ in vals if n is not None]
+        ts = [Decimal(t) for _, t, *_ in vals if t is not None]
+        ps = [(Decimal(esp), Decimal(p)) for _, _, esp, p in vals if esp is not None and p]
+        linhas.append((fluxo, rot, sum(ns) if ns else None, sum(ts) if ts else None,
+                       (sum(a * b for a, b in ps) / sum(b for _, b in ps)) if ps else None))
+    grupos.append(("Total", linhas))
+    corpo = []
+    for nome, linhas in grupos:
+        cls = " class='tot'" if nome == "Total" else ""
+        if linhas is None:
+            corpo.append(f"<tr><td>{e(nome)}</td><td colspan='5'>sem dado (line-up não coletado)</td></tr>")
+            continue
+        for k, (fluxo, rot, n, t, esp) in enumerate(linhas):
+            cel_porto = f"<td rowspan='{len(linhas)}'><b>{e(nome)}</b></td>" if k == 0 else ""
+            mesmo = [x for x in linhas if x[0] == fluxo]
+            cel_tipo = (f"<td rowspan='{len(mesmo)}'>{'Exportação' if fluxo == 'exportacao' else 'Importação'}</td>"
+                        if k == 0 or linhas[k - 1][0] != fluxo else "")
+            corpo.append(f"<tr{cls}>{cel_porto}{cel_tipo}<td>{rot}</td><td class='v'>{_cel(n)}</td>"
+                         f"<td class='v'>{_cel(t)}</td><td class='v'>{_cel(esp, 1)}</td></tr>")
+    ref = max((i["data_referencia"] for i in lista if i["data_referencia"]), default=None)
+    quando = f" — {ref:%d/%m}" if ref else ""
+    return _secao(f"Line-up Paranaguá e Santos{quando}", "⚓",
+                  ["Porto", "Tipo", "Produto", "QTD. Navios", "Tons previstas", "Espera média (dias)"], corpo,
+                  "Fila de navios não atracados no line-up oficial de cada porto. Espera média = dias desde a "
+                  "chegada; no Total, média ponderada pelos navios já chegados.", texto=3)
+
+
+_CULTURAS = {"soja": "Soja", "milho_1a": "Milho 1ª safra", "milho_2a": "Milho 2ª safra", "milho": "Milho",
+             "algodao": "Algodão"}
+_OPERACAO = {"semeadura": "Plantio", "colheita": "Colheita"}
+_UFS = {"acre": "AC", "alagoas": "AL", "amapa": "AP", "amazonas": "AM", "bahia": "BA", "ceara": "CE",
+        "distrito_federal": "DF", "espirito_santo": "ES", "goias": "GO", "maranhao": "MA", "mato_grosso": "MT",
+        "mato_grosso_do_sul": "MS", "minas_gerais": "MG", "para": "PA", "paraiba": "PB", "parana": "PR",
+        "pernambuco": "PE", "piaui": "PI", "rio_de_janeiro": "RJ", "rio_grande_do_norte": "RN",
+        "rio_grande_do_sul": "RS", "rondonia": "RO", "roraima": "RR", "santa_catarina": "SC", "sao_paulo": "SP",
+        "sergipe": "SE", "tocantins": "TO"}
+
+
+def _tabela_conab(lista: list[dict], e) -> str:
+    grupos: dict[tuple, list[dict]] = {}
+    for i in lista:
+        partes_ent = str(i.get("entidade") or "").split("|")
+        if len(partes_ent) == 3:
+            grupos.setdefault((partes_ent[0], partes_ent[1]), []).append(i)
+    out, omitidos = [], []
+    for (cultura, op), itens in grupos.items():
+        nome = f"{_CULTURAS.get(cultura, cultura.title())} — {_OPERACAO.get(op, op)} (% da área)"
+        ufs = [i for i in itens if not i["entidade"].endswith("|amostra_nacional") and i["valor"] is not None]
+        br = next((i for i in itens if i["entidade"].endswith("|amostra_nacional")), None)
+        m = re.search(r"\d+", str(((br or {}).get("detalhe") or {}).get("abrangencia") or ""))
+        if not ufs or (m and len(ufs) < int(m.group())):
+            omitidos.append(nome)  # falta estado: não publica parcial
+            continue
+        linhas = []
+        for i in sorted(ufs, key=lambda i: -(i["valor"] or 0)):
+            det = i.get("detalhe") or {}
+            uf = i["entidade"].split("|")[2]
+            linhas.append(f"<tr><td>{_UFS.get(uf, uf.replace('_', ' ').title())}</td>"
+                          f"<td class='v'>{_cel(i['valor'], 0, '%')}</td>"
+                          f"<td class='v'>{_cel(_d(det.get('semana_anterior')), 0, '%')}</td>"
+                          f"<td class='v'>{_cel(_d(det.get('mesma_semana_ano_anterior')), 0, '%')}</td></tr>")
+        if br and br["valor"] is not None:
+            det = br.get("detalhe") or {}
+            linhas.append(f"<tr class='tot'><td>Brasil</td><td class='v'>{_cel(br['valor'], 0, '%')}</td>"
+                          f"<td class='v'>{_cel(_d(det.get('semana_anterior')), 0, '%')}</td>"
+                          f"<td class='v'>{_cel(_d(det.get('mesma_semana_ano_anterior')), 0, '%')}</td></tr>")
+        ref = max((i["data_referencia"] for i in itens if i["data_referencia"]), default=None)
+        out.append(_secao(e(nome) + (f" — semana até {ref:%d/%m}" if ref else ""), "🌱",
+                          ["UF", "Atual", "Semana ant.", "Ano ant."], linhas))
+    if omitidos:
+        out.append("<p class='nota'>Omitido por falta de algum estado no levantamento Conab: "
+                   + e(", ".join(omitidos)) + ".</p>")
+    if not out:
+        out.append("<p class='nota'>Sem progresso de safra Conab para soja, milho ou algodão.</p>")
+    return "".join(out) + "<p class='nota'>Fonte: Conab, progresso de safra semanal (estados acompanhados pela Conab).</p>"
+
+
+_TERMINAIS = (("rondonopolis", "Rondonópolis (MT)"), ("alto_araguaia", "Alto Araguaia (MT)"),
+              ("itiquira", "Itiquira (MT)"), ("dom_aquino", "Dom Aquino (MT)"), ("uberaba", "Uberaba (MG)"),
+              ("araguari", "Araguari (MG)"), ("rio_verde", "Rio Verde (GO)"), ("sao_simao", "São Simão (GO)"),
+              ("porto_nacional", "Porto Nacional (TO)"), ("palmeirante", "Palmeirante (TO)"),
+              ("porto_franco", "Porto Franco (MA)"))
+_PRODUTO = {"soja": "soja", "milho": "milho", "farelo_soja": "farelo", "acucar": "açúcar"}
+
+
+def _tabela_ferrovia(lista: list[dict], e) -> str:
+    por = {i["entidade"]: i for i in lista}
+    ref = max((i["data_referencia"] for i in lista if i["data_referencia"]), default=None)
+    linhas = []
+    for ent, nome in _TERMINAIS:
+        i = por.get(ent)
+        if not i or i["valor"] is None:
+            linhas.append(f"<tr><td>{e(nome)}</td><td class='v'>sem movimento</td><td class='p'></td></tr>")
+            continue
+        comp = (i.get("detalhe") or {}).get("por_produto") or {}
+        txt = " · ".join(f"{_PRODUTO.get(k, k)} {_valor(Decimal(v), 't')}" for k, v in comp.items() if Decimal(v))
+        aviso = (f" <span class='ref'>({i['data_referencia']:%m/%Y})</span>"
+                 if ref and i["data_referencia"] and i["data_referencia"] != ref else "")
+        linhas.append(f"<tr><td>{e(nome)}{aviso}<br><span class='comp'>{e(txt)}</span></td>"
+                      f"<td class='v'>{_valor(i['valor'], 't')}</td><td class='p'>{_seta(i)}</td></tr>")
+    titulo = "Ferrovia: grãos por terminal de origem" + (f" — {ref:%m/%Y}" if ref else "")
+    return _secao(e(titulo), "🚆", ["Terminal", "Toneladas", "vs mês ant."], linhas,
+                  "ANTT/SIADE: toneladas úteis de soja, milho, farelo e açúcar que saíram de cada terminal no mês, "
+                  "para qualquer destino (dado mensal da concessionária).")
+
+
+def _mi(v, unidade) -> str:
+    """mil t -> mi t, mil ha -> mi ha (uma casa); t/ha com duas casas."""
+    if v is None:
+        return "—"
+    v = Decimal(v)
+    if unidade in ("mil t", "mil ha"):
+        return _num_br(v / 1000, 1)
+    return _num_br(v, 2 if unidade == "t/ha" else 0)
+
+
+_CONAB_CULTURAS = (("soja", "Soja"), ("milho", "Milho (total)"), ("milho_1", "Milho 1ª safra"),
+                   ("milho_2", "Milho 2ª safra"), ("algodao_pluma", "Algodão (pluma)"))
+_WASDE_CULTURAS = (("soja", "Soja"), ("milho", "Milho"), ("trigo", "Trigo"))
+_WASDE_LINHAS = (("producao", "Produção"), ("exportacao", "Exportação"), ("importacao", "Importação"),
+                 ("esmagamento", "Esmagamento"), ("consumo_domestico", "Consumo"), ("estoque_final", "Estoque final"),
+                 ("area_colhida", "Área colhida (mi ha)"), ("produtividade", "Produtividade (t/ha)"))
+_WASDE_PAISES = (("eua", "EUA"), ("brasil", "Brasil"), ("argentina", "Argentina"), ("mundo", "Mundo"))
+
+
+def _tabela_especial(lista: list[dict], e) -> str:
+    out = []
+    conab = {i["entidade"]: i for i in lista if i["item"] == "conab.levantamento" and i["entidade"]}
+    if conab:
+        safra = max((str(k).split("|")[2] for k in conab), default="")
+        linhas = []
+        for cult, nome in _CONAB_CULTURAS:
+            br, mt = conab.get(f"{cult}|brasil|{safra}"), conab.get(f"{cult}|mt|{safra}")
+            if not br and not mt:
+                continue
+            linhas.append(f"<tr><td>{nome}</td><td class='v'>{_mi((br or {}).get('valor'), 'mil t')}</td>"
+                          f"<td class='p'>{_seta(br) if br else ''}</td>"
+                          f"<td class='v'>{_mi((mt or {}).get('valor'), 'mil t')}</td></tr>")
+        ref = max((i["data_referencia"] for i in conab.values() if i["data_referencia"]), default=None)
+        out.append(_secao(e(f"Conab — produção estimada {safra} (mi t)") + (f" — {ref:%m/%Y}" if ref else ""), "🌾",
+                          ["Cultura", "Brasil", "vs lev. ant.", "MT"], linhas,
+                          "Levantamento mensal de safra da Conab (projeção)."))
+    wasde = {(i["item"].removeprefix("usda.wasde_"), *str(i["entidade"]).split("|")[:2]): i
+             for i in lista if i["item"].startswith("usda.wasde_") and i["entidade"]}
+    for cult, nome in _WASDE_CULTURAS:
+        linhas = []
+        for var, rot in _WASDE_LINHAS:
+            vals = [wasde.get((var, cult, p)) for p, _ in _WASDE_PAISES]
+            if not any(v and v["valor"] is not None for v in vals):
+                continue
+            linhas.append(f"<tr><td>{rot}</td>" + "".join(
+                f"<td class='v'>{_mi(v['valor'] if v else None, (v or {}).get('unidade'))}</td>" for v in vals) + "</tr>")
+        if linhas:
+            ref = max((i["data_referencia"] for k, i in wasde.items() if k[1] == cult and i["data_referencia"]),
+                      default=None)
+            out.append(_secao(e(f"WASDE — {nome} (mi t)") + (f" — {ref:%m/%Y}" if ref else ""), "🇺🇸",
+                              ["", *[p for _, p in _WASDE_PAISES]], linhas))
+    if not wasde and any(i["item"].startswith("usda.wasde_") for i in lista):
+        out.append("<p class='nota'>WASDE: sem dado coletado (ver USDA no coletor).</p>")
+    com = [i for i in lista if i["item"] == "imea.comercializacao" and i["entidade"] and i["valor"] is not None]
+    if com:
+        linhas = []
+        for cult, nome in (("soja", "Soja"), ("milho", "Milho"), ("algodao", "Algodão")):
+            safras = sorted((i for i in com if i["entidade"].startswith(cult + "|")),
+                            key=lambda i: i["entidade"].split("|")[1], reverse=True)[:2]
+            for i in safras:
+                ref = i["data_referencia"]
+                linhas.append(f"<tr><td>{nome} {e(i['entidade'].split('|')[1])}</td>"
+                              f"<td class='v'>{_cel(i['valor'], 0, '%')}</td><td class='p'>{_seta(i)}</td>"
+                              f"<td class='v'>{_MESES[ref.month - 1]}/{ref:%y}</td></tr>")
+        out.append(_secao("IMEA — comercialização MT (% da produção)", "📈", ["Safra", "Vendido", "vs mês ant.", "Ref."],
+                          linhas))
+    ferrovia = [i for i in lista if i["item"] == "antt.tu_terminal"]
+    if ferrovia:
+        out.append(_tabela_ferrovia(ferrovia, e))
+    resto = [i for i in lista if not i["item"].startswith(("conab.levantamento", "usda.wasde_",
+                                                           "imea.comercializacao", "antt.tu_terminal"))]
+    if resto:
+        out.append(_cartao("Outros", "📌", resto, e, por_entidade=True))
+    return "".join(out)
+
+
+_EXP_PRODUTOS = (("soja", "Soja"), ("milho", "Milho"), ("farelo_soja", "Farelo de soja"),
+                 ("oleo_soja", "Óleo de soja"), ("algodao", "Algodão"), ("acucar", "Açúcar"), ("cafe", "Café"),
+                 ("trigo", "Trigo"), ("sorgo", "Sorgo"), ("ddgs", "DDGS"))
+_ARCO_NORTE = ("barcarena", "itacoatiara", "santarem", "sao_luis_itaqui", "santana")
+
+
+def _mes_ano(d: date) -> str:
+    return f"{_MESES_LONGOS[d.month - 1]}/{d:%y}"
+
+
+_MES_CURTO = ("jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez")
+
+
+def _mc(d: date) -> str:
+    return f"{_MES_CURTO[d.month - 1].title()}/{d:%y}"
+
+
+def _pct_cel(var, base=None) -> str:
+    """Variação % com o valor de comparação (mil t) embaixo; '—' sem base."""
+    if var is None:
+        return "—"
+    cls = "up" if var > 0 else "dn" if var < 0 else "nt"
+    sub = f"<br><span class='ref'>{_num_br(_d(base) / 1000, 0)}</span>" if base is not None else ""
+    return f"<span class='{cls} vc'>{'+' if var > 0 else ''}{_num_br(var, 1)}%</span>{sub}"
+
+
+def _mensal_comparado(itens: list[tuple[str, dict]], ref: date, titulo: str, icone: str, fonte: str) -> str:
+    """Mês × mesmo mês do ano anterior × média dos anos anteriores × mês anterior, e acumulado do ano."""
+    from nivon.terminal.boletim import _mes
+    anos = sorted({a for _, i in itens for a in ((i.get("comparacao") or {}).get("anos_media") or [])})
+    media = f"Média {str(anos[0])[2:]}–{str(anos[-1])[2:]}" if anos else "Média anos"
+    cab = ["Produto", "Mil t", _mc(ref.replace(year=ref.year - 1)), media, _mc(_mes(ref, 1))]
+    linhas, acum = [], []
+    for nome, i in itens:
+        c = i.get("comparacao") or {}
+        cls = " class='tot'" if nome == "Total" else ""
+        linhas.append(f"<tr{cls}><td>{nome}</td><td class='v'>{_cel(_d(i['valor']) / 1000, 0)}</td>"
+                      f"<td class='v'>{_pct_cel(c.get('var_ano_anterior'), c.get('ano_anterior'))}</td>"
+                      f"<td class='v'>{_pct_cel(c.get('var_media'), c.get('media_anos'))}</td>"
+                      f"<td class='v'>{_pct_cel(c.get('var_mes_anterior'), c.get('mes_anterior'))}</td></tr>")
+        acum.append(f"<tr{cls}><td>{nome}</td><td class='v'>{_cel(_d(c.get('acumulado')) / 1000 if c.get('acumulado') is not None else None, 0)}</td>"
+                    f"<td class='v'>{_cel(_d(c.get('acumulado_ano_anterior')) / 1000 if c.get('acumulado_ano_anterior') is not None else None, 0)}</td>"
+                    f"<td class='v'>{_pct_cel(c.get('var_acumulado'))}</td></tr>")
+    periodo = f"Jan–{_MES_CURTO[ref.month - 1].title()}"
+    return (_secao(f"{titulo} — {_mes_ano(ref)}", icone, cab, linhas,
+                   f"{fonte} Colunas de comparação: variação do mês contra cada base; embaixo, a base em mil t. "
+                   + (f"Média = mesmo mês de {anos[0]} a {anos[-1]}. " if anos else
+                      "Média dos anos anteriores aparece quando houver 2+ anos na base. ")
+                   + "— = base ainda não coletada.")
+            + _secao(f"{titulo} — acumulado {periodo}", "Σ",
+                     ["Produto", f"{ref.year}", f"{ref.year - 1}", "Var."], acum,
+                     "Soma de janeiro até o mês; só aparece com todos os meses presentes nos dois anos."))
+
+
+def _tabela_exportacao(lista: list[dict], e) -> str:
+    """Secex e ANEC mensais comparados (ano anterior, média de anos, mês anterior, acumulado)
+    + ANEC semanal por porto."""
+    por = {(i["item"], i["entidade"]): i for i in lista}
+    partes = []
+
+    sec = [i for i in lista if i["item"] == "secex.exportacao_t" and i["valor"] is not None]
+    if sec:
+        ref = max(i["data_referencia"] for i in sec)
+        itens = [(nome, por[("secex.exportacao_t", p)]) for p, nome in _EXP_PRODUTOS
+                 if ("secex.exportacao_t", p) in por and por[("secex.exportacao_t", p)]["data_referencia"] == ref]
+        partes.append(_mensal_comparado(itens, ref, "Secex", "🚢",
+                                        "Exportação do mês fechado (Comex Stat, oficial)."))
+
+    sem = [i for i in lista if i["item"] == "anec.embarque_semanal" and i["valor"] is not None]
+    if sem:
+        ref = max(i["data_referencia"] for i in sem)
+        atual = {tuple(str(i["entidade"]).split("|", 1)): i for i in sem if i["data_referencia"] == ref}
+
+        def soma(prod, portos):
+            vs = [_d(atual[(prod, p)]["valor"]) for p in portos if (prod, p) in atual]
+            return sum(vs) if vs else None
+
+        linhas = []
+        for prod, nome in _EXP_PRODUTOS:
+            tot = atual.get((prod, "total"))
+            if not tot:
+                continue
+            cels = [soma(prod, ("santos",)), soma(prod, ("paranagua",)), soma(prod, _ARCO_NORTE), _d(tot["valor"])]
+            linhas.append(f"<tr><td>{nome}</td>" + "".join(
+                f"<td class='v'>{_cel(v / 1000 if v is not None else None, 0)}</td>" for v in cels) + "</tr>")
+        fim = ref + timedelta(days=6)
+        idade = (lista[0]["data_edicao"] - fim).days if lista and lista[0].get("data_edicao") else 0
+        aviso = (f"<b>Atenção: última publicação da ANEC cobre até {fim:%d/%m} (há {idade} dias).</b> "
+                 if idade > 10 else "")
+        partes.append(_secao(f"ANEC — semana de {ref:%d/%m}", "⚓",
+                             ["Produto", "Santos", "Paranaguá", "Arco Norte", "Total"], linhas,
+                             aviso + "Embarques por porto em mil t (semana corrente = programação de navios, projetado). "
+                             "Arco Norte = Barcarena, Itacoatiara, Santarém, Itaqui e Santana. Total inclui os "
+                             "demais portos (Rio Grande, São Francisco do Sul, Vitória etc.)."))
+
+    men = [i for i in lista if i["item"] == "anec.embarque_mensal" and i["valor"] is not None]
+    if men:
+        ref = max(i["data_referencia"] for i in men)
+        itens = [(nome, por[("anec.embarque_mensal", p)]) for p, nome in _EXP_PRODUTOS + (("total", "Total"),)
+                 if ("anec.embarque_mensal", p) in por
+                 and por[("anec.embarque_mensal", p)]["data_referencia"] == ref]
+        partes.append(_mensal_comparado(itens, ref, "ANEC", "📅",
+                                        "Embarques do mês segundo a ANEC (mês corrente inclui navios programados: "
+                                        "projetado)."))
+    partes.append(_importacao_fertilizantes(lista, por))
+    return "".join(partes) or _secao("Exportação", "🚢", ["—"], ["<tr><td>sem dado</td></tr>"])
+
+
+_FERTILIZANTES = (("ureia", "Ureia"), ("kcl", "Cloreto de potássio"), ("map", "MAP"),
+                  ("nitrato_amonio", "Nitrato de amônio"), ("npk", "NPK"))
+
+
+def _importacao_fertilizantes(lista: list[dict], por: dict) -> str:
+    """Secex importação mensal: volume comparado (como a exportação) + preço médio CIF em US$/t."""
+    vol = [i for i in lista if i["item"] == "secex.importacao_fert_t" and i["valor"] is not None]
+    if not vol:
+        return ""
+    ref = max(i["data_referencia"] for i in vol)
+
+    def do_mes(serie, p):
+        i = por.get((serie, p))
+        return i if i and i["valor"] is not None and i["data_referencia"] == ref else None
+
+    itens = [(nome, do_mes("secex.importacao_fert_t", p)) for p, nome in _FERTILIZANTES]
+    itens = [(n, i) for n, i in itens if i]
+    from nivon.terminal.boletim import _mes
+    linhas = []
+    for p, nome in _FERTILIZANTES:
+        i = do_mes("secex.importacao_fert_cif_usd_t", p)
+        if not i:
+            continue
+        c = i.get("comparacao") or {}
+        linhas.append(f"<tr><td>{nome}</td><td class='v'>{_cel(_d(i['valor']), 0)}</td>"
+                      + "".join(f"<td class='v'>{_cel(_d(c.get(k)), 0) if c.get(k) is not None else '—'}"
+                                f"{_var_pct(c.get(v))}</td>"
+                                for k, v in (("mes_anterior", "var_mes_anterior"),
+                                             ("ano_anterior", "var_ano_anterior"))) + "</tr>")
+    preco = (_secao(f"Fertilizantes — preço médio de importação, {_mes_ano(ref)}", "💲",
+                    ["Produto", "US$/t CIF", _mc(_mes(ref, 1)), _mc(ref.replace(year=ref.year - 1))], linhas,
+                    "Valor CIF ÷ peso líquido importado no mês (Comex Stat): preço médio calculado, não cotação. "
+                    "Embaixo, a variação do mês atual contra cada base.") if linhas else "")
+    return (_mensal_comparado(itens, ref, "Importação de fertilizantes", "🧪",
+                              "Importação do mês fechado (Comex Stat, oficial). NCM: ureia 3102.10.10, "
+                              "KCl 3104.20.90, MAP 3105.40.00, NPK 3105.20.00, nitrato de amônio 3102.30.00.")
+            + preco) if itens else preco
+
+
+def _var_pct(var) -> str:
+    """Variação atual contra a base, abaixo do valor-base."""
+    if var is None:
+        return ""
+    v = _d(var)
+    cls = "up" if v > 0 else "dn" if v < 0 else "nt"
+    return f"<br><span class='{cls} vc'>atual {'+' if v > 0 else ''}{_num_br(v, 1)}%</span>"
+
+
+def _var_curta(i: dict | None) -> str:
+    v = (i or {}).get("variacao_pct")
+    if v is None:
+        return ""
+    cls = "up" if v > 0 else "dn" if v < 0 else "nt"
+    return f"<br><span class='{cls} vc'>{'+' if v > 0 else ''}{_num_br(v, 1)}%</span>"
+
+
+def _tabela_combustiveis(lista: list[dict], e) -> str:
+    """Diesel S-10 e S-500 lado a lado por UF (preço médio de revenda ANP)."""
+    por = {(i["item"], i["entidade"]): i for i in lista}
+    ufs = sorted({i["entidade"] for i in lista if i["item"] in ("anp.diesel_s10", "anp.diesel_s500")
+                  and i["entidade"]}, key=lambda u: (u != "MT", u))
+    linhas = []
+    for uf in ufs:
+        cels = []
+        for serie in ("anp.diesel_s10", "anp.diesel_s500"):
+            i = por.get((serie, uf))
+            v = (i or {}).get("valor")
+            cels.append(("—" if v is None else f"R$ {_num_br(_d(v), 2)}") + _var_curta(i))
+        linhas.append(f"<tr><td>{e(uf)}</td>" + "".join(f"<td class='v'>{c}</td>" for c in cels) + "</tr>")
+    ref = max((i["data_referencia"] for i in lista if i["data_referencia"]), default=None)
+    resto = [i for i in lista if i["item"] not in ("anp.diesel_s10", "anp.diesel_s500")]
+    return (_secao("Diesel — R$/litro" + (f", semana até {ref:%d/%m}" if ref else ""), "⛽",
+                   ["UF", "S-10", "S-500"], linhas or ["<tr><td>sem dado</td></tr>"],
+                   "Preço médio de revenda (levantamento semanal ANP). Variação contra a semana anterior.")
+            + (_cartao("Outros", "⛽", resto, e, por_entidade=True) if resto else ""))
+
+
+_FUNDOS = (("soja", "Soja CBOT"), ("farelo_soja", "Farelo CBOT"), ("oleo_soja", "Óleo de soja CBOT"),
+           ("milho", "Milho CBOT"), ("trigo", "Trigo CBOT"), ("algodao", "Algodão ICE"),
+           ("acucar", "Açúcar ICE"), ("cafe", "Café ICE"))
+
+
+def _tabela_fundos(lista: list[dict], e) -> str:
+    """CFTC COT: posição dos fundos (managed money) por mercado, em contratos."""
+    por = {(i["item"], i["entidade"]): i for i in lista if i["valor"] is not None}
+    liq = [i for i in lista if i["item"] == "cftc.fundos_liquido" and i["valor"] is not None]
+    ref = max((i["data_referencia"] for i in liq), default=None)
+    linhas = []
+    for p, nome in _FUNDOS:
+        i = por.get(("cftc.fundos_liquido", p))
+        if not i or i["data_referencia"] != ref:
+            continue
+        v = _d(i["valor"])
+        ant = _d(i.get("valor_anterior"))
+        delta = None if ant is None else v - ant
+        cls = "up" if v > 0 else "dn" if v < 0 else "nt"
+        dcls = "" if delta is None else "up" if delta > 0 else "dn" if delta < 0 else "nt"
+        cels = [_cel(_d((por.get(("cftc.fundos_comprado", p)) or {}).get("valor")), 0),
+                _cel(_d((por.get(("cftc.fundos_vendido", p)) or {}).get("valor")), 0),
+                f"<span class='{cls}'>{'+' if v > 0 else ''}{_num_br(v, 0)}</span>",
+                "—" if delta is None else f"<span class='{dcls}'>{'+' if delta > 0 else ''}{_num_br(delta, 0)}</span>"]
+        linhas.append(f"<tr><td>{nome}</td>" + "".join(f"<td class='v'>{c}</td>" for c in cels) + "</tr>")
+    titulo = "Fundos nas bolsas dos EUA (CFTC)" + (f" — posição de {ref:%d/%m}" if ref else "")
+    return _secao(titulo, "🏦", ["Mercado", "Comprados", "Vendidos", "Líquido", "Var. semana"],
+                  linhas or ["<tr><td>sem dado</td></tr>"],
+                  "Contratos futuros dos fundos (managed money), relatório COT da CFTC: posição de terça, "
+                  "publicada na sexta. Líquido = comprados − vendidos; positivo = fundos apostando em alta. "
+                  "Var. semana = líquido contra o relatório anterior.")
+
+
+def _mil(v) -> str:
+    return _num_br(_d(v) / 1000, 0)
+
+
+def _linha_fluxo(i: dict, e, cls: str = "") -> str:
+    """Produto (+ 3 principais origens/destinos em mil t) | mil t | vs ano anterior | vs mês anterior."""
+    det = i.get("detalhe") or {}
+    c = i.get("comparacao") or {}
+    top = [f"{e(str(p.get('nome', '?')))} {_mil(p['t'])}" for p in (det.get("principais") or [])
+           if isinstance(p, dict) and p.get("t") is not None and _d(p["t"]) >= 1000][:3]
+    sub = f"<br><span class='ref qb'>{' · '.join(top)}</span>" if top else ""
+    return (f"<tr{cls}><td>{e(str(det.get('produto') or i.get('entidade')))}{sub}</td>"
+            f"<td class='v'>{_mil(i['valor'])}</td>"
+            f"<td class='v'>{_pct_fluxo(c.get('var_ano_anterior'), c.get('ano_anterior'))}</td>"
+            f"<td class='v'>{_pct_fluxo(c.get('var_mes_anterior'), c.get('mes_anterior'))}</td></tr>")
+
+
+def _pct_fluxo(var, base) -> str:
+    """Base abaixo de 1 mil t (terminal novo, rota esporádica) não gera % comparável."""
+    if base is not None and _d(base) < 1000:
+        return "<span class='ref'>base &lt;1</span>"
+    return _pct_cel(var, base)
+
+
+def _tabela_fluxo(lista: list[dict], e) -> str:
+    """ANTT MDF-e: chegadas rodoviárias em cada terminal/porto por produto e saídas de MT por produto."""
+    from nivon.terminal.boletim import _mes
+    validos = [i for i in lista if i["valor"] is not None and i["data_referencia"]]
+    if not validos:
+        return _secao("Fluxo rodoviário (MDF-e)", "🚛", ["—"], ["<tr><td>sem dado</td></tr>"])
+    ref = max(i["data_referencia"] for i in validos)
+    do_mes = [i for i in validos if i["data_referencia"] == ref and _d(i["valor"]) >= 1000]
+    cab = lambda primeira: [primeira, "Mil t", _mc(ref.replace(year=ref.year - 1)), _mc(_mes(ref, 1))]
+    partes = []
+
+    from nivon.fontes.antt_mdfe import DESTINOS_BOLETIM, UFS_ORIGEM
+    saidas = [i for i in do_mes if i["item"] == "antt_mdfe.saida_t" and ">" not in str(i["entidade"])]
+    linhas = []
+    for uf in UFS_ORIGEM:
+        doo = sorted((i for i in saidas if str(i["entidade"]).startswith(f"{uf}|")), key=lambda i: -_d(i["valor"]))
+        if doo:
+            linhas.append(f"<tr class='tot'><td colspan='4'>Origem {uf}</td></tr>")
+            linhas += [_linha_fluxo(i, e) for i in doo]
+    if linhas:
+        partes.append(_secao(f"Saídas rodoviárias de MT, RO e PA — {_mes_ano(ref)}", "🚛",
+                             cab("Produto (principais UFs de destino)"), linhas,
+                             "Toneladas com origem no estado, todas as UFs de destino (inclui dentro do próprio "
+                             "estado). Embaixo do produto: principais UFs de destino em mil t."))
+
+    hubs: dict[str, list[dict]] = {}
+    for i in do_mes:
+        if i["item"] == "antt_mdfe.chegada_t":
+            hubs.setdefault(str(i["entidade"]).split("|")[0], []).append(i)
+    for hub in [h for h in DESTINOS_BOLETIM if h in hubs] + [h for h in hubs if h not in DESTINOS_BOLETIM]:
+        itens = sorted(hubs[hub], key=lambda i: -_d(i["valor"]))
+        nome = (itens[0].get("detalhe") or {}).get("nome") or hub
+        total = sum(_d(i["valor"]) for i in itens)
+        partes.append(_secao(f"{e(nome)} — chegadas {_mes_ano(ref)}: {_mil(total)} mil t", "📍",
+                             cab("Produto (principais origens)"), [_linha_fluxo(i, e) for i in itens], ""))
+    partes.append(f"<p class='nota'>Fonte: ANTT, Painel de Movimentação de Cargas (MDF-e + RNTRC), toneladas "
+                  f"declaradas no MDF-e, origem em MT, RO e PA, soja, milho e farelo. É piso: não cobre produtor rural "
+                  f"com nota própria, MEI e carga sem NCM. O mês mais recente ({_mc(ref)}) ainda pode ser "
+                  f"completado pela ANTT. Comparações: variação contra cada mês; embaixo, a base em mil t. "
+                  f"Só produtos com 1 mil t ou mais no mês; “base &lt;1” = comparação com menos de 1 mil t.</p>")
+    return "".join(partes)
+
+
+def _tabela_fretes(lista: list[dict], e) -> str:
+    """Fretes por origem: atual (IMEA) x mesmo mês do ano anterior x média do mês (tabela do Bruno) e
+    o volume rodoviário da rota no último mês do MDF-e."""
+    from nivon.carga.fretes_informados import ORIGENS, ROTAS_IMEA
+    from nivon.fontes.antt_mdfe import DESTINOS_BOLETIM
+    if not lista:
+        return _secao("Fretes", "🚚", ["—"], ["<tr><td>sem dado</td></tr>"])
+    d = lista[0]["data_edicao"]
+    atual, hist, vol = {}, {}, {}
+    for i in lista:
+        if i["valor"] is None or not i.get("entidade"):
+            continue
+        if i["item"] == "imea.frete_graos" and str(i["entidade"]) in ROTAS_IMEA:
+            atual[ROTAS_IMEA[str(i["entidade"])]] = i
+        elif i["item"] == "fretes_informados.frete_historico":
+            hist[tuple(str(i["entidade"]).split("|", 1))] = dict(i.get("historico") or [])
+        elif i["item"] == "antt_mdfe.rota_t":
+            vol[tuple(str(i["entidade"]).split("|", 1))] = i
+    ref_vol = max((i["data_referencia"] for i in vol.values()), default=None)
+    anos = sorted({k.year for h in hist.values() for k in h if k.month == d.month and k.year < d.year})
+    media_rot = f"Média {_MES_CURTO[d.month - 1].title()} {str(anos[0])[2:]}–{str(anos[-1])[2:]}" if len(anos) >= 2 \
+        else "Média do mês"
+    cab = ["Destino", "Atual", _mc(d.replace(year=d.year - 1, day=1)), media_rot,
+           f"MDF-e {_mc(ref_vol)}" if ref_vol else "MDF-e"]
+    rotas = set(atual) | set(hist)
+    ordem_dest = list(DESTINOS_BOLETIM)
+    partes = []
+    for origem in [x for x in ORIGENS if any(r[0] == x for r in rotas)]:
+        linhas = []
+        for dest in sorted({r[1] for r in rotas if r[0] == origem},
+                           key=lambda x: ordem_dest.index(x) if x in ordem_dest else 99):
+            r = (origem, dest)
+            h = hist.get(r, {})
+            ant = h.get(date(d.year - 1, d.month, 1))
+            vals = [v for k, v in h.items() if k.month == d.month and k.year < d.year]
+            media = sum(vals) / len(vals) if len(vals) >= 2 else None
+            a = atual.get(r)
+            ult = max(h) if h else None
+            sub = f"<br><span class='ref'>tabela {_mc(ult)}: {_num_br(h[ult])}</span>" if ult else ""
+            cel_atual = (f"{_num_br(a['valor'])}<br><span class='ref'>{a['data_referencia']:%d/%m}</span>" if a
+                         else "—")
+            def comp(base):
+                if base is None:
+                    return "—"
+                var = boletim._variacao(a["valor"], base) if a else None
+                return f"{_num_br(base)}{_var_pct(var)}"
+            v = vol.get(r)
+            nome = DESTINOS_BOLETIM.get(dest, (dest,))[0]
+            linhas.append(f"<tr><td>{e(nome)}{sub}</td><td class='v'>{cel_atual}</td>"
+                          f"<td class='v'>{comp(ant)}</td><td class='v'>{comp(media)}</td>"
+                          f"<td class='v'>{('&lt;1' if _d(v['valor']) < 1000 else _mil(v['valor'])) if v else '—'}</td></tr>")
+        partes.append(_secao(f"Origem {ORIGENS[origem]} (MT)", "📍", cab, linhas, ""))
+    if not hist:
+        partes.insert(0, "<p class='aviso'>Tabela de fretes informada ainda não carregada (PDF em "
+                         "entrada/fretes/ do bucket): sem mesmo mês do ano anterior nem média.</p>")
+    partes.append("<p class='nota'>Atual: frete de grãos IMEA (R$/t, data da publicação), só nas rotas que o IMEA "
+                  "publica. Mesmo mês do ano anterior e média do mês: tabela de fretes informada (média mensal, "
+                  "R$/t); embaixo, a variação do frete atual contra cada base. “tabela” = último mês informado. "
+                  "MDF-e: toneladas de soja, milho e farelo declaradas da origem ao destino no mês (mil t; piso, "
+                  "ANTT; o mês mais recente ainda pode ser completado). Miritituba = Itaituba (PA).</p>")
+    return "".join(partes)
+
+
+TABELAS = {"clima": _tabela_clima, "fretes": _tabela_fretes, "fundos": _tabela_fundos, "fluxo_rodoviario": _tabela_fluxo, "portos": _tabela_portos, "safra_brasil": _tabela_conab,
+           "exportacao": _tabela_exportacao, "combustiveis": _tabela_combustiveis,
+           "especial_mensal": _tabela_especial}
+
+
+def _data_longa(d: date) -> str:
+    return f"{_SEMANA[d.weekday()]}, {d.day} de {_MESES_LONGOS[d.month - 1]} de {d.year}"
+
+
+def relatorios(itens: list[dict]) -> list[tuple[str, str, list[dict]]]:
+    """[(slug, nome, itens)] na ordem da grade: um relatório por módulo; cotações + notícias juntas."""
+    out: dict[str, tuple[str, list[dict]]] = {}
+    for i in itens:
+        slug = RELATORIO_DO_MODULO.get(i["modulo"], i["modulo"])
+        nome = NOME_RELATORIO.get(slug) or _MODULOS.get(i["modulo"], i["modulo"])
+        out.setdefault(slug, (nome, []))[1].append(i)
+    return [(slug, nome, lista) for slug, (nome, lista) in out.items()]
+
+
+def _url(bucket: str, nome: str, prefixo: str = PREFIXO) -> str:
+    return f"{URL_GCS}/{bucket}/{prefixo}/{nome}"
+
+
+def _abertura(titulo: str, d: date, e, subtitulo: str) -> list[str]:
+    return ["<!doctype html><html lang='pt-BR'><head><meta charset='utf-8'>",
+            "<meta name='viewport' content='width=device-width,initial-scale=1'>",
+            f"<title>{e(titulo)}</title><style>{_CSS}</style></head><body><div class='pg'>",
+            f"<header><h1>{subtitulo}</h1>",
+            f"<div class='sub'>📅 <b>{e(_data_longa(d))}</b> · Boletim NIVON · uso interno</div></header>"]
+
+
+def _versao() -> str:
+    """Commit da imagem (NIVON_REVISAO, gravado pelo deploy): mostra qual versão gerou o relatório."""
+    rev = re.sub(r"[^0-9a-f]", "", os.environ.get("NIVON_REVISAO", ""))[:12]
+    return f" · versão {rev}" if rev else ""
+
+
+def render_indice(rels: list[tuple[str, str, list[dict]]], d: date, *, bucket: str, repeticao: bool,
+                  gerado_em: datetime, prefixo: str = PREFIXO, teste: bool = False) -> str:
+    """Índice da edição: um cartão por relatório, com link e contagem de itens sem dado."""
+    e = html.escape
+    partes = _abertura(f"Boletim NIVON — {d:%d/%m/%Y}", d, e, "Relatórios do dia <span>NIVON</span>")
+    if teste:
+        partes.append("<p class='aviso'>Edição de TESTE: todos os relatórios, independentemente do dia da "
+                      "semana (não substitui o boletim do dia).</p>")
+    if repeticao:
+        partes.append(f"<p class='aviso'>Sem edição hoje (fim de semana/feriado). Relatórios de {d:%d/%m}.</p>")
+    partes.append("<section class='cartao'><ul class='nt-lista'>")
+    for slug, nome, lista in rels:
+        com = sum(1 for i in lista if i["valor"] is not None or (i.get("detalhe") or {}).get("titulo"))
+        icone = "📈" if slug == "mercado" else _ICONES.get(slug, "📌")
+        link = e(_url(bucket, f"{slug}.html", prefixo), quote=True)
+        partes.append(f"<li><a href='{link}'>{icone} {e(nome)}</a>"
+                      f"<small>{com} de {len(lista)} itens com dado</small></li>")
+    if not rels:
+        partes.append("<li><small>Nenhum relatório programado para esta data.</small></li>")
+    partes.append("</ul></section>")
+    partes.append(f"<footer>Gerado em {gerado_em.astimezone(SP):%d/%m/%Y %H:%M} (Brasília){_versao()}. "
+                  "Uso interno — não distribuir.</footer></div></body></html>")
+    return "\n".join(partes)
+
+
+def render_html(itens: list[dict], d: date, *, repeticao: bool, gerado_em: datetime,
+                relatorio: str | None = None, indice_url: str | None = None, teste: bool = False) -> str:
+    e = html.escape  # todo texto vindo de fonte é UNTRUSTED_EXTERNAL
+    titulo = f"{relatorio} — {d:%d/%m/%Y}" if relatorio else f"Boletim NIVON — {d:%d/%m/%Y}"
+    cab = (f"{e(relatorio)} <span>NIVON</span>" if relatorio
+           else "Resumo estratégico <span>do agronegócio</span>")
+    partes = _abertura(titulo, d, e, cab)
+    if indice_url:
+        partes.append(f"<p class='sub'><a href='{e(indice_url, quote=True)}'>← Todos os relatórios do dia</a></p>")
+    if teste:
+        partes.append("<p class='aviso'>Edição de TESTE: todos os relatórios, independentemente do dia da "
+                      "semana (não substitui o boletim do dia).</p>")
+    if repeticao:
+        partes.append(f"<p class='aviso'>Sem edição hoje (fim de semana/feriado). Abaixo, a edição de "
+                      f"{d:%d/%m} com os dados mais recentes coletados.</p>")
+    por_modulo: dict[str, list[dict]] = {}
+    for i in itens:
+        por_modulo.setdefault(i["modulo"], []).append(i)
+
+    mercado = por_modulo.pop("resumo_mercado", [])
+    if mercado:
+        refs = [i["data_referencia"] for i in mercado if i["item"].startswith("cbot.") and i["data_referencia"]]
+        fech = f" — fechamento {max(refs):%d/%m}" if refs else ""
+        partes.append(f"<div class='faixa'>📈 Cotações{fech}</div><div class='grade'>")
+        usados = set()
+        for n, (nome, icone, series) in enumerate(CARTOES_MERCADO):
+            sel = [i for s in series for i in mercado if i["item"] == s]
+            usados.update(id(i) for i in sel)
+            partes.append(_cartao(nome, icone, sel, e, ouro=(n == 3)))
+        resto = [i for i in mercado if id(i) not in usados]
+        partes.append(_cartao("Outros indicadores", "📌", resto, e))
+        partes.append("</div>")
+
+    noticias = por_modulo.pop("noticias", [])
+    if noticias:
+        partes.append("<div class='faixa'>📰 Notícias relevantes</div><section class='cartao'><ul class='nt-lista'>")
+        for i in noticias:
+            det = i.get("detalhe") or {}
+            if not det.get("titulo"):
+                partes.append("<li><small>Sem manchetes coletadas.</small></li>")
+                continue
+            link = _link_seguro(det.get("link"))
+            t = e(det["titulo"])
+            t = f"<a href='{e(link, quote=True)}' rel='noopener noreferrer'>{t}</a>" if link else t
+            etq = f"<span class='etq'>{e(i['etiqueta'])}</span>" if i.get("etiqueta") else ""
+            resumo = f"<p class='rs'>{e(det['resumo'])}</p>" if det.get("resumo") else ""
+            origem = " · ".join(x for x in (str(det.get("veiculo") or ""),
+                                            str(det.get("categoria") or "").replace("-", " ")) if x)
+            partes.append(f"<li>{t}{etq}{resumo}<small>{e(origem)}</small></li>")
+        partes.append("</ul></section>")
+
+    for modulo, lista in por_modulo.items():
+        nome = _MODULOS.get(modulo, modulo)
+        if modulo in TABELAS:
+            partes.append(f"<div class='faixa'>{_ICONES.get(modulo, '📌')} {e(nome)}</div>")
+            partes.append(TABELAS[modulo](lista, e))
+            continue
+        ferrovia = [i for i in lista if i["item"] == "antt.tu_terminal"]
+        if ferrovia:
+            lista = [i for i in lista if i["item"] != "antt.tu_terminal"]
+        if any(i.get("historico") is not None for i in lista):
+            partes.append(f"<div class='faixa'>{_ICONES.get(modulo, '📌')} {e(nome)}</div><div class='grade'>")
+            partes.extend(_cartao_historico(i, e) for i in lista)
+            partes.append("</div>")
+            continue
+        partes.append(f"<div class='faixa'>{_ICONES.get(modulo, '📌')} {e(nome)}</div><div class='grade'>")
+        fontes = list(dict.fromkeys(i["fonte"] for i in lista))
+        por_pais = len(fontes) > 1 and all(f in PAIS_FONTE for f in fontes)
+        for fonte in (fontes if por_pais else [None]):
+            grupo_fonte = [i for i in lista if fonte is None or i["fonte"] == fonte]
+            icone, pais = PAIS_FONTE[fonte] if fonte else ("", "")
+            # Séries de valor único juntas num cartão; série com várias entidades ganha cartão próprio.
+            partes.append(_cartao(pais or nome, icone, [i for i in grupo_fonte if not i.get("varias_entidades")], e))
+            por_serie: dict[str, list[dict]] = {}
+            for i in grupo_fonte:
+                if i.get("varias_entidades"):
+                    por_serie.setdefault(i["rotulo"], []).append(i)
+            for rotulo, grupo in por_serie.items():
+                ref = max((i["data_referencia"] for i in grupo if i["data_referencia"]), default=None)
+                quando = f" — semana até {ref:%d/%m}" if ref and grupo[0].get("unidade") == "t" else ""
+                titulo = (f"{pais.split(' (')[0]}: {rotulo}" if pais else rotulo) + quando
+                partes.append(_cartao(titulo, icone, grupo, e, por_entidade=True))
+        partes.append("</div>")
+        if ferrovia:
+            partes.append(_tabela_ferrovia(ferrovia, e))
+
+    if not itens:
+        partes.append("<p class='aviso'>Nenhum item programado para esta data.</p>")
+    partes.append(f"<footer>Variação contra a observação anterior da mesma série. “Atualizado em” = fonte sem "
+                  f"coleta válida no intervalo; “Reserva” = fonte alternativa identificada. Gerado em "
+                  f"{gerado_em.astimezone(SP):%d/%m/%Y %H:%M} (Brasília){_versao()}. Uso interno — não distribuir.</footer>")
+    partes.append("</div></body></html>")
+    return "\n".join(partes)
+
+
+def gravar_gcs(bucket: str, arquivos: dict[str, tuple[str, str]], *, cliente=None, sdk=None) -> list[str]:
+    if sdk is None:
+        from google.cloud import storage as sdk
+    b = (cliente or sdk.Client()).bucket(bucket)
+    out = []
+    for nome, (conteudo, tipo) in arquivos.items():
+        blob = b.blob(nome)
+        blob.cache_control = "no-store"
+        blob.upload_from_string(conteudo.encode("utf-8"), content_type=tipo)
+        out.append(f"gs://{bucket}/{nome}")
+    return out
+
+
+def main(argv=None, *, env=None, consultar=consultar_observacoes, ultimas=ultimas_execucoes_ok,
+         gravar=gravar_gcs, registrar=registrar_saude, agora=lambda: datetime.now(timezone.utc)):
+    env = os.environ if env is None else env
+    p = argparse.ArgumentParser(description="NIVON boletim diário (Cloud Run Job)")
+    p.add_argument("--data", type=date.fromisoformat, help="edição AAAA-MM-DD (padrão: hoje em Brasília)")
+    p.add_argument("--todos-modulos", action="store_true",
+                   help="teste: gera todos os relatórios (qualquer dia) em boletim/teste/, sem tocar o boletim do dia")
+    a = p.parse_args(argv)
+    if env.get("NIVON_BOLETIM_HABILITADO") != "true":
+        print("BOLETIM_NAO_HABILITADO: defina NIVON_BOLETIM_HABILITADO=true no job")
+        return 3
+    projeto, dataset, bucket = (env.get("NIVON_BQ_PROJECT", ""), env.get("NIVON_BQ_DATASET", ""),
+                                env.get("NIVON_GCS_BUCKET", ""))
+    if projeto != PROJETO_ESPERADO or not dataset or not bucket:
+        print("DESTINO_INVALIDO: NIVON_BQ_PROJECT/NIVON_BQ_DATASET/NIVON_GCS_BUCKET")
+        return 3
+    t0 = agora()
+    dados = config.carregar()
+    fer = config.feriados(dados)
+    if a.data:
+        d, repeticao = a.data, False
+    else:
+        d, repeticao = data_edicao(t0.astimezone(SP).date(), fer)
+    modulos = (list(dados["boletim"]["modulos"]) + ["especial_mensal"] if a.todos_modulos
+               else boletim.modulos_do_dia(d, feriados=fer, dados=dados))
+    prefixo = f"{PREFIXO}/teste" if a.todos_modulos else PREFIXO
+    if a.todos_modulos:
+        repeticao = False
+    series = sorted({s for m in modulos
+                     for s in config.expandir((dados["boletim"]["especial_mensal"] if m == "especial_mensal"
+                                               else dados["boletim"]["modulos"][m])["itens"], dados)}
+                    | {fb for s, meta in config.series(dados).items() if (fb := meta.get("fallback"))}
+                    | {lim for s, meta in config.series(dados).items() if (lim := meta.get("limite"))})
+    status, codigo, gravados, resumo = "FALHA", 1, [], {}
+    try:
+        obs = consultar(projeto, dataset, d, series, janelas_longas(series, dados)) if series else []
+        try:
+            frescas = fontes_frescas(ultimas(projeto), t0, dados)
+        except Exception as exc:  # sem saúde: tudo sai como contingência, nunca como dado fresco
+            print(json.dumps({"aviso": "SAUDE_INDISPONIVEL", "erro": type(exc).__name__}))
+            frescas = set()
+        itens = boletim.montar(d, obs, fontes_ok_hoje=frescas, dados=dados, modulos=modulos)
+        com_valor = sum(1 for i in itens if i["valor"] is not None)
+        rels = relatorios(itens)
+        H = "text/html; charset=utf-8"
+        indice = render_indice(rels, d, bucket=bucket, repeticao=repeticao, gerado_em=t0, prefixo=prefixo,
+                               teste=a.todos_modulos)
+        txt = (f"Boletim NIVON {d:%d/%m/%Y}" + (" (repetição: fim de semana/feriado)" if repeticao else "")
+               + "\n" + boletim.texto(itens))
+        arquivos = {f"{prefixo}/{d.isoformat()}.html": (indice, H),
+                    f"{prefixo}/{d.isoformat()}.txt": (txt, "text/plain; charset=utf-8"),
+                    f"{prefixo}/ultimo.html": (indice, H)}
+        for slug, nome, lista in rels:
+            pagina = render_html(lista, d, repeticao=repeticao, gerado_em=t0, relatorio=nome,
+                                 indice_url=_url(bucket, "ultimo.html", prefixo), teste=a.todos_modulos)
+            arquivos[f"{prefixo}/{d.isoformat()}/{slug}.html"] = (pagina, H)
+            arquivos[f"{prefixo}/{slug}.html"] = (pagina, H)
+        gravados = gravar(bucket, arquivos)
+        resumo = {"edicao": d.isoformat(), "repeticao": repeticao, "teste": a.todos_modulos,
+                  "itens": len(itens), "com_valor": com_valor,
+                  "contingencia": sum(1 for i in itens if i["contingencia"]), "observacoes": len(obs),
+                  "relatorios": [slug for slug, _, _ in rels]}
+        # Edição de dia útil sem nenhum valor é falha (fica visível em saude_fontes), mas o arquivo é gravado.
+        if com_valor or not itens:
+            status, codigo = "OK", 0
+    except Exception as exc:
+        print(json.dumps({"erro": type(exc).__name__, "detalhe": str(exc)[:300]}))
+    print(json.dumps({"boletim": resumo, "arquivos": gravados, "status": status}))
+    if a.todos_modulos:
+        return codigo  # teste não entra em saude_fontes (não é a edição do dia)
+    execucao_id = env.get("CLOUD_RUN_EXECUTION") or t0.strftime("local-%Y%m%dT%H%M%SZ")
+    try:
+        registrar([{"fonte": "boletim", "status": status, "etapa_falha": None if codigo == 0 else "edicao",
+                    "codigo_saida": codigo, "inicio": t0.isoformat(), "fim": agora().isoformat(),
+                    "duracao_s": round((agora() - t0).total_seconds(), 3)}],
+                  execucao_id=execucao_id, revisao=env.get("NIVON_REVISAO", "desconhecida"), projeto=projeto)
+    except Exception as exc:
+        print(json.dumps({"aviso": "SAUDE_NAO_REGISTRADA", "erro": type(exc).__name__}))
+    return codigo
+
+
+if __name__ == "__main__":
+    sys.exit(main())
