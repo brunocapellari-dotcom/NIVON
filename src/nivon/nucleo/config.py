@@ -101,3 +101,17 @@ def validar(dados: dict) -> None:
             raise ErroCatalogo(f"módulo {nome}: dias inválidos")
         expandir(m["itens"], dados)
     expandir(bol["especial_mensal"]["itens"], dados)
+    feriados(dados)
+
+
+def feriados(dados: dict | None = None) -> frozenset:
+    """Datas sem edição (repete o último dia útil). Lista ordenada, sem repetição, datas ISO válidas."""
+    from datetime import date
+    datas = ((dados or carregar())["boletim"].get("feriados") or {}).get("datas") or []
+    try:
+        lista = [date.fromisoformat(x) for x in datas]
+    except (TypeError, ValueError) as exc:
+        raise ErroCatalogo("boletim.feriados: data inválida") from exc
+    if lista != sorted(set(lista)):
+        raise ErroCatalogo("boletim.feriados: datas fora de ordem ou repetidas")
+    return frozenset(lista)

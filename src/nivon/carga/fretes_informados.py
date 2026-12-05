@@ -177,7 +177,8 @@ def registros(linhas: list[dict], *, sha256: str, arquivo: str, agora: datetime)
                        natureza="INFORMADO",
                        extra={"origem_nome": f"{x['origem_nome']} - {x['uf']}", "destino": dest,
                               "coluna_pdf": x["rotulo"], "arquivo": arquivo, "arquivo_sha256": sha256,
-                              "tipo_referencia": "media_mensal", "informante": "Bruno (tabela MT Históricos)",
+                              "tipo_referencia": "media_mensal", "formato_arquivo": "pdf",
+                              "informante": "Bruno (tabela MT Históricos)",
                               "data_coleta": agora.isoformat()}))
     return out
 
@@ -220,6 +221,11 @@ def registros_csv(raw: bytes, *, sha256: str, arquivo: str, agora: datetime) -> 
             for x in linhas if x["valor"] is not None]
 
 
+def _origem(bucket: str, nome: str) -> str:
+    from urllib.parse import quote
+    return f"https://storage.googleapis.com/{quote(bucket)}/{quote(nome)}"
+
+
 def executar(*, base, projeto, dataset, bucket, agora=None, ler=None, carregar=None, preflight=None) -> dict:
     from nivon.carga import cadeia_observacoes
     agora = agora or datetime.now(timezone.utc)
@@ -239,8 +245,10 @@ def executar(*, base, projeto, dataset, bucket, agora=None, ler=None, carregar=N
             continue
         r = (carregar or cadeia_observacoes.carregar)(
             base=Path(base) / f"arq{i}", projeto=projeto, dataset=dataset, bucket=bucket,
-            dataset_id=DATASET if pdf else DATASET_CSV, origem=f"gs://{bucket}/{nome}", raw=raw,
-            tipo="application/pdf" if pdf else "text/csv", registros=regs, coletado_em=agora,
+            # o ledger só aceita origem https e MIME da lista fechada: endereço HTTPS do objeto no GCS
+            # (sem credencial) e PDF como octet-stream (formato registrado em cada observação)
+            dataset_id=DATASET if pdf else DATASET_CSV, origem=_origem(bucket, nome), raw=raw,
+            tipo="application/octet-stream" if pdf else "text/csv", registros=regs, coletado_em=agora,
             nome_stage="fretes_historico.jsonl" if pdf else "fretes_mercado.jsonl", erro=ErroFonte)
         cargas.append({"arquivo": nome, "sha256": sha, "observacoes": len(regs), "carga": r})
     return {"fonte": NOME, "status": "OK" if cargas else "SEM_DADO_NOVO", "arquivos": len(cargas), "cargas": cargas}

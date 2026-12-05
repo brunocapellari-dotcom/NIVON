@@ -852,6 +852,25 @@
     "coleta_ate_brt": "06:30",
     "contingencia": "ultimo_valido_com_etiqueta",
     "etiqueta_contingencia": "Atualizado em {dd}/{mm}",
+    "feriados": {
+      "nota": "Feriados nacionais e dias sem pregão B3 (Carnaval, Sexta-feira Santa, Corpus Christi): repete a edição do último dia útil. Renovar todo ano (teste falha se faltar o ano seguinte a partir de dezembro).",
+      "datas": [
+        "2026-12-25",
+        "2027-01-01",
+        "2027-02-08",
+        "2027-02-09",
+        "2027-03-26",
+        "2027-04-21",
+        "2027-05-01",
+        "2027-05-27",
+        "2027-09-07",
+        "2027-10-12",
+        "2027-11-02",
+        "2027-11-15",
+        "2027-11-20",
+        "2027-12-25"
+      ]
+    },
     "modulos": {
       "resumo_mercado": {
         "dias": [

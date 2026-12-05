@@ -21,6 +21,30 @@ class Datas(unittest.TestCase):
         self.assertEqual(e.data_edicao(date(2026, 12, 6)), (date(2026, 12, 4), True))
         self.assertEqual(e.data_edicao(date(2026, 12, 7)), (date(2026, 12, 7), False))
 
+    def test_feriado_repete_ultimo_dia_util(self):
+        from nivon.nucleo import config
+        fer = config.feriados()
+        self.assertIn(date(2026, 12, 25), fer)
+        self.assertEqual(e.data_edicao(date(2026, 12, 25), fer), (date(2026, 12, 24), True))
+        self.assertEqual(e.data_edicao(date(2027, 1, 1), fer), (date(2026, 12, 31), True))
+        self.assertEqual(e.data_edicao(date(2027, 2, 9), fer), (date(2027, 2, 5), True))   # Carnaval seg+ter
+
+    def test_feriados_cobrem_o_proximo_ano(self):
+        """Alarme operacional: a partir de dezembro a lista precisa ter o ano seguinte."""
+        from nivon.nucleo import config
+        hoje = date.today()
+        alvo = hoje.year + 1 if hoje.month == 12 else hoje.year
+        self.assertTrue(any(x.year == alvo for x in config.feriados()), f"renovar boletim.feriados para {alvo}")
+
+    def test_feriado_invalido_ou_repetido_recusado(self):
+        import json
+        from nivon.nucleo import config
+        for datas in (["2027-13-01"], ["2027-01-01", "2027-01-01"], ["2027-02-01", "2027-01-01"]):
+            ruim = json.loads(json.dumps(config.carregar()))
+            ruim["boletim"]["feriados"]["datas"] = datas
+            with self.assertRaises(config.ErroCatalogo):
+                config.validar(ruim)
+
     def test_frescor_respeita_intervalo_do_coletor(self):
         ult = {"mercado": AGORA - timedelta(hours=1), "anec": AGORA - timedelta(hours=20),
                "cepea": AGORA - timedelta(days=3), "boletim": AGORA}
@@ -54,6 +78,16 @@ class Gerar(unittest.TestCase):
             self.assertIn(f"bucket-teste/boletim/teste/{slug}.html", indice)
         self.assertIn("Edição de TESTE", arq["boletim/teste/clima.html"][0])
         self.assertEqual(saude, [])  # teste não entra em saude_fontes
+
+    def test_natal_no_job_repete_a_vespera_marcada(self):
+        natal = datetime(2026, 12, 25, 9, 40, tzinfo=timezone.utc)
+        gravados = {}
+        cod = e.main([], env=ENV, consultar=lambda *a: [o("dolar_fechamento.usd_brl_17h", date(2026, 12, 24), "5.6", "BRL=X")],
+                     ultimas=lambda p: {"mercado": natal}, gravar=lambda b, a: gravados.update(a) or list(a),
+                     registrar=lambda r, **k: None, agora=lambda: natal)
+        self.assertEqual(cod, 0)
+        self.assertIn("boletim/2026-12-24.html", gravados)
+        self.assertIn("Sem edição hoje", gravados["boletim/mercado.html"][0])
 
     def test_selic_fora_do_boletim(self):
         seg = date(2026, 12, 7)

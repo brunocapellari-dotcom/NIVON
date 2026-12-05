@@ -172,7 +172,9 @@ class Relatorio(unittest.TestCase):
         self.assertNotIn("Farelo", html)                                             # < 1 mil t no mês
         self.assertIn("+9,9%", html)    # contra out/25
         self.assertIn("+20,9%", html)   # contra set/26
-        self.assertIn("base &lt;1", html)          # Dom Aquino: base de 600 t não gera % absurdo
+        self.assertIn("base &lt;1", html)
+        import re
+        self.assertIsNone(re.search(r"<(?![a-zA-Z/!])", html))   # nenhum "<" sem escape na página          # Dom Aquino: base de 600 t não gera % absurdo
         self.assertNotIn("+86.233", html)
         self.assertNotIn("MT → PA", html)  # por UF fica no banco; relatório mostra o total com as UFs
 

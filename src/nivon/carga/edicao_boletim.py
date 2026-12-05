@@ -903,7 +903,7 @@ def _tabela_fluxo(lista: list[dict], e) -> str:
                   f"declaradas no MDF-e, origem em MT, RO e PA, soja, milho e farelo. É piso: não cobre produtor rural "
                   f"com nota própria, MEI e carga sem NCM. O mês mais recente ({_mc(ref)}) ainda pode ser "
                   f"completado pela ANTT. Comparações: variação contra cada mês; embaixo, a base em mil t. "
-                  f"Só produtos com 1 mil t ou mais no mês; “base <1” = comparação com menos de 1 mil t.</p>")
+                  f"Só produtos com 1 mil t ou mais no mês; “base &lt;1” = comparação com menos de 1 mil t.</p>")
     return "".join(partes)
 
 
@@ -957,8 +957,11 @@ def _tabela_fretes(lista: list[dict], e) -> str:
             nome = DESTINOS_BOLETIM.get(dest, (dest,))[0]
             linhas.append(f"<tr><td>{e(nome)}{sub}</td><td class='v'>{cel_atual}</td>"
                           f"<td class='v'>{comp(ant)}</td><td class='v'>{comp(media)}</td>"
-                          f"<td class='v'>{('<1' if _d(v['valor']) < 1000 else _mil(v['valor'])) if v else '—'}</td></tr>")
+                          f"<td class='v'>{('&lt;1' if _d(v['valor']) < 1000 else _mil(v['valor'])) if v else '—'}</td></tr>")
         partes.append(_secao(f"Origem {ORIGENS[origem]} (MT)", "📍", cab, linhas, ""))
+    if not hist:
+        partes.insert(0, "<p class='aviso'>Tabela de fretes informada ainda não carregada (PDF em "
+                         "entrada/fretes/ do bucket): sem mesmo mês do ano anterior nem média.</p>")
     partes.append("<p class='nota'>Atual: frete de grãos IMEA (R$/t, data da publicação), só nas rotas que o IMEA "
                   "publica. Mesmo mês do ano anterior e média do mês: tabela de fretes informada (média mensal, "
                   "R$/t); embaixo, a variação do frete atual contra cada base. “tabela” = último mês informado. "
@@ -1155,12 +1158,13 @@ def main(argv=None, *, env=None, consultar=consultar_observacoes, ultimas=ultima
         return 3
     t0 = agora()
     dados = config.carregar()
+    fer = config.feriados(dados)
     if a.data:
         d, repeticao = a.data, False
     else:
-        d, repeticao = data_edicao(t0.astimezone(SP).date())
+        d, repeticao = data_edicao(t0.astimezone(SP).date(), fer)
     modulos = (list(dados["boletim"]["modulos"]) + ["especial_mensal"] if a.todos_modulos
-               else boletim.modulos_do_dia(d, dados=dados))
+               else boletim.modulos_do_dia(d, feriados=fer, dados=dados))
     prefixo = f"{PREFIXO}/teste" if a.todos_modulos else PREFIXO
     if a.todos_modulos:
         repeticao = False

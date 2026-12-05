@@ -87,6 +87,27 @@ class LeituraPdf(unittest.TestCase):
 
 
 class Carga(unittest.TestCase):
+    def test_cadeia_real_aceita_pdf_e_csv_e_repete_sem_duplicar(self):
+        """Ledger + JSONL reais (só GCS/BigQuery simulados): origem https e MIME da lista fechada."""
+        import tempfile
+        from nivon.carga import cadeia_observacoes as c
+        ok = lambda **k: {"executado": True, "manifesto_sha256": "x", "amostras_bigquery_confirmadas": 1}  # noqa: E731
+        original = f.ler_pdf
+        f.ler_pdf = lambda raw: f.ler_palavras(PALAVRAS)
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                for rodada in (1, 2):
+                    r = f.executar(base=f"{tmp}/r", projeto="p", dataset="d", bucket="b", agora=AGORA,
+                                   ler=lambda b: [("entrada/fretes/MT_Históricos.PDF", b"%PDF-1.4 x"),
+                                                  ("entrada/fretes/2026-12-07.csv", self.CSV)],
+                                   carregar=lambda **k: c.carregar(**k, raw_upload=ok, stage_upload=ok,
+                                                                   bq_load=ok, verificacao=ok),
+                                   preflight=PRE)
+                    self.assertEqual([x["carga"]["observacoes"] for x in r["cargas"]], [14, 1], rodada)
+        finally:
+            f.ler_pdf = original
+
+
     CSV = ("rota_id,data_referencia,frete_mercado_rs_t,informante\n"
            "sorriso_rondonopolis,2026-12-07,155.50,teste\nsorriso_santos,2026-12-07,,teste\n").encode()
 
@@ -103,7 +124,7 @@ class Carga(unittest.TestCase):
         self.assertEqual((r["status"], r["arquivos"]), ("OK", 2))
         pdf, csv = cargas
         self.assertEqual((pdf["dataset_id"], pdf["tipo"], pdf["origem"]),
-                         (f.DATASET, "application/pdf", "gs://b/entrada/fretes/tabela.pdf"))
+                         (f.DATASET, "application/octet-stream", "https://storage.googleapis.com/b/entrada/fretes/tabela.pdf"))
         self.assertEqual((csv["dataset_id"], csv["tipo"]), (f.DATASET_CSV, "text/csv"))
         self.assertEqual([x["identidade"] for x in csv["registros"]],
                          ["fretes_informados.frete_mercado|sorriso_rondonopolis|2026-12-07"])  # vazio = sem dado
@@ -157,6 +178,17 @@ class Relatorio(unittest.TestCase):
         self.assertIn("MDF-e Out/26", html)
         self.assertIn(">228<", html)                          # mil t na rota
         self.assertLess(html.index("Rondonópolis"), html.index("Itaituba (Miritituba)"))
+        self.assertNotIn("ainda não carregada", html)
+
+    def test_sem_tabela_avisa_e_volume_pequeno_escapado(self):
+        from nivon.terminal import boletim
+        obs = [o("imea.frete_graos", date(2026, 12, 5), "150", "sorriso_rondonopolis"),
+               o("antt_mdfe.rota_t", date(2026, 10, 1), "400", "sorriso|rondonopolis")]
+        itens = boletim.montar(self.D, obs, fontes_ok_hoje={"imea", "antt_mdfe"}, modo="interno", modulos=["fretes"])
+        html = e.render_html(itens, self.D, repeticao=False, gerado_em=AGORA)
+        self.assertIn("Tabela de fretes informada ainda não carregada", html)
+        self.assertIn(">&lt;1<", html)
+        self.assertNotIn("><1<", html)
 
 
 if __name__ == "__main__":
