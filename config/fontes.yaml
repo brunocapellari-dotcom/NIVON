@@ -803,36 +803,48 @@
       "series": {
         "chegada_origem_t": {
           "unidade": "t",
-          "rotulo": "Chegada rodoviária por origem (MDF-e)"
+          "rotulo": "Chegada rodoviária por município de origem (MDF-e)"
         },
         "chegada_t": {
           "unidade": "t",
           "rotulo": "Chegada rodoviária no terminal/porto (MDF-e)",
           "comparar_anos": 2
         },
-        "saida_mt_t": {
+        "rota_t": {
           "unidade": "t",
-          "rotulo": "Saída rodoviária de MT por UF de destino (MDF-e)",
+          "rotulo": "Volume rodoviário da rota de frete (MDF-e, soja+milho+farelo)",
+          "comparar_anos": 2
+        },
+        "saida_t": {
+          "unidade": "t",
+          "rotulo": "Saída rodoviária de MT/RO/PA (MDF-e)",
           "comparar_anos": 2
         }
       },
-      "nota": "Painel Power BI público da ANTT (sem CSV nos dados abertos, sem exportação). Por decisão do responsável em 04/12/2026, lido pela consulta pública do 'Publicar na Web' (só a chave pública da página da ANTT, só leitura, um mês por pedido, fail-closed se o modelo mudar). Toneladas declaradas no MDF-e (INFORMADO): não cobre produtor rural com NF-e própria nem carga sem NCM; é piso. O painel completa/revisa os meses recentes: a coleta diária relê os 3 últimos. Ingestão de CSV oficial (nivon.antt_mdfe_volumes) segue válida se a ANTT publicar arquivo."
+      "nota": "Painel Power BI público da ANTT (sem CSV nos dados abertos, sem exportação). Por decisão do responsável em 04/12/2026, lido pela consulta pública do 'Publicar na Web' (só a chave pública da página da ANTT, só leitura, um mês por pedido, fail-closed se o modelo mudar). Recorte do Bruno (04/12/2026): 16 destinos (Santos+Guarujá somados), origem MT/RO/PA, soja, milho e farelo. Toneladas declaradas no MDF-e (INFORMADO): não cobre produtor rural com NF-e própria nem carga sem NCM; é piso. O painel completa/revisa os meses recentes: a coleta diária relê os 3 últimos. Ingestão de CSV oficial (nivon.antt_mdfe_volumes) segue válida se a ANTT publicar arquivo."
     },
     "fretes_informados": {
       "nome": "Frete de mercado informado pelo Bruno",
       "direito_uso": "informado_bruno",
-      "situacao": "em_construcao",
-      "coletor": null,
-      "intervalo_h": 168,
-      "backfill_desde": null,
+      "situacao": "ativa",
+      "coletor": [
+        "fretes_informados"
+      ],
+      "intervalo_h": 24,
+      "backfill_desde": "2022-01-01",
       "segredos": [],
       "series": {
+        "frete_historico": {
+          "unidade": "R$/t",
+          "rotulo": "Frete histórico informado (média mensal)",
+          "comparar_anos": 5
+        },
         "frete_mercado": {
           "unidade": "R$/t",
           "rotulo": "Frete mercado"
         }
       },
-      "nota": "CSV em gs://nivon-data-raw-2026/entrada/fretes/ (contrato em config/fretes_rotas.yaml), enviado pelo Bruno. Coletor automático de piso ANTT/pedágio descontinuado em 04/12/2026; imea.frete_graos segue coletado (mesmo pedido do IMEA) como referência e histórico."
+      "nota": "Histórico mensal de frete por rota (tabela 'MT Históricos' do Bruno, PDF) em gs://nivon-data-raw-2026/entrada/fretes/*.pdf (bucket privado; o arquivo nunca vai ao GitHub). Lido por posição (nivon.carga.fretes_informados) e conferido contra a coluna Média do próprio PDF; códigos: TRO=Rondonópolis, STOS=Santos, TIA=Araguari, PVH/MTBA=Porto Velho (Sapezal) ou Miritituba (Sorriso/Sinop), TIPA=Palmeirante. frete_mercado (CSV semanal, contrato em config/fretes_rotas.yaml) segue opcional. imea.frete_graos é o frete atual."
     }
   },
   "boletim": {
@@ -941,6 +953,17 @@
           "anp.*"
         ]
       },
+      "fretes": {
+        "dias": [
+          "ter"
+        ],
+        "itens": [
+          "imea.frete_graos",
+          "fretes_informados.frete_historico",
+          "antt_mdfe.rota_t"
+        ],
+        "historico_dias": 72
+      },
       "safra_brasil": {
         "dias": [
           "qua"
@@ -973,11 +996,11 @@
       },
       "fluxo_rodoviario": {
         "dias": [
-          "qua"
+          "especial_mensal"
         ],
         "itens": [
           "antt_mdfe.chegada_t",
-          "antt_mdfe.saida_mt_t"
+          "antt_mdfe.saida_t"
         ]
       }
     },

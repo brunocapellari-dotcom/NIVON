@@ -96,7 +96,8 @@ def validar(dados: dict) -> None:
             raise ErroCatalogo(f"{sid}: fallback em cadeia não permitido ({fb})")
     bol = dados["boletim"]
     for nome, m in bol["modulos"].items():
-        if not m["dias"] or any(d not in DIAS for d in m["dias"]):
+        # "especial_mensal": o módulo sai junto com a edição especial do mês (dia 15 ou após a Conab)
+        if not m["dias"] or any(d not in DIAS + ("especial_mensal",) for d in m["dias"]):
             raise ErroCatalogo(f"módulo {nome}: dias inválidos")
         expandir(m["itens"], dados)
     expandir(bol["especial_mensal"]["itens"], dados)

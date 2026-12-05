@@ -42,12 +42,13 @@ class Catalogo(unittest.TestCase):
         for diario in ("resumo_mercado", "noticias", "hidrologia"):
             self.assertEqual(m[diario]["dias"], ["seg", "ter", "qua", "qui", "sex"])
         self.assertEqual(m["clima"]["dias"], ["seg", "qui"])
-        self.assertNotIn("fretes", m)  # fora do boletim (Bruno, 04/12/2026)
-        for terca in ("portos", "exportacao", "combustiveis"):
+        # fretes voltou na terça com histórico da tabela do Bruno + IMEA + MDF-e (Bruno, 04/12/2026 noite)
+        for terca in ("portos", "exportacao", "combustiveis", "fretes"):
             self.assertEqual(m[terca]["dias"], ["ter"])
         self.assertEqual(m["safra_brasil"]["dias"], ["qua"])
         self.assertEqual(m["safra_eua_argentina"]["dias"], ["sex"])
         self.assertEqual(self.d["boletim"]["especial_mensal"]["dia"], 15)
+        self.assertEqual(m["fluxo_rodoviario"]["dias"], ["especial_mensal"])  # MDF-e é mensal
 
     def test_fontes_ativas_batem_com_o_coletor(self):
         do_catalogo = {c for f in self.d["fontes"].values() if f["situacao"] == "ativa" for c in f["coletor"]}

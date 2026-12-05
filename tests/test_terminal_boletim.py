@@ -17,7 +17,8 @@ class Grade(unittest.TestCase):
         self.assertIn("clima", b.modulos_do_dia(SEG))
         self.assertNotIn("rodovias", b.modulos_do_dia(SEG))  # retirado do boletim (Bruno, 03/12/2026)
         self.assertIn("portos", b.modulos_do_dia(TER))
-        self.assertNotIn("fretes", b.modulos_do_dia(TER))  # fora do boletim (Bruno, 04/12/2026)
+        self.assertIn("fretes", b.modulos_do_dia(TER))
+        self.assertNotIn("fluxo_rodoviario", b.modulos_do_dia(QUA))
         self.assertIn("safra_brasil", b.modulos_do_dia(QUA))
         self.assertIn("safra_eua_argentina", b.modulos_do_dia(SEX))
         self.assertNotIn("fretes", b.modulos_do_dia(SEG))
@@ -29,6 +30,8 @@ class Grade(unittest.TestCase):
         self.assertEqual(b.data_especial_mensal(2026, 11), date(2026, 11, 16))  # 15/11 domingo
         self.assertEqual(b.data_especial_mensal(2026, 12, data_conab=date(2026, 12, 17)), date(2026, 12, 18))
         self.assertIn("especial_mensal", b.modulos_do_dia(date(2026, 12, 15)))
+        self.assertIn("fluxo_rodoviario", b.modulos_do_dia(date(2026, 12, 15)))
+        self.assertNotIn("fluxo_rodoviario", b.modulos_do_dia(date(2026, 12, 14)))
         self.assertNotIn("especial_mensal", b.modulos_do_dia(date(2026, 12, 14)))
 
 

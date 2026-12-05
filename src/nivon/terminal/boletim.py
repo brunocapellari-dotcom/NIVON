@@ -45,6 +45,7 @@ def modulos_do_dia(d: date, *, feriados=frozenset(), data_conab: date | None = N
     mods = [n for n, m in dados["boletim"]["modulos"].items() if sigla in m["dias"]]
     if d == data_especial_mensal(d.year, d.month, data_conab=data_conab, feriados=feriados, dados=dados):
         mods.append("especial_mensal")
+        mods += [n for n, m in dados["boletim"]["modulos"].items() if "especial_mensal" in m["dias"]]
     return mods
 
 

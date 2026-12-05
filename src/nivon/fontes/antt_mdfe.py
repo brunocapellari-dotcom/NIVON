@@ -12,10 +12,14 @@ Decisão do responsável (04/12/2026): ler o painel pela mesma consulta pública
   - interface não documentada: qualquer mudança de modelo, tabela ou formato vira ErroFonte
     (fail-closed), nunca dado chutado. Se a ANTT tirar o painel do ar ou fechar o acesso, para.
 
+Recorte (Bruno, 04/12/2026): 16 destinos (Santos e Guarujá somados), origem só em MT, RO e PA,
+produtos soja, milho e farelo de soja.
+
 Séries (toneladas, natureza INFORMADO: declarada pelo emitente do MDF-e):
-  antt_mdfe.chegada_origem_t  destino|ncm4|município de origem (detalhe, para análise)
+  antt_mdfe.chegada_origem_t  código IBGE destino|ncm4|município de origem (detalhe, para análise)
   antt_mdfe.chegada_t         destino|ncm4 (soma das origens; principais origens no extra)
-  antt_mdfe.saida_mt_t        UF de destino|ncm4 e total|ncm4, origem em MT
+  antt_mdfe.rota_t            origem das rotas de frete|destino (soja+milho+farelo; por produto no extra)
+  antt_mdfe.saida_t           UF origem>UF destino|ncm4 e UF origem|ncm4 (total, principais UFs no extra)
 Limitações do dado (ANTT): MDF-e não cobre produtor rural com NF-e própria, MEI e outros
 dispensados; NCM é opcional no MDF-e (carga sem NCM não entra no recorte por produto). É piso.
 """
@@ -36,28 +40,38 @@ HOSTS = frozenset({HOST})
 URL = f"https://{HOST}/public/reports/querydata?synchronous=true"
 CHAVE_PUBLICA = "aca14cbd-f73c-48bd-8bed-900b102cc9f8"  # ?r= do link público na página da ANTT
 MODELO = 9265286
-SERIES = frozenset({"antt_mdfe.chegada_origem_t", "antt_mdfe.chegada_t", "antt_mdfe.saida_mt_t"})
+SERIES = frozenset({"antt_mdfe.chegada_origem_t", "antt_mdfe.chegada_t", "antt_mdfe.rota_t", "antt_mdfe.saida_t"})
 HISTORICO_MIN = date(2024, 7, 1)  # primeiro mês do painel
 MESES_RECENTES = 3                 # coleta diária: o painel completa/revisa os últimos meses
 PAUSA_S = 2
 MAX_LINHAS = 30000
 
-# código IBGE do município de destino -> (nome, UF): terminais ferroviários, hidroviários e portos
-DESTINOS = {
-    5107602: ("Rondonópolis", "MT"), 5100300: ("Alto Araguaia", "MT"), 5100607: ("Alto Taquari", "MT"),
-    5104609: ("Itiquira", "MT"), 1503606: ("Itaituba (Miritituba)", "PA"), 1100205: ("Porto Velho", "RO"),
-    1506807: ("Santarém", "PA"), 1501303: ("Barcarena", "PA"), 1301902: ("Itacoatiara", "AM"),
-    1600600: ("Santana", "AP"), 2111300: ("São Luís", "MA"), 1715705: ("Palmeirante", "TO"),
-    1718204: ("Porto Nacional", "TO"), 5220405: ("São Simão", "GO"), 3548500: ("Santos", "SP"),
-    3518701: ("Guarujá", "SP"), 4118204: ("Paranaguá", "PR"),
+# destino do boletim (ordem do Bruno) -> (nome, UF, códigos IBGE dos municípios somados)
+DESTINOS_BOLETIM = {
+    "rondonopolis": ("Rondonópolis", "MT", (5107602,)),
+    "dom_aquino": ("Dom Aquino", "MT", (5103601,)),
+    "alto_araguaia": ("Alto Araguaia", "MT", (5100300,)),
+    "itiquira": ("Itiquira", "MT", (5104609,)),
+    "itaituba": ("Itaituba (Miritituba)", "PA", (1503606,)),
+    "santarem": ("Santarém", "PA", (1506807,)),
+    "porto_velho": ("Porto Velho", "RO", (1100205,)),
+    "rio_verde": ("Rio Verde", "GO", (5218805,)),
+    "sao_simao": ("São Simão", "GO", (5220405,)),
+    "araguari": ("Araguari", "MG", (3103504,)),
+    "uberaba": ("Uberaba", "MG", (3170107,)),
+    "santos_guaruja": ("Santos/Guarujá", "SP", (3548500, 3518701)),
+    "paranagua": ("Paranaguá", "PR", (4118204,)),
+    "sao_francisco_do_sul": ("São Francisco do Sul", "SC", (4216206,)),
+    "barcarena": ("Barcarena", "PA", (1501303,)),
+    "palmeirante": ("Palmeirante", "TO", (1715705,)),
 }
+DESTINOS = {cod: hub for hub, (_, _, cods) in DESTINOS_BOLETIM.items() for cod in cods}
+UFS_ORIGEM = ("MT", "RO", "PA")
 # NCM (4 dígitos, subgrupo do painel) -> produto
-PRODUTOS = {
-    "1201": "Soja", "1005": "Milho", "2304": "Farelo de soja", "1507": "Óleo de soja", "5201": "Algodão",
-    "1701": "Açúcar", "2207": "Etanol", "1001": "Trigo", "1007": "Sorgo", "2303": "DDG e resíduos",
-    "3102": "Fertilizantes nitrogenados", "3103": "Fertilizantes fosfatados", "3104": "Fertilizantes potássicos",
-    "3105": "Fertilizantes NPK/MAP", "2710": "Combustíveis (diesel etc.)",
-}
+PRODUTOS = {"1201": "Soja", "1005": "Milho", "2304": "Farelo de soja"}
+# origens das rotas da tabela de fretes (config/fretes_rotas.yaml, histórico do Bruno)
+ROTA_ORIGENS = {5107925: "sorriso", 5107909: "sinop", 5107875: "sapezal", 5107065: "querencia",
+                5107602: "rondonopolis"}
 TOP_ORIGENS = 5
 
 _TAB = {"Name": "m", "Entity": "MDFE_SAS_MOVIMENTACAO", "Type": 0}
@@ -108,16 +122,17 @@ def _filtros_mes(m: date) -> list:
 SELECT_CHEGADAS = [_sel("m", "periodo"), _sel("m", "MUNCODDESTINO"), _sel("m", "MUNCODORIGEM"),
                    _sel("o", "municipioorigemdesc"), _sel("m", "SG_UFINI"), _sel("m", "NCMSUBGRUPO"),
                    _soma("m", "CARGAEMTON"), _soma("m", "CONTCHAVESMDFE")]
-SELECT_SAIDAS = [_sel("m", "periodo"), _sel("m", "SG_UFFIM"), _sel("m", "NCMSUBGRUPO"),
+SELECT_SAIDAS = [_sel("m", "periodo"), _sel("m", "SG_UFINI"), _sel("m", "SG_UFFIM"), _sel("m", "NCMSUBGRUPO"),
                  _soma("m", "CARGAEMTON"), _soma("m", "CONTCHAVESMDFE")]
 
 
 def _pedido(tipo: str, m: date) -> Pedido:
+    origem = _em("m", "SG_UFINI", [f"'{u}'" for u in UFS_ORIGEM])
     if tipo == "chegadas":
         corpo = _corpo([_TAB, _ORIG], SELECT_CHEGADAS,
-                       [_em("m", "MUNCODDESTINO", [f"{c}L" for c in DESTINOS]), *_filtros_mes(m)])
+                       [_em("m", "MUNCODDESTINO", [f"{c}L" for c in DESTINOS]), origem, *_filtros_mes(m)])
     else:
-        corpo = _corpo([_TAB], SELECT_SAIDAS, [_em("m", "SG_UFINI", ["'MT'"]), *_filtros_mes(m)])
+        corpo = _corpo([_TAB], SELECT_SAIDAS, [origem, *_filtros_mes(m)])
     # o servidor responde JSON rotulado text/plain; o corpo é validado como JSON estrito
     return Pedido(f"{tipo}_{m:%Y-%m}", URL, ("application/json", "text/plain"), metodo="POST", corpo=corpo,
                   cabecalhos={"Content-Type": "application/json", "X-PowerBI-ResourceKey": CHAVE_PUBLICA},
@@ -227,20 +242,26 @@ EXTRA_BASE = {"origem": "ANTT Painel de Movimentação de Cargas (MDF-e + RNTRC)
               "painel": "https://www.gov.br/antt/pt-br/assuntos/cargas/dadostrc/movimentacao-de-cargas"}
 
 
+def _top(itens, n=TOP_ORIGENS):
+    return [{"nome": nome, **({"uf": uf} if uf else {}), "t": t}
+            for t, nome, uf in sorted(itens, key=lambda x: (-x[0], x[1]))[:n]]
+
+
 def ler_chegadas(linhas: list[list], mes: date, agora: datetime) -> list[dict]:
-    regs, soma = [], defaultdict(lambda: [Decimal(0), 0, []])
-    vistos = set()
+    regs, vistos = [], set()
+    soma = defaultdict(lambda: [Decimal(0), 0, defaultdict(Decimal), {}])   # (hub, ncm)
+    rota = defaultdict(lambda: [Decimal(0), 0, defaultdict(Decimal)])         # (origem, hub)
     for per, dest, orig, nome_orig, uf_orig, ncm, ton, qtd in linhas:
         _mes_ms(per, mes)
         if dest not in DESTINOS:
             raise ErroFonte(f"painel ANTT: destino fora do recorte {dest!r}")
         ncm, t, q = _ncm(ncm), _ton(ton), _qtd(qtd)
-        uf = _uf(uf_orig) if uf_orig is not None else "--"
-        # -1 = município não identificado (UF conhecida); 9999999 = exterior (UF "EX")
+        uf = _uf(uf_orig)
+        if uf not in UFS_ORIGEM:
+            raise ErroFonte(f"painel ANTT: UF de origem fora do recorte {uf!r}")
+        # -1 = município não identificado (UF conhecida)
         if orig == -1:
             cod, nome = f"NI-{uf}", f"(município não identificado, {uf})"
-        elif orig == 9999999 and uf == "EX":
-            cod, nome = "EX", "(exterior)"
         elif isinstance(orig, int) and not isinstance(orig, bool) and 1100000 <= orig <= 5399999:
             cod, nome = str(orig), str(nome_orig or "(sem nome)")[:80]
         else:
@@ -248,49 +269,68 @@ def ler_chegadas(linhas: list[list], mes: date, agora: datetime) -> list[dict]:
         if (dest, ncm, cod) in vistos:
             raise ErroFonte(f"painel ANTT: linha duplicada {dest} {ncm} {cod}")
         vistos.add((dest, ncm, cod))
-        dnome, duf = DESTINOS[dest]
-        extra = {**EXTRA_BASE, "destino": dnome, "uf_destino": duf, "origem_municipio": nome, "uf_origem": uf,
-                 "ncm4": ncm, "produto": PRODUTOS[ncm], "mdfes": q, "data_coleta": agora.isoformat()}
+        hub = DESTINOS[dest]
+        hnome, huf, _ = DESTINOS_BOLETIM[hub]
+        extra = {**EXTRA_BASE, "destino": hnome, "uf_destino": huf, "municipio_destino": dest,
+                 "origem_municipio": nome, "uf_origem": uf, "ncm4": ncm, "produto": PRODUTOS[ncm], "mdfes": q,
+                 "data_coleta": agora.isoformat()}
         regs.append(obs(fonte=NOME, serie="antt_mdfe.chegada_origem_t", entidade=f"{dest}|{ncm}|{cod}",
                         referencia=mes, valor=t, unidade="t", natureza="INFORMADO", extra=extra))
-        s = soma[(dest, ncm)]
+        s = soma[(hub, ncm)]
         s[0] += t
         s[1] += q
-        s[2].append((t, nome, uf))
-    for (dest, ncm), (t, q, origens) in soma.items():
-        dnome, duf = DESTINOS[dest]
-        top = [{"nome": n, "uf": u, "t": v} for v, n, u in sorted(origens, key=lambda x: (-x[0], x[1]))[:TOP_ORIGENS]]
-        regs.append(obs(fonte=NOME, serie="antt_mdfe.chegada_t", entidade=f"{dest}|{ncm}", referencia=mes,
+        s[2][cod] += t
+        s[3][cod] = (nome, uf)
+        if orig in ROTA_ORIGENS:
+            r = rota[(ROTA_ORIGENS[orig], hub)]
+            r[0] += t
+            r[1] += q
+            r[2][PRODUTOS[ncm]] += t
+    for (hub, ncm), (t, q, por_cod, nomes) in soma.items():
+        hnome, huf, _ = DESTINOS_BOLETIM[hub]
+        top = _top([(v, *nomes[c]) for c, v in por_cod.items()])
+        regs.append(obs(fonte=NOME, serie="antt_mdfe.chegada_t", entidade=f"{hub}|{ncm}", referencia=mes,
                         valor=t, unidade="t", natureza="INFORMADO",
-                        extra={**EXTRA_BASE, "nome": f"{dnome} ({duf})", "uf": duf, "ncm4": ncm,
-                               "produto": PRODUTOS[ncm], "mdfes": q, "origens": len(origens),
+                        extra={**EXTRA_BASE, "nome": f"{hnome} ({huf})", "uf": huf, "ncm4": ncm,
+                               "produto": PRODUTOS[ncm], "mdfes": q, "origens": len(por_cod),
                                "principais": top, "data_coleta": agora.isoformat()}))
+    for (orig, hub), (t, q, por_prod) in rota.items():
+        hnome, huf, _ = DESTINOS_BOLETIM[hub]
+        regs.append(obs(fonte=NOME, serie="antt_mdfe.rota_t", entidade=f"{orig}|{hub}", referencia=mes,
+                        valor=t, unidade="t", natureza="INFORMADO",
+                        extra={**EXTRA_BASE, "nome": f"{orig} → {hnome}", "mdfes": q,
+                               "principais": _top([(v, p, None) for p, v in por_prod.items()]),
+                               "data_coleta": agora.isoformat()}))
     return regs
 
 
 def ler_saidas(linhas: list[list], mes: date, agora: datetime) -> list[dict]:
-    regs, total, vistos = [], defaultdict(lambda: [Decimal(0), 0, []]), set()
-    for per, uf_dest, ncm, ton, qtd in linhas:
+    regs, vistos = [], set()
+    total = defaultdict(lambda: [Decimal(0), 0, []])   # (uf origem, ncm)
+    for per, uf_ori, uf_dest, ncm, ton, qtd in linhas:
         _mes_ms(per, mes)
         ncm, t, q = _ncm(ncm), _ton(ton), _qtd(qtd)
-        uf = _uf(uf_dest) if uf_dest is not None else "NI"
-        if (uf, ncm) in vistos:
-            raise ErroFonte(f"painel ANTT: linha duplicada {uf} {ncm}")
-        vistos.add((uf, ncm))
-        regs.append(obs(fonte=NOME, serie="antt_mdfe.saida_mt_t", entidade=f"{uf}|{ncm}", referencia=mes,
+        uo = _uf(uf_ori)
+        if uo not in UFS_ORIGEM:
+            raise ErroFonte(f"painel ANTT: UF de origem fora do recorte {uo!r}")
+        ud = _uf(uf_dest) if uf_dest is not None else "NI"
+        if (uo, ud, ncm) in vistos:
+            raise ErroFonte(f"painel ANTT: linha duplicada {uo} {ud} {ncm}")
+        vistos.add((uo, ud, ncm))
+        regs.append(obs(fonte=NOME, serie="antt_mdfe.saida_t", entidade=f"{uo}>{ud}|{ncm}", referencia=mes,
                         valor=t, unidade="t", natureza="INFORMADO",
-                        extra={**EXTRA_BASE, "nome": f"MT → {uf}", "uf": uf, "ncm4": ncm, "produto": PRODUTOS[ncm],
+                        extra={**EXTRA_BASE, "nome": f"{uo} → {ud}", "uf": uo, "ncm4": ncm, "produto": PRODUTOS[ncm],
                                "mdfes": q, "data_coleta": agora.isoformat()}))
-        s = total[ncm]
+        s = total[(uo, ncm)]
         s[0] += t
         s[1] += q
-        s[2].append((t, uf))
-    for ncm, (t, q, ufs) in total.items():
-        top = [{"nome": u, "t": v} for v, u in sorted(ufs, key=lambda x: (-x[0], x[1]))[:TOP_ORIGENS]]
-        regs.append(obs(fonte=NOME, serie="antt_mdfe.saida_mt_t", entidade=f"total|{ncm}", referencia=mes,
+        s[2].append((t, ud, None))
+    for (uo, ncm), (t, q, ufs) in total.items():
+        regs.append(obs(fonte=NOME, serie="antt_mdfe.saida_t", entidade=f"{uo}|{ncm}", referencia=mes,
                         valor=t, unidade="t", natureza="INFORMADO",
-                        extra={**EXTRA_BASE, "nome": "Saídas de MT (total)", "ncm4": ncm, "produto": PRODUTOS[ncm],
-                               "mdfes": q, "principais": top, "data_coleta": agora.isoformat()}))
+                        extra={**EXTRA_BASE, "nome": f"Saídas de {uo}", "uf": uo, "ncm4": ncm,
+                               "produto": PRODUTOS[ncm], "mdfes": q, "principais": _top(ufs),
+                               "data_coleta": agora.isoformat()}))
     return regs
 
 

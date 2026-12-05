@@ -853,8 +853,15 @@ def _linha_fluxo(i: dict, e, cls: str = "") -> str:
     sub = f"<br><span class='ref qb'>{' · '.join(top)}</span>" if top else ""
     return (f"<tr{cls}><td>{e(str(det.get('produto') or i.get('entidade')))}{sub}</td>"
             f"<td class='v'>{_mil(i['valor'])}</td>"
-            f"<td class='v'>{_pct_cel(c.get('var_ano_anterior'), c.get('ano_anterior'))}</td>"
-            f"<td class='v'>{_pct_cel(c.get('var_mes_anterior'), c.get('mes_anterior'))}</td></tr>")
+            f"<td class='v'>{_pct_fluxo(c.get('var_ano_anterior'), c.get('ano_anterior'))}</td>"
+            f"<td class='v'>{_pct_fluxo(c.get('var_mes_anterior'), c.get('mes_anterior'))}</td></tr>")
+
+
+def _pct_fluxo(var, base) -> str:
+    """Base abaixo de 1 mil t (terminal novo, rota esporádica) não gera % comparável."""
+    if base is not None and _d(base) < 1000:
+        return "<span class='ref'>base &lt;1</span>"
+    return _pct_cel(var, base)
 
 
 def _tabela_fluxo(lista: list[dict], e) -> str:
@@ -868,32 +875,99 @@ def _tabela_fluxo(lista: list[dict], e) -> str:
     cab = lambda primeira: [primeira, "Mil t", _mc(ref.replace(year=ref.year - 1)), _mc(_mes(ref, 1))]
     partes = []
 
-    saidas = sorted((i for i in do_mes if i["item"] == "antt_mdfe.saida_mt_t"
-                     and str(i["entidade"]).startswith("total|")), key=lambda i: -_d(i["valor"]))
-    if saidas:
-        partes.append(_secao(f"Saídas rodoviárias de MT — {_mes_ano(ref)}", "🚛", cab("Produto (principais UFs)"),
-                             [_linha_fluxo(i, e) for i in saidas],
-                             "Toneladas com origem em MT por produto (NCM), todas as UFs de destino, incluindo "
-                             "dentro de MT. Embaixo do produto: principais UFs de destino em mil t."))
+    from nivon.fontes.antt_mdfe import DESTINOS_BOLETIM, UFS_ORIGEM
+    saidas = [i for i in do_mes if i["item"] == "antt_mdfe.saida_t" and ">" not in str(i["entidade"])]
+    linhas = []
+    for uf in UFS_ORIGEM:
+        doo = sorted((i for i in saidas if str(i["entidade"]).startswith(f"{uf}|")), key=lambda i: -_d(i["valor"]))
+        if doo:
+            linhas.append(f"<tr class='tot'><td colspan='4'>Origem {uf}</td></tr>")
+            linhas += [_linha_fluxo(i, e) for i in doo]
+    if linhas:
+        partes.append(_secao(f"Saídas rodoviárias de MT, RO e PA — {_mes_ano(ref)}", "🚛",
+                             cab("Produto (principais UFs de destino)"), linhas,
+                             "Toneladas com origem no estado, todas as UFs de destino (inclui dentro do próprio "
+                             "estado). Embaixo do produto: principais UFs de destino em mil t."))
 
     hubs: dict[str, list[dict]] = {}
     for i in do_mes:
         if i["item"] == "antt_mdfe.chegada_t":
-            hubs.setdefault((i.get("detalhe") or {}).get("nome") or str(i["entidade"]).split("|")[0], []).append(i)
-    for nome, itens in sorted(hubs.items(), key=lambda kv: -sum(_d(i["valor"]) for i in kv[1])):
-        itens.sort(key=lambda i: -_d(i["valor"]))
+            hubs.setdefault(str(i["entidade"]).split("|")[0], []).append(i)
+    for hub in [h for h in DESTINOS_BOLETIM if h in hubs] + [h for h in hubs if h not in DESTINOS_BOLETIM]:
+        itens = sorted(hubs[hub], key=lambda i: -_d(i["valor"]))
+        nome = (itens[0].get("detalhe") or {}).get("nome") or hub
         total = sum(_d(i["valor"]) for i in itens)
         partes.append(_secao(f"{e(nome)} — chegadas {_mes_ano(ref)}: {_mil(total)} mil t", "📍",
                              cab("Produto (principais origens)"), [_linha_fluxo(i, e) for i in itens], ""))
     partes.append(f"<p class='nota'>Fonte: ANTT, Painel de Movimentação de Cargas (MDF-e + RNTRC), toneladas "
-                  f"declaradas no MDF-e por município de origem/destino e NCM. É piso: não cobre produtor rural "
+                  f"declaradas no MDF-e, origem em MT, RO e PA, soja, milho e farelo. É piso: não cobre produtor rural "
                   f"com nota própria, MEI e carga sem NCM. O mês mais recente ({_mc(ref)}) ainda pode ser "
                   f"completado pela ANTT. Comparações: variação contra cada mês; embaixo, a base em mil t. "
-                  f"Só produtos com 1 mil t ou mais no mês.</p>")
+                  f"Só produtos com 1 mil t ou mais no mês; “base <1” = comparação com menos de 1 mil t.</p>")
     return "".join(partes)
 
 
-TABELAS = {"clima": _tabela_clima, "fundos": _tabela_fundos, "fluxo_rodoviario": _tabela_fluxo, "portos": _tabela_portos, "safra_brasil": _tabela_conab,
+def _tabela_fretes(lista: list[dict], e) -> str:
+    """Fretes por origem: atual (IMEA) x mesmo mês do ano anterior x média do mês (tabela do Bruno) e
+    o volume rodoviário da rota no último mês do MDF-e."""
+    from nivon.carga.fretes_informados import ORIGENS, ROTAS_IMEA
+    from nivon.fontes.antt_mdfe import DESTINOS_BOLETIM
+    if not lista:
+        return _secao("Fretes", "🚚", ["—"], ["<tr><td>sem dado</td></tr>"])
+    d = lista[0]["data_edicao"]
+    atual, hist, vol = {}, {}, {}
+    for i in lista:
+        if i["valor"] is None or not i.get("entidade"):
+            continue
+        if i["item"] == "imea.frete_graos" and str(i["entidade"]) in ROTAS_IMEA:
+            atual[ROTAS_IMEA[str(i["entidade"])]] = i
+        elif i["item"] == "fretes_informados.frete_historico":
+            hist[tuple(str(i["entidade"]).split("|", 1))] = dict(i.get("historico") or [])
+        elif i["item"] == "antt_mdfe.rota_t":
+            vol[tuple(str(i["entidade"]).split("|", 1))] = i
+    ref_vol = max((i["data_referencia"] for i in vol.values()), default=None)
+    anos = sorted({k.year for h in hist.values() for k in h if k.month == d.month and k.year < d.year})
+    media_rot = f"Média {_MES_CURTO[d.month - 1].title()} {str(anos[0])[2:]}–{str(anos[-1])[2:]}" if len(anos) >= 2 \
+        else "Média do mês"
+    cab = ["Destino", "Atual", _mc(d.replace(year=d.year - 1, day=1)), media_rot,
+           f"MDF-e {_mc(ref_vol)}" if ref_vol else "MDF-e"]
+    rotas = set(atual) | set(hist)
+    ordem_dest = list(DESTINOS_BOLETIM)
+    partes = []
+    for origem in [x for x in ORIGENS if any(r[0] == x for r in rotas)]:
+        linhas = []
+        for dest in sorted({r[1] for r in rotas if r[0] == origem},
+                           key=lambda x: ordem_dest.index(x) if x in ordem_dest else 99):
+            r = (origem, dest)
+            h = hist.get(r, {})
+            ant = h.get(date(d.year - 1, d.month, 1))
+            vals = [v for k, v in h.items() if k.month == d.month and k.year < d.year]
+            media = sum(vals) / len(vals) if len(vals) >= 2 else None
+            a = atual.get(r)
+            ult = max(h) if h else None
+            sub = f"<br><span class='ref'>tabela {_mc(ult)}: {_num_br(h[ult])}</span>" if ult else ""
+            cel_atual = (f"{_num_br(a['valor'])}<br><span class='ref'>{a['data_referencia']:%d/%m}</span>" if a
+                         else "—")
+            def comp(base):
+                if base is None:
+                    return "—"
+                var = boletim._variacao(a["valor"], base) if a else None
+                return f"{_num_br(base)}{_var_pct(var)}"
+            v = vol.get(r)
+            nome = DESTINOS_BOLETIM.get(dest, (dest,))[0]
+            linhas.append(f"<tr><td>{e(nome)}{sub}</td><td class='v'>{cel_atual}</td>"
+                          f"<td class='v'>{comp(ant)}</td><td class='v'>{comp(media)}</td>"
+                          f"<td class='v'>{('<1' if _d(v['valor']) < 1000 else _mil(v['valor'])) if v else '—'}</td></tr>")
+        partes.append(_secao(f"Origem {ORIGENS[origem]} (MT)", "📍", cab, linhas, ""))
+    partes.append("<p class='nota'>Atual: frete de grãos IMEA (R$/t, data da publicação), só nas rotas que o IMEA "
+                  "publica. Mesmo mês do ano anterior e média do mês: tabela de fretes informada (média mensal, "
+                  "R$/t); embaixo, a variação do frete atual contra cada base. “tabela” = último mês informado. "
+                  "MDF-e: toneladas de soja, milho e farelo declaradas da origem ao destino no mês (mil t; piso, "
+                  "ANTT; o mês mais recente ainda pode ser completado). Miritituba = Itaituba (PA).</p>")
+    return "".join(partes)
+
+
+TABELAS = {"clima": _tabela_clima, "fretes": _tabela_fretes, "fundos": _tabela_fundos, "fluxo_rodoviario": _tabela_fluxo, "portos": _tabela_portos, "safra_brasil": _tabela_conab,
            "exportacao": _tabela_exportacao, "combustiveis": _tabela_combustiveis,
            "especial_mensal": _tabela_especial}
 
