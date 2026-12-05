@@ -183,9 +183,9 @@ def registros(linhas: list[dict], *, sha256: str, arquivo: str, agora: datetime)
 
 
 def ler_pdf(raw: bytes) -> list[dict]:
-    import pdfplumber
     if not raw.startswith(b"%PDF") or len(raw) > MAX_PDF:
         raise ErroFonte("fretes: arquivo não é PDF ou acima do limite")
+    import pdfplumber  # extra [pdf] da imagem do coletor
     with pdfplumber.open(io.BytesIO(raw)) as pdf:
         if len(pdf.pages) != 1:
             raise ErroFonte(f"fretes PDF: esperado 1 página, veio {len(pdf.pages)}")
