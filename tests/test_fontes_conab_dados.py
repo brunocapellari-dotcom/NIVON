@@ -78,8 +78,14 @@ class ConabDados(unittest.TestCase):
         self.assertEqual(r["conab.levantamento_uf|soja|unica|mt|2025/26|12|producao|2025-01-01"]["valor"], "51621.6")
         self.assertIn("conab.levantamento_uf|milho|2a|mt|2025/26|12|area|2025-01-01", r)
         self.assertEqual(len(r), 4)  # girassol fora; produtividade nunca
-        s = ler("serie_historica", txt("serie_historica", "1976/77 ;UNICA ;MT;SOJA ;4744;10,5;20;2"))
-        self.assertEqual(s["conab.serie_historica_uf|soja|unica|mt|1976/77|area|1976-01-01"]["valor"], "10.5")
+        s = ler("serie_historica", txt("serie_historica", "1976/77 ;UNICA ;MT;SOJA ;4744;10,5;20;2",
+                                       "2010/11 ;UNICA ;MT;SOJA ;4744;6399,0;20412,0;3"))
+        self.assertEqual(s["conab.serie_historica_uf|soja|unica|mt|2010/11|area|2010-01-01"]["valor"], "6399.0")
+        self.assertEqual(len(s), 2)  # 1976/77 fica só no RAW (corte em 2010, decisão de 07/12)
+
+    def test_arquivo_so_com_anos_antes_de_2010_falha(self):
+        with self.assertRaises(ErroFonte):
+            ler("serie_historica", txt("serie_historica", "1976/77 ;UNICA ;MT;SOJA ;4744;10,5;20;2"))
 
     def test_colunas_mudadas_semana_futura_e_faixa(self):
         with self.assertRaises(ErroFonte):

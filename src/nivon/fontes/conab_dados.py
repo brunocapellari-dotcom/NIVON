@@ -10,6 +10,9 @@ Arquivos completos (cada um traz toda a série; o histórico vem junto, sem carg
 
 Colunas conferidas (fail-closed). A coluna de produtividade dos dois arquivos de safra vem
 arredondada a t/ha inteiro e não é usada (calcular de produção/área quando preciso, INFERIDO).
+Só entra no BigQuery referência a partir de 01/2010 (decisão do Bruno, 07/12/2026): a série
+histórica desde 1976/77 inchava a carga (90 mil linhas) sem uso no boletim nem na IA. O arquivo
+inteiro continua preservado no RAW do GCS; para recuperar antes de 2010, mudar DESDE.
 Levantamento: a Conab não publica a data de cada levantamento no arquivo; referência = 1º de
 janeiro do 1º ano do ano agrícola, número do levantamento na entidade (nunca data inventada).
 """
@@ -61,6 +64,7 @@ OD_ITENS = {"estoque_inicial_1000t": "estoque_inicial", "producao_1000t": "produ
             "importacao_1000t": "importacao", "consumo_1000t": "consumo", "exportacao_1000t": "exportacao",
             "estoque_final_1000t": "estoque_final"}
 SAFRA_TIPO = {"UNICA": "unica", "1A SAFRA": "1a", "2A SAFRA": "2a", "3A SAFRA": "3a"}
+DESDE = "2010-01"  # primeiro mês gravado (AAAA-MM)
 MAX_FRETE = Decimal(2000)        # R$/t
 MAX_PRECO_KG = Decimal(500)      # R$/kg
 MAX_MIL_T = Decimal(2_000_000)   # mil t
@@ -242,6 +246,9 @@ def normalizar(pedido: Pedido, raw: bytes, agora: datetime) -> list[dict]:
     regs = LEITORES[tipo](linhas(raw, tipo), agora)
     if not regs:
         raise ErroFonte(f"Conab {ARQUIVOS[tipo][0]}: nenhum registro reconhecido")
+    regs = [r for r in regs if r["referencia"][:7] >= DESDE]
+    if not regs:
+        raise ErroFonte(f"Conab {ARQUIVOS[tipo][0]}: nenhum registro desde {DESDE}")
     return sem_conflito(regs, ARQUIVOS[tipo][0])
 
 
