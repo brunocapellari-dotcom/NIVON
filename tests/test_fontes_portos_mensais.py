@@ -183,6 +183,13 @@ class Paranagua(unittest.TestCase):
         self.assertEqual(r["total|total"]["valor"], "1605000")
         self.assertEqual(r["milho|exportacao"]["referencia"], "2026-03-01")
 
+    def test_layout_2026_sem_titulo_usa_mes_das_colunas(self):
+        cab = "CONTÊINERES (Unid. cheios e vazios)\nTEUs Março 2025 75.298\nTEUs Março 2026 79.891"
+        r = por_ent(pr.ler(cab, resumo(), referencia="2026-03-01", agora=AGORA))
+        self.assertEqual(r["soja|exportacao"]["referencia"], "2026-03-01")
+        with self.assertRaises(ErroFonte):  # nome do arquivo diz outro mês
+            pr.ler(cab, resumo(), referencia="2026-04-01", agora=AGORA)
+
     def test_mercadoria_nova_entra_com_nome_proprio(self):
         r = por_ent(pr.ler(CAB, resumo(extra_exp=["CELULOSE 1 2 100% 3 4 33%"],
                                        total_exp="1.000.001 1.200.002 20% 2.000.003 2.300.004 15%"),
@@ -192,7 +199,7 @@ class Paranagua(unittest.TestCase):
     def test_conferencias_fail_closed(self):
         casos = {"total não fecha": (CAB, resumo(total_exp="1.000.000 1.300.000 30% 2.000.000 2.300.000 15%"), None),
                  "mês trocado": (CAB, resumo(), "2026-02-01"),
-                 "sem cabeçalho": ("RELATÓRIO", resumo(), None),
+                 "sem mês/ano": ("RELATÓRIO", [x for x in resumo() if not x.startswith("MERCADORIA")], None),
                  "sem soja": (CAB, [x for x in resumo() if not x.startswith("SOJA")], None),
                  "futuro": ("ESTATÍSTICA JANEIRO/2027", resumo(), None)}
         for nome, (cab, linhas, ref) in casos.items():

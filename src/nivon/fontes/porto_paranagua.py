@@ -162,9 +162,22 @@ def _diagnostico(motivo: str, linhas: list[str], arquivo: str = "") -> None:
                       "linhas": [ln[:160] for ln in linhas[:70]]}, ensure_ascii=False), file=sys.stderr)
 
 
+_RX_MES_ANO = re.compile(r"(?<![A-Z])(" + "|".join(MESES) + r")\W{0,3}(20\d{2}|\d{2})(?!\d)")
+
+
 def referencia_cabecalho(texto: str) -> str | None:
-    m = re.search(r"ESTATISTICA\s+(" + "|".join(MESES) + r")\s*/\s*(20\d{2})", _norm(texto))
-    return f"{m.group(2)}-{MESES.index(m.group(1)) + 1:02d}-01" if m else None
+    """Mês da estatística: o mais recente "<MÊS>/<ANO>", "<MÊS> 2026" ou "<Mês>.26(T)" da página.
+    Até 2021 o título dizia "ESTATÍSTICA JANEIRO/2021"; em 2026 o título saiu, mas o mês segue nas
+    colunas do resumo ("Outubro.25(T) Outubro.26(T)") e nos quadros ("TEUs Outubro 2026")."""
+    achados = set()
+    for mes, ano in _RX_MES_ANO.findall(_norm(texto)):
+        a = int(ano) if len(ano) == 4 else 2000 + int(ano)
+        if 2010 <= a <= 2100:
+            achados.add((a, MESES.index(mes) + 1))
+    if not achados:
+        return None
+    a, m = max(achados)
+    return f"{a}-{m:02d}-01"
 
 
 def _rotulo(txt: str) -> str:
@@ -177,9 +190,9 @@ def _rotulo(txt: str) -> str:
 
 def ler(cabecalho: str, linhas: list[str], *, referencia: str | None, agora: datetime,
         arquivo: str = "", url: str = "") -> list[dict]:
-    ref = referencia_cabecalho(cabecalho)
+    ref = referencia_cabecalho(cabecalho + "\n" + "\n".join(linhas))
     if ref is None:
-        raise ErroFonte(f"Paranaguá {arquivo}: cabeçalho ESTATÍSTICA <MÊS>/<ANO> ausente")
+        raise ErroFonte(f"Paranaguá {arquivo}: mês/ano da estatística não encontrado no PDF")
     if referencia and ref != referencia:
         raise ErroFonte(f"Paranaguá: PDF de {ref} no arquivo de {referencia} ({arquivo})")
     if ref > f"{agora:%Y-%m}-01":
