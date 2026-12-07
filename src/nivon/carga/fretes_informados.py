@@ -1,7 +1,7 @@
 """Fretes informados pelo Bruno: histórico mensal (PDF "MT Históricos") -> nivon_observacoes.
 
 O arquivo é dado privado do Bruno: NUNCA vai para o GitHub (repositório público). Ele fica em
-gs://<bucket>/entrada/fretes/*.pdf (bucket privado); este módulo só traz o código que o lê.
+qualquer pasta do bucket privado fora de nivon/ e boletim/ (ex.: entrada/fretes/); este módulo só traz o código que o lê.
 
 Formato esperado (planilha Excel exportada em PDF, uma página): para cada mês (JANEIRO..DEZEMBRO),
 um cabeçalho com grupos de colunas por ano (2022, 2023, ... e "Média") e, em cada grupo, os destinos
@@ -40,7 +40,6 @@ SERIE = "fretes_informados.frete_historico"
 SERIE_CSV = "fretes_informados.frete_mercado"
 SERIES = frozenset({SERIE, SERIE_CSV})
 DATASET_CSV = "FRETES_INFORMADOS_SEMANAL_CSV"
-PREFIXO_GCS = "entrada/fretes/"
 MAX_PDF = 10_000_000
 MESES = ("JANEIRO", "FEVEREIRO", "MARÇO", "ABRIL", "MAIO", "JUNHO", "JULHO", "AGOSTO", "SETEMBRO",
          "OUTUBRO", "NOVEMBRO", "DEZEMBRO")
@@ -195,16 +194,9 @@ def ler_pdf(raw: bytes) -> list[dict]:
 
 
 def _arquivos_gcs(bucket: str):
-    """(nome, bytes) dos PDFs e CSVs diretamente em entrada/fretes/ (subpastas ignoradas)."""
-    from google.cloud import storage
-    cli = storage.Client()
-    for b in cli.list_blobs(bucket, prefix=PREFIXO_GCS):
-        resto = b.name[len(PREFIXO_GCS):]
-        if "/" in resto or not resto.lower().endswith((".pdf", ".csv")):
-            continue
-        if (b.size or 0) > MAX_PDF:
-            raise ErroFonte(f"fretes: {b.name} acima do limite")
-        yield b.name, b.download_as_bytes()
+    """(nome, bytes | None) de PDFs e CSVs em qualquer pasta do bucket fora das áreas do sistema."""
+    from nivon.carga.historico_informado import objetos_entrada
+    return objetos_entrada(bucket, (".pdf", ".csv"), MAX_PDF)
 
 
 def registros_csv(raw: bytes, *, sha256: str, arquivo: str, agora: datetime) -> list[dict]:
@@ -231,16 +223,27 @@ def executar(*, base, projeto, dataset, bucket, agora=None, ler=None, carregar=N
     agora = agora or datetime.now(timezone.utc)
     cadeia_observacoes.preflight(projeto=projeto, dataset=dataset, bucket=bucket, checker=preflight, erro=ErroFonte)
     arquivos = list((ler or _arquivos_gcs)(bucket))
-    if not arquivos:
-        return {"fonte": NOME, "status": "SEM_DADO_NOVO", "arquivos": 0,
-                "aviso": f"nenhum PDF/CSV em gs://{bucket}/{PREFIXO_GCS}"}
-    cargas = []
+    cargas, ignorados = [], []
     for i, (nome, raw) in enumerate(arquivos):
+        # pasta/arquivo com "frete" no nome: formato errado é falha visível; fora disso, PDF/CSV que não é
+        # tabela de fretes é só ignorado (o bucket pode ter outros documentos)
+        dedicado = "frete" in nome.lower()
+        if raw is None:
+            if dedicado:
+                raise ErroFonte(f"fretes: {nome} acima do limite")
+            ignorados.append(nome)
+            continue
         sha = hashlib.sha256(raw).hexdigest()
         arq = nome.rsplit("/", 1)[-1]
         pdf = arq.lower().endswith(".pdf")
-        regs = (registros(ler_pdf(raw), sha256=sha, arquivo=arq, agora=agora) if pdf
-                else registros_csv(raw, sha256=sha, arquivo=arq, agora=agora))
+        try:
+            regs = (registros(ler_pdf(raw), sha256=sha, arquivo=arq, agora=agora) if pdf
+                    else registros_csv(raw, sha256=sha, arquivo=arq, agora=agora))
+        except ErroFonte:
+            if dedicado:
+                raise
+            ignorados.append(nome)
+            continue
         if not regs:
             continue
         r = (carregar or cadeia_observacoes.carregar)(
@@ -251,7 +254,8 @@ def executar(*, base, projeto, dataset, bucket, agora=None, ler=None, carregar=N
             tipo="application/octet-stream" if pdf else "text/csv", registros=regs, coletado_em=agora,
             nome_stage="fretes_historico.jsonl" if pdf else "fretes_mercado.jsonl", erro=ErroFonte)
         cargas.append({"arquivo": nome, "sha256": sha, "observacoes": len(regs), "carga": r})
-    return {"fonte": NOME, "status": "OK" if cargas else "SEM_DADO_NOVO", "arquivos": len(cargas), "cargas": cargas}
+    return {"fonte": NOME, "status": "OK" if cargas else "SEM_DADO_NOVO", "arquivos": len(cargas), "cargas": cargas,
+            "ignorados": ignorados[:20]}
 
 
 def main(argv=None) -> int:
@@ -267,7 +271,7 @@ def main(argv=None) -> int:
                           "anos": sorted({x["ano"] for x in linhas})}, ensure_ascii=False))
         return 0
     if not a.executar:
-        print(json.dumps({"status": "PLANO_SEM_REDE", "fonte": NOME, "gcs": f"entrada/fretes/*.pdf"}))
+        print(json.dumps({"status": "PLANO_SEM_REDE", "fonte": NOME, "gcs": "PDF/CSV em qualquer pasta fora de nivon/ e boletim/"}))
         return 0
     env = os.environ
     if env.get("NIVON_FONTES_BOLETIM_WRITE_APPROVED") != "true":

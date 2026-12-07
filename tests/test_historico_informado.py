@@ -1,4 +1,4 @@
-"""Históricos enviados (entrada/historico/<assunto>/): leitura estrita da planilha CEPEA e carga.
+"""Históricos enviados (qualquer pasta do bucket, reconhecidos pelo conteúdo): leitura estrita da planilha CEPEA e carga.
 
 Linhas SINTÉTICAS no layout da exportação "consulta" do site do CEPEA (nenhum preço real versionado)."""
 import tempfile
@@ -191,6 +191,47 @@ def imea_linhas():
             L("Algodão", "Preço de pluma disponível", "", "", 45300, 151, "Reais por arroba"),
             L("Soja", "Preço soja disponível compra", "Sudeste", "Campo Verde", 45301, 1399.01, "Reais por saca")]  # digitação
     return out
+
+
+class Descoberta(unittest.TestCase):
+    """Planilha em qualquer pasta: o assunto vem do conteúdo, não do nome da pasta."""
+    def test_reconhece_pelo_conteudo_e_ignora_o_que_nao_e_historico(self):
+        orig = dict(h.LEITORES)
+        abre = {b"cepea": planilha(), b"imea": imea_linhas()}
+        h.LEITORES["cepea"] = (lambda raw: abre[raw] if raw in abre else (_ for _ in ()).throw(ErroFonte("x")),) + orig["cepea"][1:]
+        h.LEITORES["imea"] = (lambda raw: abre[raw] if raw in abre else (_ for _ in ()).throw(ErroFonte("x")),) + orig["imea"][1:]
+        vistos = []
+        try:
+            r = h.executar(base="/tmp/x", projeto="p", dataset="d", bucket="b", agora=AGORA, preflight=PRE,
+                           ler=lambda b: [("entrada/imea/dados (5).zip", b"imea"),        # pasta sem "historico"
+                                          ("soja.xls", b"cepea"),                         # raiz do bucket
+                                          ("planilhas/orcamento.xlsx", b"outra"),          # não é histórico
+                                          ("entrada/cepea/nova.xls", b"outra"),            # pasta CEPEA, formato estranho
+                                          ("entrada/imea/grande.zip", None)],              # acima do limite
+                           carregar=lambda **k: vistos.append(k) or {"ok": 1}, cbot=lambda a, b: ("https://x", b"{}"))
+        finally:
+            h.LEITORES.update(orig)
+        self.assertEqual([v["dataset_id"] for v in vistos][:2], [h.DATASET_IMEA, h.DATASET])
+        self.assertEqual(r["ignorados"], ["planilhas/orcamento.xlsx"])
+        self.assertEqual(set(r["falhas"]) - {"soja.xls#premio"}, {"entrada/cepea/nova.xls", "entrada/imea/grande.zip"})
+
+    def test_areas_do_sistema_nunca_sao_lidas(self):
+        from unittest import mock
+        nomes = ["nivon/raw/v1/X/abc.raw.xls", "boletim/2026-12-07/a.zip", "entrada/imea/", "entrada/imea/d.zip",
+                 "entrada/cepea/c.XLS", "entrada/fretes/t.pdf"]
+        blobs = [mock.Mock(size=10, download_as_bytes=lambda: b"x", **{"name": n}) for n in nomes]
+        for b, n in zip(blobs, nomes):
+            b.name = n
+        import sys
+        import types
+        storage = types.SimpleNamespace(Client=lambda: mock.Mock(list_blobs=lambda bucket: blobs))
+        cloud = types.SimpleNamespace(storage=storage)
+        with mock.patch.dict(sys.modules, {"google": types.SimpleNamespace(cloud=cloud), "google.cloud": cloud,
+                                           "google.cloud.storage": storage}):
+            self.assertEqual([n for n, _ in h.objetos_entrada("b", h.EXT_HISTORICO, 100)],
+                             ["entrada/imea/d.zip", "entrada/cepea/c.XLS"])
+            self.assertEqual([n for n, raw in h.objetos_entrada("b", (".pdf",), 5)], ["entrada/fretes/t.pdf"])
+            self.assertIsNone(next(h.objetos_entrada("b", (".pdf",), 5))[1])          # acima do limite: não baixa
 
 
 class Imea(unittest.TestCase):

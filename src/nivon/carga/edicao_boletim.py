@@ -961,7 +961,7 @@ def _tabela_fretes(lista: list[dict], e) -> str:
         partes.append(_secao(f"Origem {ORIGENS[origem]} (MT)", "📍", cab, linhas, ""))
     if not hist:
         partes.insert(0, "<p class='aviso'>Tabela de fretes informada ainda não carregada (PDF em "
-                         "entrada/fretes/ do bucket): sem mesmo mês do ano anterior nem média.</p>")
+                         "qualquer pasta do bucket): sem mesmo mês do ano anterior nem média.</p>")
     partes.append("<p class='nota'>Atual: frete de grãos IMEA (R$/t, data da publicação), só nas rotas que o IMEA "
                   "publica. Mesmo mês do ano anterior e média do mês: tabela de fretes informada (média mensal, "
                   "R$/t); embaixo, a variação do frete atual contra cada base. “tabela” = último mês informado. "

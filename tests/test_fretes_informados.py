@@ -136,6 +136,14 @@ class Carga(unittest.TestCase):
         with self.assertRaises(ErroFonte):
             f.registros_csv(b"a,b\n1,2\n", sha256="x", arquivo="x.csv", agora=AGORA)
 
+    def test_pdf_fora_de_pasta_de_frete_que_nao_e_tabela_e_ignorado(self):
+        r = f.executar(base="/tmp/x", projeto="p", dataset="d", bucket="b", agora=AGORA, preflight=PRE,
+                       ler=lambda b: [("documentos/contrato.pdf", b"<html>"), ("x.csv", None)], carregar=None)
+        self.assertEqual((r["status"], r["ignorados"]), ("SEM_DADO_NOVO", ["documentos/contrato.pdf", "x.csv"]))
+        with self.assertRaises(ErroFonte):                                     # pasta de fretes: falha visível
+            f.executar(base="/tmp/x", projeto="p", dataset="d", bucket="b", agora=AGORA, preflight=PRE,
+                       ler=lambda b: [("entrada/fretes/tabela.pdf", b"<html>")], carregar=None)
+
     def test_gate_de_escrita_fechado_recusa(self):
         import os
         antes = os.environ.pop("NIVON_FONTES_BOLETIM_WRITE_APPROVED", None)

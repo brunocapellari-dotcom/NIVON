@@ -1,7 +1,7 @@
 """Históricos enviados pelo Bruno (planilhas baixadas das fontes) -> nivon_observacoes.
 
-Arquivos em gs://<bucket>/entrada/historico/<assunto>/ (bucket privado; nunca no GitHub). Cada
-assunto tem um leitor estrito; arquivo fora do formato aborta só aquele arquivo (os demais seguem) e
+Arquivos em qualquer pasta do bucket privado (fora das áreas do sistema nivon/ e boletim/; nunca no
+GitHub), reconhecidos pelo conteúdo. Cada assunto tem um leitor estrito; arquivo fora do formato aborta só aquele arquivo (os demais seguem) e
 a execução sai PARCIAL, visível em saude_fontes.
 
 Assunto "cepea": exportação "consulta" do site do CEPEA (.xls, aba "Plan 1"): título
@@ -34,7 +34,6 @@ from pathlib import Path
 from nivon.fontes.base import ErroFonte, decimal, obs
 
 NOME = "historico_informado"
-PREFIXO_GCS = "entrada/historico/"
 MAX_ARQUIVO = 20_000_000
 MIN_LINHAS = 20
 
@@ -358,17 +357,41 @@ LEITORES = {"cepea": (lambda raw: linhas_xls(raw), registros_cepea, "application
 DATASETS = {"cepea": DATASET, "imea": DATASET_IMEA}
 
 
-def _arquivos_gcs(bucket: str):
+# Descoberta automática: o Bruno pode largar a planilha em qualquer pasta do bucket (ex.: entrada/cepea/,
+# entrada/imea/). Só ficam de fora as áreas que o próprio sistema grava. O assunto é decidido pelo
+# CONTEÚDO (título CEPEA ou cabeçalho do datahub IMEA), não pelo nome da pasta.
+PREFIXOS_SISTEMA = ("nivon/", "boletim/")
+EXT_HISTORICO = (".xls", ".xlsx", ".zip")
+DICAS = ("cepea", "imea", "historico")   # caminho com estas palavras: formato não reconhecido é falha visível
+
+
+def objetos_entrada(bucket: str, extensoes: tuple[str, ...], limite: int):
+    """(nome, bytes | None) dos objetos enviados pelo Bruno; None = acima do limite (não baixa)."""
     from google.cloud import storage
-    for b in storage.Client().list_blobs(bucket, prefix=PREFIXO_GCS):
-        partes = b.name[len(PREFIXO_GCS):].split("/")
-        if len(partes) != 2 or partes[0] not in LEITORES or not partes[1]:
+    for b in storage.Client().list_blobs(bucket):
+        if b.name.endswith("/") or b.name.startswith(PREFIXOS_SISTEMA) or not b.name.lower().endswith(extensoes):
             continue
-        if not partes[1].lower().endswith(LEITORES[partes[0]][3]):
+        yield b.name, (None if (b.size or 0) > limite else b.download_as_bytes())
+
+
+def _arquivos_gcs(bucket: str):
+    return objetos_entrada(bucket, EXT_HISTORICO, MAX_ARQUIVO)
+
+
+RECONHECE = {"cepea": lambda linhas: bool(linhas and linhas[0] and _norm(linhas[0][0]) in CEPEA),
+             "imea": lambda linhas: bool(linhas and [_norm(c) for c in linhas[0]][:len(IMEA_CAB)] == list(IMEA_CAB))}
+
+
+def identificar(raw: bytes):
+    """(assunto, linhas) pelo conteúdo, ou (None, None)."""
+    for assunto, (abrir, *_) in LEITORES.items():
+        try:
+            linhas = abrir(raw)
+        except ErroFonte:
             continue
-        if (b.size or 0) > MAX_ARQUIVO:
-            raise ErroFonte(f"histórico: {b.name} acima do limite")
-        yield b.name, b.download_as_bytes()
+        if RECONHECE[assunto](linhas):
+            return assunto, linhas
+    return None, None
 
 
 def executar(*, base, projeto, dataset, bucket, agora=None, ler=None, carregar=None, preflight=None,
@@ -377,13 +400,23 @@ def executar(*, base, projeto, dataset, bucket, agora=None, ler=None, carregar=N
     from nivon.carga.fretes_informados import _origem
     agora = agora or datetime.now(timezone.utc)
     cadeia_observacoes.preflight(projeto=projeto, dataset=dataset, bucket=bucket, checker=preflight, erro=ErroFonte)
-    cargas, falhas, vazios = [], {}, []
+    cargas, falhas, vazios, ignorados = [], {}, [], []
     for i, (nome, raw) in enumerate((ler or _arquivos_gcs)(bucket)):
-        assunto = nome[len(PREFIXO_GCS):].split("/")[0]
-        abrir, montar, tipo, _ = LEITORES[assunto]
+        com_dica = any(d in nome.lower() for d in DICAS)
+        if raw is None:
+            (falhas.__setitem__(nome, "acima do limite de tamanho") if com_dica else ignorados.append(nome))
+            continue
+        assunto, linhas = identificar(raw)
+        if assunto is None:
+            if com_dica:
+                falhas[nome] = "formato não reconhecido (nem planilha CEPEA nem exportação do datahub IMEA)"
+            else:
+                ignorados.append(nome)
+            continue
+        _, montar, tipo, _ = LEITORES[assunto]
         sha = hashlib.sha256(raw).hexdigest()
         try:
-            regs = montar(abrir(raw), sha256=sha, arquivo=nome.rsplit("/", 1)[-1], agora=agora)
+            regs = montar(linhas, sha256=sha, arquivo=nome.rsplit("/", 1)[-1], agora=agora)
             series = Counter(r["campos"]["serie"] for r in regs)
             if not regs:   # exportação só com cabeçalho (o IMEA quebra em arquivos de 65.536 linhas)
                 vazios.append(nome)
@@ -412,11 +445,11 @@ def executar(*, base, projeto, dataset, bucket, agora=None, ler=None, carregar=N
             falhas[nome + "#premio"] = str(exc)[:300]
     status = "PARCIAL" if falhas and cargas else "FALHA" if falhas else "OK" if cargas else "SEM_DADO_NOVO"
     return {"fonte": NOME, "status": status, "arquivos": len(cargas), "cargas": cargas, "falhas": falhas,
-            "vazios": vazios}
+            "vazios": vazios, "ignorados": ignorados[:20]}
 
 
 def main(argv=None) -> int:
-    p = argparse.ArgumentParser(description="NIVON: históricos enviados (entrada/historico/) -> nivon_observacoes")
+    p = argparse.ArgumentParser(description="NIVON: históricos enviados (planilhas no bucket) -> nivon_observacoes")
     p.add_argument("--base", required=True)
     p.add_argument("--executar", action="store_true")
     p.add_argument("--arquivo", nargs="*", help="planilhas locais para conferir a leitura (não grava nada)")
@@ -444,7 +477,7 @@ def main(argv=None) -> int:
                               "de": refs[0], "ate": refs[-1]}, ensure_ascii=False))
         return 0
     if not a.executar:
-        print(json.dumps({"status": "PLANO_SEM_REDE", "fonte": NOME, "gcs": PREFIXO_GCS + "<assunto>/"}))
+        print(json.dumps({"status": "PLANO_SEM_REDE", "fonte": NOME, "gcs": "qualquer pasta fora de nivon/ e boletim/"}))
         return 0
     env = os.environ
     if env.get("NIVON_FONTES_BOLETIM_WRITE_APPROVED") != "true":
