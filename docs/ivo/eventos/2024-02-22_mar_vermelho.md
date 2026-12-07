@@ -31,3 +31,7 @@ A data do evento é plausível (conferência amostral: greve 2018, Lei 13.703, t
 **Teste proposto — não executado:** PortWatch Suez se coberto; Comex Stat fertilizantes por origem (FOB/kg não é frete); frete de rota exposta somente se série oficial disponível. Antes ago–out/2023; depois dez/2023–mar/2024. Novembro início da perturbação, 22/02 boletim. Sinal: trânsito ↓, frete exposto ↑; não generalizar à importação brasileira.
 
 Fixar janela antes da análise; usar vintages disponíveis e controle sazonal/confundidores. Ausência de série: A VERIFICAR. Sinal é hipótese, sem magnitude ou causalidade demonstrada.
+
+## Homologação da pesquisa complementar (Claude, 07/12/2026)
+
+Hipótese aceita, com a mesma ressalva do Panamá; não generalizar para MT.

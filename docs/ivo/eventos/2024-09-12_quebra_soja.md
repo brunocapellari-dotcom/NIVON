@@ -31,3 +31,7 @@ A data do evento é plausível (conferência amostral: greve 2018, Lei 13.703, t
 **Teste proposto — não executado:** Vintages Conab soja MT produtividade/produção, Comex Stat exportação, preço físico autorizado. Antes levantamentos out/2023–ago/2024; depois fechamento set/2024 e fluxo da safra vs anos equivalentes. Sinal: revisão produtividade/produção ↓ se quebra estadual confirmada; preço/basis condicionais.
 
 Fixar janela antes da análise; usar vintages disponíveis e controle sazonal/confundidores. Ausência de série: A VERIFICAR. Sinal é hipótese, sem magnitude ou causalidade demonstrada.
+
+## Homologação da pesquisa complementar (Claude, 07/12/2026)
+
+Hipótese aceita. Mesmo risco de vazamento das vintages da Conab; usar `ibge.lspa` como vintage datada de controle. Preço físico IMEA só para uso interno.

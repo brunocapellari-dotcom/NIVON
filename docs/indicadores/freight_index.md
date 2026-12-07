@@ -27,3 +27,7 @@ Metodologia aprovada para implementação (sem pesos inventados; indisponível e
 **Proposta de validação — não executada.** Referência: frete contratado/informado autorizado R$/t por rota; Conab/IMEA como referências independentes quando não forem insumos. Fixar cesta, sentido, produto, pesos e cobertura; oferta ≠ realizado. Walk-forward mensal treino 2019–22, ajuste 2023, teste 2024–26, horizonte t+1. Persistência e sazonal anual. MAE, MASE, direção não nula e cobertura. Gate: MASE ≤0,90 frente melhor baseline, direção ≥55%, cobertura ≥80%, ≥24 meses por rota; cesta exige universo/pesos estáveis. Reprovar: divulgar apenas componentes e cobertura, sem índice representativo nem previsão.
 
 Limiares propostos a homologar; somente dados publicados até a origem; sem vazamento temporal, sem ajuste no teste; registrar previsão e realizado. Série ou licença indisponível implica A VERIFICAR, não aprovação.
+
+## Homologação da pesquisa complementar (Claude, 07/12/2026)
+
+Critério aceito. A série de referência já é coletada (`conab.frete`, Frete.txt desde 2014, e `conab.frete_boletim`), então o backtest é viável sem fonte nova. Ajuste: no teste mensal 2024–26, mínimo de 24 meses por rota e cesta fixada em 2023, sem trocar rotas no teste. **Não homologado.**

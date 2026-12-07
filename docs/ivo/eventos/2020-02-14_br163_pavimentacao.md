@@ -31,3 +31,7 @@ A data do evento é plausível (conferência amostral: greve 2018, Lei 13.703, t
 **Teste proposto — não executado:** Conab/frete autorizado Sinop–Itaituba/Miritituba, ANTAQ volume concluído Arco Norte. Antes meses chuvosos 2019; depois mar–mai/2020 e mesma estação 2021; comparar corredores concorrentes e controlar pandemia. Sinal: frete relativo ↓, participação corredor ↑, condicionais.
 
 Fixar janela antes da análise; usar vintages disponíveis e controle sazonal/confundidores. Ausência de série: A VERIFICAR. Sinal é hipótese, sem magnitude ou causalidade demonstrada.
+
+## Homologação da pesquisa complementar (Claude, 07/12/2026)
+
+Hipótese aceita como direção a testar, não como efeito. As séries citadas já existem no NIVON ou estão homologadas; janela fixada antes da análise.

@@ -661,6 +661,15 @@
           "unidade": "US$/t CIF",
           "rotulo": "Preço médio CIF de importação (US$/t)",
           "comparar_anos": 5
+        },
+        "exportacao_municipio_t": {
+          "unidade": "t",
+          "rotulo": "Exportação mensal por município de MT (SH4, t)",
+          "comparar_anos": 5
+        },
+        "exportacao_municipio_usd": {
+          "unidade": "US$ FOB",
+          "rotulo": "Exportação mensal por município de MT (SH4, US$ FOB)"
         }
       }
     },
@@ -993,6 +1002,76 @@
         }
       },
       "nota": "07/12/2026, pedido do Bruno: PDF mensal do documentador público (pastas Estatísticas 2012…2026), bloco RESUMO POR MERCADORIA (milho, soja, farelos, açúcar, óleos vegetais, adubo, trigo, metanol, cevada/malte, sal, derivados, carga geral e totais). Mesmo mês do ano anterior e acumulados no extra; totais conferidos. Leitor validado no layout de jan/2021; o de 2026 é conferido na primeira execução (fail-closed se mudou)."
+    },
+    "anp_bio": {
+      "nome": "ANP — painéis dinâmicos de produtores de etanol e biodiesel (dados abertos)",
+      "direito_uso": "aberto_oficial",
+      "situacao": "ativa",
+      "coletor": [
+        "anp_biocombustiveis"
+      ],
+      "intervalo_h": 168,
+      "backfill_desde": "2017-01-01",
+      "segredos": [],
+      "series": {
+        "materia_prima_etanol_t": {
+          "unidade": "t",
+          "rotulo": "Matéria-prima processada para etanol por UF (cana, milho, melaço)",
+          "comparar_anos": 5
+        },
+        "producao_etanol_m3": {
+          "unidade": "m³",
+          "rotulo": "Produção de etanol anidro e hidratado por UF",
+          "comparar_anos": 5
+        },
+        "capacidade_etanol_m3d": {
+          "unidade": "m³/d",
+          "rotulo": "Capacidade autorizada de etanol por UF e por planta de MT"
+        },
+        "materia_prima_biodiesel_m3": {
+          "unidade": "m³",
+          "rotulo": "Matéria-prima do biodiesel por UF (óleo de soja, algodão, milho...)",
+          "comparar_anos": 5
+        },
+        "producao_biodiesel_m3": {
+          "unidade": "m³",
+          "rotulo": "Produção de biodiesel por grande região (a ANP não publica por UF)",
+          "comparar_anos": 5
+        },
+        "capacidade_biodiesel_m3d": {
+          "unidade": "m³/d",
+          "rotulo": "Capacidade autorizada de biodiesel por UF e por planta de MT"
+        }
+      },
+      "nota": "07/12/2026, homologação do PR #355: pb-da-etanol.zip e pb-da-biodiesel.zip (gov.br/anp), mensal desde 01/2017, competência 10/2026 conferida. Matéria-prima do etanol separa milho de cana por UF (t processadas, OBSERVADO). Biodiesel: produção só por grande região. Licença do portal CC BY-ND 3.0: redistribuição de derivado em produto pago a confirmar antes de publicar fora do uso interno."
+    },
+    "ibge": {
+      "nome": "IBGE SIDRA — LSPA (6588), Pesquisa de Estoques (255) e capacidade de armazenagem (259)",
+      "direito_uso": "aberto_oficial",
+      "situacao": "ativa",
+      "coletor": [
+        "ibge_sidra"
+      ],
+      "intervalo_h": 24,
+      "backfill_desde": "2006-09-01",
+      "segredos": [],
+      "series": {
+        "lspa": {
+          "unidade": "ha | t | kg/ha",
+          "rotulo": "LSPA: estimativa mensal da safra do ano (Brasil e MT; vintage por mês)"
+        },
+        "estoque_t": {
+          "unidade": "t",
+          "rotulo": "Estoque no último dia do semestre (Brasil, MT e municípios de MT)",
+          "comparar_anos": 5
+        },
+        "capacidade_armazenagem_t": {
+          "unidade": "t",
+          "rotulo": "Capacidade útil de armazéns e silos (Brasil, MT e municípios de MT)",
+          "comparar_anos": 5
+        }
+      },
+      "nota": "07/12/2026, homologação dos PRs #354/#355: SIDRA 259 substitui o SICARM (aplicação sem API). Símbolo '-' do IBGE é zero; '..', '...' e 'X' (sigilo) ficam ausentes. LSPA guarda cada mês como vintage (ESTIMADO), nunca sobrescreve a estimativa anterior."
     }
   },
   "boletim": {

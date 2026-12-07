@@ -112,6 +112,11 @@ _FONTES_BOLETIM = {
                     "levantamentos e série histórica por UF", 168),
     # boletim mensal (sai na 2ª quinzena); diário pega a edição nova sem esperar o mês inteiro
     "conab_logistico": ("Conab Boletim Logístico mensal: fretes por rota nomeada (tabelas estaduais do PDF)", 24),
+    # ZIPs mensais completos (~1 MB); semanal pega a competência nova sem RAW diário repetido
+    "anp_biocombustiveis": ("ANP produtores de etanol e biodiesel: matéria-prima por UF (milho x cana), "
+                            "produção e capacidade por planta de MT", 168),
+    "ibge_sidra": ("IBGE SIDRA: LSPA mensal (6588), estoques (255) e capacidade de armazenagem (259) "
+                   "de MT e municípios", 24),
 }
 
 

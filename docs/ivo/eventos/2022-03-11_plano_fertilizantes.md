@@ -31,3 +31,7 @@ A data do evento é plausível (conferência amostral: greve 2018, Lei 13.703, t
 **Teste proposto — não executado:** Comex Stat importações NCM/origem, toneladas e concentração de fornecedores; Pink Sheet controle. Antes 2019–21; 2022 transição; depois 2023–25 mesmos meses. Sinal: concentração ↓ se diversificação implementada; preço e volume sem direção obrigatória.
 
 Fixar janela antes da análise; usar vintages disponíveis e controle sazonal/confundidores. Ausência de série: A VERIFICAR. Sinal é hipótese, sem magnitude ou causalidade demonstrada.
+
+## Homologação da pesquisa complementar (Claude, 07/12/2026)
+
+Hipótese aceita como direção a testar, não como efeito. As séries citadas já existem no NIVON ou estão homologadas; janela fixada antes da análise.

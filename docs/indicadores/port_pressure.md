@@ -27,3 +27,7 @@ Metodologia aprovada para implementação. **Não homologada** até a validaçã
 **Proposta de validação — não executada.** Referência observada: escalas DUV/viagem, chegada/atracação/desatracação e tonelagem concluída reconciliadas com autoridades portuárias/ANTAQ; PortWatch estimado. Walk-forward treino 2021–23, ajuste 2024, teste 2025–26, horizontes 7/14 dias. Exigir snapshots reais; se ausentes, coleta prospectiva e adiar teste. Baselines persistência/sazonal por porto. MAE horas/toneladas, MASE, direção fila, reconciliação. Gate: correspondência ≥90% escalas, cobertura ≥80% dias, ≥100 origens por porto/horizonte, MASE ≤0,90 frente melhor baseline e direção ≥55%. Reprovar: publicar fatos/programação rotulada, sem escore preditivo.
 
 Limiares propostos a homologar; somente dados publicados até a origem; sem vazamento temporal, sem ajuste no teste; registrar previsão e realizado. Série ou licença indisponível implica A VERIFICAR, não aprovação.
+
+## Homologação da pesquisa complementar (Claude, 07/12/2026)
+
+Critério aceito, com bloqueio real: o NIVON só tem line-ups desde o início da coleta, sem snapshots históricos. O teste é prospectivo e só começa a valer com 100 origens por porto e horizonte. Até lá o indicador publica só fatos rotulados, sem escore. **Não homologado.**

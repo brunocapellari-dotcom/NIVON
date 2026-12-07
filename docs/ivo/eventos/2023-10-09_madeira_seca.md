@@ -31,3 +31,7 @@ A data do evento é plausível (conferência amostral: greve 2018, Lei 13.703, t
 **Teste proposto — não executado:** ANA 15400000 Porto Velho e 16030000 Itacoatiara; ANTAQ volume concluído Madeira. Antes 09/09–08/10/2023; depois 09/10–30/11. Sinal: cota ↓, risco hidrológico ↑, fluxo ↓ condicional a restrição e demanda. Exigir boletim operacional; cota não equivale a navegabilidade.
 
 Fixar janela antes da análise; usar vintages disponíveis e controle sazonal/confundidores. Ausência de série: A VERIFICAR. Sinal é hipótese, sem magnitude ou causalidade demonstrada.
+
+## Homologação da pesquisa complementar (Claude, 07/12/2026)
+
+Hipótese aceita. Depende do histórico HidroWeb das 4 estações (ver river_risk) e de boletins de restrição como rótulo.

@@ -31,3 +31,7 @@ A data do evento é plausível (conferência amostral: greve 2018, Lei 13.703, t
 **Teste proposto — não executado:** ANP diesel semanal MT; Conab/fretes autorizados R$/t; Comex Stat exportação mensal em toneladas. Antes 01/04–20/05/2018 (semanal), abril (mensal); evento 21–31/05; depois junho. Sinal: pressão altista diesel/frete e redução temporária de fluxos; não inferir efeito semanal a partir de série mensal.
 
 Fixar janela antes da análise; usar vintages disponíveis e controle sazonal/confundidores. Ausência de série: A VERIFICAR. Sinal é hipótese, sem magnitude ou causalidade demonstrada.
+
+## Homologação da pesquisa complementar (Claude, 07/12/2026)
+
+Hipótese aceita como direção a testar, não como efeito. As séries citadas já existem no NIVON ou estão homologadas; janela fixada antes da análise.

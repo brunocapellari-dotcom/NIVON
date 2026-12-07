@@ -31,3 +31,7 @@ A data do evento é plausível (conferência amostral: greve 2018, Lei 13.703, t
 **Teste proposto — não executado:** Conab/frete autorizado por rota e piso ANTT vigente. Antes mar–abr/2018; depois ago–out/2018, comparar rotas onde piso vinculante com demais. Maio–julho contém greve e medidas anteriores. Sinal: frete ↑ onde piso vinculante, não universal.
 
 Fixar janela antes da análise; usar vintages disponíveis e controle sazonal/confundidores. Ausência de série: A VERIFICAR. Sinal é hipótese, sem magnitude ou causalidade demonstrada.
+
+## Homologação da pesquisa complementar (Claude, 07/12/2026)
+
+Hipótese aceita como direção a testar, não como efeito. As séries citadas já existem no NIVON ou estão homologadas; janela fixada antes da análise.

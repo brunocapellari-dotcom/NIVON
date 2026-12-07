@@ -31,3 +31,7 @@ A data do evento é plausível (conferência amostral: greve 2018, Lei 13.703, t
 **Teste proposto — não executado:** Pink Sheet fertilizantes/Brent, PTAX, ANP diesel MT e Comex Stat importações NCM (FOB/kg, não CIF). Antes jan–fev/2022 (fevereiro parcial), depois mar–mai. Sinal: preço internacional e pressão de custo ↑; volume importado indeterminado.
 
 Fixar janela antes da análise; usar vintages disponíveis e controle sazonal/confundidores. Ausência de série: A VERIFICAR. Sinal é hipótese, sem magnitude ou causalidade demonstrada.
+
+## Homologação da pesquisa complementar (Claude, 07/12/2026)
+
+Hipótese aceita como direção a testar, não como efeito. As séries citadas já existem no NIVON ou estão homologadas; janela fixada antes da análise.

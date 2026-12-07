@@ -3,6 +3,10 @@
 Valores mensais (kg e US$ FOB) são OBSERVADO. A média diária embarcada (t/dia útil)
 é derivada com dias úteis = segunda a sexta do mês (feriados não descontados) e fica
 INFERIDO. O ritmo semanal da Secex não está na API; fica para outra fonte.
+
+Exportação por município de MT (endpoint /cities, SH4): o filtro de UF usa o código próprio do
+Comex Stat (MT = 52, não o 51 do IBGE; conferido em /cities/filters/state em 07/12/2026). Município
+é o domicílio fiscal do exportador, não a origem física da produção.
 """
 from __future__ import annotations
 
@@ -17,7 +21,8 @@ NOME = "secex"
 DATASET = "SECEX_COMEXSTAT_EXPORTACAO"
 HOSTS = frozenset({"api-comexstat.mdic.gov.br"})
 SERIES = frozenset({"secex.media_diaria_embarque", "secex.exportacao_t", "secex.exportacao_usd",
-                    "secex.importacao_fert_t", "secex.importacao_fert_cif_usd_t"})
+                    "secex.importacao_fert_t", "secex.importacao_fert_cif_usd_t",
+                    "secex.exportacao_municipio_t", "secex.exportacao_municipio_usd"})
 BASE = "https://api-comexstat.mdic.gov.br"
 PRODUTOS = {
     "12019000": "soja", "10059010": "milho", "23040010": "farelo_soja", "23040090": "farelo_soja",
@@ -26,6 +31,9 @@ PRODUTOS = {
 # Importação de fertilizantes (insumo da safra de MT): volume e preço médio CIF (US$/t = CIF / t).
 FERTILIZANTES = {"31021010": "ureia", "31042090": "kcl", "31054000": "map", "31052000": "npk",
                  "31023000": "nitrato_amonio"}
+# SH4 exportados pelos municípios de MT (endpoint /cities só detalha até SH4)
+SH4_MUNICIPIO = {"1201": "soja", "1005": "milho", "2304": "farelo_soja", "5201": "algodao", "1507": "oleo_soja"}
+UF_COMEX_MT = 52  # código de UF do Comex Stat para Mato Grosso (≠ IBGE 51)
 MESES_HISTORICO = 13
 PAUSA_S = 3  # API pública do Comex Stat limita a taxa de pedidos
 HISTORICO_MIN = date(1997, 1, 1)  # início da série mensal do Comex Stat
@@ -64,6 +72,13 @@ def pedidos(agora: datetime, env=None) -> list[Pedido]:
         out.append(Pedido(f"importacao_fert_{ano}", f"{BASE}/general?language=pt", ("application/json",),
                           metodo="POST", corpo=json.dumps(corpo).encode(),
                           cabecalhos={"Content-Type": "application/json"}, contexto={"tipo": "importacao_fert"}))
+        mun = {"flow": "export", "monthDetail": True, "period": {"from": de, "to": ate},
+               "filters": [{"filter": "state", "values": [UF_COMEX_MT]},
+                           {"filter": "heading", "values": sorted(SH4_MUNICIPIO)}],
+               "details": ["city", "heading"], "metrics": ["metricFOB", "metricKG"]}
+        out.append(Pedido(f"municipio_mt_{ano}", f"{BASE}/cities?language=pt", ("application/json",),
+                          metodo="POST", corpo=json.dumps(mun).encode(),
+                          cabecalhos={"Content-Type": "application/json"}, contexto={"tipo": "municipio_mt"}))
     return out
 
 
@@ -82,6 +97,8 @@ def normalizar(pedido: Pedido, raw: bytes, agora: datetime) -> list[dict]:
                     publicacao=u["updated"], extra={"data_coleta": agora.isoformat()})]
     if pedido.contexto["tipo"] == "importacao_fert":
         return _importacao(d["data"]["list"], agora)
+    if pedido.contexto["tipo"] == "municipio_mt":
+        return _municipios(d["data"]["list"], agora)
     soma: dict[tuple[str, int, int], list[Decimal]] = {}
     for item in d["data"]["list"]:
         produto = PRODUTOS.get(str(item["coNcm"]))
@@ -132,6 +149,33 @@ def _importacao(lista: list[dict], agora: datetime) -> list[dict]:
         regs.append(obs(fonte="secex", serie="secex.importacao_fert_cif_usd_t", entidade=produto, referencia=ref,
                         valor=preco, unidade="US$/t CIF", natureza="INFERIDO",
                         extra={**extra, "metodo": "CIF do mês / toneladas do mês"}))
+    return regs
+
+
+def _municipios(lista: list[dict], agora: datetime) -> list[dict]:
+    regs, vistos = [], set()
+    for item in lista:
+        produto = SH4_MUNICIPIO.get(str(item.get("headingCode")))
+        nome = str(item.get("noMunMinsgUf", "")).strip()
+        if produto is None:
+            raise ErroFonte(f"SH4 fora da lista: {item.get('headingCode')}")
+        if not nome.endswith(" - MT"):
+            raise ErroFonte(f"município fora de MT no filtro de MT: {nome!r}")
+        ano, mes = int(item["year"]), int(item["monthNumber"])
+        ref = f"{ano:04d}-{mes:02d}-01"
+        municipio = nome[:-5]
+        chave = (municipio, produto, ref)
+        if chave in vistos:
+            raise ErroFonte(f"município repetido no Comex Stat: {chave}")
+        vistos.add(chave)
+        kg = decimal(item.get("metricKG"))
+        extra = {"competencia": ref[:7], "data_coleta": agora.isoformat(), "sh4": str(item["headingCode"]),
+                 "municipio": municipio, "uf": "MT",
+                 "nota": "município do domicílio fiscal do exportador, não da produção"}
+        regs.append(obs(fonte="secex", serie="secex.exportacao_municipio_t", entidade=f"{municipio}|{produto}",
+                        referencia=ref, valor=kg / 1000 if kg is not None else None, unidade="t", extra=extra))
+        regs.append(obs(fonte="secex", serie="secex.exportacao_municipio_usd", entidade=f"{municipio}|{produto}",
+                        referencia=ref, valor=decimal(item.get("metricFOB")), unidade="US$ FOB", extra=extra))
     return regs
 
 

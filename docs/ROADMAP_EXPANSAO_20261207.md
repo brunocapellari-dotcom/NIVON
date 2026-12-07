@@ -323,3 +323,22 @@ Indicadores (5) e IVO (19 eventos, 30 perguntas): metodologias aprovadas para im
 
 Ordem P0: (1) cadastro mestre com IBGE Localidades; (2) SIDRA 6588, 255 e 259; (3) ANP produção, vendas e cadastro de plantas; (4) conta inversa do milho para etanol com faixa de cenários.
 
+
+### 7.11 Homologação da pesquisa complementar (PR #355, 07/12/2026)
+
+Endereços testados a partir do ambiente de coleta. Substitui o que a 7.10 dizia sobre ANP (08/2023), Comex municipal, Comtrade e FAOSTAT.
+
+| Prioridade | Fonte | Situação |
+|---|---|---|
+| P0 | ANP produtores de etanol e biodiesel (matéria-prima por UF com milho × cana, produção, capacidade por planta) | **IMPLEMENTADA** (`anp_biocombustiveis`), dados até 10/2026 |
+| P0 | Comex Stat por município de MT (MT = 52 no Comex) | **IMPLEMENTADA** (`secex`, pedido `municipio_mt`) |
+| P0 | IBGE SIDRA 6588 (LSPA), 255 (estoques municipais), 259 (capacidade de armazenagem) | **IMPLEMENTADA** (`ibge_sidra`) |
+| P0 | IBGE Localidades (chave do cadastro mestre) | aprovada; a tabela do cadastro mestre é a próxima etapa |
+| P1 | MAPA etanol de milho quinzenal por UF; Conab série da indústria | aprovadas como checagem cruzada, sem coletor |
+| P2 | FAOSTAT bulk (sem login), UN Comtrade (China até 12/2024) | aprovadas tecnicamente; sem uso atual |
+| RESERVA | CNPJ/RFB (sem URL oficial), ABIOVE, UNEM, UNICA (sem licença), ABARES (403), DNIT PNCT, PRF (Drive), INLABS (login) | dependem de terceiros ou do Bruno; DNIT, PRF e INLABS sem necessidade atual |
+| REJEITADAS | AgroStat (login, coberto pelo Comex Stat), espelho não oficial do CNPJ, SICARM | — |
+
+Indicadores: critérios de validação do ChatGPT aceitos com ajustes (Diebold-Mariano com HAC para horizontes sobrepostos; limiares congelados antes do teste). Bloqueios de dado: histórico HidroWeb das 4 estações para o River Risk e snapshots de line-up para o Port Pressure. **Nenhum indicador homologado.**
+
+IVO: 17 eventos com hipótese direcional aceita para teste; plano safra 2025 fora do escopo (crédito rural); embargo de carne fora (pecuária). Risco de vazamento nas vintages da Conab sem data de divulgação. **IVO não homologado.**

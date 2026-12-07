@@ -51,6 +51,8 @@ H porto_paranagua
 H conab_dados
 H conab_logistico
 H porto_santos
+H anp_biocombustiveis
+H ibge_sidra
 
 etapa "5/7 Histórico dos portos (só o que ainda falta)"
 if [[ "${1:-}" == "--sem-historico" ]]; then

@@ -31,3 +31,7 @@ A data do evento é plausível (conferência amostral: greve 2018, Lei 13.703, t
 **Teste proposto — não executado:** ANA 15400000 e 16030000, ANTAQ fluxo concluído, boletins de restrição. Antes 01/06–29/07/2024; depois 30/07–30/11. Sinal: cota ↓, risco ↑, fluxo ↓ condicionado a restrição e demanda.
 
 Fixar janela antes da análise; usar vintages disponíveis e controle sazonal/confundidores. Ausência de série: A VERIFICAR. Sinal é hipótese, sem magnitude ou causalidade demonstrada.
+
+## Homologação da pesquisa complementar (Claude, 07/12/2026)
+
+Hipótese aceita. Mesma dependência do histórico HidroWeb.

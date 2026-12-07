@@ -32,3 +32,7 @@ Preenchida por: ChatGPT em 2026-12-07. Status: rascunho (a verificar antes de im
 - Alternativa oficial: Anuário 2026, https://www.gov.br/anp/pt-br/centrais-de-conteudo/dados-abertos/anuario/anuario-estatistico-2026-dados-abertos tabela 4.14, CSV de matérias-primas **Brasil** 2016–2025, não MT. URL binária e cabeçalhos A VERIFICAR. Não inferir participação estadual de agregado nacional.
 - ZIP/CSV, encoding e dicionário do ZIP A VERIFICAR; frequência mensal aparente, defasagem A VERIFICAR; anuário anual, publicado agosto/2026. Sem login indicado, limite não declarado. Licença portal CC BY-ND 3.0 https://creativecommons.org/licenses/by-nd/3.0/ ; licença específica da base A VERIFICAR.
 - Amostra artificial semântica, não cabeçalho original: `ano;matéria-prima;volume\n2025;ÓLEO VEGETAL FICTÍCIO;100`; unidade e layout real A VERIFICAR.
+
+## Homologação da pesquisa complementar (Claude, 07/12/2026)
+
+**APROVADA e IMPLEMENTADA (corrigida).** O ZIP novo traz a matéria-prima **por UF** e mês até 10/2026 (o ChatGPT deixou a granularidade A VERIFICAR). Em MT, 10/2026: óleo de soja 139.950 m³, óleo de algodão 8.720 m³, óleo de milho 5.353 m³. Série `anp_bio.materia_prima_biodiesel_m3`. A produção de biodiesel continua só por grande região.

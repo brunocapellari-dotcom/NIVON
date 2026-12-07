@@ -25,3 +25,7 @@ Preenchida por: ChatGPT em 2026-12-07. Status: rascunho (a verificar antes de im
 
 **PARCIALMENTE — 07/12/2026.** Reuso pago NÃO DECLARADO para o portal como um todo. https://unicadata.com.br/quem-somos.php exibe "Todos os direitos reservados - Observatório da Cana". https://observatoriodacana.com.br/ redireciona a https://unicadata.com.br/ , com relatórios de safra e painéis. Há relatórios específicos com cláusula de reprodução mediante citação, mas isso não é licença geral de toda a base ou de conteúdo de parceiros; exigir verificação individual do documento original e autorização para produto pago. Não usar conteúdo de terceiros como licença geral.
 - GET página HTML, sem corpo; formato e URL do arquivo estruturado A VERIFICAR, download/login/rate limit A VERIFICAR; frequência quinzenal de acompanhamento Centro-Sul, latência e última competência A VERIFICAR. Dados declarados, não desagregar Centro-Sul para MT. Layout físico A VERIFICAR; amostra semântica artificial: `safra;quinzena;produção de etanol\n2026/27;1;100` (unidade A VERIFICAR).
+
+## Homologação da pesquisa complementar (Claude, 07/12/2026)
+
+**RESERVA.** Todos os direitos reservados e cobertura do Centro-Sul, não de MT. Sem coletor.

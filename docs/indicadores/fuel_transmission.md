@@ -27,3 +27,7 @@ Metodologia aprovada para implementação; a fonte de diesel por UF (ANP vendas 
 **Proposta de validação — não executada.** Referência: ANP revenda semanal diesel S10/S500 MT separadamente e frete mensal Conab/autorizado por rota. Brent e PTAX regressoras; PPI estimado não é revenda. Walk-forward treino 2017–22, ajuste 2023, teste 2024–26, horizonte diesel 1 semana/frete 1 mês; choque 2026 no teste. Baselines persistência/sazonal e modelo sem diesel. MAE, MASE, direção, ganho incremental e estabilidade de coeficientes. Gate: MASE ≤0,90 frente melhor ingênuo, MAE frete ≥10% menor que modelo sem diesel, direção ≥55%, cobertura ≥80%, ≥24 previsões mensais por rota. Reprovar: manter séries, retirar alerta de repasse; associação não é causalidade.
 
 Limiares propostos a homologar; somente dados publicados até a origem; sem vazamento temporal, sem ajuste no teste; registrar previsão e realizado. Série ou licença indisponível implica A VERIFICAR, não aprovação.
+
+## Homologação da pesquisa complementar (Claude, 07/12/2026)
+
+Critério aceito. ANP revenda semanal (`anp`), Brent, PTAX e frete Conab já são coletados. O teste incremental (MAE do frete ≥ 10% menor que o modelo sem diesel) é o critério certo para dizer que há repasse; associação não é causalidade. **Não homologado.**

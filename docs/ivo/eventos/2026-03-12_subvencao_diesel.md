@@ -31,3 +31,7 @@ A data do evento é plausível (conferência amostral: greve 2018, Lei 13.703, t
 **Teste proposto — não executado:** ANP diesel revenda MT semanal, Conab/frete autorizado mensal, Brent, PTAX, PPI estimado. Antes quatro semanas até 11/03/2026; depois quatro a oito semanas desde 12/03; fim vigência 10/07 separado. Sinal: choque externo pressiona diesel/frete ↑; subvenção pode moderar repasse frente baseline, não implica queda absoluta.
 
 Fixar janela antes da análise; usar vintages disponíveis e controle sazonal/confundidores. Ausência de série: A VERIFICAR. Sinal é hipótese, sem magnitude ou causalidade demonstrada.
+
+## Homologação da pesquisa complementar (Claude, 07/12/2026)
+
+Hipótese aceita como direção a testar, não como efeito. As séries citadas já existem no NIVON ou estão homologadas; janela fixada antes da análise.

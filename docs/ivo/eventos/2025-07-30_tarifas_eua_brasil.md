@@ -31,3 +31,7 @@ A data do evento é plausível (conferência amostral: greve 2018, Lei 13.703, t
 **Teste proposto — não executado:** Comex Stat exportação de produtos vegetais por NCM/destino, exposição pela vigência e exclusões de cada código, sem pecuária. Antes jan–jun/2025; depois ago–nov apenas sob vigência. Sinal: volume/participação EUA ↓ em produtos expostos, redirecionamento possível; não universal para grãos/MT.
 
 Fixar janela antes da análise; usar vintages disponíveis e controle sazonal/confundidores. Ausência de série: A VERIFICAR. Sinal é hipótese, sem magnitude ou causalidade demonstrada.
+
+## Homologação da pesquisa complementar (Claude, 07/12/2026)
+
+Hipótese aceita como direção a testar, não como efeito. As séries citadas já existem no NIVON ou estão homologadas; janela fixada antes da análise.

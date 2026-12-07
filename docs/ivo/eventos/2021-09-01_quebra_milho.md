@@ -31,3 +31,7 @@ A data do evento é plausível (conferência amostral: greve 2018, Lei 13.703, t
 **Teste proposto — não executado:** Vintages Conab milho MT, Comex Stat exportação e IMEA preço restrito. Antes divulgações jun–ago/2021, depois setembro e exportações out–dez. Sinal: revisão produção ↓ se quebra estadual confirmada; pressão preço ↑ e exportação ↓ condicionais. Data do relatório não é início do choque.
 
 Fixar janela antes da análise; usar vintages disponíveis e controle sazonal/confundidores. Ausência de série: A VERIFICAR. Sinal é hipótese, sem magnitude ou causalidade demonstrada.
+
+## Homologação da pesquisa complementar (Claude, 07/12/2026)
+
+Hipótese aceita. **Risco de vazamento:** o arquivo da Conab não traz a data de cada levantamento, então é preciso o calendário oficial de divulgação antes do teste. Séries disponíveis: `conab.levantamento_uf`, `secex.exportacao_t`, `ibge.lspa` (vintage mensal, sem vazamento).

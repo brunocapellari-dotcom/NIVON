@@ -25,3 +25,7 @@ Preenchida por: ChatGPT em 2026-12-07. Status: rascunho (a verificar antes de im
 
 **PARCIALMENTE — 07/12/2026.** Reuso pago NÃO DECLARADO. Página https://abiove.org.br/estatisticas-cadeia-da-soja-mensal/ consultada; apresenta formulário de login e iframe Power BI, não licença nem download direto documentado. Página institucional https://abiove.org.br/ informa: "A Abiove atualiza mensalmente dados, informações e estatísticas" (trecho factual, não licença). Não foi localizado termo de redistribuição comercial específico; não inferir autorização nem proibição absoluta. Obter autorização escrita via https://abiove.org.br/contato/ (verificar rota no menu). Até então, interno/restrito; sem acesso legítimo automatizado confirmado ao painel; não capturar XHR.
 - GET página HTML, sem corpo; arquivo XLS/CSV, encoding, limite e login do download A VERIFICAR. Frequência mensal declarada; defasagem e última competência A VERIFICAR. A amostra de esquema físico não está disponível; projeção semântica artificial apenas: `mês;processamento de soja\n2026-01;100` (unidade A VERIFICAR).
+
+## Homologação da pesquisa complementar (Claude, 07/12/2026)
+
+**RESERVA.** A conclusão do ChatGPT está confirmada: o painel é Power BI com login, sem licença de redistribuição. Sem coleta até autorização escrita da ABIOVE (decisão do Bruno). O esmagamento de MT pode ser aproximado pela matéria-prima do biodiesel e pelas exportações municipais, com rótulo ESTIMADO.

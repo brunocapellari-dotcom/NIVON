@@ -31,3 +31,7 @@ A data do evento é plausível (conferência amostral: greve 2018, Lei 13.703, t
 **Teste proposto — não executado:** UN Comtrade importação chinesa HS1201 por origem (pendente), Comex Stat exportação brasileira à China, prêmio autorizado. Antes jan–jun/2018, depois jul–dez/2018 e outubro–março sazonal comparável. Sinal: participação EUA ↓, Brasil ↑; importação total indeterminada.
 
 Fixar janela antes da análise; usar vintages disponíveis e controle sazonal/confundidores. Ausência de série: A VERIFICAR. Sinal é hipótese, sem magnitude ou causalidade demonstrada.
+
+## Homologação da pesquisa complementar (Claude, 07/12/2026)
+
+Hipótese aceita. O UN Comtrade da China tem dados mensais até 12/2024, o que cobre 2018 (ficha un_comtrade). `secex.exportacao_t` está disponível.

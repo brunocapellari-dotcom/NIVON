@@ -31,3 +31,7 @@ A data do evento é plausível (conferência amostral: greve 2018, Lei 13.703, t
 **Teste proposto — não executado:** ANA 17730000 Itaituba e 17900000 Santarém, ANTAQ volume concluído e frete alternativo autorizado. Antes 26/08–24/09/2024; depois 25/09–30/11. Sinal: cota ↓, risco ↑; fluxo ↓ e frete alternativo ↑ condicionais a restrição e demanda.
 
 Fixar janela antes da análise; usar vintages disponíveis e controle sazonal/confundidores. Ausência de série: A VERIFICAR. Sinal é hipótese, sem magnitude ou causalidade demonstrada.
+
+## Homologação da pesquisa complementar (Claude, 07/12/2026)
+
+Hipótese aceita. Mesma dependência do histórico HidroWeb.

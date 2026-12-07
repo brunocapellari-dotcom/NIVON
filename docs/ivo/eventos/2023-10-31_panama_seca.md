@@ -31,3 +31,7 @@ A data do evento é plausível (conferência amostral: greve 2018, Lei 13.703, t
 **Teste proposto — não executado:** PortWatch trânsito canal se cobertura verificada (estimado); USDA AgTransport frete de rota exposta se disponível e UN Comtrade importações China por origem após homologação. Antes jul–set/2023; depois nov/2023–jan/2024 (Q4/Q1 separadamente). Sinal: trânsito ↓, frete exposto ↑; não pressupor rota Brasil–China.
 
 Fixar janela antes da análise; usar vintages disponíveis e controle sazonal/confundidores. Ausência de série: A VERIFICAR. Sinal é hipótese, sem magnitude ou causalidade demonstrada.
+
+## Homologação da pesquisa complementar (Claude, 07/12/2026)
+
+Hipótese aceita, com cobertura incerta: PortWatch (estimado) e AgTransport ainda não estão no job. Associação, não causalidade.

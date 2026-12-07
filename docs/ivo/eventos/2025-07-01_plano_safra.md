@@ -31,3 +31,7 @@ A data do evento é plausível (conferência amostral: greve 2018, Lei 13.703, t
 **Teste proposto — não executado:** Crédito rural fora do escopo: não pesquisar nem validar montantes/contratações/desembolsos. Apenas teste indireto exploratório Comex Stat importações de fertilizantes NCM em toneladas. Antes abr–jun/2025; depois ago–out, julho transição. Sinal condicional: demanda insumos ↑ poderia elevar importações; direção atribuível ao evento indeterminada. Sem sinal independente, manter apenas contexto, nenhum módulo de crédito.
 
 Fixar janela antes da análise; usar vintages disponíveis e controle sazonal/confundidores. Ausência de série: A VERIFICAR. Sinal é hipótese, sem magnitude ou causalidade demonstrada.
+
+## Homologação da pesquisa complementar (Claude, 07/12/2026)
+
+**FORA DO ESCOPO** (crédito rural removido). Fica só como contexto; não entra na avaliação do IVO.

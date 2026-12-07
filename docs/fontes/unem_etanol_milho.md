@@ -28,3 +28,7 @@ Preenchida por: ChatGPT em 2026-12-07. Status: rascunho (a verificar antes de im
 
 **PARCIALMENTE — 07/12/2026.** Reuso pago NÃO DECLARADO. https://etanoldemilho.com.br/dados-setoriais/ apresenta "Biorrefinarias no Brasil" e "Produção Brasileira"; não localizamos licença de redistribuição nem termo específico. Esses trechos descrevem escopo, não autorização. Solicitar autorização escrita à associação via seu portal https://etanoldemilho.com.br/ ; uso externo bloqueado até decisão. Mapa e dados declarados setoriais, não série mensal observada de MT; consultar também MAPA/Conab conforme ficha anp_biocombustiveis_producao.
 - GET HTML sem corpo, acesso público à página; arquivo estruturado, encoding, periodicidade, latência, última competência, limite e eventual cadastro A VERIFICAR. Amostra artificial semântica (não layout físico): `UF;status da unidade\nMT;EM OPERAÇÃO`. Não propor coleta de mídia sem licença.
+
+## Homologação da pesquisa complementar (Claude, 07/12/2026)
+
+**RESERVA.** Não há licença de reuso. Também perdeu necessidade: a ANP já separa o milho por UF (ficha anp_biocombustiveis_producao), então a UNEM fica só como contexto, sem coletor.

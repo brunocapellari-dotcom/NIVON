@@ -27,3 +27,7 @@ Metodologia aprovada para implementação: bushel = 27,2155422 kg; sc60 = R$/t �
 **Proposta de validação — não executada.** Referência independente: preço físico soja Sorriso/MT (IMEA, restrito) e Paranaguá (CEPEA, restrito); paridade IMEA somente se independente. Padronizar contrato CBOT, PTAX, R$/sc, qualidade e horário. Não validar contra prêmio implícito obtido do alvo. Walk-forward treino 2020–22, ajuste 2023, teste 2024–26, origem diária, horizonte 5 pregões; vintage real. Baselines persistência e sazonal. MAE R$/sc, MASE, direção não nula. Gate: MASE ≤0,90 frente melhor baseline, direção ≥55%, cobertura ≥80%, ≥100 previsões. Reprovar: manter componentes observados, retirar previsão. Testar identidade contábil separadamente.
 
 Limiares propostos a homologar; somente dados publicados até a origem; sem vazamento temporal, sem ajuste no teste; registrar previsão e realizado. Série ou licença indisponível implica A VERIFICAR, não aprovação.
+
+## Homologação da pesquisa complementar (Claude, 07/12/2026)
+
+Critério aceito com ajustes. (1) Com origem diária e horizonte de 5 pregões, os erros se sobrepõem: comparar com a baseline pelo teste de Diebold-Mariano com variância HAC, não só pela razão de MASE. (2) A referência IMEA/CEPEA é `uso_interno_ia`: serve para validação interna, não para publicar o erro. (3) Os limiares (MASE ≤ 0,90; direção ≥ 55%) ficam congelados antes de abrir o período de teste 2024–26. **Não homologado.**
