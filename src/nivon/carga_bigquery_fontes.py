@@ -21,6 +21,8 @@ MAX_ROWS=150000
 # BigQuery cobra no mínimo 10 MB por tabela referenciada: MERGE (destino + stage) = 20 MB mínimos.
 # 50 MB dá folga sem sair do gratuito (~18 fontes x 5 janelas/dia x 20 MB ~ 54 GB/mês de 1 TB).
 LIMITE_MERGE_BYTES=50_000_000
+MIB=1_048_576
+MINIMO_FATURADO=20*MIB  # BigQuery cobra no mínimo 10 MB por tabela lida (destino + staging)
 
 class ErroCargaBigQuery(ValueError):
     pass
@@ -37,6 +39,7 @@ def planejar_carga(*,arquivo,project_id,dataset_id,max_bytes_billed=LIMITE_MERGE
         raise ErroCargaBigQuery("arquivo ausente, symlink ou acima do limite")
     n=0
     seen=set()
+    anos=set()
     menor_referencia=None
     maior_referencia=None
     with path.open(encoding="utf-8") as f:
@@ -62,6 +65,7 @@ def planejar_carga(*,arquivo,project_id,dataset_id,max_bytes_billed=LIMITE_MERGE
                 if not isinstance(obj["referencia"],str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}",obj["referencia"]):
                     raise ValueError("data_referencia requer YYYY-MM-DD")
                 ref=date.fromisoformat(obj["referencia"])
+                anos.add(ref.year)
                 if menor_referencia is None or ref<menor_referencia:
                     menor_referencia=ref
                 if maior_referencia is None or ref>maior_referencia:
@@ -81,6 +85,7 @@ def planejar_carga(*,arquivo,project_id,dataset_id,max_bytes_billed=LIMITE_MERGE
          "projeto":project_id,"dataset":dataset_id,"linhas":n,
          "referencia_inicio":menor_referencia.isoformat() if menor_referencia else None,
          "referencia_fim":maior_referencia.isoformat() if maior_referencia else None,
+         "anos_referencia":sorted(anos),
          "arquivo":str(path),"sha256":sha256(path.read_bytes()).hexdigest(),
          "max_bytes_billed":max_bytes_billed,
          "executado":False,"credencial_requerida":"GOOGLE_APPLICATION_CREDENTIALS ou Workload Identity"}
@@ -126,36 +131,47 @@ def executar_carga(*,arquivo,project_id,dataset_id,executar=False,
             "CAST(S.publicacao AS TIMESTAMP)",
             "CAST(S.coletado_em AS TIMESTAMP)",
         ])
-        # Particionamento no lado TARGET impede scan de anos fora do lote.
-        # Igualdade da referência protege também contra chave reaproveitada com data diversa.
+        # Um MERGE por ano de referência: o filtro de partição do destino limita o scan ao ano
+        # (carga histórica 2006-2026 numa consulta só lia a tabela inteira e estourava o teto).
+        # O staging entra filtrado pela mesma janela; sem isso, linhas de outros anos seriam
+        # "não encontradas" e inseridas em duplicidade. MERGE só insere o que falta: repetir
+        # após falha no meio é seguro.
         on=" AND ".join(f"T.{k}=S.{k}" for k in ("dataset_id","identidade","fingerprint"))
         on+=(" AND T.data_referencia = CAST(S.referencia AS DATE)"
              " AND T.data_referencia BETWEEN @ref_inicio AND @ref_fim")
-        sql=(f"MERGE `{target}` T USING `{staging}` S ON {on} "
-             f"WHEN NOT MATCHED THEN INSERT ({colunas}) VALUES ("+
+        sql=(f"MERGE `{target}` T USING (SELECT * FROM `{staging}`"
+             " WHERE CAST(referencia AS DATE) BETWEEN @ref_inicio AND @ref_fim) S"
+             f" ON {on} WHEN NOT MATCHED THEN INSERT ({colunas}) VALUES ("+
              ", ".join(valores)+")")
-        parametros=[
-            bigquery.ScalarQueryParameter("ref_inicio","DATE",date.fromisoformat(p["referencia_inicio"])),
-            bigquery.ScalarQueryParameter("ref_fim","DATE",date.fromisoformat(p["referencia_fim"])),
-        ]
-        # Dry-run BigQuery não modifica dados e deve estimar o custo antes do MERGE.
-        estimativa=bigquery.QueryJobConfig(
-            dry_run=True,use_query_cache=False,
-            query_parameters=parametros)
-        ensaio=cli.query(sql,job_config=estimativa)
-        bytes_estimados=getattr(ensaio,"total_bytes_processed",None)
-        if type(bytes_estimados) is not int or bytes_estimados<0:
-            raise ErroCargaBigQuery("dry-run sem estimativa de bytes; MERGE bloqueado")
-        if bytes_estimados>p["max_bytes_billed"]:
-            raise ErroCargaBigQuery(
-                f"MERGE bloqueado por custo: {bytes_estimados} bytes estimados")
-        cfg=bigquery.QueryJobConfig(
-            maximum_bytes_billed=p["max_bytes_billed"],
-            query_parameters=parametros)
-        cli.query(sql,job_config=cfg).result(timeout=150)
+        inicio,fim=date.fromisoformat(p["referencia_inicio"]),date.fromisoformat(p["referencia_fim"])
+        janelas=[(max(inicio,date(a,1,1)),min(fim,date(a,12,31))) for a in p["anos_referencia"]]
+        bytes_estimados=0
+        for de,ate in janelas:
+            parametros=[bigquery.ScalarQueryParameter("ref_inicio","DATE",de),
+                        bigquery.ScalarQueryParameter("ref_fim","DATE",ate)]
+            # Dry-run BigQuery não modifica dados e deve estimar o custo antes do MERGE.
+            estimativa=bigquery.QueryJobConfig(
+                dry_run=True,use_query_cache=False,
+                query_parameters=parametros)
+            ensaio=cli.query(sql,job_config=estimativa)
+            estimado=getattr(ensaio,"total_bytes_processed",None)
+            if type(estimado) is not int or estimado<0:
+                raise ErroCargaBigQuery("dry-run sem estimativa de bytes; MERGE bloqueado")
+            # Cobrança arredonda para MB inteiro por tabela (mín. 10 MB cada): comparar o teto
+            # com o faturável, não com o lido, para bloquear antes em vez de falhar no meio.
+            faturavel=max(-(-estimado//MIB)*MIB+MIB,MINIMO_FATURADO)
+            if faturavel>p["max_bytes_billed"]:
+                raise ErroCargaBigQuery(
+                    f"MERGE bloqueado por custo: {estimado} bytes estimados ({de.year})")
+            cfg=bigquery.QueryJobConfig(
+                maximum_bytes_billed=p["max_bytes_billed"],
+                query_parameters=parametros)
+            cli.query(sql,job_config=cfg).result(timeout=150)
+            bytes_estimados+=estimado
         p.update({"executado":True,"projeto":project_id,"linhas_enviadas":p["linhas"],
                   "bytes_estimados":bytes_estimados,
                   "particoes_referencia":[p["referencia_inicio"],p["referencia_fim"]],
+                  "merges_por_ano":len(janelas),
                   "nuvem":"BIGQUERY","dados_publicados":False})
     finally:
         cli.delete_table(staging,not_found_ok=True)

@@ -125,5 +125,43 @@ class BigQueryMERGETest(unittest.TestCase):
                     self.assertEqual(len(client.queries),1)
                     self.assertTrue(client.queries[0].dry_run)
 
+    def test_carga_de_varios_anos_faz_um_merge_por_ano_com_staging_filtrado(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/"stage.jsonl"
+            base={"dataset_id":"X_HIST","fingerprint":"a"*64,"competencia":None,"publicacao":None,
+                  "coletado_em":"2026-12-07T10:00:00+00:00","unidade":"t","valor":"1",
+                  "campos":{},"snapshot_id":"b"*64,"natureza":"INFORMADO"}
+            refs=("2007-03-01","2007-11-30","2010-05-01","2026-09-01")
+            p.write_text("".join(json.dumps({**base,"identidade":f"s|{r}","referencia":r})+"\n"
+                                 for r in refs),encoding="utf-8")
+            client=FakeClient()
+            with patch.dict(sys.modules,modulos_gcp()):
+                result=executar_carga(arquivo=p,project_id="nivon-data",
+                  dataset_id="agro",executar=True,client=client)
+            self.assertEqual(result["merges_por_ano"],3)  # anos sem linha não geram consulta
+            self.assertEqual(len(client.queries),6)
+            janelas=[{q.name:q.value for q in c.query_parameters} for c in client.queries[1::2]]
+            self.assertEqual([(j["ref_inicio"].isoformat(),j["ref_fim"].isoformat()) for j in janelas],
+                             [("2007-03-01","2007-12-31"),("2010-01-01","2010-12-31"),
+                              ("2026-01-01","2026-09-01")])
+            self.assertIn("WHERE CAST(referencia AS DATE) BETWEEN @ref_inicio AND @ref_fim) S",client.sql)
+            self.assertEqual(result["bytes_estimados"],3*1024)
+            self.assertTrue(client.deleted)
+
+    def test_arredondamento_da_cobranca_bloqueia_antes_do_merge(self):
+        # caso real de 07/12/2026: 49,9 MB lidos viram 48 MiB (50.331.648 bytes) cobrados
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/"stage.jsonl"
+            row={"dataset_id":"X","identidade":"i","fingerprint":"a"*64,"referencia":"2026-10-01",
+                 "competencia":None,"publicacao":None,"coletado_em":"2026-10-23T03:22:18+00:00",
+                 "unidade":None,"valor":"1","campos":{},"snapshot_id":"b"*64,"natureza":"INFORMADO"}
+            p.write_text(json.dumps(row)+"\n",encoding="utf-8")
+            client=FakeClient(bytes_processados=49_900_000)
+            with patch.dict(sys.modules,modulos_gcp()), self.assertRaises(ErroCargaBigQuery):
+                executar_carga(arquivo=p,project_id="nivon-data",
+                               dataset_id="agro",executar=True,client=client)
+            self.assertEqual(len(client.queries),1)
+            self.assertTrue(client.deleted)
+
 if __name__=="__main__":
     unittest.main()
