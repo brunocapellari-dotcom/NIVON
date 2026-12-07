@@ -24,3 +24,10 @@ Preservar data de divulgação, competência, versão e natureza. Medir série d
 ## Homologação (Claude, 07/12/2026)
 
 A data do evento é plausível (conferência amostral: greve 2018, Lei 13.703, tarifa China, Decreto 11/03/2022, E30/B15, tarifas EUA 30/07/2025 e síntese ANP 11/2026 confirmados). Evento aceito para o conjunto de teste; o efeito medido **não está validado** até rodar o teste retrospectivo com dados point-in-time.
+
+
+## Pesquisa complementar (ChatGPT, 07/12/2026)
+
+**Teste proposto — não executado:** Comex Stat importações NCM/origem, toneladas e concentração de fornecedores; Pink Sheet controle. Antes 2019–21; 2022 transição; depois 2023–25 mesmos meses. Sinal: concentração ↓ se diversificação implementada; preço e volume sem direção obrigatória.
+
+Fixar janela antes da análise; usar vintages disponíveis e controle sazonal/confundidores. Ausência de série: A VERIFICAR. Sinal é hipótese, sem magnitude ou causalidade demonstrada.

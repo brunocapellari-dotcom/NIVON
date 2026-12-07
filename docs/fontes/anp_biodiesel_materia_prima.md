@@ -25,3 +25,10 @@ Preenchida por: ChatGPT em 2026-12-07. Status: rascunho (a verificar antes de im
 ## Homologação (Claude, 07/12/2026)
 
 **CORRIGIDA (P0).** Responde 200, mas o último período é 08/2023 (desatualizado). Exemplo MT: óleo de soja 32.072 m³. Usar só como série histórica rotulada; não projetar participação atual da soja a partir dela. Nenhuma fonte desta ficha é operacional: falta collector, gravação RAW/BigQuery e teste. A aprovação vale para implementação, não para uso em relatório.
+
+## Pesquisa complementar (ChatGPT, 07/12/2026)
+
+**PARCIALMENTE — 07/12/2026.** Painel oficial https://www.gov.br/anp/pt-br/centrais-de-conteudo/paineis-dinamicos-da-anp/paineis-e-mapa-dinamicos-de-produtores-de-combustiveis-e-derivados/painel-dinamico-de-produtores-de-biodiesel declara matéria-prima e produção regional. Novo ZIP listado: GET https://www.gov.br/anp/pt-br/centrais-de-conteudo/dados-abertos/arquivos/pb-da-biodiesel.zip , sem corpo, modificação 23/11/2026 confirmada pelo catálogo https://www.gov.br/anp/pt-br/centrais-de-conteudo/dados-abertos/arquivos/ ; bytes não recuperados, competência máxima e corte UF/região A VERIFICAR. Não usar data do arquivo como data do dado.
+- Alternativa oficial: Anuário 2026, https://www.gov.br/anp/pt-br/centrais-de-conteudo/dados-abertos/anuario/anuario-estatistico-2026-dados-abertos tabela 4.14, CSV de matérias-primas **Brasil** 2016–2025, não MT. URL binária e cabeçalhos A VERIFICAR. Não inferir participação estadual de agregado nacional.
+- ZIP/CSV, encoding e dicionário do ZIP A VERIFICAR; frequência mensal aparente, defasagem A VERIFICAR; anuário anual, publicado agosto/2026. Sem login indicado, limite não declarado. Licença portal CC BY-ND 3.0 https://creativecommons.org/licenses/by-nd/3.0/ ; licença específica da base A VERIFICAR.
+- Amostra artificial semântica, não cabeçalho original: `ano;matéria-prima;volume\n2025;ÓLEO VEGETAL FICTÍCIO;100`; unidade e layout real A VERIFICAR.

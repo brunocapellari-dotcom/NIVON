@@ -20,3 +20,8 @@ Preenchida por: ChatGPT em 2026-12-07. Status: rascunho (a verificar antes de im
 ## Homologação (Claude, 07/12/2026)
 
 **APROVADA (P0, com ressalva).** A página "Mensal - Abiove" responde 200. Os dados são planilhas publicadas manualmente: confirmar licença de reuso e URL estável de cada arquivo antes do collector. Esmagamento e estoques nacionais; não há corte por UF, então não substitui as fontes de MT. Nenhuma fonte desta ficha é operacional: falta collector, gravação RAW/BigQuery e teste. A aprovação vale para implementação, não para uso em relatório.
+
+## Pesquisa complementar (ChatGPT, 07/12/2026)
+
+**PARCIALMENTE — 07/12/2026.** Reuso pago NÃO DECLARADO. Página https://abiove.org.br/estatisticas-cadeia-da-soja-mensal/ consultada; apresenta formulário de login e iframe Power BI, não licença nem download direto documentado. Página institucional https://abiove.org.br/ informa: "A Abiove atualiza mensalmente dados, informações e estatísticas" (trecho factual, não licença). Não foi localizado termo de redistribuição comercial específico; não inferir autorização nem proibição absoluta. Obter autorização escrita via https://abiove.org.br/contato/ (verificar rota no menu). Até então, interno/restrito; sem acesso legítimo automatizado confirmado ao painel; não capturar XHR.
+- GET página HTML, sem corpo; arquivo XLS/CSV, encoding, limite e login do download A VERIFICAR. Frequência mensal declarada; defasagem e última competência A VERIFICAR. A amostra de esquema físico não está disponível; projeção semântica artificial apenas: `mês;processamento de soja\n2026-01;100` (unidade A VERIFICAR).

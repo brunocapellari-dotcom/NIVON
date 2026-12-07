@@ -20,3 +20,10 @@ Proposta, não indicador implantado. Usar data de referência, publicação, col
 ## Homologação (Claude, 07/12/2026)
 
 Metodologia aprovada para implementação (sem pesos inventados; indisponível em vez de zero). **Não homologada** até a validação dos resultados.
+
+
+## Pesquisa complementar (ChatGPT, 07/12/2026)
+
+**Proposta de validação — não executada.** Referência: frete contratado/informado autorizado R$/t por rota; Conab/IMEA como referências independentes quando não forem insumos. Fixar cesta, sentido, produto, pesos e cobertura; oferta ≠ realizado. Walk-forward mensal treino 2019–22, ajuste 2023, teste 2024–26, horizonte t+1. Persistência e sazonal anual. MAE, MASE, direção não nula e cobertura. Gate: MASE ≤0,90 frente melhor baseline, direção ≥55%, cobertura ≥80%, ≥24 meses por rota; cesta exige universo/pesos estáveis. Reprovar: divulgar apenas componentes e cobertura, sem índice representativo nem previsão.
+
+Limiares propostos a homologar; somente dados publicados até a origem; sem vazamento temporal, sem ajuste no teste; registrar previsão e realizado. Série ou licença indisponível implica A VERIFICAR, não aprovação.
