@@ -1,0 +1,22 @@
+# Tarifas adicionais dos EUA sobre produtos do Brasil
+
+- data_inicio: 2025-07-30 (assinatura, vigência posterior)
+- data_fim: A VERIFICAR por código tarifário e atos posteriores
+- tipo: comércio
+- status: semente documental; não validado como rótulo de treinamento
+- pesquisado_em: 2026-12-07
+
+## O que aconteceu e fonte
+[observado] Ordem dos EUA de 30/07 prevê adicional de 40% para produtos abrangidos, com exceções, vigência própria e alterações. https://www.whitehouse.gov/presidential-actions/2025/07/addressing-threats-to-the-us/
+
+## Mercados e regiões afetados ou expostos
+Comércio Brasil–EUA, carnes/café e cadeias afetadas por códigos; MT direta ou indiretamente.
+
+## Efeito observado e interpretação
+[observado] MAPA: exportações do agro brasileiro aos EUA em 2025 US$11,4 bi, -5,6% vs 2024. https://www.gov.br/agricultura/pt-br/assuntos/noticias/2026/agronegocio-brasileiro-fecha-2025-com-recorde-em-exportacoes-de-us-169-bilhoes-e-superavit-de-us-149-07-bilhoes . Agregado anual não identifica causalidade nem efeito de cada NCM. [inferido] potencial redirecionamento de vendas; estimar por produto, mês, destino e exposição.
+
+## Sinais antecedentes e teste retrospectivo
+Anúncios diplomáticos e data efetiva por HTS; controlar preços, volume, exclusões e outros mercados.
+
+## Gate do IVO
+Preservar data de divulgação, competência, versão e natureza. Medir série de interesse antes/depois com janela comparável e controle sazonal; nunca substituir efeito local ausente por efeito nacional/global. Quantidade não confirmada é A VERIFICAR, não zero. Separar fato, valor anunciado/estimado, projeção e hipótese causal. Não usar dado publicado depois do cutoff em backtest. Nenhum resultado causal homologado.

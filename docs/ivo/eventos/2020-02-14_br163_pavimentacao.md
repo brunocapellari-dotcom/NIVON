@@ -1,0 +1,22 @@
+# Conclusão da pavimentação Sinop–Miritituba
+
+- data_inicio: 2020-02-14
+- data_fim: 2020-02-14 (inauguração)
+- tipo: logística
+- status: semente documental; não validado como rótulo de treinamento
+- pesquisado_em: 2026-12-07
+
+## O que aconteceu e fonte
+[observado] Inauguração do trecho final em 14/02/2020; Ministério dos Transportes registra 51 km finais pavimentados. https://www.gov.br/transportes/pt-br/assuntos/noticias/ultimas-noticias/pavimentacao-da-br-163-pa-momento-historico-para-a-infraestrutura-brasileira
+
+## Mercados e regiões afetados ou expostos
+MT–PA; BR-163, Itaituba/Miritituba, Arco Norte; soja e milho.
+
+## Efeito observado e interpretação
+[observado] 51 km concluídos, conectando corredor pavimentado. A fonte relata cerca de dez dias de parada de caminhoneiros no trecho em fevereiro anterior, não média. [inferido] menor risco de interrupção e possível ganho de tempo; efeito médio em frete e tonelagem A VERIFICAR.
+
+## Sinais antecedentes e teste retrospectivo
+Obras em andamento e anúncio de conclusão em 2019; analisar sazonalidade, chuva e alternativas Santos/Paranaguá.
+
+## Gate do IVO
+Preservar data de divulgação, competência, versão e natureza. Medir série de interesse antes/depois com janela comparável e controle sazonal; nunca substituir efeito local ausente por efeito nacional/global. Quantidade não confirmada é A VERIFICAR, não zero. Separar fato, valor anunciado/estimado, projeção e hipótese causal. Não usar dado publicado depois do cutoff em backtest. Nenhum resultado causal homologado.
