@@ -14,7 +14,8 @@ from nivon.nucleo import config
 
 AGORA = datetime(2026, 12, 3, 12, 0, tzinfo=timezone.utc)
 # coletores legados (fora de nivon.fontes) que gravam séries do catálogo
-LEGADOS: dict = {"fretes_informados": "nivon.carga.fretes_informados"}
+LEGADOS: dict = {"fretes_informados": "nivon.carga.fretes_informados",
+                 "historico_informado": "nivon.carga.historico_informado"}
 
 
 def por_id(regs):

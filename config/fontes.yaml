@@ -285,10 +285,11 @@
       "direito_uso": "uso_interno_ia",
       "situacao": "ativa",
       "coletor": [
-        "cepea"
+        "cepea",
+        "historico_informado"
       ],
       "intervalo_h": 24,
-      "backfill_desde": "2015-01-01",
+      "backfill_desde": "2016-01-04",
       "segredos": [],
       "series": {
         "soja_paranagua": {
@@ -306,9 +307,29 @@
         "premio_paranagua": {
           "unidade": "US¢/bu",
           "rotulo": "Prêmio implícito Paranaguá (CEPEA US$ − CBOT)"
+        },
+        "soja_parana": {
+          "unidade": "R$/sc 60 kg",
+          "rotulo": "Soja Paraná (CEPEA)"
+        },
+        "acucar_santos_fob": {
+          "unidade": "R$/sc 50 kg",
+          "rotulo": "Açúcar cristal Santos FOB (CEPEA)"
+        },
+        "trigo_parana": {
+          "unidade": "R$/t",
+          "rotulo": "Trigo Paraná (CEPEA)"
+        },
+        "algodao_pluma": {
+          "unidade": "centavos de R$/lp",
+          "rotulo": "Algodão em pluma 8 dias (CEPEA)"
+        },
+        "dolar": {
+          "unidade": "R$/US$",
+          "rotulo": "Dólar CEPEA"
         }
       },
-      "nota": "CC BY-NC 4.0: nunca no modo externo. Prêmio = INFERIDO: CEPEA Paranaguá em US$/sc convertido para US¢/bu menos CBOT ZS=F do mesmo dia (prêmio implícito do físico no porto, não cotação FOB)."
+      "nota": "CC BY-NC 4.0: nunca no modo externo. Prêmio = INFERIDO: CEPEA Paranaguá em US$/sc convertido para US¢/bu menos CBOT ZS=F do mesmo dia (prêmio implícito do físico no porto, não cotação FOB). Histórico diário desde 04/01/2016 (açúcar Santos desde 2020) pelas planilhas 'consulta' do site, enviadas pelo Bruno em gs://nivon-data-raw-2026/entrada/historico/cepea/*.xls (nivon.carga.historico_informado); mesma identidade do coletor diário. soja_parana, acucar_santos_fob, trigo_parana, algodao_pluma e dolar: só histórico para a IA (fora do boletim)."
     },
     "noticias_agricolas": {
       "nome": "Notícias Agrícolas (destaques da página inicial)",

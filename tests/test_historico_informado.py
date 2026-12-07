@@ -1,0 +1,116 @@
+"""Históricos enviados (entrada/historico/<assunto>/): leitura estrita da planilha CEPEA e carga.
+
+Linhas SINTÉTICAS no layout da exportação "consulta" do site do CEPEA (nenhum preço real versionado)."""
+import tempfile
+import unittest
+from datetime import date, datetime, timedelta, timezone
+
+from nivon.carga import historico_informado as h
+from nivon.fontes.base import ErroFonte
+
+AGORA = datetime(2026, 12, 7, 9, 0, tzinfo=timezone.utc)
+PRE = lambda **k: {"tabela_validada": True, "bucket_existe": True}  # noqa: E731
+
+
+def planilha(titulo="Soja | INDICADOR DA SOJA CEPEA/ESALQ - PARANAGUÁ", dias=30, cab=("Data", "À vista R$", "À vista US$"),
+             valor=lambda n: f"{100 + n},{n % 100:02d}", usd=lambda n: f"{20 + n % 5},50"):
+    linhas = [[titulo, "", ""], ["Nota", "por saca de 60 kg", ""], ["Fonte", "Cepea", ""], list(cab)]
+    d0 = date(2020, 1, 2)
+    for n in range(dias):
+        linhas.append([(d0 + timedelta(days=n)).strftime("%d/%m/%Y"), valor(n), usd(n)][:len(cab)])
+    return linhas
+
+
+class Leitura(unittest.TestCase):
+    def test_soja_paranagua_mesma_identidade_do_coletor_diario(self):
+        regs = h.registros_cepea(planilha(), sha256="x", arquivo="a.xls", agora=AGORA)
+        self.assertEqual(len(regs), 30)
+        r = regs[0]
+        self.assertEqual(r["identidade"], "cepea.soja_paranagua|paranagua|2020-01-02")
+        self.assertEqual((r["valor"], r["unidade"], r["natureza"]), ("100.00", "R$/sc 60 kg", "OBSERVADO"))
+        self.assertEqual(r["campos"]["valor_usd"], "20.50")
+        self.assertEqual(r["campos"]["fonte"], "cepea")
+
+    def test_indicadores_reconhecidos_e_colunas_variantes(self):
+        algodao = planilha("Algodão | Indicador do Algodão em Pluma CEPEA/ESALQ - Prazo de 8 dias",
+                           cab=("Data", "Valor Real", "Valor Dólar", "8 dias R$", "15 dias R$", "30 dias R$"))
+        self.assertEqual(h.registros_cepea(algodao, sha256="x", arquivo="a", agora=AGORA)[0]["campos"]["serie"],
+                         "cepea.algodao_pluma")
+        dolar = planilha("Dólar | Dólar", cab=("Data", "À vista R$"), valor=lambda n: "5,10")
+        r = h.registros_cepea(dolar, sha256="x", arquivo="a", agora=AGORA)[0]
+        self.assertEqual((r["campos"]["serie"], r["campos"]["valor_usd"]), ("cepea.dolar", None))
+        parana = planilha("Soja | INDICADOR DA SOJA CEPEA/ESALQ - PARANÁ")
+        self.assertEqual(h.registros_cepea(parana, sha256="x", arquivo="a", agora=AGORA)[0]["campos"]["serie"],
+                         "cepea.soja_parana")   # Paraná não se confunde com Paranaguá
+
+    def test_celula_vazia_e_pulada_nunca_vira_zero(self):
+        p = planilha()
+        p[10][1] = ""
+        regs = h.registros_cepea(p, sha256="x", arquivo="a", agora=AGORA)
+        self.assertEqual(len(regs), 29)
+
+    def test_formato_errado_aborta(self):
+        ruins = [planilha("Café | INDICADOR DO CAFÉ ARÁBICA"),                    # indicador desconhecido
+                 planilha(cab=("Dia", "À vista R$", "À vista US$")),              # cabeçalho mudou
+                 planilha(dias=5),                                                # curta demais
+                 planilha(valor=lambda n: "9.999,00" if n == 3 else "100,00")]   # fora de faixa
+        repetida = planilha()
+        repetida[6][0] = repetida[5][0]
+        futura = planilha()
+        futura[-1][0] = "31/12/2030"
+        sem_fonte = planilha()
+        sem_fonte[2] = ["Fonte", "Outra", ""]
+        for p in ruins + [repetida, futura, sem_fonte]:
+            with self.assertRaises(ErroFonte):
+                h.registros_cepea(p, sha256="x", arquivo="a", agora=AGORA)
+
+    def test_arquivo_que_nao_e_xls_recusado(self):
+        for raw in (b"<html>tabela</html>", b"PK\x03\x04 xlsx"):
+            with self.assertRaises(ErroFonte):
+                h.linhas_xls(raw)
+
+
+class Carga(unittest.TestCase):
+    def rodar(self, arquivos, carregar):
+        abrir_original = h.LEITORES["cepea"]
+        h.LEITORES["cepea"] = (lambda raw: planilha() if raw == b"ok" else planilha("x | y"),) + abrir_original[1:]
+        try:
+            return h.executar(base="/tmp/x", projeto="p", dataset="d", bucket="b", agora=AGORA,
+                              ler=lambda b: arquivos, carregar=carregar, preflight=PRE)
+        finally:
+            h.LEITORES["cepea"] = abrir_original
+
+    def test_cadeia_real_com_ledger_e_arquivo_ruim_nao_derruba_os_outros(self):
+        from nivon.carga import cadeia_observacoes as c
+        ok = lambda **k: {"executado": True, "manifesto_sha256": "x", "amostras_bigquery_confirmadas": 1}  # noqa: E731
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self.rodar([("entrada/historico/cepea/soja.xls", b"ok"), ("entrada/historico/cepea/ruim.xls", b"ruim")],
+                           lambda **k: c.carregar(**{**k, "base": f"{tmp}/{k['base'].name}"}, raw_upload=ok,
+                                                  stage_upload=ok, bq_load=ok, verificacao=ok))
+        self.assertEqual(r["status"], "PARCIAL")
+        self.assertEqual(r["cargas"][0]["series"], {"cepea.soja_paranagua": 30})
+        self.assertIn("entrada/historico/cepea/ruim.xls", r["falhas"])
+
+    def test_origem_https_e_mime_da_lista_do_ledger(self):
+        vistos = []
+        r = self.rodar([("entrada/historico/cepea/soja.xls", b"ok")], lambda **k: vistos.append(k) or {"ok": 1})
+        self.assertEqual(r["status"], "OK")
+        self.assertEqual((vistos[0]["origem"], vistos[0]["tipo"]),
+                         ("https://storage.googleapis.com/b/entrada/historico/cepea/soja.xls", "application/vnd.ms-excel"))
+
+    def test_sem_arquivo_e_sem_dado_novo(self):
+        self.assertEqual(self.rodar([], None)["status"], "SEM_DADO_NOVO")
+
+    def test_gate_de_escrita_fechado_recusa(self):
+        import os
+        antes = os.environ.pop("NIVON_FONTES_BOLETIM_WRITE_APPROVED", None)
+        try:
+            with self.assertRaises(PermissionError):
+                h.main(["--base", "/tmp/x", "--executar"])
+        finally:
+            if antes is not None:
+                os.environ["NIVON_FONTES_BOLETIM_WRITE_APPROVED"] = antes
+
+
+if __name__ == "__main__":
+    unittest.main()

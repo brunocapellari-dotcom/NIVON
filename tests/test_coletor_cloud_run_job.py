@@ -35,7 +35,7 @@ BOLETIM = ("mercado", "b3", "noticias", "clima", "portos", "secex", "anp", "usda
 
 class Fontes(unittest.TestCase):
     def test_fontes_do_coletor(self):
-        self.assertEqual(set(FONTES), {"ptax", "antt_ferrovia", "conab", "fretes_informados", *BOLETIM})
+        self.assertEqual(set(FONTES), {"ptax", "antt_ferrovia", "conab", "fretes_informados", "historico_informado", *BOLETIM})
 
     def test_legados_substituidos_pelos_adaptadores(self):
         # selic/cepea/imea legados deram lugar aos adaptadores bcb/cepea/imea (séries do catálogo)
@@ -168,7 +168,8 @@ class Main(unittest.TestCase):
                    "antt_ferrovia": AGORA - timedelta(days=8),        # vencida
                    "ana_telemetria": AGORA - timedelta(hours=1),      # não vencida
                    "cepea": AGORA - timedelta(hours=1),               # não vencida
-                   "fretes_informados": AGORA - timedelta(hours=3)}   # não vencida
+                   "fretes_informados": AGORA - timedelta(hours=3),   # não vencida
+                   "historico_informado": AGORA - timedelta(hours=3)}  # não vencida
         ultimas.update({n: AGORA for n in BOLETIM if n not in ultimas})  # acabaram de rodar
         r = Runner()
         self.assertEqual(self.rodar([], runner=r, consultar=lambda p: ultimas), 0)
@@ -210,7 +211,7 @@ class Vencimento(unittest.TestCase):
                           "conab": timedelta(hours=24), "antt_ferrovia": timedelta(days=7),
                           "ana_telemetria": timedelta(hours=6), "bcb": timedelta(hours=6),
                           "conab_boletim": timedelta(hours=24), "antt_boletim": timedelta(days=7),
-                          "argentina": timedelta(hours=24), "brent_eia": timedelta(hours=24), "enso": timedelta(hours=24), "cftc": timedelta(hours=24), "antt_mdfe": timedelta(hours=24), "fretes_informados": timedelta(hours=24), "anec": timedelta(hours=24), "noticias_agricolas": timedelta(hours=1),
+                          "argentina": timedelta(hours=24), "brent_eia": timedelta(hours=24), "enso": timedelta(hours=24), "cftc": timedelta(hours=24), "antt_mdfe": timedelta(hours=24), "fretes_informados": timedelta(hours=24), "historico_informado": timedelta(hours=24), "anec": timedelta(hours=24), "noticias_agricolas": timedelta(hours=1),
                           "mercado": timedelta(hours=5), "b3": timedelta(hours=5), "noticias": timedelta(hours=1),
                           "clima": timedelta(hours=12), "portos": timedelta(hours=12),
                           "secex": timedelta(hours=24), "anp": timedelta(hours=24),
@@ -222,6 +223,12 @@ class Vencimento(unittest.TestCase):
         self.assertEqual(cmd[0][2], "nivon.carga.fretes_informados")
         self.assertEqual(cmd[0][-1], "--executar")
         self.assertEqual(FONTES["fretes_informados"].env, {"NIVON_FONTES_BOLETIM_WRITE_APPROVED": "true"})
+
+    def test_historico_informado_so_le_o_bucket_com_gate(self):
+        cmd = FONTES["historico_informado"].etapas(CTX)
+        self.assertEqual([c[2] for c in cmd], ["nivon.carga.historico_informado"])
+        self.assertEqual(cmd[0][-1], "--executar")
+        self.assertEqual(FONTES["historico_informado"].env, {"NIVON_FONTES_BOLETIM_WRITE_APPROVED": "true"})
 
     def test_fontes_do_boletim_usam_executor_com_gate(self):
         for n in BOLETIM:

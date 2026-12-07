@@ -129,3 +129,8 @@ FONTES["fretes_informados"] = Fonte(
     "fretes_informados", "Fretes informados (PDF MT Históricos no GCS) -> nivon_observacoes",
     lambda c: [_py("nivon.carga.fretes_informados", "--base", c.trabalho / "fretes_informados", "--executar")],
     timedelta(hours=24), env=dict(_GATE_BOLETIM))
+# Históricos enviados pelo Bruno (planilhas em entrada/historico/<assunto>/ no bucket): só GCS -> BigQuery.
+FONTES["historico_informado"] = Fonte(
+    "historico_informado", "Históricos enviados (entrada/historico/ no GCS) -> nivon_observacoes",
+    lambda c: [_py("nivon.carga.historico_informado", "--base", c.trabalho / "historico_informado", "--executar")],
+    timedelta(hours=24), env=dict(_GATE_BOLETIM))
