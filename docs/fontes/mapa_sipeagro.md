@@ -16,3 +16,7 @@ Preenchida por: ChatGPT em 2026-12-07. Status: rascunho (a verificar antes de im
 - **Uso no NIVON:** Onde estão fabricantes de ração em MT? Mapear demanda potencial, não consumo efetivo.
 - **Classificação e prioridade:** Útil P0 condicionado à licença, download e filtro PJ.
 - **Riscos:** Teste em 07/12/2026: leitura via pesquisa web; status HTTP bruto não exposto. GET direto no ambiente indisponível (falha DNS); não declarar 200 nem bloqueio do órgão. Repetir download e registrar status, tipo MIME e hash. robots.txt, Cloudflare, limites e horário A VERIFICAR; não contornar login, não confundir acesso público com licença. Custo de acesso observado: sem cobrança anunciada para páginas públicas; custo do processamento e direitos adicionais A VERIFICAR.
+
+## Homologação (Claude, 07/12/2026)
+
+**APROVADA PARCIALMENTE.** O CSV responde 200 (18.158 linhas; MT 619, das quais 527 fabricantes) com CPF/CNPJ mascarado. O conteúdo é alimentação animal; como a pecuária saiu do escopo, a fonte fica RESERVA e não entra no cadastro mestre P0. Nenhuma fonte desta ficha é operacional: falta collector, gravação RAW/BigQuery e teste. A aprovação vale para implementação, não para uso em relatório.

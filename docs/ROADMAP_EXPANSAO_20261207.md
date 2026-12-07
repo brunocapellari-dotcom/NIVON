@@ -141,16 +141,16 @@ O diferencial deles não é só agregar dados públicos. É dado próprio e aná
 A expansão não passa na frente do sistema atual. Cada etapa é um PR com testes e gate verde.
 
 0. **Concluir o que já existe**: rodada do Cloud Shell até PRONTO, PDFs revisados pelo Bruno, canal de entrega dos PDFs, grade de divulgação, Full Project Final Gate.
-1. **Fundamentos**: cadastro mestre de entidades (municípios IBGE, portos, terminais, armazéns SICARM, usinas ANP), registro de licenças em `docs/licencas/` e a view `frescor_fontes`.
+1. **Fundamentos**: cadastro mestre de entidades (municípios IBGE, portos, terminais, capacidade de armazenagem SIDRA 259, usinas ANP), registro de licenças em `docs/licencas/` e a view `frescor_fontes`.
 2. **Preços e insumos sem chave**: Pink Sheet, diesel EUA pelo FRED, ANP distribuição, `anp_ppi` no job diário, NCM de fertilizantes completos no Comex Stat.
-3. **Demanda interna e armazenagem**: ANP biocombustíveis (produção, matéria-prima, capacidade), SICARM, IBGE estoques e abate, com a conta inversa da seção 3.4.
+3. **Demanda interna e armazenagem**: ANP biocombustíveis (produção, matéria-prima, capacidade), IBGE estoques (SIDRA 255, municipal) e capacidade (SIDRA 259), LSPA (SIDRA 6588), com a conta inversa da seção 3.4.
 4. **Comércio internacional**: UN Comtrade (importações da China por origem), FAO Food Price Index, AgTransport EUA × Brasil.
 5. **IA fase 1** reaproveitando o laboratório das PRs antigas (seção 7.5): linhas de base, backtest e registro de previsões, primeiro alvo rios.
 6. **Clima multimodelo**: ECMWF Open Data, GFS, NASA POWER e CHIRPS só nos polos de MT, com consenso e anomalia.
 7. **Rodovias**: DNIT contagem de tráfego e PRF (ocorrências) nos corredores BR-163, BR-364, BR-158 e BR-070.
 8. **Navios**: PortWatch diário, line-ups do Arco Norte, depois AIS.
 9. **Geopolítica e legislação**: DOU/Camex, Câmara/Senado, Federal Register, GDELT pelo BigQuery, com a biblioteca de eventos.
-10. **Crédito rural** (SICOR) e **pecuária** como módulos próprios.
+10. ~~Crédito rural e pecuária~~: **removidos do escopo** pela diretriz mestra de 07/12/2026. Nada é apagado de forma irreversível; código e tabelas existentes passam por auditoria de dependências antes de qualquer desativação.
 11. Satélite (NDVI, área), dado próprio de informantes, terminal e API.
 
 ## 6. Divisão de trabalho entre agentes (economia de tokens)
@@ -208,16 +208,16 @@ Legenda: **EXISTENTE** já roda ou está no código; **REAPROVEITAR** há códig
 | Frente | Situação | O que existe | Próximo passo |
 |---|---|---|---|
 | 3 Indústria (usinas, esmagadoras) | IMPLEMENTAR P0 | nada além do plano 3.4 | ANP biocombustíveis + IBGE; ABIOVE/UNEM/UNICA só com termos lidos |
-| 4 Armazenagem | IMPLEMENTAR P0 | SICARM citado em `registro_snapshots.py` | SICARM + IBGE Pesquisa de Estoques; capacidade estática ≠ espaço livre |
+| 4 Armazenagem | IMPLEMENTAR P0 | SICARM citado em `registro_snapshots.py` | SIDRA 259 (capacidade por município) + SIDRA 255 (estoques municipais); SICARM rejeitado como coleta direta (SPA sem API); capacidade estática ≠ espaço livre |
 | 5 Rodovias | parcial | MDF-e, RNTRC, pedágio, ANTT | DNIT contagem e PRF; frota ≠ caminhão disponível |
 | 6 Ferrovia e intermodal | EXISTENTE | `antt_ferrovia`, `conciliacao_corredores_ferrovia`, `inteligencia_corredores`, `transporte_multimodal` | unir com portos mensais e MDF-e pelo cadastro mestre |
 | 7 Marítimo | REAPROVEITAR | `maritime/` (AIS, geocercas, fila e previsão), `portwatch_fluxos`, `lineup_portos`, ANTAQ | PortWatch no job; Equasis e Global Fishing Watch RESERVA (termos e foco pesqueiro) |
 | 8 Hidrologia | EXISTENTE + REAPROVEITAR | `ana_telemetria`, `ana_hidrowebservice`, GloFAS em `experimental/hidromet_publico_global.py` | histórico longo e GloFAS como previsão; calado por trecho, não só cota |
 | 9 Clima e satélite | parcial | Open-Meteo, INMET, CPTEC, CEMADEN, NASA POWER no experimental | ECMWF e GFS (200), CHIRPS (caminho novo `products/CHIRPS/`), recorte só de MT |
 | 10 Fertilizantes | parcial | Comex Stat por NCM | Pink Sheet + NCM completos + relação de troca |
-| 11 Crédito rural | IMPLEMENTAR P2 | catálogo cita SICOR | OData SICOR do BCB respondeu 200; contratado ≠ executado |
+| 11 Crédito rural | FORA DO ESCOPO (diretriz 07/12) | catálogo cita SICOR | OData SICOR do BCB respondeu 200; contratado ≠ executado |
 | 12 Cadastro mestre | IMPLEMENTAR P0 | nada | IBGE Localidades (200) como chave; CNPJ e OSM depois |
-| 13 Pecuária | IMPLEMENTAR P2 | CEPEA/IMEA boi | IBGE abate e efetivo; módulo próprio |
+| 13 Pecuária | FORA DO ESCOPO (diretriz 07/12) | CEPEA/IMEA boi | IBGE abate e efetivo; módulo próprio |
 | 14 Internacional | parcial | USDA PSD/ESR/NASS, Argentina, CFTC | Comtrade, FAO, UE (endpoint de oleaginosas a corrigir: o caminho testado deu 404) |
 | 15 Geopolítica e legislação | IMPLEMENTAR P2 | notícias RSS | Câmara (200), Federal Register, DOU/INLABS; GDELT pelo BigQuery (a API direta não respondeu) |
 | 16 Projetos GitHub | ver 7.4 | — | — |
@@ -270,7 +270,7 @@ Ordem, pelos dados que já existem:
 4. **Basis & Parity** (CBOT, câmbio, prêmio, frete).
 5. **Fuel Transmission** (Brent, PPI, distribuição, revenda, frete).
 
-Os demais (Storage, Industrial Demand, Fertilizer, Crop Risk, Export Competitiveness, Geopolitical, Cattle Margin) dependem das etapas 3, 4, 6, 9 e 10 da seção 5.
+Os demais (Storage, Industrial Demand, Fertilizer, Crop Risk, Export Competitiveness, Geopolitical) dependem das etapas 3, 4, 6 e 9 da seção 5. Cattle Margin saiu do escopo com a pecuária.
 
 ### 7.7 Fontes que não estavam na lista
 
@@ -305,3 +305,21 @@ O ChatGPT não escreve no BigQuery, não roda nada no GCP e não instala depend�
 
    O Claude valida contra os dados, e só então isso vira rótulo no BigQuery. Isso é aprendizado supervisionado auditável. Não é retreinar pesos.
 3. **Depois, consulta direta.** Uma ferramenta de consulta somente leitura (padrão MCP, ver agrobr-mcp em 7.4) atrás de autenticação. É exposição HTTP nova, por isso exige revisão de superfície de ataque antes. Nada de chave JSON de service account para o ChatGPT: o projeto proíbe chave JSON, e ela daria acesso amplo demais.
+
+### 7.10 Homologação do pacote integrado do ChatGPT (PR #354, 07/12/2026)
+
+Endpoints testados a partir do ambiente de coleta; cada ficha recebeu a seção "Homologação (Claude, 07/12/2026)". Aprovada significa endpoint e amostra confirmados para implementação. **Nenhuma fonte é operacional** até ter collector, RAW, BigQuery e teste.
+
+| Situação | Fontes |
+|---|---|
+| Aprovadas | ibge_localidades, ibge_lspa (6588), ibge_pesquisa_estoques (255 municipal), anp_biocombustiveis_producao, anp_vendas_combustiveis_municipio (UF × mês), abiove, unem, unica (licença a ler), fao_food_price_index, ue_agridata, inpe_prodes_deter, ibama_embargos (RESTRICTED, só agregado), concessionarias_rodovias (ANTT tráfego), camara_senado_api, federal_register, ofac, gdelt (arquivos de 15 min, não BigQuery), senatran_frota, statcan |
+| Corrigidas | anp_autorizacoes_plantas e anp_biodiesel_materia_prima (última competência 08/2023), _fatores_tecnicos (424,1 → 424,72 L/t; casca ⊂ farelo), prf_dados_abertos (links Drive), dnit_condicao_obras (só referência) |
+| Rejeitadas ou fora do escopo | conab_sicarm (SPA sem API, substituído pela SIDRA 259), ibge_abate_trimestral, seção Ração, mapa_sipeagro (alimentação animal → RESERVA), evento embargo de carne 2021 |
+| Pesquisa complementar (ChatGPT) | receita_cnpj (URL vigente; 404), comexstat_municipio (corpo da consulta `/cities`; CSV com tempo esgotado), un_comtrade (parâmetros válidos), faostat_bulk (401), abares (403), dnit_contagem_trafego (tempo esgotado), mapa_agrostat (tempo esgotado), inlabs_dou (exige login) |
+
+Nova fonte encontrada na auditoria: **SIDRA 259**, capacidade útil de armazéns e silos por município, semestral 2007–2026 (Sorriso 5,54 Mt no 1º sem/2026).
+
+Indicadores (5) e IVO (19 eventos, 30 perguntas): metodologias aprovadas para implementação, **não homologados** até a validação dos resultados com backtest point-in-time.
+
+Ordem P0: (1) cadastro mestre com IBGE Localidades; (2) SIDRA 6588, 255 e 259; (3) ANP produção, vendas e cadastro de plantas; (4) conta inversa do milho para etanol com faixa de cenários.
+

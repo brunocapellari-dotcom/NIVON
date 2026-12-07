@@ -21,3 +21,7 @@ Preenchida por: ChatGPT em 2026-12-07. Status: rascunho (a verificar antes de im
 - **Uso no NIVON:** A atividade de transporte/colheita cresceu em MT? Usar como proxy com controle sazonal e demais setores.
 - **Classificação e prioridade:** Útil P0.
 - **Riscos:** Teste em 07/12/2026: leitura via pesquisa web; status HTTP bruto não exposto. GET direto no ambiente indisponível (falha DNS); não declarar 200 nem bloqueio do órgão. Repetir download e registrar status, tipo MIME e hash. robots.txt, Cloudflare, limites e horário A VERIFICAR; não contornar login, não confundir acesso público com licença. Custo de acesso observado: sem cobrança anunciada para páginas públicas; custo do processamento e direitos adicionais A VERIFICAR.
+
+## Homologação (Claude, 07/12/2026)
+
+**APROVADA (P0).** O arquivo de vendas responde 200 com série mensal por UF de 1990 a 07/2026, incluindo ÓLEO DIESEL. O corte municipal citado na ficha não foi confirmado nesta auditoria; a primeira implementação é UF × mês. Nenhuma fonte desta ficha é operacional: falta collector, gravação RAW/BigQuery e teste. A aprovação vale para implementação, não para uso em relatório.

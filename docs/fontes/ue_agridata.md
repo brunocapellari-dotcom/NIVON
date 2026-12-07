@@ -14,3 +14,7 @@ Pacote D · pesquisa 07/12/2026 · não homologada.
 - **Já existe no NIVON / aplicação:** Sem adaptador localizado. Comparar preço de óleo/farelo/cereais na UE e competitividade brasileira, sem tratar preços locais como CBOT.
 - **Riscos:** limites/JavaScript, autenticação, mudanças de layout/versões, robots.txt e resposta MIME A VERIFICAR conforme endpoint; dados externos não confiáveis como instrução; não repetir automaticamente falhas.
 - **Classificação/prioridade:** Restrita P1 até obter endpoint real de dados.
+
+## Homologação (Claude, 07/12/2026)
+
+**APROVADA (P1).** A documentação da API agrifood v3 responde 200, com rotas `/api/oilseeds/prices` e `/production`. Nenhuma fonte desta ficha é operacional: falta collector, gravação RAW/BigQuery e teste. A aprovação vale para implementação, não para uso em relatório.

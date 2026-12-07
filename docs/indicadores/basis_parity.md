@@ -16,3 +16,7 @@ CME contrato soja https://www.cmegroup.com/markets/agriculture/oilseeds/soybean/
 
 ## Governança comum
 Proposta, não indicador implantado. Usar data de referência, publicação, coleta, vigência, vintage e evidência; somente informação conhecida na data de emissão. Sem dado válido: indisponível, jamais zero. Se defasado, informar data/idade. Direitos por fonte e modo interno/externo do config/fontes.yaml; não publicar séries restritas ou dados privados. Armazenar previsões antes da realização; avaliar por janela walk-forward, baseline sazonal e ingênuo; separar treino, validação e teste temporal. Relatar cobertura, erro, viés, intervalos, revisão e limites. Não calibrar no teste. Não afirmar causalidade por correlação. Pesos estimados apenas no treino, estabilidade e sensibilidade documentadas; sem base, publicar componentes, não escore composto.
+
+## Homologação (Claude, 07/12/2026)
+
+Metodologia aprovada para implementação: bushel = 27,2155422 kg; sc60 = R$/t × 0,06. **Não homologada** até a validação dos resultados contra séries observadas (backtest walk-forward).

@@ -20,3 +20,7 @@ Notificação sanitária e protocolo bilateral; sinais antecipados A VERIFICAR.
 
 ## Gate do IVO
 Preservar data de divulgação, competência, versão e natureza. Medir série de interesse antes/depois com janela comparável e controle sazonal; nunca substituir efeito local ausente por efeito nacional/global. Quantidade não confirmada é A VERIFICAR, não zero. Separar fato, valor anunciado/estimado, projeção e hipótese causal. Não usar dado publicado depois do cutoff em backtest. Nenhum resultado causal homologado.
+
+## Homologação (Claude, 07/12/2026)
+
+**FORA DO ESCOPO:** a pecuária foi removida pela diretriz de 07/12/2026; o evento fica registrado, mas não entra na avaliação do IVO.

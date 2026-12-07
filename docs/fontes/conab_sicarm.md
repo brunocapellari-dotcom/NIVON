@@ -16,3 +16,7 @@ Preenchida por: ChatGPT em 2026-12-07. Status: rascunho (a verificar antes de im
 - **Uso no NIVON:** Onde a capacidade estática é insuficiente diante da safra? Validar com IBGE; capacidade estática não é espaço livre; giro e estoques importam.
 - **Classificação e prioridade:** Restrita P0 — acesso em lote pendente; consulta oficial localizada.
 - **Riscos:** Em 07/12/2026, a ferramenta de pesquisa não expôs HTTP bruto e o ambiente de acesso direto falhou em DNS; não inventar 200/403. Robots.txt, limites de requisição, Cloudflare e eventual login A VERIFICAR no endpoint específico. Não contornar. Dados públicos sem cobrança de consulta anunciada; custo de processamento A VERIFICAR.
+
+## Homologação (Claude, 07/12/2026)
+
+**REJEITADA como coleta direta.** O SICARM é uma aplicação Angular sem API documentada; raspar XHR interno é proibido. **Substituta homologada: SIDRA tabela 259** (capacidade útil de armazéns e silos por município, semestral 2007–2026). Amostra 1º sem/2026: Sorriso 5.544.437 t, Sinop 3.517.888 t, Rondonópolis 1.725.210 t. Nenhuma fonte desta ficha é operacional: falta collector, gravação RAW/BigQuery e teste. A aprovação vale para implementação, não para uso em relatório.

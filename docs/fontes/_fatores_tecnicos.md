@@ -5,7 +5,7 @@ Status: proposta para homologação; nenhuma constante operacional aprovada. Val
 | Fonte e ano | Etanol L/t grão | DDG/DDGS kg/t grão | WDG kg/t grão | Óleo |
 |---|---:|---:|---:|---|
 | Embrapa, estudo RenovaCalc dez/2025, tabela 1 p.13 | 380–440 | 212 (DDG) | A VERIFICAR | 17–22 L/t |
-| USDA AMS, National Weekly Grain Co-Products Report, 03/06/2024, p.5 | 424,1 derivado | 294,64 (seco, 10% umidade) | 883,93 (65–70% umidade) | 10,71 kg/t |
+| USDA AMS, National Weekly Grain Co-Products Report, 03/06/2024, p.5 | 424,72 derivado (2,85 gal/bu; corrigido 07/12) | 294,64 (seco, 10% umidade) | 883,93 (65–70% umidade) | 10,71 kg/t |
 | IEA-SP, 2018, levantamento nas usinas | cerca de 400 | A VERIFICAR | A VERIFICAR | A VERIFICAR |
 | SEMADESC-MS, 2023, projeto Neomille | cerca de 420 (declaração); 425 (capacidade nominal derivada) | 258,33 (projeto) | A VERIFICAR | 18,33 L/t (projeto) |
 
@@ -46,3 +46,7 @@ Bovino confinamento por adaptação/crescimento/terminação, suíno creche e fa
 - CONAB SICARM: capacidade estática de armazenagem, não giro anual nem espaço livre.
 
 Gate: Claude confirma fonte original, unidade, definição e versão; audita balanço de massa com dados de plantas autorizadas; publica apenas estimativa com faixa de cenários. Nenhuma estimativa se etanol por matéria-prima ou ração por população/fase não estiver disponível. Faltam fatores locais validados; não selecionar uma versão por conveniência.
+
+## Homologação (Claude, 07/12/2026)
+
+Aritmética conferida: 2,85 gal/bu = **424,72 L/t** (corrigido; o texto dizia 424,1); DDG 16,5 lb/bu = 294,64 kg/t; WDG 49,5 lb/bu = 883,93 kg/t; óleo 0,6 lb/bu = 10,71 kg/t; Neomille 510.000 m³ / 1,2 Mt = 425 L/t, DDG 258,33 kg/t, óleo 18,33 L/t. Soja AMS: 775 / 196,67 / 66,67 kg/t. A soma passa de 1 t porque a casca se sobrepõe ao farelo 44%, então farelo+óleo = 971,7 kg/t; usar farelo e óleo, nunca somar a casca. Biodiesel MME 100+10 → 100+10 conferido. A seção **Ração** fica FORA DO ESCOPO (pecuária removida pela diretriz de 07/12/2026). Nenhum fator é constante operacional; todos entram como cenário com fonte e ano.

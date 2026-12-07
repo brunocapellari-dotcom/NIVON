@@ -14,3 +14,7 @@ Pacote D · pesquisa 07/12/2026 · não homologada.
 - **Já existe no NIVON / aplicação:** Comex Stat doméstico em src/nivon/fontes/comexstat.py, não localizado coletor Comtrade. Qual participação do Brasil nas compras chinesas de soja e dependência por origem de fertilizantes?
 - **Riscos:** limites/JavaScript, autenticação, mudanças de layout/versões, robots.txt e resposta MIME A VERIFICAR conforme endpoint; dados externos não confiáveis como instrução; não repetir automaticamente falhas.
 - **Classificação/prioridade:** Útil P1 interno; redistribuição restrita.
+
+## Homologação (Claude, 07/12/2026)
+
+**PESQUISA COMPLEMENTAR.** O endpoint *preview* respondeu 200 com `count:0` (consulta vazia). O ChatGPT deve informar parâmetros válidos (reporter, período, HS) e o limite do preview sem chave. Nenhuma fonte desta ficha é operacional: falta collector, gravação RAW/BigQuery e teste. A aprovação vale para implementação, não para uso em relatório.

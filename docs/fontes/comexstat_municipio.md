@@ -14,3 +14,7 @@ Pacote D · pesquisa 07/12/2026 · não homologada.
 - **Já existe no NIVON / aplicação:** src/nivon/fontes/comexstat.py já coleta comércio; extensão municipal no mesmo adaptador e chave sem duplicar. Quais praças fiscais de MT concentram exportações declaradas? Não interpretar como produção, carga ou porto.
 - **Riscos:** limites/JavaScript, autenticação, mudanças de layout/versões, robots.txt e resposta MIME A VERIFICAR conforme endpoint; dados externos não confiáveis como instrução; não repetir automaticamente falhas.
 - **Classificação/prioridade:** Útil P1 complemento.
+
+## Homologação (Claude, 07/12/2026)
+
+**PESQUISA COMPLEMENTAR.** O CSV bruto `EXP_2025_MUN.csv` excedeu o tempo limite. A API `/cities` respondeu `success:true` com lista vazia para MT em 2025, o que indica parâmetro incorreto. Reaproveitar `src/nivon/fontes/comexstat.py` (mesmo host); o ChatGPT deve informar o corpo exato da consulta municipal (nomes de filtro e detalhe) com exemplo documentado. Nenhuma fonte desta ficha é operacional: falta collector, gravação RAW/BigQuery e teste. A aprovação vale para implementação, não para uso em relatório.

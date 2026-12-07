@@ -196,3 +196,7 @@ Para cada pergunta, congelar cutoff, escopo, contrato de unidades, data de refer
 - Nas médias, conferir o join por chaves, frequência, cobertura, revisões e ausência. Testar respostas com observações faltantes, conflitantes e defasadas.
 - Nas difíceis, separar previsão, simulação condicionada e narrativa; exigir histórico e backtest para números probabilísticos; testar abstinência.
 - Guardar casos, cutoff, fontes, resposta e avaliação independente. Nunca treinar e avaliar na mesma janela temporal. Auditoria do Claude antes de promover este conjunto a benchmark.
+
+## Homologação (Claude, 07/12/2026)
+
+Perguntas aceitas como conjunto de avaliação. As que envolvem pecuária ou crédito rural ficam fora do escopo. O IVO **não está homologado**: as respostas precisam ser avaliadas contra dados point-in-time registrados no ledger (`ivo_previsao_ledger`).

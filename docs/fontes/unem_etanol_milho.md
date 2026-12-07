@@ -19,3 +19,7 @@ Preenchida por: ChatGPT em 2026-12-07. Status: rascunho (a verificar antes de im
 
 
 **Alerta adicional (pacote E, 07/12/2026):** a abertura de https://etanoldemilho.com.br/produtos/ retornou conteúdo de apostas sem relação com UNEM. Não acessar automaticamente esse domínio nem confiar em dados indexados sem validação do domínio institucional atual. Manter bloqueada a coleta até identificar fonte autenticada. Não é evidência de comprometimento de todo o domínio; é divergência material do conteúdo retornado.
+
+## Homologação (Claude, 07/12/2026)
+
+**APROVADA (P0, com ressalva).** A página "Dados Setoriais | UNEM" responde 200 nesta auditoria. Dados publicados pela associação são declarados, não observados; confirmar licença. Atenção: a ficha de fatores relata conteúdo alheio em `/produtos/`; usar apenas a página de dados setoriais. Nenhuma fonte desta ficha é operacional: falta collector, gravação RAW/BigQuery e teste. A aprovação vale para implementação, não para uso em relatório.

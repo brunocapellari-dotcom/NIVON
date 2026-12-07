@@ -22,3 +22,7 @@ Preenchida por: ChatGPT em 2026-12-07. Status: rascunho (a verificar antes de im
 - **Uso no NIVON:** Onde estão os polos industriais e sua capacidade autorizada? Capacidade não é produção; utilização requer denominador e dias de operação.
 - **Classificação e prioridade:** Útil P0; vigência atual A VERIFICAR.
 - **Riscos:** Teste em 07/12/2026: leitura via pesquisa web; status HTTP bruto não exposto. GET direto no ambiente indisponível (falha DNS); não declarar 200 nem bloqueio do órgão. Repetir download e registrar status, tipo MIME e hash. robots.txt, Cloudflare, limites e horário A VERIFICAR; não contornar login, não confundir acesso público com licença. Custo de acesso observado: sem cobrança anunciada para páginas públicas; custo do processamento e direitos adicionais A VERIFICAR.
+
+## Homologação (Claude, 07/12/2026)
+
+**CORRIGIDA (P0).** Os CSVs de capacidade (biodiesel e etanol) respondem 200, mas o último período é 08/2023. Servem como cadastro de plantas (CNPJ, município, capacidade autorizada), não como série corrente. Amostra MT: 22 linhas de etanol somando 37.124 m³/d (anidro+hidratado) e 17 plantas de biodiesel com 8.147 m³/d. Rotular `data_referencia` como 08/2023 e nunca como capacidade atual. Nenhuma fonte desta ficha é operacional: falta collector, gravação RAW/BigQuery e teste. A aprovação vale para implementação, não para uso em relatório.

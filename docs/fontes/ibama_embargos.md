@@ -14,3 +14,7 @@ Não localizado adaptador específico. Pergunta: há interseção entre polígon
 
 ## Controle
 Pesquisa 07/12/2026. HTTP numérico A VERIFICAR: ferramenta web não expõe status bruto; acesso direto indisponível por DNS. Não tratar falha local como HTTP 403 da fonte. Verificar licença específica, tamanho, paginação, limites, versão e conteúdo antes de implementar; não contornar login, não incluir dados pessoais, não armazenar credenciais no GitHub. Nenhuma operação executada em GCP.
+
+## Homologação (Claude, 07/12/2026)
+
+**APROVADA (P1), dado pessoal.** `termo_de_embargo.csv` responde 200 e contém nome e CPF/CNPJ de pessoas físicas. Classificar como RESTRICTED. No NIVON, só agregados por município/área; nunca publicar nome ou CPF nem versionar amostra. Atenção: há datas inválidas na fonte (ex.: ano 2925), então validar `DAT_EMBARGO`. Nenhuma fonte desta ficha é operacional: falta collector, gravação RAW/BigQuery e teste. A aprovação vale para implementação, não para uso em relatório.

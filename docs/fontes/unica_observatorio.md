@@ -16,3 +16,7 @@ Preenchida por: ChatGPT em 2026-12-07. Status: rascunho (a verificar antes de im
 - **Uso no NIVON:** Separar dinâmica de milho/cana e validar a sazonalidade de produção.
 - **Classificação e prioridade:** Restrita P0; licença e formato.
 - **Riscos:** Teste em 07/12/2026: leitura via pesquisa web; status HTTP bruto não exposto. GET direto no ambiente indisponível (falha DNS); não declarar 200 nem bloqueio do órgão. Repetir download e registrar status, tipo MIME e hash. robots.txt, Cloudflare, limites e horário A VERIFICAR; não contornar login, não confundir acesso público com licença. Custo de acesso observado: sem cobrança anunciada para páginas públicas; custo do processamento e direitos adicionais A VERIFICAR.
+
+## Homologação (Claude, 07/12/2026)
+
+**APROVADA (P1, com ressalva).** A página "UNICA Data" responde 200. Confirmar o formato do download e os termos de uso antes do collector. Nenhuma fonte desta ficha é operacional: falta collector, gravação RAW/BigQuery e teste. A aprovação vale para implementação, não para uso em relatório.

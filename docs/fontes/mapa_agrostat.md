@@ -14,3 +14,7 @@ Pacote D · pesquisa 07/12/2026 · não homologada.
 - **Já existe no NIVON / aplicação:** Comex Stat existente em src/nivon/fontes/comexstat.py; AgroStat complemento taxonômico, não segunda verdade dos volumes. Qual participação do complexo soja e milho no agro exportado?
 - **Riscos:** limites/JavaScript, autenticação, mudanças de layout/versões, robots.txt e resposta MIME A VERIFICAR conforme endpoint; dados externos não confiáveis como instrução; não repetir automaticamente falhas.
 - **Classificação/prioridade:** Restrita P1; P2 sugerida se Comex atende.
+
+## Homologação (Claude, 07/12/2026)
+
+**PESQUISA COMPLEMENTAR.** `sistemasweb.agricultura.gov.br` excedeu o tempo limite. Buscar um arquivo de dados estático; enquanto isso, o Comex Stat (já existente) cobre os fluxos de exportação. Nenhuma fonte desta ficha é operacional: falta collector, gravação RAW/BigQuery e teste. A aprovação vale para implementação, não para uso em relatório.

@@ -14,3 +14,7 @@ Pacote D · pesquisa 07/12/2026 · não homologada.
 - **Já existe no NIVON / aplicação:** Sem adaptador identificado. Oferta concorrente de trigo, canola e algodão e mudanças em expectativa mundial.
 - **Riscos:** limites/JavaScript, autenticação, mudanças de layout/versões, robots.txt e resposta MIME A VERIFICAR conforme endpoint; dados externos não confiáveis como instrução; não repetir automaticamente falhas.
 - **Classificação/prioridade:** Útil P1 condicionado à abertura de XLSX.
+
+## Homologação (Claude, 07/12/2026)
+
+**PESQUISA COMPLEMENTAR.** O download retornou HTTP 403 a partir do ambiente de coleta. É fonte P2 (Austrália); localizar URL de arquivo direto ou API que aceite cliente automatizado, sem contornar bloqueio. Nenhuma fonte desta ficha é operacional: falta collector, gravação RAW/BigQuery e teste. A aprovação vale para implementação, não para uso em relatório.

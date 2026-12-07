@@ -16,3 +16,7 @@ Preenchida por: ChatGPT em 2026-12-07. Status: rascunho (a verificar antes de im
 - **Uso no NIVON:** Qual a produção mensal de MT? Conta inversa de milho só após separar matéria-prima, com intervalo de rendimento.
 - **Classificação e prioridade:** Útil P0 (download pendente).
 - **Riscos:** Teste em 07/12/2026: leitura via pesquisa web; status HTTP bruto não exposto. GET direto no ambiente indisponível (falha DNS); não declarar 200 nem bloqueio do órgão. Repetir download e registrar status, tipo MIME e hash. robots.txt, Cloudflare, limites e horário A VERIFICAR; não contornar login, não confundir acesso público com licença. Custo de acesso observado: sem cobrança anunciada para páginas públicas; custo do processamento e direitos adicionais A VERIFICAR.
+
+## Homologação (Claude, 07/12/2026)
+
+**APROVADA (P0), com correção de escopo.** Etanol: CSV por UF × mês, 2012 a 10/2026, só ANIDRO/HIDRATADO; **não separa milho de cana**, então a produção de etanol de milho em MT é estimada, não observada. Biodiesel 2024–2026: só por grande região, não por UF; MT não aparece isolado. Nenhuma fonte desta ficha é operacional: falta collector, gravação RAW/BigQuery e teste. A aprovação vale para implementação, não para uso em relatório.

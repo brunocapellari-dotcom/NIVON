@@ -14,3 +14,7 @@ Pacote D · pesquisa 07/12/2026 · não homologada.
 - **Já existe no NIVON / aplicação:** Sem adaptador dedicado localizado. Como oferta canadense de canola altera substituição de óleos vegetais e preços da soja?
 - **Riscos:** limites/JavaScript, autenticação, mudanças de layout/versões, robots.txt e resposta MIME A VERIFICAR conforme endpoint; dados externos não confiáveis como instrução; não repetir automaticamente falhas.
 - **Classificação/prioridade:** Útil P1.
+
+## Homologação (Claude, 07/12/2026)
+
+**APROVADA (P2).** O zip da tabela 32100007 responde 200. Nenhuma fonte desta ficha é operacional: falta collector, gravação RAW/BigQuery e teste. A aprovação vale para implementação, não para uso em relatório.

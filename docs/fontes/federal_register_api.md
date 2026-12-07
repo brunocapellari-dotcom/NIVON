@@ -10,3 +10,7 @@ Não localizado adaptador dedicado. Pergunta: quais medidas comerciais dos EUA a
 
 ## Controle
 Pesquisa 07/12/2026. HTTP numérico A VERIFICAR: ferramenta web não expõe status bruto; acesso direto indisponível por DNS. Não tratar falha local como HTTP 403 da fonte. Verificar licença específica, tamanho, paginação, limites, versão e conteúdo antes de implementar; não contornar login, não incluir dados pessoais, não armazenar credenciais no GitHub. Nenhuma operação executada em GCP.
+
+## Homologação (Claude, 07/12/2026)
+
+**APROVADA (P2).** A API JSON responde 200 (3.175 documentos para "soybeans"). Domínio público dos EUA. Uso como sinal qualitativo. Nenhuma fonte desta ficha é operacional: falta collector, gravação RAW/BigQuery e teste. A aprovação vale para implementação, não para uso em relatório.

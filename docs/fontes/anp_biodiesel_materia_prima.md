@@ -21,3 +21,7 @@ Preenchida por: ChatGPT em 2026-12-07. Status: rascunho (a verificar antes de im
 - **Uso no NIVON:** Qual parte da matéria-prima do biodiesel de MT é óleo de soja? Separar sebo, ácido graxo e demais óleos.
 - **Classificação e prioridade:** Útil P0 histórico; frescor corrente pendente.
 - **Riscos:** Teste em 07/12/2026: leitura via pesquisa web; status HTTP bruto não exposto. GET direto no ambiente indisponível (falha DNS); não declarar 200 nem bloqueio do órgão. Repetir download e registrar status, tipo MIME e hash. robots.txt, Cloudflare, limites e horário A VERIFICAR; não contornar login, não confundir acesso público com licença. Custo de acesso observado: sem cobrança anunciada para páginas públicas; custo do processamento e direitos adicionais A VERIFICAR.
+
+## Homologação (Claude, 07/12/2026)
+
+**CORRIGIDA (P0).** Responde 200, mas o último período é 08/2023 (desatualizado). Exemplo MT: óleo de soja 32.072 m³. Usar só como série histórica rotulada; não projetar participação atual da soja a partir dela. Nenhuma fonte desta ficha é operacional: falta collector, gravação RAW/BigQuery e teste. A aprovação vale para implementação, não para uso em relatório.

@@ -16,3 +16,7 @@ Preenchida por: ChatGPT em 2026-12-07. Status: rascunho (a verificar antes de im
 - **Uso no NIVON:** Conab e IBGE divergem sobre a safra de MT? Comparar mesma cultura e período, sem fundir metodologias.
 - **Classificação e prioridade:** Útil P0, códigos e resposta direta pendentes.
 - **Riscos:** Em 07/12/2026, a ferramenta de pesquisa não expôs HTTP bruto e o ambiente de acesso direto falhou em DNS; não inventar 200/403. Robots.txt, limites de requisição, Cloudflare e eventual login A VERIFICAR no endpoint específico. Não contornar. Dados públicos sem cobrança de consulta anunciada; custo de processamento A VERIFICAR.
+
+## Homologação (Claude, 07/12/2026)
+
+**APROVADA (P0).** A tabela SIDRA 6588 responde com dados de MT. Respeitar a vintage: cada mês reestima a safra, então gravar `data_publicacao` e não sobrescrever a estimativa anterior. Nenhuma fonte desta ficha é operacional: falta collector, gravação RAW/BigQuery e teste. A aprovação vale para implementação, não para uso em relatório.

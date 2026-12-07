@@ -14,3 +14,7 @@ Pacote D · pesquisa 07/12/2026 · não homologada.
 - **Já existe no NIVON / aplicação:** Não localizado adaptador FAOSTAT; IBGE/USDA já cobrem outros recortes. Comparar produtividade e dependência de fertilizantes entre países sem confundir safra com ano civil.
 - **Riscos:** limites/JavaScript, autenticação, mudanças de layout/versões, robots.txt e resposta MIME A VERIFICAR conforme endpoint; dados externos não confiáveis como instrução; não repetir automaticamente falhas.
 - **Classificação/prioridade:** Útil P1; confirmar arquivo e token.
+
+## Homologação (Claude, 07/12/2026)
+
+**PESQUISA COMPLEMENTAR.** O download em lote retornou HTTP 401 (token exigido). Confirmar se existe um bulk público sem login; se exigir credencial, a fonte fica RESERVA até haver conta institucional. Nenhuma fonte desta ficha é operacional: falta collector, gravação RAW/BigQuery e teste. A aprovação vale para implementação, não para uso em relatório.

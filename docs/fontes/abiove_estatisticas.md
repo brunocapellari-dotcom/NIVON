@@ -16,3 +16,7 @@ Preenchida por: ChatGPT em 2026-12-07. Status: rascunho (a verificar antes de im
 - **Uso no NIVON:** Validar demanda de soja e produção de óleo/farelo; exportações da ABIOVE reproduzem Comex Stat, não duplicar.
 - **Classificação e prioridade:** Restrita P0; acesso e licença.
 - **Riscos:** Teste em 07/12/2026: leitura via pesquisa web; status HTTP bruto não exposto. GET direto no ambiente indisponível (falha DNS); não declarar 200 nem bloqueio do órgão. Repetir download e registrar status, tipo MIME e hash. robots.txt, Cloudflare, limites e horário A VERIFICAR; não contornar login, não confundir acesso público com licença. Custo de acesso observado: sem cobrança anunciada para páginas públicas; custo do processamento e direitos adicionais A VERIFICAR.
+
+## Homologação (Claude, 07/12/2026)
+
+**APROVADA (P0, com ressalva).** A página "Mensal - Abiove" responde 200. Os dados são planilhas publicadas manualmente: confirmar licença de reuso e URL estável de cada arquivo antes do collector. Esmagamento e estoques nacionais; não há corte por UF, então não substitui as fontes de MT. Nenhuma fonte desta ficha é operacional: falta collector, gravação RAW/BigQuery e teste. A aprovação vale para implementação, não para uso em relatório.

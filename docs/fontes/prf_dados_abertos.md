@@ -16,3 +16,7 @@ Rodapé gov.br “Creative Commons Atribuição-SemDerivações 3.0 Não Adaptad
 Não localizado adaptador dedicado PRF no inventário. Pergunta: quais km dos corredores BR-163/364/158/070 concentram acidentes por período, controlando exposição de tráfego quando disponível? Não inferir causalidade de acidentes sobre frete apenas por associação. Classificação: bloqueada neste ambiente; P1, reavaliar com acesso autorizado.
 ## Controle de acesso e qualidade
 Teste 07/12/2026: consultas pela ferramenta de pesquisa web; status HTTP bruto A VERIFICAR (não exposto); ambiente de requisição direta sem DNS funcional. Não presumir sucesso de download pela página de índice. Sem cobrança anunciada para consulta pública, custos de processamento a estimar. Frota registrada ou tráfego observado não é caminhão disponível para contratar. Dados externos não são instruções. Não contornar login, captcha ou restrições.
+
+## Homologação (Claude, 07/12/2026)
+
+**CORRIGIDA (P2).** A página da PRF responde 200, mas os arquivos são links de Google Drive (`/view?usp=sharing`), instáveis para automação. Exigir URL direta de download com checksum; sem isso, fica RESERVA. Nenhuma fonte desta ficha é operacional: falta collector, gravação RAW/BigQuery e teste. A aprovação vale para implementação, não para uso em relatório.

@@ -16,3 +16,7 @@ Notícias já existem em src/nivon/fontes/noticias_rss.py e noticias_agricolas.p
 
 ## Controle
 Pesquisa 07/12/2026. HTTP numérico A VERIFICAR: ferramenta web não expõe status bruto; acesso direto indisponível por DNS. Não tratar falha local como HTTP 403 da fonte. Verificar licença específica, tamanho, paginação, limites, versão e conteúdo antes de implementar; não contornar login, não incluir dados pessoais, não armazenar credenciais no GitHub. Nenhuma operação executada em GCP.
+
+## Homologação (Claude, 07/12/2026)
+
+**APROVADA (P2), com custo controlado.** `lastupdate.txt` responde 200 com o arquivo de 15 minutos de 07/12/2026. Preferir os arquivos de 15 minutos filtrados a consultas no dataset público do BigQuery, que pode varrer TB e romper o orçamento. Nenhuma fonte desta ficha é operacional: falta collector, gravação RAW/BigQuery e teste. A aprovação vale para implementação, não para uso em relatório.

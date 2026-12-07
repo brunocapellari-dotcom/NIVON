@@ -16,3 +16,7 @@ Preenchida por: ChatGPT em 2026-12-07. Status: rascunho (a verificar antes de im
 - **Uso no NIVON:** Qual dinâmica pecuária de MT e possível demanda alimentar? Abate não permite estimar sozinho consumo de ração.
 - **Classificação e prioridade:** Útil P0, REAPROVEITAR.
 - **Riscos:** Em 07/12/2026, a ferramenta de pesquisa não expôs HTTP bruto e o ambiente de acesso direto falhou em DNS; não inventar 200/403. Robots.txt, limites de requisição, Cloudflare e eventual login A VERIFICAR no endpoint específico. Não contornar. Dados públicos sem cobrança de consulta anunciada; custo de processamento A VERIFICAR.
+
+## Homologação (Claude, 07/12/2026)
+
+**FORA DO ESCOPO.** A diretriz mestra de 07/12/2026 removeu a pecuária do NIVON. A ficha é preservada como registro e não deve ser implementada. Nenhuma fonte desta ficha é operacional: falta collector, gravação RAW/BigQuery e teste. A aprovação vale para implementação, não para uso em relatório.
