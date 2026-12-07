@@ -27,6 +27,7 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
+from nivon.carga import entrega_email
 from nivon.carga.coletor import FOLGA, PROJETO_ESPERADO, registrar_saude, ultimas_execucoes_ok
 from nivon.carga.registro_fontes import FONTES
 from nivon.nucleo import config
@@ -1241,7 +1242,8 @@ def gravar_gcs(bucket: str, arquivos: dict[str, tuple[str | bytes, str]], *, cli
 
 
 def main(argv=None, *, env=None, consultar=consultar_observacoes, ultimas=ultimas_execucoes_ok,
-         gravar=gravar_gcs, registrar=registrar_saude, agora=lambda: datetime.now(timezone.utc), pdf=gerar_pdfs):
+         gravar=gravar_gcs, registrar=registrar_saude, agora=lambda: datetime.now(timezone.utc), pdf=gerar_pdfs,
+         email=entrega_email.enviar):
     env = os.environ if env is None else env
     p = argparse.ArgumentParser(description="NIVON boletim diário (Cloud Run Job)")
     p.add_argument("--data", type=date.fromisoformat, help="edição AAAA-MM-DD (padrão: hoje em Brasília)")
@@ -1312,12 +1314,22 @@ def main(argv=None, *, env=None, consultar=consultar_observacoes, ultimas=ultima
             arquivos[f"{prefixo}/{d.isoformat()}.pdf"] = (completo, P)
             arquivos[f"{prefixo}/ultimo.pdf"] = (completo, P)
         gravados = gravar(bucket, arquivos)
+        # E-mail depois de gravar: falha na entrega nunca impede o boletim no bucket, mas fica no status.
+        entrega, erro_email = {"status": "SEM_PDF", "anexos": 0}, None
+        if pdfs:
+            try:
+                entrega = email(env, d, pdfs, completo, nomes={slug: nome for slug, nome, _ in rels},
+                                teste=a.todos_modulos, repeticao=repeticao)
+            except Exception as exc:
+                erro_email = f"{type(exc).__name__}: {str(exc)[:200]}"
+                entrega = {"status": "FALHA", "anexos": 0}
         resumo = {"edicao": d.isoformat(), "repeticao": repeticao, "teste": a.todos_modulos,
                   "itens": len(itens), "com_valor": com_valor,
                   "contingencia": sum(1 for i in itens if i["contingencia"]), "observacoes": len(obs),
-                  "relatorios": [slug for slug, _, _ in rels], "pdfs": len(pdfs), "erro_pdf": erro_pdf}
+                  "relatorios": [slug for slug, _, _ in rels], "pdfs": len(pdfs), "erro_pdf": erro_pdf,
+                  "email": entrega["status"], "email_anexos": entrega["anexos"], "erro_email": erro_email}
         # Edição de dia útil sem nenhum valor é falha (fica visível em saude_fontes), mas o arquivo é gravado.
-        if (com_valor or not itens) and not erro_pdf:
+        if (com_valor or not itens) and not erro_pdf and not erro_email:
             status, codigo = "OK", 0
     except Exception as exc:
         print(json.dumps({"erro": type(exc).__name__, "detalhe": str(exc)[:300]}))

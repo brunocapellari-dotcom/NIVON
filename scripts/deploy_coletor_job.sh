@@ -73,10 +73,20 @@ else
 fi
 # Job nivon-boletim: mesma imagem e mesma SA (só lê nivon_raw/nivon_core e grava boletim/ no bucket privado).
 BJOB=nivon-boletim
+# E-mail dos PDFs (Gmail do dono, senha de app): só monta se os dois segredos existirem
+# (scripts/preparar_segredos_coletor.sh NIVON_EMAIL_CONTA NIVON_EMAIL_SENHA). Sem eles o boletim sai sem e-mail.
+ARG_EMAIL=()
+if [[ "$(gcloud secrets versions describe latest --secret=nivon-email-conta --project="$P" --format='value(state)' 2>/dev/null)" == ENABLED &&
+      "$(gcloud secrets versions describe latest --secret=nivon-email-senha --project="$P" --format='value(state)' 2>/dev/null)" == ENABLED ]]; then
+  ARG_EMAIL=(--set-secrets=NIVON_EMAIL_CONTA=nivon-email-conta:latest,NIVON_EMAIL_SENHA=nivon-email-senha:latest)
+  echo "EMAIL_BOLETIM_CONFIGURADO"
+else
+  echo "AVISO: e-mail do boletim não configurado (segredos nivon-email-conta/nivon-email-senha)"
+fi
 gcloud run jobs deploy "$BJOB" --project="$P" --region="$R" --image="$IMAGE" \
   --service-account="$SA" --tasks=1 --max-retries=1 --task-timeout=10m \
   --cpu=1 --memory=1Gi --command=python --args=-m,nivon.carga.edicao_boletim \
-  --labels=nivon-component=boletim,managed-by=cloud-shell \
+  --labels=nivon-component=boletim,managed-by=cloud-shell "${ARG_EMAIL[@]}" \
   --set-env-vars="NIVON_BOLETIM_HABILITADO=true,NIVON_BQ_PROJECT=$P,NIVON_BQ_DATASET=$DATASET,NIVON_GCS_BUCKET=$BUCKET,NIVON_REVISAO=$REV"
 gcloud run jobs add-iam-policy-binding "$BJOB" --project="$P" --region="$R" \
   --member="serviceAccount:$SA" --role=roles/run.invoker

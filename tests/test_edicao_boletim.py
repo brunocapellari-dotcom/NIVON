@@ -168,11 +168,13 @@ class Distribuicao(unittest.TestCase):
     """PDF de distribuição: cabeçalho com data de divulgação; nada de uso interno, notas, versão ou rodapé."""
     D = date(2026, 12, 7)
 
-    def rodar(self, pdf=None):
+    def rodar(self, pdf=None, email=None):
         obs = [o("dolar_fechamento.usd_brl_17h", self.D, "5.6782", "BRL=X"),
                o("clima.chuva_7d", self.D, "35.2", "Sorriso")]
         gravados = {}
         kw = {"pdf": pdf} if pdf else {}
+        if email:
+            kw["email"] = email
         cod = e.main([], env=ENV, consultar=lambda *a: obs, ultimas=lambda p: {"mercado": AGORA},
                      gravar=lambda b, a: gravados.update(a) or list(a), registrar=lambda r, **k: None,
                      agora=lambda: AGORA, **kw)
@@ -226,6 +228,25 @@ class Distribuicao(unittest.TestCase):
         self.assertIn("boletim/mercado.html", arq)
         self.assertFalse(any(k.endswith(".pdf") for k in arq))
         self.assertNotIn(".pdf", arq["boletim/ultimo.html"][0])
+
+    def test_email_recebe_os_pdfs_gravados_e_falha_marca_status(self):
+        chamadas = []
+
+        def envia(env, d, pdfs, completo, **kw):
+            chamadas.append((d, sorted(pdfs), completo[:4], kw["nomes"], kw["teste"]))
+            return {"status": "ENVIADO", "anexos": len(pdfs)}
+        cod, arq = self.rodar(email=envia)
+        self.assertEqual(cod, 0)
+        self.assertEqual(chamadas[0][0], self.D)
+        self.assertTrue({"clima", "mercado"} <= set(chamadas[0][1]))
+        self.assertEqual(chamadas[0][2], b"%PDF")
+        self.assertFalse(chamadas[0][4])
+
+        def quebra(*a, **k):
+            raise RuntimeError("smtp fora")
+        cod, arq = self.rodar(email=quebra)
+        self.assertEqual(cod, 1)  # entrega falhou: visível na saúde
+        self.assertIn("boletim/ultimo.pdf", arq)  # mas o boletim foi gravado antes
 
     def test_pdf_nunca_busca_recurso_externo(self):
         for url in ("https://169.254.169.254/x", "file:///etc/passwd", "data:text/plain,x"):

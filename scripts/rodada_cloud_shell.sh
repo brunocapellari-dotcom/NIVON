@@ -4,7 +4,8 @@
 #   3. mostra erros recentes de BCB/USDA/Conab; 4. coleta as fontes novas;
 #   5. carrega o histórico dos portos só se ainda faltar (idempotente: pula o que já está no BigQuery);
 #   6. gera todos os relatórios (HTML + PDF de distribuição) e baixa os PDFs para o computador;
-#   7. confere o que foi carregado. Termina com PRONTO; qualquer falha para a rodada com a mensagem.
+#   7. confere o que foi carregado. Termina com PRONTO; fonte com erro na etapa 4 não para as outras
+#      (aparece no fim, com o erro do log); falha nas demais etapas para a rodada com a mensagem.
 # Nada aqui concede IAM, cria bucket/dataset ou torna arquivo público.
 set -euo pipefail
 P=nivon-data
@@ -23,6 +24,9 @@ H() {
     gcloud logging read "resource.type=\"cloud_run_job\" AND (jsonPayload.fonte=\"$1\" OR jsonPayload.diagnostico=\"$1\")" \
       --project="$P" --limit=2 --freshness=1h \
       --format="value(jsonPayload.status,jsonPayload.falhas,jsonPayload.motivo,jsonPayload.linhas,jsonPayload.tabelas_descartadas)"
+    # Erro fora do JSON (traceback): últimas linhas de erro do coletor, na ordem em que saíram.
+    gcloud logging read "resource.type=\"cloud_run_job\" AND resource.labels.job_name=\"nivon-coletor\" AND severity>=ERROR" \
+      --project="$P" --limit=25 --freshness=15m --format="value(textPayload)" | tac
     return 1
   }
 }
@@ -47,13 +51,11 @@ gcloud logging read 'resource.type="cloud_run_job" AND resource.labels.job_name=
   --format="value(timestamp,jsonPayload.fonte,jsonPayload.falhas,textPayload)" || true
 
 etapa "4/7 Coleta das fontes novas"
-H porto_paranagua
-H conab_dados
-H conab_logistico
-H porto_santos
-H anp_biocombustiveis
-H ibge_sidra
-H abiove
+# Uma fonte com erro não para as outras; a rodada termina com a lista das que falharam.
+FALHARAM=()
+for f in porto_paranagua conab_dados conab_logistico porto_santos anp_biocombustiveis ibge_sidra abiove; do
+  H "$f" || FALHARAM+=("$f")
+done
 
 etapa "5/7 Histórico dos portos (só o que ainda falta)"
 if [[ "${1:-}" == "--sem-historico" ]]; then
@@ -110,4 +112,5 @@ echo
 echo "PDFs no Cloud Shell: $D"
 echo "Boletim completo (login do dono): https://storage.cloud.google.com/$B/boletim/teste/ultimo.pdf"
 echo "Boletim do dia (automático, 06:40 Brasília): https://storage.cloud.google.com/$B/boletim/ultimo.pdf"
+if ((${#FALHARAM[@]})); then echo "TERMINOU COM FALHA EM: ${FALHARAM[*]} (erro de cada uma logo abaixo do nome, na etapa 4)"; exit 1; fi
 echo PRONTO
