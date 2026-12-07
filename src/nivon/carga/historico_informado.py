@@ -9,6 +9,12 @@ Assunto "cepea": exportação "consulta" do site do CEPEA (.xls, aba "Plan 1"): 
 "Valor Real | Valor Dólar | 8/15/30 dias R$"; dólar: só R$) e uma linha por dia (dd/mm/aaaa, número
 com vírgula). As séries do boletim mantêm a mesma identidade do coletor diário (serie|entidade|dia):
 o histórico completa o passado e a coleta diária segue a partir dele.
+
+Prêmio Paranaguá: não existe série pública de prêmio; o boletim usa o prêmio implícito (INFERIDO) do
+coletor diário (CEPEA Paranaguá US$/sc -> US¢/bu menos CBOT ZS=F do mesmo dia). O histórico é
+reconstruído com o MESMO cálculo (`cepea.consolidar`) a partir da planilha de soja Paranaguá e do
+fechamento diário ZS=F (Yahoo, mesmo host do coletor diário), em carga própria cuja evidência RAW é o
+JSON do Yahoo e cujos campos apontam o arquivo CEPEA usado.
 """
 from __future__ import annotations
 
@@ -123,6 +129,35 @@ def registros_cepea(linhas, *, sha256: str, arquivo: str, agora: datetime) -> li
             for dia, brl, usd in dias]
 
 
+YAHOO_ZS = "https://query1.finance.yahoo.com/v8/finance/chart/ZS%3DF?period1={a}&period2={b}&interval=1d"
+DATASET_PREMIO = "CEPEA_PREMIO_HISTORICO_INFERIDO"
+
+
+def baixar_cbot(inicio: date, fim: date) -> tuple[str, bytes]:
+    """Fechamentos diários ZS=F cobrindo [inicio, fim] (host permitido do coletor CEPEA)."""
+    from nivon.fontes import base, cepea
+    a = int(datetime(inicio.year, inicio.month, inicio.day, tzinfo=timezone.utc).timestamp())
+    b = int(datetime(fim.year, fim.month, fim.day, tzinfo=timezone.utc).timestamp()) + 2 * 86400
+    url = YAHOO_ZS.format(a=a, b=b)
+    raw, _ = base.baixar(base.Pedido("ZS=F", url, ("application/json",)), cepea.HOSTS)
+    return url, raw
+
+
+def registros_premio(regs: list[dict], raw_cbot: bytes, *, agora: datetime, arquivo: str, sha256: str) -> list[dict]:
+    """Prêmio implícito Paranaguá pelo mesmo cálculo do coletor diário; exige cobertura CBOT."""
+    from nivon.fontes import cepea
+    soja = [r for r in regs if r["campos"]["serie"] == "cepea.soja_paranagua"]
+    out = [r for r in cepea.consolidar(soja + cepea._cbot(raw_cbot, agora), agora)
+           if r["campos"]["serie"] == "cepea.premio_paranagua"]
+    com_usd = sum(1 for r in soja if r["campos"].get("valor_usd") is not None)
+    if com_usd and len(out) < 0.9 * com_usd:   # feriados nos EUA tiram poucos dias; mais que isso = série CBOT curta
+        raise ErroFonte(f"prêmio: CBOT cobre só {len(out)} de {com_usd} dias da planilha")
+    for r in out:
+        r["campos"].update({"origem_cepea_arquivo": arquivo, "origem_cepea_sha256": sha256,
+                            "reconstrucao_historica": True})
+    return out
+
+
 LEITORES = {"cepea": (lambda raw: linhas_xls(raw), registros_cepea, "application/vnd.ms-excel", (".xls",))}
 
 
@@ -139,7 +174,8 @@ def _arquivos_gcs(bucket: str):
         yield b.name, b.download_as_bytes()
 
 
-def executar(*, base, projeto, dataset, bucket, agora=None, ler=None, carregar=None, preflight=None) -> dict:
+def executar(*, base, projeto, dataset, bucket, agora=None, ler=None, carregar=None, preflight=None,
+             cbot=None) -> dict:
     from nivon.carga import cadeia_observacoes
     from nivon.carga.fretes_informados import _origem
     agora = agora or datetime.now(timezone.utc)
@@ -159,6 +195,21 @@ def executar(*, base, projeto, dataset, bucket, agora=None, ler=None, carregar=N
             cargas.append({"arquivo": nome, "sha256": sha, "series": dict(series), "carga": r})
         except ErroFonte as exc:
             falhas[nome] = str(exc)[:300]
+            continue
+        if "cepea.soja_paranagua" not in series:
+            continue
+        try:
+            refs = sorted(x["referencia"] for x in regs)
+            url, raw_cbot = (cbot or baixar_cbot)(date.fromisoformat(refs[0]), date.fromisoformat(refs[-1]))
+            premios = registros_premio(regs, raw_cbot, agora=agora, arquivo=nome.rsplit("/", 1)[-1], sha256=sha)
+            r = (carregar or cadeia_observacoes.carregar)(
+                base=Path(base) / f"arq{i}_premio", projeto=projeto, dataset=dataset, bucket=bucket,
+                dataset_id=DATASET_PREMIO, origem=url, raw=raw_cbot, tipo="application/json", registros=premios,
+                coletado_em=agora, nome_stage="historico_cepea_premio.jsonl", erro=ErroFonte)
+            cargas.append({"arquivo": nome + "#premio", "sha256": hashlib.sha256(raw_cbot).hexdigest(),
+                           "series": {"cepea.premio_paranagua": len(premios)}, "carga": r})
+        except ErroFonte as exc:
+            falhas[nome + "#premio"] = str(exc)[:300]
     status = "PARCIAL" if falhas and cargas else "FALHA" if falhas else "OK" if cargas else "SEM_DADO_NOVO"
     return {"fonte": NOME, "status": status, "arquivos": len(cargas), "cargas": cargas, "falhas": falhas}
 

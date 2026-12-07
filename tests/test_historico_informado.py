@@ -70,13 +70,25 @@ class Leitura(unittest.TestCase):
                 h.linhas_xls(raw)
 
 
+def cbot_json(dias=30, preco=900):
+    """Resposta sintética do Yahoo chart ZS=F: um fechamento por dia (12h em Chicago) desde 02/01/2020."""
+    import json
+    t0 = int(datetime(2020, 1, 2, 18, 0, tzinfo=timezone.utc).timestamp())
+    return json.dumps({"chart": {"result": [{"meta": {"exchangeTimezoneName": "America/Chicago"},
+                                             "timestamp": [t0 + 86400 * n for n in range(dias)],
+                                             "indicators": {"quote": [{"close": [preco] * dias}]}}]}}).encode()
+
+
+URL_CBOT = "https://query1.finance.yahoo.com/v8/finance/chart/ZS%3DF?period1=1&period2=2&interval=1d"
+
+
 class Carga(unittest.TestCase):
-    def rodar(self, arquivos, carregar):
+    def rodar(self, arquivos, carregar, cbot=lambda a, b: (URL_CBOT, cbot_json())):
         abrir_original = h.LEITORES["cepea"]
         h.LEITORES["cepea"] = (lambda raw: planilha() if raw == b"ok" else planilha("x | y"),) + abrir_original[1:]
         try:
             return h.executar(base="/tmp/x", projeto="p", dataset="d", bucket="b", agora=AGORA,
-                              ler=lambda b: arquivos, carregar=carregar, preflight=PRE)
+                              ler=lambda b: arquivos, carregar=carregar, preflight=PRE, cbot=cbot)
         finally:
             h.LEITORES["cepea"] = abrir_original
 
@@ -89,6 +101,8 @@ class Carga(unittest.TestCase):
                                                   stage_upload=ok, bq_load=ok, verificacao=ok))
         self.assertEqual(r["status"], "PARCIAL")
         self.assertEqual(r["cargas"][0]["series"], {"cepea.soja_paranagua": 30})
+        self.assertEqual(r["cargas"][1]["series"], {"cepea.premio_paranagua": 30})
+        self.assertEqual(r["cargas"][1]["carga"]["dataset_id"], h.DATASET_PREMIO)
         self.assertIn("entrada/historico/cepea/ruim.xls", r["falhas"])
 
     def test_origem_https_e_mime_da_lista_do_ledger(self):
@@ -97,6 +111,43 @@ class Carga(unittest.TestCase):
         self.assertEqual(r["status"], "OK")
         self.assertEqual((vistos[0]["origem"], vistos[0]["tipo"]),
                          ("https://storage.googleapis.com/b/entrada/historico/cepea/soja.xls", "application/vnd.ms-excel"))
+
+    def test_premio_historico_pelo_mesmo_calculo_do_coletor_diario(self):
+        vistos = []
+        r = self.rodar([("entrada/historico/cepea/soja.xls", b"ok")], lambda **k: vistos.append(k) or {"ok": 1})
+        self.assertEqual((r["status"], r["arquivos"]), ("OK", 2))
+        soja, premio = vistos
+        self.assertEqual((premio["origem"], premio["tipo"]), (URL_CBOT, "application/json"))   # evidência = JSON CBOT
+        p = premio["registros"][0]
+        # 20,50 US$/sc60 * 27,2155/60 = 9,2986 US$/bu = 929,9 US¢/bu; menos CBOT 900 = 29,9
+        self.assertEqual((p["identidade"], p["valor"], p["natureza"], p["unidade"]),
+                         ("cepea.premio_paranagua|paranagua|2020-01-02", "29.9", "INFERIDO", "US¢/bu"))
+        self.assertEqual(p["campos"]["origem_cepea_sha256"], soja["registros"][0]["campos"]["arquivo_sha256"])
+
+    def test_cbot_curto_ou_fora_do_ar_nao_derruba_a_carga_da_soja(self):
+        from nivon.fontes.base import ErroFonte as E
+
+        def fora(a, b):
+            raise E("falha ao baixar ZS=F: HTTP 503")
+        for cbot in (lambda a, b: (URL_CBOT, cbot_json(dias=10)), fora):
+            vistos = []
+            r = self.rodar([("entrada/historico/cepea/soja.xls", b"ok")],
+                           lambda **k: vistos.append(k) or {"ok": 1}, cbot=cbot)
+            self.assertEqual(r["status"], "PARCIAL")
+            self.assertEqual([v["dataset_id"] for v in vistos], [h.DATASET])          # soja carregada, prêmio não
+            self.assertIn("entrada/historico/cepea/soja.xls#premio", r["falhas"])
+
+    def test_outros_indicadores_nao_buscam_cbot(self):
+        abrir_original = h.LEITORES["cepea"]
+        h.LEITORES["cepea"] = (lambda raw: planilha("Dólar | Dólar", cab=("Data", "À vista R$"),
+                                                    valor=lambda n: "5,10"),) + abrir_original[1:]
+        try:
+            r = h.executar(base="/tmp/x", projeto="p", dataset="d", bucket="b", agora=AGORA, preflight=PRE,
+                           ler=lambda b: [("entrada/historico/cepea/dolar.xls", b"x")],
+                           carregar=lambda **k: {"ok": 1}, cbot=lambda a, b: self.fail("não deveria buscar CBOT"))
+        finally:
+            h.LEITORES["cepea"] = abrir_original
+        self.assertEqual((r["status"], r["arquivos"]), ("OK", 1))
 
     def test_sem_arquivo_e_sem_dado_novo(self):
         self.assertEqual(self.rodar([], None)["status"], "SEM_DADO_NOVO")

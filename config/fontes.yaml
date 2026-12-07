@@ -329,7 +329,7 @@
           "rotulo": "Dólar CEPEA"
         }
       },
-      "nota": "CC BY-NC 4.0: nunca no modo externo. Prêmio = INFERIDO: CEPEA Paranaguá em US$/sc convertido para US¢/bu menos CBOT ZS=F do mesmo dia (prêmio implícito do físico no porto, não cotação FOB). Histórico diário desde 04/01/2016 (açúcar Santos desde 2020) pelas planilhas 'consulta' do site, enviadas pelo Bruno em gs://nivon-data-raw-2026/entrada/historico/cepea/*.xls (nivon.carga.historico_informado); mesma identidade do coletor diário. soja_parana, acucar_santos_fob, trigo_parana, algodao_pluma e dolar: só histórico para a IA (fora do boletim)."
+      "nota": "CC BY-NC 4.0: nunca no modo externo. Prêmio = INFERIDO: CEPEA Paranaguá em US$/sc convertido para US¢/bu menos CBOT ZS=F do mesmo dia (prêmio implícito do físico no porto, não cotação FOB). Histórico diário desde 04/01/2016 (açúcar Santos desde 2020) pelas planilhas 'consulta' do site, enviadas pelo Bruno em gs://nivon-data-raw-2026/entrada/historico/cepea/*.xls (nivon.carga.historico_informado); mesma identidade do coletor diário. Prêmio Paranaguá histórico: reconstruído desde 2016 pelo mesmo cálculo (planilha soja Paranaguá + fechamento diário ZS=F do Yahoo), carga própria CEPEA_PREMIO_HISTORICO_INFERIDO. soja_parana, acucar_santos_fob, trigo_parana, algodao_pluma e dolar: só histórico para a IA (fora do boletim)."
     },
     "noticias_agricolas": {
       "nome": "Notícias Agrícolas (destaques da página inicial)",
