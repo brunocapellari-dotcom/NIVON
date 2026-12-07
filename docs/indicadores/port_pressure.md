@@ -1,0 +1,18 @@
+# Port Pressure — proposta NIVON
+## Pergunta
+Quais portos apresentam fila, espera e carga programada excepcionalmente altas em relação à sua capacidade observada?
+## Variáveis
+portos.navios, portos.tonelagem, portos.espera_media (src/nivon/fontes/lineup_portos.py), portos_agencia.* separados, consulta_disponivel; porto_santos.movimento_mensal e porto_paranagua.movimento_mensal (autoridades), anec.embarque_semanal/mensal com flags de projeção, PortWatch (src/nivon/portwatch_fluxos.py fora do job; estimado; só após verificação). Cadastro porto|fluxo|produto. AIS em maritime/ não necessário para fase inicial.
+## Fórmula
+Para porto p/fluxo/produto, N escalas programadas distintas; W mediana/P90 de espera apenas com chegada observada e atracação ou censura; T toneladas programadas por janela explicitada, não total movimentado. P_T = T_janela / (tonelagem realizada histórica diária comparável × dias da janela) se houver denominador válido; é pressão relativa, não capacidade máxima. Normalizar cada componente pelo percentil histórico sazonal do mesmo porto/produto. Sem história ou denominador, publicar N/T/W e cobertura separadamente. Alternativa: calibrar pesos não negativos em modelo para espera futura/P90 ou atraso de embarque com walk-forward; sem rótulo não compor escore. Não somar linha oficial/agência; dedup por DUV/escala e não IMO único ao longo do tempo.
+## Frequência
+Snapshots diários, histórico por data de coleta; separar ETA/ETB e concluído, carga prevista e realizada. Mensário com defasagem mensal; usar último publicado à data. Janela 3/7/14 dias somente quando programação disponível.
+## Validação
+Reconciliar escalas por DUV e desatracação com autoridade portuária, volumes mensais e ANTAQ caso já homologada. Comparar previsão T de snapshot com volume concluído da janela, MAE t, cobertura, viés; espera com análise de sobrevivência/censura. PortWatch é estimado independente, não carga verdade. Registro de divergências CDP. Se consulta_disponivel=0, faltante, não fila zero.
+## Incerteza
+Intervalos por revisões históricas de programação e atrasos; sem histórico, não extrapolar. Sazonalidade, múltiplas cargas por escala, troca de berço, ausência de informação, capacidade distinta de produtividade. Sem inferir volume de trading, carga contratada ou disponibilidade de caminhão.
+## Referências
+PortWatch https://portwatch.imf.org/ ; IMF https://www.imf.org/en/publications/wp/issues/2026/05/19/nowcasting-country-level-trade-estimates-using-imf-portwatch-576176 ; fontes oficiais de line-up no módulo citado.
+
+## Governança comum
+Proposta, não indicador implantado. Usar data de referência, publicação, coleta, vigência, vintage e evidência; somente informação conhecida na data de emissão. Sem dado válido: indisponível, jamais zero. Se defasado, informar data/idade. Direitos por fonte e modo interno/externo do config/fontes.yaml; não publicar séries restritas ou dados privados. Armazenar previsões antes da realização; avaliar por janela walk-forward, baseline sazonal e ingênuo; separar treino, validação e teste temporal. Relatar cobertura, erro, viés, intervalos, revisão e limites. Não calibrar no teste. Não afirmar causalidade por correlação. Pesos estimados apenas no treino, estabilidade e sensibilidade documentadas; sem base, publicar componentes, não escore composto.
