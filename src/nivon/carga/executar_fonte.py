@@ -47,6 +47,7 @@ ADAPTADORES = {
     "ana_telemetria": "nivon.fontes.ana_telemetria",
     "porto_santos": "nivon.fontes.porto_santos",
     "porto_paranagua": "nivon.fontes.porto_paranagua",
+    "conab_dados": "nivon.fontes.conab_dados",
 }
 
 
@@ -61,6 +62,7 @@ MAX_PEDIDOS = 200
 # acima disto (ex.: carga histórica de PDFs mensais) viram várias cargas, cada uma com o RAW exato
 # das respostas que produziram seus registros.
 LIMITE_LOTE_B64 = 18_000_000
+LIMITE_LOTE_REGISTROS = 140_000  # teto de observações por carga em cadeia_observacoes: 150 mil
 _PARAMS_SECRETOS = {"key", "api_key", "apikey", "token", "access_token"}
 
 
@@ -125,12 +127,14 @@ def lotes(c: dict) -> list[dict]:
     """Divide respostas+registros em cargas com RAW abaixo do teto. Sem divisão possível
     (consolidar) ou necessária: uma carga com tudo. Respostas sem registro (índices) entram no
     lote seguinte; as finais, no último."""
-    if not c.get("blocos") or sum(len(r["base64"]) for r in c["respostas"]) <= LIMITE_LOTE_B64:
+    if not c.get("blocos") or (sum(len(r["base64"]) for r in c["respostas"]) <= LIMITE_LOTE_B64
+                               and len(c["registros"]) <= LIMITE_LOTE_REGISTROS):
         return [{"respostas": c["respostas"], "registros": c["registros"]}]
     out, atual, tam = [], {"respostas": [], "registros": []}, 0
     for resp, regs in c["blocos"]:
         n = len(resp["base64"])
-        if atual["registros"] and tam + n > LIMITE_LOTE_B64:
+        if atual["registros"] and (tam + n > LIMITE_LOTE_B64
+                                   or len(atual["registros"]) + len(regs) > LIMITE_LOTE_REGISTROS):
             out.append(atual)
             atual, tam = {"respostas": [], "registros": []}, 0
         atual["respostas"].append(resp)

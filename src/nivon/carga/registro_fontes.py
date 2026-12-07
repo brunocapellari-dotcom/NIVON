@@ -107,6 +107,9 @@ _FONTES_BOLETIM = {
     "ana_telemetria": ("ANA telemetria pública: cota diária das 4 estações, últimos 10 dias", 6),
     "porto_santos": ("Porto de Santos, Mensário Estatístico: movimento mensal por mercadoria (PDF FL.24)", 24),
     "porto_paranagua": ("Portos do Paraná, estatística mensal: resumo por mercadoria (PDF do documentador)", 24),
+    # arquivos completos atualizados aos domingos; semanal mantém o RAW pequeno (~25 MB por coleta)
+    "conab_dados": ("Conab dados abertos: frete por rota, preços semanais, oferta e demanda, insumos MT, "
+                    "levantamentos e série histórica por UF", 168),
 }
 
 
