@@ -103,9 +103,9 @@ def ler_cepea(linhas: list[list[str]], *, hoje: date) -> tuple[tuple, list[tuple
 def linhas_xls(raw: bytes) -> list[list[str]]:
     """Primeira aba do .xls do CEPEA. O site grava o arquivo com a tabela de setores fora do padrão;
     xlrd aceita com ignore_workbook_corruption (só pula a checagem dessa tabela, o conteúdo é lido)."""
-    import xlrd
     if not raw.startswith(b"\xd0\xcf\x11\xe0") or len(raw) > MAX_ARQUIVO:
         raise ErroFonte("histórico: arquivo não é .xls (Excel 97-2003) ou acima do limite")
+    import xlrd  # extra [excel] da imagem do coletor
     with contextlib.redirect_stdout(io.StringIO()):
         wb = xlrd.open_workbook(file_contents=raw, ignore_workbook_corruption=True, logfile=io.StringIO(),
                                 on_demand=True)
