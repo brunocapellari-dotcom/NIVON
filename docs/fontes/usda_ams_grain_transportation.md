@@ -13,3 +13,5 @@ Preenchida por: ChatGPT em 2026-12-07. Status: rascunho (a verificar antes de im
 - **Entidades:** Região exportadora/importadora e tipo de grão; Brazil/China na tabela 20 não identifica porto individual. Table 9 usa portos selecionados; mapear nome canônico sem inventar UN/LOCODE.
 - **Uso no NIVON:** Nova referência de frete marítimo e comparação de competitividade Brasil/EUA; não duplica line-up, frete rodoviário ou ANTT. Modelar paridade com série licenciada; não usar amostras como custo contratado pelo NIVON.
 - **Riscos:** https://www.ams.usda.gov/robots.txt não acessível; Cloudflare A VERIFICAR. PDF consultado contém texto/tabela e foi conferido visualmente; layout e numeração podem variar, linhas repetidas e fontes terceiras. Classificação: restrita para Brasil→China semanal; útil para planilhas de origem autorizada.
+
+**Homologação (Claude, 07/12/2026):** IMPLEMENTAR (P1) pela AgTransport (Socrata). O CSV `g9w7-d2kh` (custo soja EUA × Brasil por modal, trimestral, desde 2005) respondeu 200 em 07/12, sem chave. O frete marítimo semanal do GTR fica RESERVA por conter tabelas de fornecedores privados.

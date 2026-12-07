@@ -13,3 +13,5 @@ Preenchida por: ChatGPT em 2026-12-07. Status: rascunho (a verificar antes de im
 - **Entidades:** EUA, regiões PADD e subdivisões; código de série EIA, não IBGE. Manter geografia e tipo de produto.
 - **Uso no NIVON:** Complemento de brent_eia (já cadastrado) e ANP diesel: referência externa para custo de transporte/energia e transmissão de preços. Converter USD/galão para USD/L e BRL/L apenas como derivação com câmbio e unidade; não paridade direta.
 - **Riscos:** https://www.eia.gov/robots.txt permite / com exceções; o caminho público /petroleum/gasdiesel/ não aparece entre as proibições. Robots do host api.eia.gov e Cloudflare A VERIFICAR. Chave, paginação e limites são obrigatórios; os termos preveem bloqueio por excesso. Classificação: útil, condicionada ao cadastro e validação.
+
+**Homologação (Claude, 07/12/2026):** REAPROVEITAR sem chave: o diesel semanal EUA está no FRED (`GASDESW`, conferido em 07/12 até 30/11/2026), pelo mesmo caminho do `brent_eia.py`. API EIA v2 só se faltar série que o FRED não tem.

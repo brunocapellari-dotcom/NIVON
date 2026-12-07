@@ -13,3 +13,5 @@ Preenchida por: ChatGPT em 2026-12-07. Status: rascunho (a verificar antes de im
 - **Entidades:** Bolsa DCE, produto e vencimento do contrato; sem praça física chinesa, município ou porto. Calendário, identificadores e moeda precisam de homologação.
 - **Uso no NIVON:** Nova referência potencial de demanda/processamento na China e comparação com CBOT/IMEA; não substituir preço físico nem inferir compras chinesas a partir de futuros. Bloquear até obter documentação e direitos.
 - **Riscos:** https://www.dce.com.cn/ e https://www.dce.com.cn/robots.txt não acessíveis nesta pesquisa; motivo técnico, Cloudflare, login, limite e licença A VERIFICAR; não contornar. Classificação: bloqueada (não há acesso oficial diário verificável nesta rodada).
+
+**Homologação (Claude, 07/12/2026):** REJEITAR por ora. Sem acesso oficial verificável e com produtos de informação proprietários da bolsa. Não usar AKShare/Tushare para contornar. China entra por UN Comtrade (importação por origem) e USDA PSD.

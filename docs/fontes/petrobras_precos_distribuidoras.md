@@ -13,3 +13,5 @@ Preenchida por: ChatGPT em 2026-12-07. Status: rascunho (a verificar antes de im
 - **Entidades:** Local e modalidade de venda conforme Petrobras; código de refinaria/base e município/UF A VERIFICAR. Não presumir identidade com município do consumidor ou distribuidora independente.
 - **Uso no NIVON:** Complementar anp.diesel_s10/s500 (revenda) e ANP PPI: separar produtor Petrobras, distribuição, bomba e referência de importação. Estudar repasse e defasagem ao diesel/frete, comparando tributos, frete e composição.
 - **Riscos:** https://precos.petrobras.com.br/robots.txt não acessível; Cloudflare/login de arquivos A VERIFICAR. Seção exige JS para leitura integral; não contornar bloqueio. Layout e mudanças de preço não regulares. Classificação: restrita por licença e formato/histórico ainda não confirmados.
+
+**Homologação (Claude, 07/12/2026):** RESERVA. Sem termos e com JavaScript. O elo produtor/importador já está no `anp_ppi.py` (fora do job diário): colocá-lo no job resolve a necessidade.

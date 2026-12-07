@@ -13,3 +13,5 @@ Preenchida por: ChatGPT em 2026-12-07. Status: rascunho (a verificar antes de im
 - **Entidades:** Mercadoria, país/região quando a edição discrimina e temporada; sem município/porto como chave do balanço. Manter organismo de origem para não somar estimativas alternativas.
 - **Uso no NIVON:** Complemento interpretativo ao usda.wasde_* já catalogado, não novo WASDE: registrar diferenças entre instituições e risco político/comercial como sinal qualitativo, sem reproduzir textos.
 - **Riscos:** https://www.amis-outlook.org/robots.txt não acessível nesta pesquisa; Cloudflare e autenticação de arquivos A VERIFICAR. HTML sem linhas legíveis; qualidade e estrutura PDF A VERIFICAR. Classificação: restrita até licença e acesso dos arquivos confirmados.
+
+**Homologação (Claude, 07/12/2026):** RESERVA. PDF sem termos próprios; o balanço mundial vem melhor do USDA PSD (já no `usda.py`). Reavaliar só a AMIS Database (app.amis-outlook.org) se os termos FAO a cobrirem.

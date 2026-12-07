@@ -366,6 +366,196 @@
       "uso_nivon": "Fusão AIS e visitas a porto; sem licença identificada",
       "modulo_existente": "src/nivon/maritime/ais_geofence_inference.py",
       "coleta_comprovada_nesta_entrega": false
+    },
+    {
+      "id": "bruno-portfolio/agrobr-mcp",
+      "github": "https://github.com/bruno-portfolio/agrobr-mcp",
+      "licenca_codigo": "A_CONFIRMAR",
+      "decisao": "AVALIAR",
+      "uso_nivon": "Padrão de ferramenta MCP somente leitura para o IVO consultar dados; não expor BigQuery por servidor de terceiro",
+      "modulo_existente": "",
+      "coleta_comprovada_nesta_entrega": false,
+      "avaliado_em": "2026-12-07"
+    },
+    {
+      "id": "afeld/sodapy",
+      "github": "https://github.com/afeld/sodapy",
+      "licenca_codigo": "MIT (declarada; conferir LICENSE)",
+      "decisao": "RESERVA",
+      "uso_nivon": "Cliente Socrata; AgTransport (USDA) baixa por CSV direto sem dependência nova",
+      "modulo_existente": "",
+      "coleta_comprovada_nesta_entrega": false,
+      "avaliado_em": "2026-12-07"
+    },
+    {
+      "id": "uncomtrade/comtradeapicall",
+      "github": "https://github.com/uncomtrade/comtradeapicall",
+      "licenca_codigo": "A_CONFIRMAR",
+      "decisao": "RESERVA",
+      "uso_nivon": "Cliente oficial Comtrade; o endpoint público preview responde sem chave, usar HTTP direto no adaptador",
+      "modulo_existente": "",
+      "coleta_comprovada_nesta_entrega": false,
+      "avaliado_em": "2026-12-07"
+    },
+    {
+      "id": "akfamily/akshare",
+      "github": "https://github.com/akfamily/akshare",
+      "licenca_codigo": "MIT (declarada; conferir LICENSE)",
+      "decisao": "REJEITAR",
+      "uso_nivon": "Raspagem de bolsas chinesas sem licença de dados (Dalian bloqueia com 412); não contornar",
+      "modulo_existente": "",
+      "coleta_comprovada_nesta_entrega": false,
+      "avaliado_em": "2026-12-07"
+    },
+    {
+      "id": "akfamily/aktools",
+      "github": "https://github.com/akfamily/aktools",
+      "licenca_codigo": "MIT (declarada; conferir LICENSE)",
+      "decisao": "REJEITAR",
+      "uso_nivon": "Serviço HTTP/MCP sobre o AKShare; mesmo problema de licença dos dados",
+      "modulo_existente": "",
+      "coleta_comprovada_nesta_entrega": false,
+      "avaliado_em": "2026-12-07"
+    },
+    {
+      "id": "ecmwf/cdsapi",
+      "github": "https://github.com/ecmwf/cdsapi",
+      "licenca_codigo": "Apache-2.0 (declarada; conferir LICENSE)",
+      "decisao": "RESERVA_P2",
+      "uso_nivon": "ERA5/sazonal do Copernicus CDS; exige cadastro e chave em Secret Manager",
+      "modulo_existente": "",
+      "coleta_comprovada_nesta_entrega": false,
+      "avaliado_em": "2026-12-07"
+    },
+    {
+      "id": "Open-EO/openeo-python-client",
+      "github": "https://github.com/Open-EO/openeo-python-client",
+      "licenca_codigo": "Apache-2.0 (declarada; conferir LICENSE)",
+      "decisao": "RESERVA_P2",
+      "uso_nivon": "Processamento de satélite no servidor (Copernicus Data Space); avaliar custo e cota antes",
+      "modulo_existente": "",
+      "coleta_comprovada_nesta_entrega": false,
+      "avaliado_em": "2026-12-07"
+    },
+    {
+      "id": "gboeing/osmnx",
+      "github": "https://github.com/gboeing/osmnx",
+      "licenca_codigo": "MIT (declarada; conferir LICENSE)",
+      "decisao": "RESERVA",
+      "uso_nivon": "Malha viária OSM para distância por rota; dados OSM são ODbL (atribuição e compartilhamento pela mesma licença)",
+      "modulo_existente": "",
+      "coleta_comprovada_nesta_entrega": false,
+      "avaliado_em": "2026-12-07"
+    },
+    {
+      "id": "Project-OSRM/osrm-backend",
+      "github": "https://github.com/Project-OSRM/osrm-backend",
+      "licenca_codigo": "BSD-2-Clause (declarada; conferir LICENSE)",
+      "decisao": "RESERVA",
+      "uso_nivon": "Roteamento exigiria servidor permanente; config/fretes_rotas.yaml já tem as distâncias das rotas monitoradas",
+      "modulo_existente": "",
+      "coleta_comprovada_nesta_entrega": false,
+      "avaliado_em": "2026-12-07"
+    },
+    {
+      "id": "M0r13n/pyais",
+      "github": "https://github.com/M0r13n/pyais",
+      "licenca_codigo": "MIT (declarada; conferir LICENSE)",
+      "decisao": "REFERENCIA",
+      "uso_nivon": "Decodificação NMEA; o aisstream entrega JSON já decodificado (src/nivon/maritime/ais_stream.py)",
+      "modulo_existente": "",
+      "coleta_comprovada_nesta_entrega": false,
+      "avaliado_em": "2026-12-07"
+    },
+    {
+      "id": "movingpandas/movingpandas",
+      "github": "https://github.com/movingpandas/movingpandas",
+      "licenca_codigo": "BSD-3-Clause (declarada; conferir LICENSE)",
+      "decisao": "RESERVA_P2",
+      "uso_nivon": "Trajetórias de navios; só quando houver volume AIS histórico no BigQuery",
+      "modulo_existente": "",
+      "coleta_comprovada_nesta_entrega": false,
+      "avaliado_em": "2026-12-07"
+    },
+    {
+      "id": "uber/h3",
+      "github": "https://github.com/uber/h3",
+      "licenca_codigo": "Apache-2.0 (declarada; conferir LICENSE)",
+      "decisao": "AVALIAR",
+      "uso_nivon": "Índice geoespacial; BigQuery já tem funções GIS e o cadastro mestre usa código IBGE primeiro",
+      "modulo_existente": "",
+      "coleta_comprovada_nesta_entrega": false,
+      "avaliado_em": "2026-12-07"
+    },
+    {
+      "id": "Nixtla/statsforecast",
+      "github": "https://github.com/Nixtla/statsforecast",
+      "licenca_codigo": "Apache-2.0 (declarada; conferir LICENSE)",
+      "decisao": "EXISTENTE",
+      "uso_nivon": "Extra opcional forecast do pyproject; linhas de base da IA fase 1",
+      "modulo_existente": "",
+      "coleta_comprovada_nesta_entrega": false,
+      "avaliado_em": "2026-12-07"
+    },
+    {
+      "id": "Nixtla/mlforecast",
+      "github": "https://github.com/Nixtla/mlforecast",
+      "licenca_codigo": "Apache-2.0 (declarada; conferir LICENSE)",
+      "decisao": "REAPROVEITAR",
+      "uso_nivon": "Adaptador já escrito em src/nivon/ivo_mlforecast_adapter.py na PR #50 (fechada)",
+      "modulo_existente": "",
+      "coleta_comprovada_nesta_entrega": false,
+      "avaliado_em": "2026-12-07"
+    },
+    {
+      "id": "scikit-learn-contrib/MAPIE",
+      "github": "https://github.com/scikit-learn-contrib/MAPIE",
+      "licenca_codigo": "BSD-3-Clause (declarada; conferir LICENSE)",
+      "decisao": "AVALIAR",
+      "uso_nivon": "Intervalos conformes; PR #50 já tem src/nivon/ivo_intervalos.py nativo",
+      "modulo_existente": "",
+      "coleta_comprovada_nesta_entrega": false,
+      "avaliado_em": "2026-12-07"
+    },
+    {
+      "id": "evidentlyai/evidently",
+      "github": "https://github.com/evidentlyai/evidently",
+      "licenca_codigo": "Apache-2.0 (declarada; conferir LICENSE)",
+      "decisao": "RESERVA",
+      "uso_nivon": "Monitoramento de deriva; começar com ivo_monitor_modelos.py (PR #50) e SQL no BigQuery",
+      "modulo_existente": "",
+      "coleta_comprovada_nesta_entrega": false,
+      "avaliado_em": "2026-12-07"
+    },
+    {
+      "id": "duckdb/duckdb",
+      "github": "https://github.com/duckdb/duckdb",
+      "licenca_codigo": "MIT (declarada; conferir LICENSE)",
+      "decisao": "REAPROVEITAR",
+      "uso_nivon": "Já usado em src/nivon/experimental/antaq_replica_detalhe.py; não vira banco paralelo",
+      "modulo_existente": "",
+      "coleta_comprovada_nesta_entrega": false,
+      "avaliado_em": "2026-12-07"
+    },
+    {
+      "id": "unionai-oss/pandera",
+      "github": "https://github.com/unionai-oss/pandera",
+      "licenca_codigo": "MIT (declarada; conferir LICENSE)",
+      "decisao": "REJEITAR",
+      "uso_nivon": "Validação já é feita nos adaptadores (fail-closed) e no contrato de observações",
+      "modulo_existente": "",
+      "coleta_comprovada_nesta_entrega": false,
+      "avaliado_em": "2026-12-07"
+    },
+    {
+      "id": "OpenLineage/OpenLineage",
+      "github": "https://github.com/OpenLineage/OpenLineage",
+      "licenca_codigo": "Apache-2.0 (declarada; conferir LICENSE)",
+      "decisao": "REJEITAR",
+      "uso_nivon": "Linhagem já registrada (RAW SHA-256 no GCS, snapshot_id, origem); evitar serviço paralelo",
+      "modulo_existente": "",
+      "coleta_comprovada_nesta_entrega": false,
+      "avaliado_em": "2026-12-07"
     }
   ],
   "datasets_agrobr_2_0": [

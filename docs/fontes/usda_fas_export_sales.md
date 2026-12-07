@@ -13,3 +13,5 @@ Preenchida por: ChatGPT em 2026-12-07. Status: rascunho (a verificar antes de im
 - **Entidades:** Códigos de mercadoria e país FAS, região e ano comercial; país desconhecido é categoria distinta; não confundir código FAS com ISO. Resolver listas oficiais no Swagger.
 - **Uso no NIVON:** Já existe usda.export_sales, embarques_semana, compromissos_safra, vendas_pendentes, vendas_proxima_safra: complementar somente dimensão destino/country_code se ausente (China, México, desconhecido etc.) e vintages. Sem novo coletor ESR. Indicador de concorrência e demanda externa; nunca vendas brasileiras.
 - **Riscos:** https://apps.fas.usda.gov/robots.txt não acessível; Cloudflare/rate limit A VERIFICAR. API documentada exige chave no projeto; não contornar. Classificação: útil (complemento, verificar schema e direitos específicos).
+
+**Homologação (Claude, 07/12/2026):** EXISTENTE (`src/nivon/fontes/usda.py`, ESR por cultura e ano-safra, com chave api.data.gov). Nada a implementar.

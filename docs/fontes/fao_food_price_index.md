@@ -13,3 +13,5 @@ Preenchida por: ChatGPT em 2026-12-07. Status: rascunho (a verificar antes de im
 - **Entidades:** Mundo, grupos de alimentos; nenhuma praça local ou código IBGE.
 - **Uso no NIVON:** Complemento a CBOT/ICE e Pink Sheet: indicador de regime global de preços; variável mensal de contexto e cenário para o IVO. Não duplicar preços de grãos individuais.
 - **Riscos:** https://www.fao.org/robots.txt consultado: proíbe /index.php e alguns caminhos técnicos, não o índice FFPI. Verificar caminho exato dos downloads e bloqueio Cloudflare A VERIFICAR. Cuidado com revisões, base e mistura nominal/real. Classificação: útil para pesquisa; licença específica pendente antes de redistribuir.
+
+**Homologação (Claude, 07/12/2026):** IMPLEMENTAR (P1). CC BY 4.0 confirmado nos termos de bases FAO. Baixar o CSV do índice, não a API: a API do FAOSTAT respondeu 401 (pede token) em 07/12.

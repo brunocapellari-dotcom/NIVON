@@ -13,3 +13,5 @@ Preenchida por: ChatGPT em 2026-12-07. Status: rascunho (a verificar antes de im
 - **Entidades:** Slug identifica relatório, não praça; identificação geográfica depende do relatório (mercado/localidade/estado). Mapeamento oficial de localidades A VERIFICAR.
 - **Uso no NIVON:** Complementar CBOT e IMEA/CEPEA com preços físicos americanos e spreads/basis comparáveis por qualidade, praça e unidade; não duplicar ESR. Fonte potencial de features do IVO.
 - **Riscos:** https://mymarketnews.ams.usda.gov/robots.txt não acessível; Cloudflare e limites de chamadas A VERIFICAR. Login/chave obrigatórios para API, não contornar. Schema heterogêneo e mudanças de versão; não publicar sem validar slug e unidade. Classificação: útil, condicionada ao cadastro, seleção de relatórios e licença.
+
+**Homologação (Claude, 07/12/2026):** AVALIAR. Exige cadastro e chave pessoal; só vale se houver relatório físico EUA que os dados atuais não cobrem. A chave iria para Secret Manager, nunca para o repositório.

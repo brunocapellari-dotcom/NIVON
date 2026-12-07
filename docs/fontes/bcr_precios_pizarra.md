@@ -13,3 +13,5 @@ Preenchida por: ChatGPT em 2026-12-07. Status: rascunho (a verificar antes de im
 - **Entidades:** Praça Rosario, produto, tipo de entrega, moeda e taxa BNA; sem IBGE. Não generalizar Rosario para toda Argentina.
 - **Uso no NIVON:** Complementar argentina.progresso_ar (plantio/colheita) com preço físico e sinais de competitividade argentina, comparação com MT/CBOT. FAS teórico é indicador derivado, não preço de embarque.
 - **Riscos:** https://www.cac.bcr.com.ar/robots.txt não acessível; Cloudflare, login e limites da consulta A VERIFICAR. Página inicial legível apesar de aviso JS; não foi testado coletor. Classificação: restrita por direitos e histórico/formato não confirmados.
+
+**Homologação (Claude, 07/12/2026):** RESERVA. Termos não encontrados. Argentina segue pelos coletores existentes (`fontes/argentina.py`, `argentina_magyp.py`, `coletor_granos_ar.py`). A API FOB do MAGyP respondeu 403 daqui em 07/12; testar do Cloud Run antes de decidir.

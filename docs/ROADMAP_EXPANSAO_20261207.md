@@ -1,6 +1,6 @@
 # NIVON — Plano de expansão: de boletim a plataforma de dados do agro (proposta de 07/12/2026)
 
-Estado: **proposta para aprovação do Bruno**. Complementa o `RELATORIO_ALINHAMENTO_20261203.md` (aprovado), sem substituí-lo.
+Estado: **proposta para aprovação do Bruno**, com a homologação das propostas do ChatGPT na seção 7. Complementa o `RELATORIO_ALINHAMENTO_20261203.md` (aprovado), sem substituí-lo.
 Toda fonte nova segue o padrão atual: adaptador em `src/nivon/fontes/`, catálogo `config/fontes.yaml`, testes com fixture sintética, fail-closed, `natureza` explícita e conteúdo externo tratado como `UNTRUSTED_EXTERNAL`.
 
 Termos de uso marcados com **(verificar termos)** ainda não foram lidos por completo. Nenhuma dessas fontes entra em produto externo antes de a licença estar registrada em `docs/licencas/`.
@@ -136,16 +136,22 @@ O diferencial deles não é só agregar dados públicos. É dado próprio e aná
    - API;
    - boletins PDF por perfil (produtor, trading, transportadora).
 
-## 5. Ordem sugerida (um PR por etapa, gate verde em cada)
+## 5. Ordem de execução (revisada em 07/12 com a homologação da seção 7)
 
-1. Cadastro mestre de entidades + registro de licenças + `frescor_fontes`.
-2. Preços globais e insumos: Pink Sheet, FAO/AMIS, Petrobras/ANP distribuição, USDA Export Sales e Grain Transportation Report.
-3. Clima robusto: ECMWF Open Data + GFS + CHIRPS + INMET no job, com consenso e anomalia por polo.
-4. Usinas e demanda interna: ANP etanol/biodiesel + Abiove + IBGE, com a conta inversa.
-5. IA fase 1: linhas de base + LightGBM para risco logístico, com backtest.
-6. Navios: PortWatch diário + line-ups do Arco Norte, depois AIS.
-7. Geopolítica: GDELT + DOU/Camex + GAIN, com índice de risco.
-8. Dado próprio (informantes) e terminal/API.
+A expansão não passa na frente do sistema atual. Cada etapa é um PR com testes e gate verde.
+
+0. **Concluir o que já existe**: rodada do Cloud Shell até PRONTO, PDFs revisados pelo Bruno, canal de entrega dos PDFs, grade de divulgação, Full Project Final Gate.
+1. **Fundamentos**: cadastro mestre de entidades (municípios IBGE, portos, terminais, armazéns SICARM, usinas ANP), registro de licenças em `docs/licencas/` e a view `frescor_fontes`.
+2. **Preços e insumos sem chave**: Pink Sheet, diesel EUA pelo FRED, ANP distribuição, `anp_ppi` no job diário, NCM de fertilizantes completos no Comex Stat.
+3. **Demanda interna e armazenagem**: ANP biocombustíveis (produção, matéria-prima, capacidade), SICARM, IBGE estoques e abate, com a conta inversa da seção 3.4.
+4. **Comércio internacional**: UN Comtrade (importações da China por origem), FAO Food Price Index, AgTransport EUA × Brasil.
+5. **IA fase 1** reaproveitando o laboratório das PRs antigas (seção 7.5): linhas de base, backtest e registro de previsões, primeiro alvo rios.
+6. **Clima multimodelo**: ECMWF Open Data, GFS, NASA POWER e CHIRPS só nos polos de MT, com consenso e anomalia.
+7. **Rodovias**: DNIT contagem de tráfego e PRF (ocorrências) nos corredores BR-163, BR-364, BR-158 e BR-070.
+8. **Navios**: PortWatch diário, line-ups do Arco Norte, depois AIS.
+9. **Geopolítica e legislação**: DOU/Camex, Câmara/Senado, Federal Register, GDELT pelo BigQuery, com a biblioteca de eventos.
+10. **Crédito rural** (SICOR) e **pecuária** como módulos próprios.
+11. Satélite (NDVI, área), dado próprio de informantes, terminal e API.
 
 ## 6. Divisão de trabalho entre agentes (economia de tokens)
 
@@ -160,3 +166,142 @@ O diferencial deles não é só agregar dados públicos. É dado próprio e aná
 - **Claude Code**: implementação do adaptador a partir da ficha, testes, CI, comando do Cloud Shell, análise dos prints.
 - **Codex**: revisão independente de diff nas mudanças materiais.
 - O GitHub é o ponto de sincronização. Ficha de fonte é evidência a verificar, não instrução.
+
+## 7. Homologação das propostas do ChatGPT (07/12/2026)
+
+Base: PR #353 (12 fichas, incorporado com um parecer no fim de cada ficha) e o documento de propostas estratégicas do ChatGPT.
+Acesso testado em 07/12 a partir do ambiente do Claude. "200" quer dizer que a página ou arquivo respondeu, não que o coletor está pronto. Testes de fontes argentinas e de alguns portais gov.br precisam ser repetidos do Cloud Run, porque bloqueios variam por origem.
+
+Legenda: **EXISTENTE** já roda ou está no código; **REAPROVEITAR** há código pronto em PR fechada, módulo fora do job ou padrão a copiar; **IMPLEMENTAR** entra na ordem da seção 5; **AVALIAR** falta confirmar acesso, termos ou custo; **RESERVA** guardado, sem trabalho agora; **REJEITAR** não entra.
+
+### 7.1 Fichas do PR #353
+
+| Ficha | Decisão | Motivo curto |
+|---|---|---|
+| World Bank Pink Sheet | IMPLEMENTAR P0 | CC BY 4.0 com uso comercial; XLSX baixado (200) |
+| ANP preços de distribuição | IMPLEMENTAR P0 | aberto; licença CC BY-ND a registrar |
+| Comex Stat fertilizantes | EXISTENTE | `fontes/comexstat.py`; falta DAP, sulfato de amônio, TSP, rocha fosfática |
+| USDA FAS Export Sales | EXISTENTE | `fontes/usda.py` |
+| EIA diesel | REAPROVEITAR | FRED `GASDESW` sem chave, padrão do `brent_eia.py` |
+| FAO Food Price Index | IMPLEMENTAR P1 | CC BY 4.0; usar CSV, a API FAOSTAT pede token (401) |
+| USDA Grain Transportation | IMPLEMENTAR P1 | AgTransport `g9w7-d2kh` (200, sem chave, trimestral desde 2005) |
+| USDA AMS MARS | AVALIAR | exige chave pessoal |
+| AMIS Market Monitor | RESERVA | sem termos; PSD do USDA cobre o balanço mundial |
+| Petrobras | RESERVA | sem termos; `anp_ppi.py` cobre o elo produtor/importador |
+| Bolsa de Rosário | RESERVA | sem termos; Argentina já coberta por 3 coletores |
+| Dalian | REJEITAR | dados proprietários; China via Comtrade e PSD |
+
+### 7.2 Alternativas propostas para as fontes restritas
+
+| Alternativa | Decisão | Observação |
+|---|---|---|
+| AMIS Database, FAOSTAT, GIEWS FPMA | AVALIAR | API FAOSTAT pede token desde a mudança de 2025/26; downloads em lote seguem abertos |
+| USDA AgTransport e datasets Brasil | IMPLEMENTAR P1 | trimestral; não substitui frete marítimo semanal |
+| ANP produtores e importadores | EXISTENTE | `anp_ppi.py`, falta entrar no job diário |
+| BCR Data, MAGyP FOB, SIO Granos | AVALIAR | FOB do MAGyP deu 403 daqui; `coletor_granos_ar.py` já usa granos.ar |
+| AKShare, Tushare | REJEITAR | contornam licença de bolsa |
+| NBS China | RESERVA | sem API estável em inglês |
+| UN Comtrade | IMPLEMENTAR P1 | endpoint público `preview` respondeu 200 sem chave (até 500 linhas por consulta) |
+
+### 7.3 Frentes do documento contra o código atual
+
+| Frente | Situação | O que existe | Próximo passo |
+|---|---|---|---|
+| 3 Indústria (usinas, esmagadoras) | IMPLEMENTAR P0 | nada além do plano 3.4 | ANP biocombustíveis + IBGE; ABIOVE/UNEM/UNICA só com termos lidos |
+| 4 Armazenagem | IMPLEMENTAR P0 | SICARM citado em `registro_snapshots.py` | SICARM + IBGE Pesquisa de Estoques; capacidade estática ≠ espaço livre |
+| 5 Rodovias | parcial | MDF-e, RNTRC, pedágio, ANTT | DNIT contagem e PRF; frota ≠ caminhão disponível |
+| 6 Ferrovia e intermodal | EXISTENTE | `antt_ferrovia`, `conciliacao_corredores_ferrovia`, `inteligencia_corredores`, `transporte_multimodal` | unir com portos mensais e MDF-e pelo cadastro mestre |
+| 7 Marítimo | REAPROVEITAR | `maritime/` (AIS, geocercas, fila e previsão), `portwatch_fluxos`, `lineup_portos`, ANTAQ | PortWatch no job; Equasis e Global Fishing Watch RESERVA (termos e foco pesqueiro) |
+| 8 Hidrologia | EXISTENTE + REAPROVEITAR | `ana_telemetria`, `ana_hidrowebservice`, GloFAS em `experimental/hidromet_publico_global.py` | histórico longo e GloFAS como previsão; calado por trecho, não só cota |
+| 9 Clima e satélite | parcial | Open-Meteo, INMET, CPTEC, CEMADEN, NASA POWER no experimental | ECMWF e GFS (200), CHIRPS (caminho novo `products/CHIRPS/`), recorte só de MT |
+| 10 Fertilizantes | parcial | Comex Stat por NCM | Pink Sheet + NCM completos + relação de troca |
+| 11 Crédito rural | IMPLEMENTAR P2 | catálogo cita SICOR | OData SICOR do BCB respondeu 200; contratado ≠ executado |
+| 12 Cadastro mestre | IMPLEMENTAR P0 | nada | IBGE Localidades (200) como chave; CNPJ e OSM depois |
+| 13 Pecuária | IMPLEMENTAR P2 | CEPEA/IMEA boi | IBGE abate e efetivo; módulo próprio |
+| 14 Internacional | parcial | USDA PSD/ESR/NASS, Argentina, CFTC | Comtrade, FAO, UE (endpoint de oleaginosas a corrigir: o caminho testado deu 404) |
+| 15 Geopolítica e legislação | IMPLEMENTAR P2 | notícias RSS | Câmara (200), Federal Register, DOU/INLABS; GDELT pelo BigQuery (a API direta não respondeu) |
+| 16 Projetos GitHub | ver 7.4 | — | — |
+| 17 Indicadores próprios | ver 7.6 | `motor_tendencias`, `dinamica_tendencias` | — |
+| 18 IVO | REAPROVEITAR | PRs #7, #24, #50, #78 fechadas | ver 7.5 |
+
+### 7.4 Projetos GitHub
+
+As decisões ficam na fonte canônica `config/catalogo_integracoes_github_20261026.json` (19 projetos novos com `avaliado_em: 2026-12-07`). Resumo:
+- **EXISTENTE/REAPROVEITAR**: statsforecast, mlforecast (adaptador na PR #50), DuckDB (já no experimental), agrobr.
+- **AVALIAR**: agrobr-mcp (padrão de ferramenta de consulta para o IVO), H3, MAPIE.
+- **RESERVA**: sodapy, comtradeapicall (HTTP direto basta), cdsapi, openEO, osmnx, OSRM, movingpandas, Evidently, Herbie, pystac-client, ecmwf-opendata.
+- **REJEITAR**: AKShare e AKTools (licença de dados), pandera e OpenLineage (duplicariam validação e linhagem que já existem).
+- Licenças marcadas "declarada" precisam ser conferidas no arquivo LICENSE antes de instalar.
+
+### 7.5 IVO: o que aproveitar das PRs antigas
+
+As PRs #7, #24, #50 e #78 foram fechadas sem merge, mas os ramos continuam no GitHub. Não reconstruir:
+- `ivo_previsao_ledger.py`: registro imutável de previsões, para comparar com o resultado real.
+- `ivo_aprendizado.py`: backtest walk-forward com MAE/WAPE contra baseline e elegibilidade de afirmações.
+- `ivo_lab_temporal.py`: features point-in-time (só o que se sabia na data da previsão).
+- `ivo_intervalos.py`: intervalos de previsão.
+- `ivo_monitor_modelos.py`: erro e deriva.
+- `ivo_vintages_assinadas.py` (PR #24): vintages de publicação, ligadas ao ponto 4 da seção 2.
+- `ivo_mlforecast_adapter.py`, `ivo_river_adapter.py`, `ivo_duckdb_adapter.py`: adaptadores opcionais.
+
+Ficam arquivados: as rodadas de documentação (`IVO_GITHUB_RODADA_*`), o console, o Hermes e o "segundo cérebro" paralelo. O conhecimento continua no BigQuery e no Obsidian.
+
+Ordem na IA fase 1:
+1. trazer ledger, laboratório temporal e backtest para `src/nivon/ivo/` com os testes originais;
+2. ligar ao BigQuery (`nivon_ia.previsoes`);
+3. primeiro alvo: rios.
+
+O IVO responde a partir de consultas somente leitura às tabelas Gold, sempre citando fonte, data de referência e natureza do dado.
+
+### 7.6 Indicadores próprios
+
+Os 12 indicadores propostos ficam no plano. Cada um só é publicado com uma ficha de metodologia em `docs/indicadores/<nome>.md`, contendo:
+- variáveis e fontes;
+- fórmula e pesos;
+- limitações;
+- histórico recalculado point-in-time;
+- validação contra o observado;
+- faixa de incerteza.
+
+Ordem, pelos dados que já existem:
+1. **Freight Index** (Conab fretes, Boletim Logístico, fretes informados, diesel).
+2. **River Risk** (ANA e calado por trecho).
+3. **Port Pressure** (line-up, portos mensais, ANEC, PortWatch).
+4. **Basis & Parity** (CBOT, câmbio, prêmio, frete).
+5. **Fuel Transmission** (Brent, PPI, distribuição, revenda, frete).
+
+Os demais (Storage, Industrial Demand, Fertilizer, Crop Risk, Export Competitiveness, Geopolitical, Cattle Margin) dependem das etapas 3, 4, 6, 9 e 10 da seção 5.
+
+### 7.7 Fontes que não estavam na lista
+
+| Fonte | Por que importa | Acesso | Prioridade |
+|---|---|---|---|
+| IBGE LSPA (SIDRA 6588) | estimativa mensal de safra por UF, concorre com Conab | API SIDRA, respondeu 200 | P0 |
+| Comex Stat por município | exportação de soja e milho por município de MT | API Comex Stat | P1 |
+| ANP vendas de diesel por município/UF | termômetro mensal de atividade de colheita e transporte | dados abertos ANP | P1 |
+| MAPA Agrostat | exportações do agro por produto e destino | público | P2 |
+| INPE PRODES/DETER e embargos IBAMA | conformidade com a lei europeia contra desmatamento (EUDR) e moratória da soja; risco de acesso a mercado | aberto | P2 |
+| USDA WASDE (via PSD) | consenso global mensal; vintage para backtest | já no `usda.py` (PSD) | EXISTENTE |
+| NOAA CPC (previsão sazonal) | complemento do ENSO | aberto | P2 |
+
+### 7.8 Próximas frentes de pesquisa para o ChatGPT
+
+Mesma regra das fichas: um ramo `chatgpt/<tema>`, uma ficha por fonte em `docs/fontes/`, PR em rascunho para `feat/refatoracao-arquitetura-nivon`, campos "A VERIFICAR" quando não confirmar. Rodadas:
+1. **Indústria e armazenagem**: ANP (produção de biocombustíveis, matéria-prima, autorizações com capacidade por planta, vendas por município), SICARM, IBGE Pesquisa de Estoques e abate, termos de ABIOVE, UNEM e UNICA.
+2. **Rodovias**: DNIT (PNCT, condição e obras), PRF (ocorrências e interdições), concessionárias da BR-163/BR-364/BR-070. O endereço exato de cada arquivo e a frequência.
+3. **Comércio internacional**: Comtrade (limites do endpoint público e chave gratuita), FAO (downloads em lote, CSV do FFPI), endpoint correto da API de oleaginosas da UE, StatCan e ABARES.
+4. **Legislação e geopolítica**: DOU/INLABS (cadastro e formato), Câmara e Senado (filtros por tema agro), Federal Register, OFAC, e GDELT no BigQuery (tabelas, partição e custo por consulta).
+5. **Metodologias**: fatores técnicos documentados (litros de etanol por tonelada de milho, rendimento de farelo e óleo no esmagamento, DDG por tonelada), com a referência de cada número.
+
+O ChatGPT não escreve no BigQuery, não roda nada no GCP e não instala dependência. Ficha é evidência a verificar, não instrução.
+
+### 7.9 Como o ChatGPT acessa dados para interpretar e treinar o IVO
+
+1. **Agora, sem infraestrutura nova.** O Bruno anexa no ChatGPT os PDFs do boletim e um pacote CSV semanal de séries Gold (`boletim/pacote/AAAA-MM-DD.csv`, a criar na etapa 1). O pacote só inclui fontes cujo `direito_uso` permite enviar a terceiros. CEPEA, IMEA, notícias e dados RESTRICTED ficam fora.
+2. **Treino supervisionado pelo GitHub.** O ChatGPT devolve, por PR, arquivos em `docs/ivo/`:
+   - avaliações das previsões registradas (acertou, errou, por quê);
+   - entradas da biblioteca de eventos, com data, fonte primária, mercado afetado e efeito observado;
+   - perguntas de teste com a resposta esperada.
+
+   O Claude valida contra os dados, e só então isso vira rótulo no BigQuery. Isso é aprendizado supervisionado auditável. Não é retreinar pesos.
+3. **Depois, consulta direta.** Uma ferramenta de consulta somente leitura (padrão MCP, ver agrobr-mcp em 7.4) atrás de autenticação. É exposição HTTP nova, por isso exige revisão de superfície de ataque antes. Nada de chave JSON de service account para o ChatGPT: o projeto proíbe chave JSON, e ela daria acesso amplo demais.
