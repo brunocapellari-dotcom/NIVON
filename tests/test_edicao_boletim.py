@@ -291,6 +291,29 @@ class Tabelas(unittest.TestCase):
         self.assertIn("<tr><td>Soja</td><td class='v'>66</td><td class='v'>55</td>"
                       "<td class='v'><span class='up vc'>+20,0%</span></td></tr>", html)
 
+    def test_especial_mensal_quadro_dos_portos(self):
+        obs = []
+        for ano in (2025, 2026):
+            for mes in range(1, 10):
+                v = 1000 * (ano - 2024)
+                obs += [o("porto_santos.movimento_mensal", date(ano, mes, 1), str(v * 3), "soja|exportacao"),
+                        o("porto_santos.movimento_mensal", date(ano, mes, 1), str(v), "adubo|importacao"),
+                        o("porto_santos.movimento_mensal", date(ano, mes, 1), str(v * 10), "total_geral|total"),
+                        o("porto_santos.movimento_mensal", date(ano, mes, 1), "7", "sal|importacao"),
+                        o("porto_paranagua.movimento_mensal", date(ano, mes, 1), str(v * 2), "milho|exportacao"),
+                        o("porto_paranagua.movimento_mensal", date(ano, mes, 1), str(v * 5), "total|total")]
+        html = self.montar(obs, "especial_mensal")
+        self.assertIn("Porto de Santos — setembro/26", html)
+        self.assertIn("Portos do Paraná — setembro/26", html)
+        # set/26 = 6000 t de soja contra 3000 em set/25 (+100%); sal fica fora do quadro
+        self.assertIn("<tr><td>Soja (exp.)</td><td class='v'>6</td><td class='v'><span class='up vc'>+100,0%</span>",
+                      html)
+        self.assertIn("<tr class='tot'><td>Total</td><td class='v'>20</td>", html)
+        self.assertIn("<tr><td>Milho (exp.)</td><td class='v'>4</td>", html)
+        self.assertIn("Porto de Santos — acumulado Jan–Set", html)
+        self.assertNotIn("Sal", html)
+        self.assertNotIn("Outros", html)
+
     def test_acumulado_e_media_nunca_parciais(self):
         from nivon.terminal.boletim import _comparacao_mensal
         obs = [o("secex.exportacao_t", date(2026, m, 1), "10", "soja") for m in (1, 3)]  # falta fevereiro

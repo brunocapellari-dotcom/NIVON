@@ -565,6 +565,30 @@ _WASDE_LINHAS = (("producao", "Produção"), ("exportacao", "Exportação"), ("i
 _WASDE_PAISES = (("eua", "EUA"), ("brasil", "Brasil"), ("argentina", "Argentina"), ("mundo", "Mundo"))
 
 
+_PORTOS_MENSAL = (("porto_santos.movimento_mensal", "Porto de Santos", "total_geral|total",
+                   "Mensário Estatístico da APS (PDF oficial, movimento no mês)."),
+                  ("porto_paranagua.movimento_mensal", "Portos do Paraná", "total|total",
+                   "Estatística mensal da APPA, Paranaguá e Antonina (resumo por mercadoria)."))
+_PORTO_LINHAS = (("soja|exportacao", "Soja (exp.)"), ("milho|exportacao", "Milho (exp.)"),
+                 ("farelo_soja|exportacao", "Farelo de soja (exp.)"), ("acucar|exportacao", "Açúcar (exp.)"),
+                 ("adubo|importacao", "Adubo (imp.)"))
+
+
+def _tabela_portos_mensal(lista: list[dict]) -> list[str]:
+    """Movimento mensal oficial de cada porto: grãos/açúcar exportados, adubo importado e total
+    do porto, com as mesmas comparações da Secex (ano anterior, média, mês anterior, acumulado)."""
+    out = []
+    for serie, titulo, total, fonte in _PORTOS_MENSAL:
+        mov = [i for i in lista if i["item"] == serie and i["valor"] is not None]
+        if not mov:
+            continue
+        ref = max(i["data_referencia"] for i in mov)
+        por = {i["entidade"]: i for i in mov if i["data_referencia"] == ref}
+        itens = [(nome, por[ent]) for ent, nome in (*_PORTO_LINHAS, (total, "Total")) if ent in por]
+        out.append(_mensal_comparado(itens, ref, titulo, "⚓", fonte + " Total = toda a carga do porto."))
+    return out
+
+
 def _tabela_especial(lista: list[dict], e) -> str:
     out = []
     conab = {i["entidade"]: i for i in lista if i["item"] == "conab.levantamento" and i["entidade"]}
@@ -615,8 +639,10 @@ def _tabela_especial(lista: list[dict], e) -> str:
     ferrovia = [i for i in lista if i["item"] == "antt.tu_terminal"]
     if ferrovia:
         out.append(_tabela_ferrovia(ferrovia, e))
+    out.extend(_tabela_portos_mensal(lista))
     resto = [i for i in lista if not i["item"].startswith(("conab.levantamento", "usda.wasde_",
-                                                           "imea.comercializacao", "antt.tu_terminal"))]
+                                                           "imea.comercializacao", "antt.tu_terminal",
+                                                           "porto_santos.", "porto_paranagua."))]
     if resto:
         out.append(_cartao("Outros", "📌", resto, e, por_entidade=True))
     return "".join(out)

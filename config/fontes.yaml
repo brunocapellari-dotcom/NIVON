@@ -937,7 +937,8 @@
       "series": {
         "movimento_mensal": {
           "unidade": "t",
-          "rotulo": "Movimento mensal no Porto de Santos por mercadoria e sentido (importação, exportação, total)"
+          "rotulo": "Movimento mensal no Porto de Santos por mercadoria e sentido (importação, exportação, total)",
+          "comparar_anos": 5
         }
       },
       "nota": "07/12/2026, pedido do Bruno: PDF mensal público (página FL.24, movimento geral no mês; layout igual de 2010 a 2026). Soja em grãos, milho, farelo de soja (Soja Peletizada nos anos antigos), açúcar, adubo, trigo, sal, óleo vegetal, diesel, etanol, carga conteinerizada e total geral; longo curso e cabotagem no extra. Carga histórica desde 2010 via NIVON_HISTORICO_DESDE/ATE."
@@ -955,7 +956,8 @@
       "series": {
         "movimento_mensal": {
           "unidade": "t",
-          "rotulo": "Movimento mensal nos portos do Paraná por mercadoria (exportação e importação)"
+          "rotulo": "Movimento mensal nos portos do Paraná por mercadoria (exportação e importação)",
+          "comparar_anos": 5
         }
       },
       "nota": "07/12/2026, pedido do Bruno: PDF mensal do documentador público (pastas Estatísticas 2012…2026), bloco RESUMO POR MERCADORIA (milho, soja, farelos, açúcar, óleos vegetais, adubo, trigo, metanol, cevada/malte, sal, derivados, carga geral e totais). Mesmo mês do ano anterior e acumulados no extra; totais conferidos. Leitor validado no layout de jan/2021; o de 2026 é conferido na primeira execução (fail-closed se mudou)."
@@ -1144,7 +1146,9 @@
         "conab.levantamento",
         "usda.wasde_*",
         "imea.comercializacao",
-        "antt.tu_terminal"
+        "antt.tu_terminal",
+        "porto_santos.movimento_mensal",
+        "porto_paranagua.movimento_mensal"
       ]
     }
   }
