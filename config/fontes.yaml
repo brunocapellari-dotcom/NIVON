@@ -278,44 +278,64 @@
           "unidade": "R$/t",
           "rotulo": "Frete de grãos IMEA (rota)"
         },
-        "preco_mt_soja": {
+        "preco_praca_soja": {
           "unidade": "R$/sc",
-          "rotulo": "Soja disponível média MT (planilha IMEA)"
+          "rotulo": "Soja disponível por praça/região (histórico IMEA)"
         },
-        "preco_mt_milho": {
+        "preco_praca_milho": {
           "unidade": "R$/sc",
-          "rotulo": "Milho disponível média MT (planilha IMEA)"
+          "rotulo": "Milho disponível por praça/região (histórico IMEA)"
         },
-        "preco_mt_pluma": {
+        "preco_praca_pluma": {
           "unidade": "R$/@",
-          "rotulo": "Pluma média MT (planilha IMEA)"
+          "rotulo": "Pluma disponível por praça/região (histórico IMEA)"
         },
-        "premio_santos_soja": {
-          "unidade": "US¢/bu",
-          "rotulo": "Prêmio portuário Santos soja (Esalq via IMEA)"
+        "paridade_praca_soja": {
+          "unidade": "R$/sc",
+          "rotulo": "Paridade soja por praça/região (histórico IMEA)"
         },
-        "premio_santos_milho": {
-          "unidade": "US¢/bu",
-          "rotulo": "Prêmio portuário Santos milho (Esalq via IMEA)"
+        "paridade_praca_milho": {
+          "unidade": "R$/sc",
+          "rotulo": "Paridade milho por praça/região (histórico IMEA)"
+        },
+        "paridade_praca_pluma": {
+          "unidade": "R$/@",
+          "rotulo": "Paridade pluma por praça/região (histórico IMEA)"
+        },
+        "comercializacao_regiao": {
+          "unidade": "%",
+          "rotulo": "Comercialização por região e caroço (histórico IMEA)"
         },
         "subprodutos": {
           "unidade": "R$/t",
-          "rotulo": "Farelo, óleo, torta e caroço MT (planilha IMEA)"
+          "rotulo": "Farelo, óleo, torta e caroço MT (histórico IMEA)"
         },
-        "frete_rota": {
+        "frete_pluma": {
           "unidade": "R$/t",
-          "rotulo": "Frete IMEA por rota, grãos e pluma (planilha IMEA)"
+          "rotulo": "Frete de pluma por rota (histórico IMEA)"
         },
         "semeadura": {
           "unidade": "%",
-          "rotulo": "Semeadura MT por região (planilha IMEA)"
+          "rotulo": "Semeadura por cadeia, safra e região (histórico IMEA)"
         },
         "colheita": {
           "unidade": "%",
-          "rotulo": "Colheita MT por região (planilha IMEA)"
+          "rotulo": "Colheita por cadeia, safra e região (histórico IMEA)"
+        },
+        "safra_area": {
+          "unidade": "ha",
+          "rotulo": "Área estimada por cadeia, safra e região, por publicação (histórico IMEA)"
+        },
+        "safra_producao": {
+          "unidade": "t",
+          "rotulo": "Produção estimada por cadeia, safra e região, por publicação (histórico IMEA)"
+        },
+        "esmagamento_soja": {
+          "unidade": "t",
+          "rotulo": "Esmagamento mensal de soja MT (histórico IMEA)"
         }
       },
-      "nota": "autorizado por decisão do Bruno em 03/12/2026; termos formais a arquivar. API pública do app IMEA (api1.imea.com.br). Frete IMEA cobre Sorriso→Rondonópolis/Santos/Paranaguá e Sapezal→Porto Velho; demais rotas IMEA ficam com entidade própria. Histórico: planilha consolidada enviada pelo IMEA em gs://nivon-data-raw-2026/entrada/historico/imea/*.xlsx (nivon.carga.historico_informado, carga IMEA_HISTORICO_INFORMADO_XLSX), em séries próprias: a planilha traz média MT e o coletor diário traz Sorriso, então não se misturam; linhas de CEPEA/CME/PTAX repetidas na planilha são puladas (vêm das fontes originais). Só histórico para a IA (fora do boletim)."
+      "nota": "autorizado por decisão do Bruno em 03/12/2026; termos formais a arquivar. API pública do app IMEA (api1.imea.com.br). Frete IMEA cobre Sorriso→Rondonópolis/Santos/Paranaguá e Sapezal→Porto Velho; demais rotas IMEA ficam com entidade própria. Histórico: exportação do datahub IMEA (.xls ou .zip de .xls) em gs://nivon-data-raw-2026/entrada/historico/imea/ (nivon.carga.historico_informado, carga IMEA_HISTORICO_INFORMADO_XLS). Mesmos nomes de indicador da API: conferido em 07/12/2026 que soja/milho Sorriso, pluma MT e as 28 rotas de frete têm o mesmo valor no mesmo dia; por isso preço, paridade MT, comercialização MT e frete de grãos completam as séries do coletor diário (2 casas, como a API). Praças, regiões, subprodutos, frete de pluma e safra em séries próprias, só histórico para a IA. Linhas repetidas com valores diferentes e erros de digitação isolados (fora de faixa) são descartados e listados; custos R$/ha não são gravados."
     },
     "cepea": {
       "nome": "CEPEA/ESALQ",

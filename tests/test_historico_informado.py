@@ -163,64 +163,98 @@ class Carga(unittest.TestCase):
                 os.environ["NIVON_FONTES_BOLETIM_WRITE_APPROVED"] = antes
 
 
-def abas_imea():
-    """Abas SINTÉTICAS no layout da planilha IMEA (cabeçalho por nome; nenhum valor real)."""
-    cab = ("DATA", "SEMANA", "MÊS", "ANO", "PRODUTO", "INFORMAÇÃO", "LOCAL", "UNIDADE", "FONTE", "DADO")
-    d0 = datetime(2024, 1, 8)
-    diario = [cab]
-    for n in range(25):
-        d = d0 + timedelta(days=n)
-        diario += [(d, 2, 1, 2024, "SOJA", "PREÇO MÉDIO SOJA DISPONÍVEL", "MT", "R$/sc", "IMEA", 110.5 + n),
-                   (d, 2, 1, 2024, "MILHO", "PRÊMIO PORTUÁRIO - SANTOS MILHO", "Santos", "US$/bu", "Esalq", 0.53),
-                   (d, 2, 1, 2024, "SOJA", "SOJA - CONTRATO CORRENTE", "Chicago", "US$/bu", "CME", 12.1)]
-    diario.append((d0, 2, 1, 2024, "SOJA", "NOVO INDICADOR", "MT", "R$/sc", "IMEA", 1))
-    frete = [("DATA", "SEMANA", "MÊS", "ANO", "PRODUTO", "TIPO_FRETE", "ORIGEM", "DESTINO", "FRETE", "UNIDADE"),
-             (45299, 2, 1, 2024, "GRÃOS", "FRETE GRÃOS", "Sorriso", "Rondonópolis", 155.4, "R$/t")]
-    sem = [("DATA", "SEMANA", "MÊS", "ANO", "PRODUTO", "SAFRA", "CENTRO-SUL", "MÉDIO-NORTE", "TOTAL MT", "FONTE"),
-           (datetime(2023, 10, 6), 40, 10, 2023, "SOJA", "23/24", 0.25, None, 0.3051, "IMEA")]
-    return {"INDICADORES DIARIOS": diario, "FRETE": frete, "SEMEADURA": sem, "RESUMO": [("x",)]}
+CAB_IMEA = ["Cadeia", "Indicador", "Estado", "Macrorregião", "Cidade", "Data", "Valor", "Unidade", "Safra", "Status",
+            "Estado Destino", "Macrorregião Destino", "Cidade Destino"]
+
+
+def imea_linhas():
+    """Linhas SINTÉTICAS no layout da exportação do datahub IMEA (texto, como o xlrd devolve; nenhum valor real)."""
+    def L(cad, ind, macro, cid, dia, v, un, safra="", status="", ufd="", cidd=""):
+        return [cad, ind, "Mato Grosso", macro, cid, f"{dia}.0", str(v), un, safra, status, ufd, "", cidd]
+    out = [list(CAB_IMEA)]
+    for n in range(10):
+        d = 45299 + n                                                    # 08/01/2024 em diante
+        out += [L("Soja", "Preço soja disponível compra", "Médio-Norte", "Sorriso", d, 110.456 + n, "Reais por saca"),
+                L("Soja", "Preço soja disponível compra", "Nordeste", "Canarana", d, 105 + n, "Reais por saca"),
+                L("Soja", "Arrendamento", "", "", d, 900, "Reais por hectare", "23/24")]
+    out += [L("Soja", "Preço disponível do Frete de Grãos", "Médio-Norte", "Sorriso", 45299, 155.4321, "Reais por tonelada",
+              ufd="Mato Grosso", cidd="Rondonópolis"),
+            L("Soja", "Preço disponível do Frete de Grãos", "Médio-Norte", "Sorriso", 45299, 300, "Reais por tonelada",
+              ufd="Pará", cidd="Miritituba"),
+            L("Algodão", "Preço do frete de pluma de algodão", "Oeste", "Sapezal", 45299, 420, "Reais por tonelada",
+              ufd="São Paulo", cidd="Santos"),
+            L("Soja", "Comercialização de soja", "", "", 45322, 48.294, "Percentual", "23/24", "Previsão"),
+            L("Soja", "Comercialização de soja", "Médio-Norte", "", 45322, 50, "Percentual", "23/24", "Previsão"),
+            L("Soja", "Preço de soja paridade contrato de maio", "", "", 45300, 120.5, "Reais por saca"),
+            L("Soja", "Semeadura de soja", "Oeste", "", 45200, 30.5, "Percentual", "23/24", "Consolidado"),
+            L("Algodão", "Preço de pluma disponível", "", "", 45300, 150, "Reais por arroba"),   # repetida com outro valor
+            L("Algodão", "Preço de pluma disponível", "", "", 45300, 151, "Reais por arroba"),
+            L("Soja", "Preço soja disponível compra", "Sudeste", "Campo Verde", 45301, 1399.01, "Reais por saca")]  # digitação
+    return out
 
 
 class Imea(unittest.TestCase):
-    def test_series_proprias_conversoes_e_outras_fontes_puladas(self):
-        linhas, resumo = h.ler_imea(abas_imea(), hoje=AGORA.date())
-        regs = {r["identidade"]: r for r in h.registros_imea(abas_imea(), sha256="s", arquivo="i.xlsx", agora=AGORA)}
-        self.assertEqual(regs["imea.preco_mt_soja|mt|2024-01-08"]["valor"], "110.5000")   # média MT, nunca Sorriso
-        self.assertEqual(regs["imea.premio_santos_milho|santos|2024-01-08"]["valor"], "53.0000")  # US$/bu -> US¢/bu
-        self.assertEqual(regs["imea.frete_rota|sorriso|rondonopolis|graos|2024-01-08"]["valor"], "155.4")  # data Excel
-        self.assertEqual(regs["imea.semeadura|soja|23/24|total_mt|2023-10-06"]["valor"], "30.51")
-        self.assertNotIn("imea.semeadura|soja|23/24|medio_norte|2023-10-06", regs)        # vazio não vira zero
-        self.assertFalse(any(k.startswith(("imea.soja_sorriso", "imea.frete_graos")) for k in regs))
-        self.assertEqual((resumo["outras_fontes"], resumo["abas_desconhecidas"]), (25, ["RESUMO"]))
-        self.assertEqual(resumo["nao_mapeados"], {"SOJA|NOVO INDICADOR|R$/SC": 1})
+    def test_mesma_identidade_do_coletor_diario_e_series_proprias(self):
+        regs = {r["identidade"]: r for r in h.registros_imea(imea_linhas(), sha256="s", arquivo="1.xls", agora=AGORA)}
+        self.assertEqual(regs["imea.soja_sorriso|sorriso|2024-01-08"]["valor"], "110.46")       # 2 casas, como a API
+        self.assertEqual(regs["imea.preco_praca_soja|canarana|2024-01-08"]["valor"], "105")
+        self.assertEqual(regs["imea.frete_graos|sorriso_rondonopolis|2024-01-08"]["valor"], "155.43")
+        self.assertIn("imea.frete_graos|imea_sorriso_miritituba|2024-01-08", regs)
+        self.assertIn("imea.frete_pluma|sapezal|santos|2024-01-08", regs)
+        self.assertEqual(regs["imea.comercializacao|soja|23/24|2024-01-01"]["valor"], "48.29")  # mês, como o coletor
+        self.assertIn("imea.comercializacao_regiao|soja|23/24|medio_norte|2024-01-01", regs)
+        self.assertIn("imea.paridade_soja_mt|mato_grosso|2024-01-09", regs)                      # qualquer contrato
+        self.assertIn("imea.semeadura|soja|23/24|oeste|2023-10-01", regs)
+        self.assertFalse(any(k.startswith("imea.algodao_pluma") for k in regs))                 # conflito: descarta
+        self.assertFalse(any("campo_verde" in k for k in regs))                                 # 1399,01: descarta
+        self.assertFalse(any("arrendamento" in k.lower() for k in regs))                        # custo: não grava
+        _, resumo = h.ler_imea(imea_linhas(), hoje=AGORA.date())
+        self.assertEqual((resumo["conflitos_descartados"], len(resumo["fora_de_faixa_descartados"])), (1, 1))
+        self.assertEqual(resumo["nao_mapeados"], {"Soja|Arrendamento": 10})
 
     def test_formato_errado_aborta(self):
-        sem_coluna = abas_imea()
-        sem_coluna["FRETE"] = [("DATA", "ORIGEM", "DESTINO", "FRETE")] + sem_coluna["FRETE"][1:]
-        unidade = abas_imea()
-        unidade["INDICADORES DIARIOS"][1] = unidade["INDICADORES DIARIOS"][1][:7] + ("US$/sc", "IMEA", 20)
-        faixa = abas_imea()
-        faixa["SEMEADURA"][1] = faixa["SEMEADURA"][1][:6] + (1.7, None, 0.3, "IMEA")
-        conflito = abas_imea()
-        conflito["INDICADORES DIARIOS"].append(conflito["INDICADORES DIARIOS"][1][:9] + (999,))
-        for abas in (sem_coluna, unidade, faixa, conflito, {"OUTRA": [("x",)]}):
+        cab = imea_linhas()
+        cab[0][5] = "Dia"
+        unidade = imea_linhas()
+        unidade[1][7] = "Dólares por saca"
+        data = imea_linhas()
+        data[1][5] = "08/01/2024"
+        muitos = imea_linhas() + [imea_linhas()[1][:6] + ["9999", "Reais por saca"] + [""] * 5] * 6
+        for linhas in (cab, unidade, data, muitos):
             with self.assertRaises(ErroFonte):
-                h.ler_imea(abas, hoje=AGORA.date())
-        with self.assertRaises(ErroFonte):
-            h.abas_xlsx(b"\xd0\xcf\x11\xe0 xls antigo")
+                h.ler_imea(linhas, hoje=AGORA.date())
 
-    def test_carga_no_dataset_proprio_sem_buscar_cbot(self):
+    def test_zip_com_varios_xls_e_limites(self):
+        import io
+        import zipfile
+        orig = h.linhas_xls
+        h.linhas_xls = lambda raw: [list(CAB_IMEA)] + ([] if raw == b"vazio" else imea_linhas()[1:4])
+        try:
+            buf = io.BytesIO()
+            with zipfile.ZipFile(buf, "w") as z:
+                z.writestr("1.xls", b"a")
+                z.writestr("3.xls", b"vazio")
+            self.assertEqual(len(h.linhas_imea(buf.getvalue())), 4)                 # um cabeçalho só
+            ruim = io.BytesIO()
+            with zipfile.ZipFile(ruim, "w") as z:
+                z.writestr("x.exe", b"a")
+            with self.assertRaises(ErroFonte):
+                h.linhas_imea(ruim.getvalue())
+        finally:
+            h.linhas_xls = orig
+
+    def test_arquivo_so_com_cabecalho_nao_e_falha_e_carga_no_dataset_proprio(self):
         vistos, original = [], h.LEITORES["imea"]
-        h.LEITORES["imea"] = (lambda raw: abas_imea(),) + original[1:]
+        h.LEITORES["imea"] = (lambda raw: [list(CAB_IMEA)] if raw == b"vazio" else imea_linhas(),) + original[1:]
         try:
             r = h.executar(base="/tmp/x", projeto="p", dataset="d", bucket="b", agora=AGORA, preflight=PRE,
-                           ler=lambda b: [("entrada/historico/imea/imea.xlsx", b"PK")],
+                           ler=lambda b: [("entrada/historico/imea/1.xls", b"x"), ("entrada/historico/imea/3.xls", b"vazio")],
                            carregar=lambda **k: vistos.append(k) or {"ok": 1},
                            cbot=lambda a, b: self.fail("IMEA não busca CBOT"))
         finally:
             h.LEITORES["imea"] = original
-        self.assertEqual(r["status"], "OK")
-        self.assertEqual((vistos[0]["dataset_id"], vistos[0]["tipo"]), (h.DATASET_IMEA, "application/octet-stream"))
+        self.assertEqual((r["status"], r["vazios"]), ("OK", ["entrada/historico/imea/3.xls"]))
+        self.assertEqual([(v["dataset_id"], v["tipo"]) for v in vistos], [(h.DATASET_IMEA, "application/octet-stream")])
 
 
 if __name__ == "__main__":
