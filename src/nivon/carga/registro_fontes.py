@@ -105,6 +105,8 @@ _FONTES_BOLETIM = {
     "anec": ("ANEC Shipment Flow: embarques semanais por porto e mensais por produto", 24),
     "noticias_agricolas": ("Notícias Agrícolas: itens da página inicial com nota de relevância", 1),
     "ana_telemetria": ("ANA telemetria pública: cota diária das 4 estações, últimos 10 dias", 6),
+    "porto_santos": ("Porto de Santos, Mensário Estatístico: movimento mensal por mercadoria (PDF FL.24)", 24),
+    "porto_paranagua": ("Portos do Paraná, estatística mensal: resumo por mercadoria (PDF do documentador)", 24),
 }
 
 

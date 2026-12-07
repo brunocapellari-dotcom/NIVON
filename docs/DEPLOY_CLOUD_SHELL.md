@@ -131,12 +131,16 @@ O mesmo job `nivon-coletor`, numa execução avulsa com variáveis só daquela e
 | `clima` | 2015 | chuva acumulada 7/15 dias e umidade do solo por cidade (reanálise ERA5; ~1 min por ano) |
 | `anp` | 2023 | diesel S-10/S-500 semanal por UF (rodar um ano por execução: arquivos grandes) |
 | `usda` | 2000 | Export Sales semanais por safra e WASDE/PSD; exige a chave `AGROBR_USDA_API_KEY`; blocos de ~6 anos |
+| `porto_santos` | 2010 | Mensário de Santos: movimento mensal por mercadoria (PDF ~3 MB/mês; blocos de ~4 anos, o RAW é dividido em lotes automaticamente) |
+| `porto_paranagua` | 2012 | Portos do Paraná: resumo mensal por mercadoria (PDFs pequenos; blocos de ~5 anos) |
 
 ```bash
 H() { gcloud run jobs execute nivon-coletor --region=southamerica-east1 --wait \
   --update-env-vars="^@^NIVON_COLETOR_FONTES=$1@NIVON_HISTORICO_DESDE=$2@NIVON_HISTORICO_ATE=$3"; }
 H secex,bcb 2000-01-01 2026-11-30 && H clima 2015-01-01 2026-11-30 && \
-for a in 2023 2024 2025; do H anp $a-01-01 $a-12-31; done && H anp 2026-01-01 2026-10-31
+for a in 2023 2024 2025; do H anp $a-01-01 $a-12-31; done && H anp 2026-01-01 2026-10-31 && \
+for b in 2010:2013 2014:2017 2018:2021 2022:2025; do H porto_santos ${b%:*}-01-01 ${b#*:}-12-31; done && \
+for b in 2012:2016 2017:2021 2022:2025; do H porto_paranagua ${b%:*}-01-01 ${b#*:}-12-31; done
 ```
 
 Sem dados históricos públicos utilizáveis (acumulam a partir da coleta diária): IMEA (a API só expõe a última cotação), B3 ajustes (consulta histórica só pelo site, sem arquivo aberto), CEPEA, ANEC (o site novo só tem 2026; o ano anterior no PDF é imagem), line-up dos portos e notícias. ANA: série consistida diária vem da HidroWeb (adaptador próprio, pendente).

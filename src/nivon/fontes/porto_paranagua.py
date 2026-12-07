@@ -1,0 +1,234 @@
+"""Portos do Paraná (APPA, Paranaguá e Antonina): estatística mensal, "RESUMO POR MERCADORIA".
+
+Fonte: documentador público de estatísticas (portosdoparana.pr.gov.br/webservices/documentador/
+estatisticas), uma pasta por ano ("Estatísticas 2026", "Estatisticas 2016"...). A página lista as
+pastas e os arquivos por POST (rota=estatisticas, pasta=<nome>); cada arquivo é um PDF mensal
+servido por www.documentador.pr.gov.br. O bloco "RESUMO POR MERCADORIA" traz, por mercadoria, o mês
+do ano anterior, o mês corrente, %, acumulados e % — exportação e depois importação, com totais.
+
+Série `porto_paranagua.movimento_mensal`, entidade = produto|sentido; valor = mês corrente (t).
+Mesmo mês do ano anterior e acumulados vão no extra. Totais conferidos (soma das mercadorias =
+total publicado, tolerância de arredondamento). OBSERVADO.
+Diário: os 2 últimos meses da pasta do ano (e do ano anterior em jan/fev). Carga histórica:
+NIVON_HISTORICO_DESDE/ATE.
+"""
+from __future__ import annotations
+
+import html
+import io
+import json
+import re
+import unicodedata
+from datetime import date, datetime
+from decimal import Decimal
+from urllib.parse import urlencode
+
+from nivon.fontes.base import ErroFonte, Pedido, obs, periodo_historico
+
+NOME = "porto_paranagua"
+DATASET = "PORTO_PARANAGUA_ESTATISTICA_MENSAL"
+HOSTS = frozenset({"www.portosdoparana.pr.gov.br", "www.documentador.pr.gov.br"})
+SERIES = frozenset({"porto_paranagua.movimento_mensal"})
+BASE = "https://www.portosdoparana.pr.gov.br/webservices/documentador/estatisticas"
+RX_PASTA = re.compile(r'id="(Estat[ií]sticas (20\d{2}))"')
+RX_ARQ = re.compile(r'<a title="([^"]{1,120})" href="(https://www\.documentador\.pr\.gov\.br/documentador/pub\.do\?'
+                    r'action=d&(?:amp;)?uuid=@gtf-escriba-appa@[0-9a-f-]{36})"')
+HISTORICO_MIN = date(2012, 1, 1)
+MESES_DIARIO = 2
+PDF_MIME = ("application/pdf", "application/octet-stream", "application/x-download",
+            "application/force-download", "binary/octet-stream")
+MESES = ("JANEIRO", "FEVEREIRO", "MARCO", "ABRIL", "MAIO", "JUNHO", "JULHO", "AGOSTO",
+         "SETEMBRO", "OUTUBRO", "NOVEMBRO", "DEZEMBRO")
+_ABREV = {m[:3]: i + 1 for i, m in enumerate(MESES)}
+# rótulo (sem acento, maiúsculo) -> produto; o sentido vem da seção (antes/depois do total de exportação)
+PRODUTOS = {"MILHO": "milho", "SOJA": "soja", "FARELOS": "farelo_soja", "FARELO": "farelo_soja",
+            "ACUCAR (GR. + SC.)": "acucar", "ACUCAR": "acucar", "OLEOS VEGETAIS": "oleo_vegetal",
+            "CARGA GERAL": "carga_geral", "DERIV. PETROLEO": "derivados_petroleo", "OUTROS": "outros",
+            "TRIGO": "trigo", "ADUBO": "adubo", "FERTILIZANTES": "adubo", "METANOL": "metanol",
+            "CEVADA/MALTE": "cevada_malte", "MALTE/CEVADA": "cevada_malte", "SAL": "sal"}
+TOTAIS = {"TOTAL EXPORTACOES (T)": "exportacao", "TOTAL IMPORTACOES (T)": "importacao",
+          "TOTAL GERAL (T)": "total"}
+OBRIGATORIOS = {"milho|exportacao", "soja|exportacao", "farelo_soja|exportacao", "adubo|importacao",
+                "total|exportacao", "total|importacao", "total|total"}
+_N = r"(-|\d{1,3}(?:\.\d{3})*)"
+_P = r"(?:-|-?\d[\d.,]*\s?%)"
+RX_LINHA = re.compile(rf"^(.*?[A-Za-z)].*?)\s+{_N}\s+{_N}\s+{_P}\s+{_N}\s+{_N}\s+{_P}$")
+MAX_LINHA_T = Decimal(30_000_000)
+
+
+def _norm(s) -> str:
+    s = "".join(c for c in unicodedata.normalize("NFKD", str(s or "")) if not unicodedata.combining(c))
+    return re.sub(r"\s+", " ", s).strip().upper()
+
+
+def _slug(s: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "_", _norm(s).lower()).strip("_")[:40]
+
+
+def _t(x: str) -> Decimal:
+    return Decimal(0) if x == "-" else Decimal(x.replace(".", ""))
+
+
+def _post(chave: str, tipo: str, pasta: str, **ctx) -> Pedido:
+    return Pedido(chave, f"{BASE}/{tipo}/", ("application/json",), metodo="POST",
+                  corpo=urlencode({"rota": "estatisticas", "pasta": pasta}).encode(),
+                  cabecalhos={"Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
+                              "X-Requested-With": "XMLHttpRequest"},
+                  contexto={"tipo": tipo, **ctx})
+
+
+def _html(raw: bytes) -> str:
+    v = json.loads(raw)
+    if not isinstance(v, str):
+        raise ErroFonte("Paranaguá: resposta do documentador não é HTML em JSON")
+    return v
+
+
+def mes_do_nome(nome: str, ano: int) -> str | None:
+    """'01 Janeiro 2026.pdf', 'Abril16.pdf', 'estatisticas_2012_fev.pdf' -> AAAA-MM-01 (ano da pasta)."""
+    n = _norm(nome)
+    for i, m in enumerate(MESES):
+        if m in n:
+            return f"{ano}-{i + 1:02d}-01"
+    for ab, i in _ABREV.items():
+        if re.search(rf"(?<![A-Z]){ab}(?![A-Z])", n.replace("_", " ")):
+            return f"{ano}-{i:02d}-01"
+    return None
+
+
+def pedidos(agora: datetime, env=None) -> list[Pedido]:
+    hist = periodo_historico(env, HISTORICO_MIN, agora.date())
+    ctx = {"desde": f"{hist[0]:%Y-%m}-01", "ate": f"{hist[1]:%Y-%m}-01"} if hist else {}
+    return [_post("pastas", "pasta", "", **ctx)]
+
+
+def seguintes(pedido: Pedido, raw: bytes, agora: datetime) -> list[Pedido]:
+    c = pedido.contexto
+    if c["tipo"] == "pasta":
+        pastas = {int(a): html.unescape(n) for n, a in RX_PASTA.findall(_html(raw))}
+        if not pastas:
+            raise ErroFonte("Paranaguá: nenhuma pasta anual no documentador")
+        if "desde" in c:
+            anos = range(int(c["desde"][:4]), int(c["ate"][:4]) + 1)
+        else:
+            anos = [agora.year - 1, agora.year] if agora.month <= 2 else [agora.year]
+        if not any(a in pastas for a in anos):
+            raise ErroFonte(f"Paranaguá: pasta do ano {max(anos)} ausente")
+        extra = {k: c[k] for k in ("desde", "ate") if k in c}
+        return [_post(f"arquivos_{a}", "arquivo", pastas[a], ano=a, **extra) for a in anos if a in pastas]
+    if c["tipo"] == "arquivo":
+        arqs = []
+        for nome, url in RX_ARQ.findall(_html(raw)):
+            nome = html.unescape(nome)
+            if not nome.lower().endswith(".pdf"):
+                continue  # 2012 ainda tem .xls; o PDF do mesmo mês cobre
+            arqs.append((mes_do_nome(nome, c["ano"]), nome, html.unescape(url)))
+        if "desde" in c:
+            escolha = [a for a in arqs if a[0] is None or c["desde"] <= a[0] <= c["ate"]]
+        else:
+            escolha = sorted((a for a in arqs if a[0]), key=lambda a: a[0])[-MESES_DIARIO:]
+        return [Pedido(f"estatistica_{ref[:7] if ref else _slug(nome)}", url, PDF_MIME,
+                       contexto={"tipo": "pdf", "referencia": ref, "arquivo": nome})
+                for ref, nome, url in escolha]
+    return []
+
+
+def texto_pdf(raw: bytes) -> tuple[str, list[str]]:
+    """(texto da 1ª página com o cabeçalho, linhas do bloco RESUMO POR MERCADORIA)."""
+    if not raw.startswith(b"%PDF"):
+        raise ErroFonte("Paranaguá: resposta não é PDF")
+    import pdfplumber  # extra [pdf] da imagem do coletor
+    with pdfplumber.open(io.BytesIO(raw)) as pdf:
+        cabecalho = ""
+        for pg in pdf.pages[:10]:
+            t = pg.extract_text() or ""
+            cabecalho = cabecalho or t
+            ws = pg.extract_words()
+            for i, w in enumerate(ws):
+                if (w["text"].upper() == "RESUMO" and i + 2 < len(ws)
+                        and _norm(ws[i + 1]["text"]) == "POR" and _norm(ws[i + 2]["text"]) == "MERCADORIA"):
+                    x = max(0, w["x0"] - 120)
+                    corte = pg.crop((x, max(0, w["top"] - 2), pg.width, pg.height))
+                    return t, (corte.extract_text() or "").splitlines()
+    raise ErroFonte("Paranaguá: layout mudou, bloco RESUMO POR MERCADORIA não encontrado")
+
+
+def referencia_cabecalho(texto: str) -> str | None:
+    m = re.search(r"ESTATISTICA\s+(" + "|".join(MESES) + r")\s*/\s*(20\d{2})", _norm(texto))
+    return f"{m.group(2)}-{MESES.index(m.group(1)) + 1:02d}-01" if m else None
+
+
+def _rotulo(txt: str) -> str:
+    r = _norm(txt)
+    for k in sorted({*PRODUTOS, *TOTAIS}, key=len, reverse=True):
+        if r == k or r.endswith(" " + k):
+            return k
+    return re.sub(r"^[^A-Z]+\s+", "", r)  # sobra de coluna vizinha (ex.: "6 ", "% ")
+
+
+def ler(cabecalho: str, linhas: list[str], *, referencia: str | None, agora: datetime,
+        arquivo: str = "", url: str = "") -> list[dict]:
+    ref = referencia_cabecalho(cabecalho)
+    if ref is None:
+        raise ErroFonte(f"Paranaguá {arquivo}: cabeçalho ESTATÍSTICA <MÊS>/<ANO> ausente")
+    if referencia and ref != referencia:
+        raise ErroFonte(f"Paranaguá: PDF de {ref} no arquivo de {referencia} ({arquivo})")
+    if ref > f"{agora:%Y-%m}-01":
+        raise ErroFonte(f"Paranaguá: mês futuro {ref}")
+    sentido, itens, totais = "exportacao", {}, {}
+    for ln in linhas:
+        m = RX_LINHA.match(ln.strip())
+        if not m:
+            continue
+        rot = _rotulo(m.group(1))
+        ant, atual, acum_ant, acum = (_t(x) for x in m.groups()[1:])
+        if max(ant, atual, acum_ant, acum) > MAX_LINHA_T:
+            raise ErroFonte(f"Paranaguá {ref}: {rot} fora de faixa")
+        if rot in TOTAIS:
+            totais[TOTAIS[rot]] = (ant, atual, acum_ant, acum)
+            if TOTAIS[rot] == "exportacao":
+                sentido = "importacao"
+            continue
+        if sentido in totais:  # linha depois do total de importação: fora do bloco
+            continue
+        prod = PRODUTOS.get(rot) or _slug(rot)
+        if not prod:
+            continue
+        chave = f"{prod}|{sentido}"
+        if chave in itens:
+            raise ErroFonte(f"Paranaguá {ref}: {chave} duplicado")
+        itens[chave] = (rot, ant, atual, acum_ant, acum)
+    for s in ("exportacao", "importacao"):
+        if s not in totais:
+            continue
+        for k, col in ((1, "mês anterior"), (2, "mês"), (4, "acumulado")):
+            soma = sum(v[k] for c, v in itens.items() if c.endswith("|" + s))
+            pub = totais[s][k - 1]
+            if abs(soma - pub) > max(Decimal(10), pub * Decimal("0.0005")):
+                raise ErroFonte(f"Paranaguá {ref}: soma de {s} ({col}) {soma} != total {pub}")
+    if ({"total", "exportacao", "importacao"} <= set(totais)
+            and abs(totais["exportacao"][1] + totais["importacao"][1] - totais["total"][1]) > 10):
+        raise ErroFonte(f"Paranaguá {ref}: exportação + importação != total geral")
+    for s, v in totais.items():
+        itens[f"total|{s}"] = ("TOTAL", *v)
+    faltam = OBRIGATORIOS - set(itens)
+    if faltam:
+        raise ErroFonte(f"Paranaguá {ref}: layout mudou, faltam {sorted(faltam)}")
+    regs = []
+    for chave, (rot, ant, atual, acum_ant, acum) in sorted(itens.items()):
+        prod, sentido = chave.split("|")
+        regs.append(obs(fonte="porto_paranagua", serie="porto_paranagua.movimento_mensal",
+                        entidade=chave, referencia=ref, valor=atual, unidade="t", natureza="OBSERVADO",
+                        extra={"produto": prod, "sentido": sentido, "rotulo_pdf": rot,
+                               "mesmo_mes_ano_anterior": str(ant), "acumulado_ano": str(acum),
+                               "acumulado_ano_anterior": str(acum_ant), "portos": "Paranaguá e Antonina",
+                               "arquivo": arquivo, "url": url, "data_coleta": agora.isoformat()}))
+    return regs
+
+
+def normalizar(pedido: Pedido, raw: bytes, agora: datetime) -> list[dict]:
+    if pedido.contexto["tipo"] != "pdf":
+        return []
+    cab, linhas = texto_pdf(raw)
+    return ler(cab, linhas, referencia=pedido.contexto.get("referencia"), agora=agora,
+               arquivo=pedido.contexto.get("arquivo", ""), url=pedido.url)

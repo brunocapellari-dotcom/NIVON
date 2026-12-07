@@ -45,6 +45,8 @@ ADAPTADORES = {
     "anec": "nivon.fontes.anec",
     "noticias_agricolas": "nivon.fontes.noticias_agricolas",
     "ana_telemetria": "nivon.fontes.ana_telemetria",
+    "porto_santos": "nivon.fontes.porto_santos",
+    "porto_paranagua": "nivon.fontes.porto_paranagua",
 }
 
 
@@ -55,6 +57,10 @@ def adaptador(nome: str):
 
 
 MAX_PEDIDOS = 200
+# RAW de cada carga fica abaixo do teto de 25 MB (arquivo_raw_gcs.MAX_BYTES): respostas em base64
+# acima disto (ex.: carga histórica de PDFs mensais) viram várias cargas, cada uma com o RAW exato
+# das respostas que produziram seus registros.
+LIMITE_LOTE_B64 = 18_000_000
 _PARAMS_SECRETOS = {"key", "api_key", "apikey", "token", "access_token"}
 
 
@@ -73,7 +79,7 @@ def envelope(nome: str, agora: datetime, respostas: list[dict]) -> bytes:
 def coletar(mod, *, agora: datetime, env=None, abridor=None, espera=None) -> dict:
     """Baixa e normaliza todos os pedidos. Não toca a nuvem."""
     env = os.environ if env is None else env
-    respostas, registros, falhas = [], [], {}
+    respostas, registros, falhas, blocos = [], [], {}, []
     pedidos = mod.pedidos(agora, env)
     if not pedidos:
         raise ErroFonte("adaptador sem pedidos para hoje")
@@ -88,10 +94,13 @@ def coletar(mod, *, agora: datetime, env=None, abridor=None, espera=None) -> dic
         primeiro = False
         try:
             raw, mime = baixar(p, mod.HOSTS, abridor=abridor, **extra)
-            respostas.append({"chave": p.chave, "url": url_publica(p.url), "mime": mime,
-                              "sha256": hashlib.sha256(raw).hexdigest(),
-                              "base64": base64.b64encode(raw).decode()})
-            registros.extend(mod.normalizar(p, raw, agora))
+            resp = {"chave": p.chave, "url": url_publica(p.url), "mime": mime,
+                    "sha256": hashlib.sha256(raw).hexdigest(),
+                    "base64": base64.b64encode(raw).decode()}
+            novos_regs = mod.normalizar(p, raw, agora)
+            respostas.append(resp)
+            registros.extend(novos_regs)
+            blocos.append((resp, novos_regs))
             # Página-índice -> arquivo da edição atual (link muda a cada publicação).
             # Os novos pedidos passam pelo mesmo `baixar` (HTTPS e HOSTS do adaptador).
             novos = list(mod.seguintes(p, raw, agora)) if hasattr(mod, "seguintes") else []
@@ -107,8 +116,31 @@ def coletar(mod, *, agora: datetime, env=None, abridor=None, espera=None) -> dic
             falhas[p.chave] = f"{type(exc).__name__}: {exc}"[:300]
     if hasattr(mod, "consolidar"):
         registros = mod.consolidar(registros, agora)
+        blocos = None  # registros cruzam respostas: uma carga só
     return {"respostas": respostas, "registros": registros, "falhas": falhas,
-            "pedidos": total}
+            "pedidos": total, "blocos": blocos}
+
+
+def lotes(c: dict) -> list[dict]:
+    """Divide respostas+registros em cargas com RAW abaixo do teto. Sem divisão possível
+    (consolidar) ou necessária: uma carga com tudo. Respostas sem registro (índices) entram no
+    lote seguinte; as finais, no último."""
+    if not c.get("blocos") or sum(len(r["base64"]) for r in c["respostas"]) <= LIMITE_LOTE_B64:
+        return [{"respostas": c["respostas"], "registros": c["registros"]}]
+    out, atual, tam = [], {"respostas": [], "registros": []}, 0
+    for resp, regs in c["blocos"]:
+        n = len(resp["base64"])
+        if atual["registros"] and tam + n > LIMITE_LOTE_B64:
+            out.append(atual)
+            atual, tam = {"respostas": [], "registros": []}, 0
+        atual["respostas"].append(resp)
+        atual["registros"].extend(regs)
+        tam += n
+    if atual["registros"]:
+        out.append(atual)
+    else:  # respostas finais sem registro: guardadas no último RAW, nunca descartadas
+        out[-1]["respostas"].extend(atual["respostas"])
+    return out
 
 
 def executar(nome: str, *, base, projeto, dataset, bucket, agora=None, env=None,
@@ -120,12 +152,16 @@ def executar(nome: str, *, base, projeto, dataset, bucket, agora=None, env=None,
     c = coletar(mod, agora=tempo, env=env, abridor=abridor, espera=espera)
     resultado = None
     if c["registros"]:
-        resultado = cadeia_observacoes.carregar(
-            base=Path(base), projeto=projeto, dataset=dataset, bucket=bucket,
-            dataset_id=mod.DATASET, origem=c["respostas"][0]["url"].split("?")[0],
-            raw=envelope(nome, tempo, c["respostas"]), tipo="application/json",
-            registros=c["registros"], coletado_em=tempo, nome_stage=f"{nome}.jsonl",
-            erro=ErroFonte, **etapas)
+        partes = lotes(c)
+        cargas = [cadeia_observacoes.carregar(
+            base=Path(base) / (f"lote_{i}" if len(partes) > 1 else ""), projeto=projeto,
+            dataset=dataset, bucket=bucket,
+            dataset_id=mod.DATASET, origem=lt["respostas"][0]["url"].split("?")[0],
+            raw=envelope(nome, tempo, lt["respostas"]), tipo="application/json",
+            registros=lt["registros"], coletado_em=tempo,
+            nome_stage=f"{nome}.jsonl" if len(partes) == 1 else f"{nome}.{i}.jsonl",
+            erro=ErroFonte, **etapas) for i, lt in enumerate(partes)]
+        resultado = cargas[0] if len(cargas) == 1 else cargas
     if c["falhas"]:
         status = "PARCIAL" if c["respostas"] else "FALHA"
     else:

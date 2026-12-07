@@ -1,0 +1,214 @@
+"""Estatísticas mensais dos portos (Santos mensário e Portos do Paraná) e divisão do RAW em lotes.
+Números artificiais no layout publicado; nunca cópia de dado real."""
+import json
+import unittest
+from datetime import datetime, timezone
+
+from nivon.carga import executar_fonte as ex
+from nivon.fontes import porto_paranagua as pr
+from nivon.fontes import porto_santos as sa
+from nivon.fontes.base import ErroFonte
+
+AGORA = datetime(2026, 12, 7, 12, 0, tzinfo=timezone.utc)
+
+
+def por_ent(regs):
+    return {r["campos"]["entidade"]: r for r in regs}
+
+
+# ---------- Santos ----------
+INDICE_SANTOS = ("<table class=\"estatisticas\"><tbody><tr><th colspan=\"12\">2026</th></tr>"
+                 + "".join(f'<td><a href="https://intranet.portodesantos.com.br/docs_codesp/doc_codesp_pdf_site.asp?id={90000 + i}" '
+                           f'target="_blank">{m}</a></td>' for i, m in enumerate(("jan", "fev", "mar")))
+                 + "<tr><th colspan=\"12\">2025</th></tr>"
+                 + '<td><a href="https://intranet.portodesantos.com.br/docs_codesp/doc_codesp_pdf_site.asp?id=81200">dez</a></td>'
+                 + '<td><a href="https://outro.exemplo/x.pdf">nov</a></td></tbody></table>').encode()
+
+
+def fl24(ref="MAR / 26", extra=()):
+    return ["SPA - FL.24", "EM TONELADAS MOVIMENTO GERAL NO PORTO DE SANTOS - NO MÊS",
+            f"ESTATÍSTICA - {ref}", "IMPORTAÇÃO EXPORTAÇÃO TOTAL GERAL",
+            "Carga Conteinerizada 100 10 110 200 20 220 300 30 330",
+            "Açúcar - - - 1.000 5 1.005 1.000 5 1.005",
+            "Adubo 700 - 700 - - - 700 - 700",
+            "Farelo de Soja - - - 400 - 400 400 - 400",
+            "Sólidos Milho - - - 2.000.000 1 2.000.001 2.000.000 1 2.000.001",
+            "Granel Soja em Grãos - - - 3.500.000 - 3.500.000 3.500.000 - 3.500.000",
+            "Granel Óleo de Origem Vegetal 3 - 3 - - - 3 - 3",
+            "Consumo Óleo Diesel - - - 4 1 5 4 1 5",
+            "Soma 803 10 813 5.501.600 26 5.501.626 5.502.403 36 5.502.439",
+            *extra,
+            "TOTAL GERAL 803 10 813 5.501.600 26 5.501.626 5.502.403 36 5.502.439"]
+
+
+class Santos(unittest.TestCase):
+    def test_indice_por_ano_e_mes(self):
+        m = sa.indice(INDICE_SANTOS)
+        self.assertEqual(sorted(m), ["2025-12-01", "2026-01-01", "2026-02-01", "2026-03-01"])
+        self.assertTrue(m["2025-12-01"].endswith("id=81200"))
+
+    def test_diario_ultimos_dois_meses_e_historico_por_periodo(self):
+        p = sa.pedidos(AGORA, {})[0]
+        self.assertEqual([x.chave for x in sa.seguintes(p, INDICE_SANTOS, AGORA)],
+                         ["mensario_2026-02", "mensario_2026-03"])
+        h = sa.pedidos(AGORA, {"NIVON_HISTORICO_DESDE": "2025-12-01", "NIVON_HISTORICO_ATE": "2026-01-31"})[0]
+        self.assertEqual([x.chave for x in sa.seguintes(h, INDICE_SANTOS, AGORA)],
+                         ["mensario_2025-12", "mensario_2026-01"])
+        with self.assertRaises(ErroFonte):
+            sa.pedidos(AGORA, {"NIVON_HISTORICO_DESDE": "2009-12-01"})
+
+    def test_le_produtos_sentidos_e_partes(self):
+        r = por_ent(sa.ler(fl24(), referencia="2026-03-01", agora=AGORA))
+        self.assertEqual(r["soja|exportacao"]["valor"], "3500000")
+        self.assertEqual(r["milho|exportacao"]["campos"]["cabotagem"], "1")
+        self.assertEqual(r["adubo|importacao"]["valor"], "700")
+        self.assertEqual(r["acucar|importacao"]["valor"], "0")  # "-" publicado = sem movimento
+        self.assertEqual(r["total_geral|total"]["valor"], "5502439")
+        self.assertEqual(r["oleo_vegetal|total"]["valor"], "3")
+        self.assertNotIn("diesel|total", r)  # consumo de bordo não é diesel movimentado
+        self.assertEqual({x["natureza"] for x in r.values()}, {"OBSERVADO"})
+        self.assertEqual(r["soja|exportacao"]["referencia"], "2026-03-01")
+
+    def test_farelo_antigo_soma_peletizada(self):
+        r = por_ent(sa.ler(fl24(extra=["Soja Peletizada - - - 50 - 50 50 - 50"]),
+                           referencia="2026-03-01", agora=AGORA))
+        self.assertEqual(r["farelo_soja|exportacao"]["valor"], "450")
+
+    def test_conferencias_fail_closed(self):
+        casos = {"mês trocado": (fl24(), "2026-02-01"),
+                 "lc+cab": (fl24(extra=["Trigo 5 1 7 - - - 5 1 7"]), "2026-03-01"),
+                 "imp+exp": (fl24(extra=["Trigo 5 - 5 - - - 6 - 6"]), "2026-03-01"),
+                 "duplicado": (fl24(extra=["Milho - - - 1 - 1 1 - 1"]), "2026-03-01"),
+                 "sem soja": ([x for x in fl24() if "Soja em" not in x], "2026-03-01"),
+                 "futuro": (fl24(ref="JAN / 27"), "2027-01-01")}
+        for nome, (linhas, ref) in casos.items():
+            with self.subTest(nome), self.assertRaises(ErroFonte):
+                sa.ler(linhas, referencia=ref, agora=AGORA)
+
+    def test_resposta_que_nao_e_pdf(self):
+        with self.assertRaises(ErroFonte):
+            sa.linhas_pdf(b"<html>erro</html>")
+
+
+# ---------- Portos do Paraná ----------
+def resposta(html):
+    return json.dumps(html).encode()
+
+
+PASTAS = resposta('<li class="folder collapsed"><a class="link" id="Atracações Corredor de Exportação">x</a></li>'
+                  '<li><a class="link" id="Estatisticas 2025">Estatisticas 2025</a></li>'
+                  '<li><a class="link" id="Estatísticas 2026">Estatísticas 2026</a></li>')
+
+
+def arquivos(*nomes):
+    return resposta("".join(
+        f'<tr><td><a title="{n}" href="https://www.documentador.pr.gov.br/documentador/pub.do?action=d&uuid='
+        f'@gtf-escriba-appa@0000000{i}-0000-0000-0000-000000000000" target="_blank">{n}</a></td></tr>'
+        for i, n in enumerate(nomes)))
+
+
+CAB = "ESTATÍSTICA MARÇO/2026\nCONTEINERES (unid. cheios e vazios)"
+
+
+def resumo(extra_exp=(), total_exp="1.000.000 1.200.000 20% 2.000.000 2.300.000 15%"):
+    return ["RESUMO POR MERCADORIA",
+            "MERCADORIA Março.25(T) Março.26(T) % Acum. 2025 (t) Acum. 2026 (t) %",
+            "MILHO 100.000 150.000 50% 200.000 250.000 25%",
+            "SOJA 600.000 700.000 17% 1.200.000 1.400.000 17%",
+            "FARELOS 250.000 300.000 20% 500.000 600.000 20%",
+            "al",
+            "6 AÇÚCAR (gr. + sc.) 50.000 50.000 0% 100.000 50.000 -50%",
+            *extra_exp,
+            f"5 Total Exportações (t) {total_exp}",
+            "0 TRIGO 10.000 - -100% 10.000 - -100%",
+            "% ADUBO 300.000 400.000 33% 600.000 800.000 33%",
+            "SAL - 5.000 100% - 5.000 100%",
+            "Total Importações (t) 310.000 405.000 3,3% 610.000 805.000 32%",
+            "Total Geral (t) 1.310.000 1.605.000 23% 2.610.000 3.105.000 19%"]
+
+
+class Paranagua(unittest.TestCase):
+    def test_pastas_anuais_e_arquivos_do_mes(self):
+        p = pr.pedidos(AGORA, {})[0]
+        self.assertEqual((p.metodo, p.contexto["tipo"]), ("POST", "pasta"))
+        anos = pr.seguintes(p, PASTAS, AGORA)
+        self.assertEqual([x.chave for x in anos], ["arquivos_2026"])
+        self.assertIn(b"pasta=Estat%C3%ADsticas+2026", anos[0].corpo)
+        pdfs = pr.seguintes(anos[0], arquivos("01 Janeiro 2026.pdf", "02 Fevereiro 2026.pdf",
+                                              "03 Março 2026.pdf", "planilha.xls"), AGORA)
+        self.assertEqual([(x.chave, x.contexto["referencia"]) for x in pdfs],
+                         [("estatistica_2026-02", "2026-02-01"), ("estatistica_2026-03", "2026-03-01")])
+        self.assertNotIn("&amp;", pdfs[0].url)
+
+    def test_janeiro_olha_o_ano_anterior_e_historico_inclui_nome_sem_mes(self):
+        jan = datetime(2026, 1, 10, tzinfo=timezone.utc)
+        self.assertEqual([x.chave for x in pr.seguintes(pr.pedidos(jan, {})[0], PASTAS, jan)],
+                         ["arquivos_2025", "arquivos_2026"])
+        h = pr.pedidos(AGORA, {"NIVON_HISTORICO_DESDE": "2025-11-01", "NIVON_HISTORICO_ATE": "2025-12-31"})[0]
+        anos = pr.seguintes(h, PASTAS, AGORA)
+        self.assertEqual([x.chave for x in anos], ["arquivos_2025"])
+        pdfs = pr.seguintes(anos[0], arquivos("Outubro25.pdf", "Novembro25.pdf", "MovimentacaoMai2025.pdf",
+                                              "estatisticas_2025_dez.pdf"), AGORA)
+        self.assertEqual([x.contexto["referencia"] for x in pdfs], ["2025-11-01", None, "2025-12-01"])
+
+    def test_le_resumo_com_sentido_e_totais(self):
+        r = por_ent(pr.ler(CAB, resumo(), referencia="2026-03-01", agora=AGORA))
+        self.assertEqual(r["soja|exportacao"]["valor"], "700000")
+        self.assertEqual(r["soja|exportacao"]["campos"]["mesmo_mes_ano_anterior"], "600000")
+        self.assertEqual(r["acucar|exportacao"]["campos"]["acumulado_ano"], "50000")
+        self.assertEqual(r["adubo|importacao"]["valor"], "400000")
+        self.assertEqual(r["trigo|importacao"]["valor"], "0")
+        self.assertEqual(r["total|total"]["valor"], "1605000")
+        self.assertEqual(r["milho|exportacao"]["referencia"], "2026-03-01")
+
+    def test_mercadoria_nova_entra_com_nome_proprio(self):
+        r = por_ent(pr.ler(CAB, resumo(extra_exp=["CELULOSE 1 2 100% 3 4 33%"],
+                                       total_exp="1.000.001 1.200.002 20% 2.000.003 2.300.004 15%"),
+                           referencia=None, agora=AGORA))
+        self.assertEqual(r["celulose|exportacao"]["valor"], "2")
+
+    def test_conferencias_fail_closed(self):
+        casos = {"total não fecha": (CAB, resumo(total_exp="1.000.000 1.300.000 30% 2.000.000 2.300.000 15%"), None),
+                 "mês trocado": (CAB, resumo(), "2026-02-01"),
+                 "sem cabeçalho": ("RELATÓRIO", resumo(), None),
+                 "sem soja": (CAB, [x for x in resumo() if not x.startswith("SOJA")], None),
+                 "futuro": ("ESTATÍSTICA JANEIRO/2027", resumo(), None)}
+        for nome, (cab, linhas, ref) in casos.items():
+            with self.subTest(nome), self.assertRaises(ErroFonte):
+                pr.ler(cab, linhas, referencia=ref, agora=AGORA)
+
+    def test_resposta_que_nao_e_pdf_ou_html(self):
+        with self.assertRaises(ErroFonte):
+            pr.texto_pdf(b"<html>erro</html>")
+        with self.assertRaises(ErroFonte):
+            pr.seguintes(pr.pedidos(AGORA, {})[0], json.dumps({"x": 1}).encode(), AGORA)
+
+
+# ---------- lotes de RAW ----------
+class Lotes(unittest.TestCase):
+    def c(self, tamanhos, regs, consolidar=False):
+        blocos = [({"chave": f"r{i}", "url": f"https://h/{i}", "base64": "A" * t}, [{"id": i}] * n)
+                  for i, (t, n) in enumerate(zip(tamanhos, regs))]
+        return {"respostas": [b[0] for b in blocos], "registros": [r for b in blocos for r in b[1]],
+                "blocos": None if consolidar else blocos}
+
+    def test_pequeno_fica_numa_carga(self):
+        self.assertEqual(len(ex.lotes(self.c([10, 10], [0, 3]))), 1)
+
+    def test_grande_divide_sem_perder_registro_nem_resposta(self):
+        L = ex.LIMITE_LOTE_B64
+        c = self.c([100, L // 2, L // 2, L // 2, 50], [0, 2, 3, 4, 0])
+        out = ex.lotes(c)
+        self.assertEqual([[r["chave"] for r in lt["respostas"]] for lt in out],
+                         [["r0", "r1"], ["r2", "r3", "r4"]])
+        self.assertEqual(sum(len(lt["registros"]) for lt in out), 9)
+        for lt in out:
+            self.assertLessEqual(sum(len(r["base64"]) for r in lt["respostas"]), L + 100)
+
+    def test_consolidar_nunca_divide(self):
+        L = ex.LIMITE_LOTE_B64
+        self.assertEqual(len(ex.lotes(self.c([L, L], [1, 1], consolidar=True))), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
