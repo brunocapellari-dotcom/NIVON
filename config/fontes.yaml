@@ -715,7 +715,8 @@
       "coletor": [
         "conab",
         "conab_boletim",
-        "conab_dados"
+        "conab_dados",
+        "conab_logistico"
       ],
       "intervalo_h": 24,
       "backfill_desde": "2015-01-01",
@@ -766,9 +767,14 @@
         "serie_historica_uf": {
           "unidade": "mil t | mil ha",
           "rotulo": "Série histórica de safra por UF desde 1976/77 (área e produção)"
+        },
+        "frete_boletim": {
+          "unidade": "R$/t",
+          "rotulo": "Frete rodoviário por rota nomeada, Boletim Logístico mensal (R$/t; café em R$/saca)",
+          "comparar_anos": 5
         }
       },
-      "nota": "conab_boletim lê o XLSX do levantamento mensal e a planilha semanal plantio-e-colheita (links descobertos nas páginas-índice); o coletor conab legado segue com o histórico. 07/12/2026, pedido do Bruno: conab_dados lê os TXT abertos do Portal de Informações (portaldeinformacoes.conab.gov.br, atualizados aos domingos; cada arquivo traz a série inteira, então o histórico vem junto): Frete, PrecosSemanalUF, OfertaDemanda, PrecosInsumosMensalMunicipio (MT), LevantamentoGraos e SerieHistoricaGraos. Produtividade desses arquivos vem arredondada e não é usada. Chave repetida com valor diferente no arquivo é descartada, nunca escolhida. Fora por enquanto: Leilão (38 MB), preços por município (22 MB), estoques públicos, armazéns, custo de produção, preço mínimo e venda balcão."
+      "nota": "conab_boletim lê o XLSX do levantamento mensal e a planilha semanal plantio-e-colheita (links descobertos nas páginas-índice); o coletor conab legado segue com o histórico. 07/12/2026, pedido do Bruno: conab_dados lê os TXT abertos do Portal de Informações (portaldeinformacoes.conab.gov.br, atualizados aos domingos; cada arquivo traz a série inteira, então o histórico vem junto): Frete, PrecosSemanalUF, OfertaDemanda, PrecosInsumosMensalMunicipio (MT), LevantamentoGraos e SerieHistoricaGraos. Produtividade desses arquivos vem arredondada e não é usada. Chave repetida com valor diferente no arquivo é descartada, nunca escolhida. Fora por enquanto: Leilão (38 MB), preços por município (22 MB), estoques públicos, armazéns, custo de produção, preço mínimo e venda balcão. 07/12/2026: conab_logistico lê as tabelas \"Preços de fretes praticados\" do Boletim Logístico mensal (gov.br/conab, PDF), série conab.frete_boletim separada de conab.frete: sai cerca de um mês antes do Frete.txt e traz rotas nomeadas. Tabela com célula mesclada ambígua, variação publicada que não bate com os valores ou rota repetida é descartada inteira (diagnóstico no log), nunca adivinhada."
     },
     "usda": {
       "nome": "USDA (FAS Export Sales, FAS PSD/WASDE, NASS Crop Progress)",

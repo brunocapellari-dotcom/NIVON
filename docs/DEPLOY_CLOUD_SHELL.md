@@ -145,6 +145,8 @@ H porto_paranagua 2012-01-01 2016-12-31 && H porto_paranagua 2017-01-01 2021-12-
 H porto_paranagua 2022-01-01 2026-11-30
 ```
 
+`conab_logistico` (Boletim Logístico) também não: a coleta diária pega a edição nova e o histórico de fretes da Conab já vem do Frete.txt (`conab_dados`).
+
 `conab_dados` não precisa de carga histórica: cada arquivo da Conab já traz a série inteira (fretes desde 2014, série de safra desde 1976/77).
 
 Sem dados históricos públicos utilizáveis (acumulam a partir da coleta diária): IMEA (a API só expõe a última cotação), B3 ajustes (consulta histórica só pelo site, sem arquivo aberto), CEPEA, ANEC (o site novo só tem 2026; o ano anterior no PDF é imagem), line-up dos portos e notícias. ANA: série consistida diária vem da HidroWeb (adaptador próprio, pendente).

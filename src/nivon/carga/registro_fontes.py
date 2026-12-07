@@ -110,6 +110,8 @@ _FONTES_BOLETIM = {
     # arquivos completos atualizados aos domingos; semanal mantém o RAW pequeno (~25 MB por coleta)
     "conab_dados": ("Conab dados abertos: frete por rota, preços semanais, oferta e demanda, insumos MT, "
                     "levantamentos e série histórica por UF", 168),
+    # boletim mensal (sai na 2ª quinzena); diário pega a edição nova sem esperar o mês inteiro
+    "conab_logistico": ("Conab Boletim Logístico mensal: fretes por rota nomeada (tabelas estaduais do PDF)", 24),
 }
 
 
