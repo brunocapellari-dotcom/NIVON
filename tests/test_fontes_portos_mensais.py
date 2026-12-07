@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from nivon.carga import executar_fonte as ex
 from nivon.fontes import porto_paranagua as pr
 from nivon.fontes import porto_santos as sa
-from nivon.fontes.base import ErroFonte
+from nivon.fontes.base import ErroFonte, Pedido
 
 AGORA = datetime(2026, 12, 7, 12, 0, tzinfo=timezone.utc)
 
@@ -127,6 +127,28 @@ def resumo(extra_exp=(), total_exp="1.000.000 1.200.000 20% 2.000.000 2.300.000 
             "Total Geral (t) 1.310.000 1.605.000 23% 2.610.000 3.105.000 19%"]
 
 
+def pdf_sintetico(linhas, caixa=(0, 9, 842, 604)):
+    """PDF mínimo (Helvetica) com uma linha de texto por item; `caixa` = MediaBox (origem deslocada)."""
+    x0, y0, _, y1 = caixa
+    corpo = "BT /F1 9 Tf " + " ".join(
+        f"1 0 0 1 {x0 + 20} {y1 - 30 - 14 * i} Tm ({ln.encode('latin-1').decode('latin-1')}) Tj"
+        for i, ln in enumerate(linhas)) + " ET"
+    objs = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            f"<< /Type /Page /Parent 2 0 R /MediaBox [{' '.join(map(str, caixa))}] "
+            "/Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>",
+            f"<< /Length {len(corpo.encode('latin-1'))} >>\nstream\n{corpo}\nendstream",
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"]
+    out, pos = b"%PDF-1.4\n", []
+    for i, o in enumerate(objs, 1):
+        pos.append(len(out))
+        out += f"{i} 0 obj\n{o}\nendobj\n".encode("latin-1")
+    xref = len(out)
+    out += f"xref\n0 {len(objs) + 1}\n0000000000 65535 f \n".encode()
+    out += b"".join(f"{q:010d} 00000 n \n".encode() for q in pos)
+    out += f"trailer << /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF".encode()
+    return out
+
+
 class Paranagua(unittest.TestCase):
     def test_pastas_anuais_e_arquivos_do_mes(self):
         p = pr.pedidos(AGORA, {})[0]
@@ -176,6 +198,12 @@ class Paranagua(unittest.TestCase):
         for nome, (cab, linhas, ref) in casos.items():
             with self.subTest(nome), self.assertRaises(ErroFonte):
                 pr.ler(cab, linhas, referencia=ref, agora=AGORA)
+
+    def test_pdf_com_origem_deslocada(self):  # PDFs de 2026: MediaBox com y negativo
+        raw = pdf_sintetico([*CAB.splitlines(), *resumo()])
+        r = por_ent(pr.normalizar(Pedido("x", "https://www.documentador.pr.gov.br/x", ("application/pdf",),
+                                         contexto={"tipo": "pdf", "referencia": "2026-03-01"}), raw, AGORA))
+        self.assertEqual(r["soja|exportacao"]["valor"], "700000")
 
     def test_resposta_que_nao_e_pdf_ou_html(self):
         with self.assertRaises(ErroFonte):

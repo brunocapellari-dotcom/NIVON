@@ -18,6 +18,7 @@ import html
 import io
 import json
 import re
+import sys
 import unicodedata
 from datetime import date, datetime
 from decimal import Decimal
@@ -147,10 +148,18 @@ def texto_pdf(raw: bytes) -> tuple[str, list[str]]:
             for i, w in enumerate(ws):
                 if (w["text"].upper() == "RESUMO" and i + 2 < len(ws)
                         and _norm(ws[i + 1]["text"]) == "POR" and _norm(ws[i + 2]["text"]) == "MERCADORIA"):
-                    x = max(0, w["x0"] - 120)
-                    corte = pg.crop((x, max(0, w["top"] - 2), pg.width, pg.height))
+                    # recorte dentro da caixa da página (PDFs de 2026 têm origem deslocada)
+                    x0, y0, x1, y1 = pg.bbox
+                    corte = pg.crop((max(x0, w["x0"] - 120), max(y0, w["top"] - 2), x1, y1))
                     return t, (corte.extract_text() or "").splitlines()
+        _diagnostico("sem_resumo", cabecalho.splitlines())
     raise ErroFonte("Paranaguá: layout mudou, bloco RESUMO POR MERCADORIA não encontrado")
+
+
+def _diagnostico(motivo: str, linhas: list[str], arquivo: str = "") -> None:
+    """Layout novo: linhas públicas do PDF no log (stderr -> Cloud Logging) para ajustar o leitor."""
+    print(json.dumps({"diagnostico": "porto_paranagua", "motivo": motivo, "arquivo": arquivo,
+                      "linhas": [ln[:160] for ln in linhas[:70]]}, ensure_ascii=False), file=sys.stderr)
 
 
 def referencia_cabecalho(texto: str) -> str | None:
@@ -230,5 +239,9 @@ def normalizar(pedido: Pedido, raw: bytes, agora: datetime) -> list[dict]:
     if pedido.contexto["tipo"] != "pdf":
         return []
     cab, linhas = texto_pdf(raw)
-    return ler(cab, linhas, referencia=pedido.contexto.get("referencia"), agora=agora,
-               arquivo=pedido.contexto.get("arquivo", ""), url=pedido.url)
+    try:
+        return ler(cab, linhas, referencia=pedido.contexto.get("referencia"), agora=agora,
+                   arquivo=pedido.contexto.get("arquivo", ""), url=pedido.url)
+    except ErroFonte:
+        _diagnostico("leitura", cab.splitlines()[:8] + linhas, pedido.contexto.get("arquivo", ""))
+        raise
