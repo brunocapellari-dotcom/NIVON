@@ -16,3 +16,6 @@ Preenchida por: ChatGPT em 2026-12-07. Status: rascunho (a verificar antes de im
 - **Uso no NIVON:** Mapear expansão da demanda por milho, confrontar autorização ANP e produção real.
 - **Classificação e prioridade:** Restrita P0; fonte especializada, não coletar automaticamente sem termos.
 - **Riscos:** Teste em 07/12/2026: leitura via pesquisa web; status HTTP bruto não exposto. GET direto no ambiente indisponível (falha DNS); não declarar 200 nem bloqueio do órgão. Repetir download e registrar status, tipo MIME e hash. robots.txt, Cloudflare, limites e horário A VERIFICAR; não contornar login, não confundir acesso público com licença. Custo de acesso observado: sem cobrança anunciada para páginas públicas; custo do processamento e direitos adicionais A VERIFICAR.
+
+
+**Alerta adicional (pacote E, 07/12/2026):** a abertura de https://etanoldemilho.com.br/produtos/ retornou conteúdo de apostas sem relação com UNEM. Não acessar automaticamente esse domínio nem confiar em dados indexados sem validação do domínio institucional atual. Manter bloqueada a coleta até identificar fonte autenticada. Não é evidência de comprometimento de todo o domínio; é divergência material do conteúdo retornado.
