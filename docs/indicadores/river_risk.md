@@ -20,3 +20,10 @@ Proposta, não indicador implantado. Usar data de referência, publicação, col
 ## Homologação (Claude, 07/12/2026)
 
 Usa exatamente as 4 estações ANA aprovadas (16030000, 15400000, 17730000, 17900000), já presentes em `src/nivon/fontes/ana_telemetria.py` e `config/cotas_referencia_ana.yaml`. **Não homologado** até a validação dos resultados contra as secas de 2023 e 2024.
+
+
+## Pesquisa complementar (ChatGPT, 07/12/2026)
+
+**Proposta de validação — não executada.** Referência: cotas diárias ANA consistidas nas quatro estações aprovadas 16030000 Itacoatiara, 15400000 Porto Velho, 17730000 Itaituba, 17900000 Santarém; boletins operacionais oficiais independentes e ANTAQ como complemento. Treino 2010–21 onde válido, ajuste 2022; congelar parâmetros e testar walk-forward 2023 e 2024 separadamente por estação, horizontes 7/14 dias. Avaliar julho–novembro ambos anos: Madeira 09/10–30/11/2023 e 30/07–30/11/2024; Tapajós 25/09–30/11/2024; Tapajós 2023 avaliar cota sem presumir restrição. Persistência/sazonal. MAE cm, MASE, cobertura intervalo 80%, recall, falso positivo e Brier skill. Gate por estação/ano/horizonte: MASE ≤0,90 frente melhor baseline, ≥85% dias válidos, cobertura intervalar 70–90%; alerta hidrológico recall ≥80%, falso positivo ≤20%; alerta operacional exige rótulos independentes, Brier skill ≥0,10 e ≥20 dias de cada classe. Cota95 não é calado. Reprovar: retirar previsão/alerta daquela estação, preservar cota observada; sem extrapolação.
+
+Limiares propostos a homologar; somente dados publicados até a origem; sem vazamento temporal, sem ajuste no teste; registrar previsão e realizado. Série ou licença indisponível implica A VERIFICAR, não aprovação.
