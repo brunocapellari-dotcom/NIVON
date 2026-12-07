@@ -247,7 +247,8 @@
       "direito_uso": "autorizado",
       "situacao": "ativa",
       "coletor": [
-        "imea"
+        "imea",
+        "historico_informado"
       ],
       "intervalo_h": 24,
       "backfill_desde": "2015-01-01",
@@ -276,9 +277,45 @@
         "frete_graos": {
           "unidade": "R$/t",
           "rotulo": "Frete de grãos IMEA (rota)"
+        },
+        "preco_mt_soja": {
+          "unidade": "R$/sc",
+          "rotulo": "Soja disponível média MT (planilha IMEA)"
+        },
+        "preco_mt_milho": {
+          "unidade": "R$/sc",
+          "rotulo": "Milho disponível média MT (planilha IMEA)"
+        },
+        "preco_mt_pluma": {
+          "unidade": "R$/@",
+          "rotulo": "Pluma média MT (planilha IMEA)"
+        },
+        "premio_santos_soja": {
+          "unidade": "US¢/bu",
+          "rotulo": "Prêmio portuário Santos soja (Esalq via IMEA)"
+        },
+        "premio_santos_milho": {
+          "unidade": "US¢/bu",
+          "rotulo": "Prêmio portuário Santos milho (Esalq via IMEA)"
+        },
+        "subprodutos": {
+          "unidade": "R$/t",
+          "rotulo": "Farelo, óleo, torta e caroço MT (planilha IMEA)"
+        },
+        "frete_rota": {
+          "unidade": "R$/t",
+          "rotulo": "Frete IMEA por rota, grãos e pluma (planilha IMEA)"
+        },
+        "semeadura": {
+          "unidade": "%",
+          "rotulo": "Semeadura MT por região (planilha IMEA)"
+        },
+        "colheita": {
+          "unidade": "%",
+          "rotulo": "Colheita MT por região (planilha IMEA)"
         }
       },
-      "nota": "autorizado por decisão do Bruno em 03/12/2026; termos formais a arquivar. API pública do app IMEA (api1.imea.com.br). Frete IMEA cobre Sorriso→Rondonópolis/Santos/Paranaguá e Sapezal→Porto Velho; demais rotas IMEA ficam com entidade própria."
+      "nota": "autorizado por decisão do Bruno em 03/12/2026; termos formais a arquivar. API pública do app IMEA (api1.imea.com.br). Frete IMEA cobre Sorriso→Rondonópolis/Santos/Paranaguá e Sapezal→Porto Velho; demais rotas IMEA ficam com entidade própria. Histórico: planilha consolidada enviada pelo IMEA em gs://nivon-data-raw-2026/entrada/historico/imea/*.xlsx (nivon.carga.historico_informado, carga IMEA_HISTORICO_INFORMADO_XLSX), em séries próprias: a planilha traz média MT e o coletor diário traz Sorriso, então não se misturam; linhas de CEPEA/CME/PTAX repetidas na planilha são puladas (vêm das fontes originais). Só histórico para a IA (fora do boletim)."
     },
     "cepea": {
       "nome": "CEPEA/ESALQ",

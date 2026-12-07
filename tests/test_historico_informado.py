@@ -163,5 +163,65 @@ class Carga(unittest.TestCase):
                 os.environ["NIVON_FONTES_BOLETIM_WRITE_APPROVED"] = antes
 
 
+def abas_imea():
+    """Abas SINTÉTICAS no layout da planilha IMEA (cabeçalho por nome; nenhum valor real)."""
+    cab = ("DATA", "SEMANA", "MÊS", "ANO", "PRODUTO", "INFORMAÇÃO", "LOCAL", "UNIDADE", "FONTE", "DADO")
+    d0 = datetime(2024, 1, 8)
+    diario = [cab]
+    for n in range(25):
+        d = d0 + timedelta(days=n)
+        diario += [(d, 2, 1, 2024, "SOJA", "PREÇO MÉDIO SOJA DISPONÍVEL", "MT", "R$/sc", "IMEA", 110.5 + n),
+                   (d, 2, 1, 2024, "MILHO", "PRÊMIO PORTUÁRIO - SANTOS MILHO", "Santos", "US$/bu", "Esalq", 0.53),
+                   (d, 2, 1, 2024, "SOJA", "SOJA - CONTRATO CORRENTE", "Chicago", "US$/bu", "CME", 12.1)]
+    diario.append((d0, 2, 1, 2024, "SOJA", "NOVO INDICADOR", "MT", "R$/sc", "IMEA", 1))
+    frete = [("DATA", "SEMANA", "MÊS", "ANO", "PRODUTO", "TIPO_FRETE", "ORIGEM", "DESTINO", "FRETE", "UNIDADE"),
+             (45299, 2, 1, 2024, "GRÃOS", "FRETE GRÃOS", "Sorriso", "Rondonópolis", 155.4, "R$/t")]
+    sem = [("DATA", "SEMANA", "MÊS", "ANO", "PRODUTO", "SAFRA", "CENTRO-SUL", "MÉDIO-NORTE", "TOTAL MT", "FONTE"),
+           (datetime(2023, 10, 6), 40, 10, 2023, "SOJA", "23/24", 0.25, None, 0.3051, "IMEA")]
+    return {"INDICADORES DIARIOS": diario, "FRETE": frete, "SEMEADURA": sem, "RESUMO": [("x",)]}
+
+
+class Imea(unittest.TestCase):
+    def test_series_proprias_conversoes_e_outras_fontes_puladas(self):
+        linhas, resumo = h.ler_imea(abas_imea(), hoje=AGORA.date())
+        regs = {r["identidade"]: r for r in h.registros_imea(abas_imea(), sha256="s", arquivo="i.xlsx", agora=AGORA)}
+        self.assertEqual(regs["imea.preco_mt_soja|mt|2024-01-08"]["valor"], "110.5000")   # média MT, nunca Sorriso
+        self.assertEqual(regs["imea.premio_santos_milho|santos|2024-01-08"]["valor"], "53.0000")  # US$/bu -> US¢/bu
+        self.assertEqual(regs["imea.frete_rota|sorriso|rondonopolis|graos|2024-01-08"]["valor"], "155.4")  # data Excel
+        self.assertEqual(regs["imea.semeadura|soja|23/24|total_mt|2023-10-06"]["valor"], "30.51")
+        self.assertNotIn("imea.semeadura|soja|23/24|medio_norte|2023-10-06", regs)        # vazio não vira zero
+        self.assertFalse(any(k.startswith(("imea.soja_sorriso", "imea.frete_graos")) for k in regs))
+        self.assertEqual((resumo["outras_fontes"], resumo["abas_desconhecidas"]), (25, ["RESUMO"]))
+        self.assertEqual(resumo["nao_mapeados"], {"SOJA|NOVO INDICADOR|R$/SC": 1})
+
+    def test_formato_errado_aborta(self):
+        sem_coluna = abas_imea()
+        sem_coluna["FRETE"] = [("DATA", "ORIGEM", "DESTINO", "FRETE")] + sem_coluna["FRETE"][1:]
+        unidade = abas_imea()
+        unidade["INDICADORES DIARIOS"][1] = unidade["INDICADORES DIARIOS"][1][:7] + ("US$/sc", "IMEA", 20)
+        faixa = abas_imea()
+        faixa["SEMEADURA"][1] = faixa["SEMEADURA"][1][:6] + (1.7, None, 0.3, "IMEA")
+        conflito = abas_imea()
+        conflito["INDICADORES DIARIOS"].append(conflito["INDICADORES DIARIOS"][1][:9] + (999,))
+        for abas in (sem_coluna, unidade, faixa, conflito, {"OUTRA": [("x",)]}):
+            with self.assertRaises(ErroFonte):
+                h.ler_imea(abas, hoje=AGORA.date())
+        with self.assertRaises(ErroFonte):
+            h.abas_xlsx(b"\xd0\xcf\x11\xe0 xls antigo")
+
+    def test_carga_no_dataset_proprio_sem_buscar_cbot(self):
+        vistos, original = [], h.LEITORES["imea"]
+        h.LEITORES["imea"] = (lambda raw: abas_imea(),) + original[1:]
+        try:
+            r = h.executar(base="/tmp/x", projeto="p", dataset="d", bucket="b", agora=AGORA, preflight=PRE,
+                           ler=lambda b: [("entrada/historico/imea/imea.xlsx", b"PK")],
+                           carregar=lambda **k: vistos.append(k) or {"ok": 1},
+                           cbot=lambda a, b: self.fail("IMEA não busca CBOT"))
+        finally:
+            h.LEITORES["imea"] = original
+        self.assertEqual(r["status"], "OK")
+        self.assertEqual((vistos[0]["dataset_id"], vistos[0]["tipo"]), (h.DATASET_IMEA, "application/octet-stream"))
+
+
 if __name__ == "__main__":
     unittest.main()

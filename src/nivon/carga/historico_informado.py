@@ -57,7 +57,6 @@ CEPEA = {
     "DOLAR | DOLAR":
         ("cepea.dolar", "cepea", "R$/US$", (1, 20)),
 }
-SERIES = frozenset(s for s, *_ in CEPEA.values())
 DATASET = "CEPEA_HISTORICO_INFORMADO_XLS"
 
 
@@ -158,7 +157,180 @@ def registros_premio(regs: list[dict], raw_cbot: bytes, *, agora: datetime, arqu
     return out
 
 
-LEITORES = {"cepea": (lambda raw: linhas_xls(raw), registros_cepea, "application/vnd.ms-excel", (".xls",))}
+# ---------------------------------------------------------------- IMEA
+# Planilha consolidada que o IMEA envia (.xlsx): abas "indicadores diarios", "indicadores semanais",
+# "frete", "semeadura", "colheita"; colunas localizadas pelo nome do cabeçalho. Séries PRÓPRIAS da
+# planilha (imea.preco_mt_*, imea.frete_rota, ...): a planilha traz média MT e o coletor diário traz
+# Sorriso, então nada aqui reaproveita a identidade do coletor diário. Linhas de outras fontes que a
+# planilha repete (CEPEA, CME, PTAX) são puladas: essas séries vêm das fontes originais.
+DATASET_IMEA = "IMEA_HISTORICO_INFORMADO_XLSX"
+_PREMIO_UN = {"₵US$/BU": 1, "¢US$/BU": 1, "US¢/BU": 1, "US$/BU": 100}
+IMEA_DIARIO = {  # (produto, informação) -> (série, unidades aceitas {unidade: fator}, unidade final, faixa)
+    ("SOJA", "PRECO MEDIO SOJA DISPONIVEL"): ("imea.preco_mt_soja", {"R$/SC": 1}, "R$/sc", (20, 500)),
+    ("MILHO", "PRECO MEDIO MILHO DISPONIVEL"): ("imea.preco_mt_milho", {"R$/SC": 1}, "R$/sc", (5, 300)),
+    ("ALGODAO", "PRECO MEDIO PLUMA"): ("imea.preco_mt_pluma", {"R$/@": 1}, "R$/@", (30, 600)),
+    ("SOJA", "PREMIO PORTUARIO - SANTOS SOJA"): ("imea.premio_santos_soja", _PREMIO_UN, "US¢/bu", (-500, 800)),
+    ("MILHO", "PREMIO PORTUARIO - SANTOS MILHO"): ("imea.premio_santos_milho", _PREMIO_UN, "US¢/bu", (-500, 800)),
+}
+IMEA_OUTRAS_FONTES = {"INDICADOR CEPEA", "CEPEA", "DOLAR COMPRA PTAX", "SOJA - CONTRATO CORRENTE",
+                      "MILHO - CONTRATO CORRENTE"}
+IMEA_SEMANAL = {"CAROCO DISPONIVEL", "TORTA DE ALGODAO", "OLEO DE ALGODAO", "FARELO DE SOJA", "OLEO DE SOJA"}
+IMEA_FRETE = {"FRETE GRAOS": "graos", "FRETE PLUMA": "pluma"}
+IMEA_SERIES = frozenset({s for s, *_ in IMEA_DIARIO.values()} |
+                        {"imea.subprodutos", "imea.frete_rota", "imea.semeadura", "imea.colheita"})
+SERIES = frozenset(s for s, *_ in CEPEA.values()) | IMEA_SERIES
+_ABAS = {"INDICADORES DIARIOS": ("DATA", "PRODUTO", "INFORMACAO", "LOCAL", "UNIDADE", "FONTE", "DADO"),
+         "INDICADORES SEMANAIS": ("DATA", "PRODUTO", "INFORMACAO", "LOCAL", "UNIDADE", "FONTE", "DADO"),
+         "FRETE": ("DATA", "TIPO_FRETE", "ORIGEM", "DESTINO", "FRETE", "UNIDADE"),
+         "SEMEADURA": ("DATA", "PRODUTO", "SAFRA", "TOTAL MT"),
+         "COLHEITA": ("DATA", "PRODUTO", "SAFRA", "TOTAL MT")}
+_REGIOES = ("CENTRO-SUL", "MEDIO-NORTE", "NORDESTE", "NOROESTE", "NORTE", "OESTE", "SUDESTE", "TOTAL MT")
+
+
+def abas_xlsx(raw: bytes) -> dict[str, list[tuple]]:
+    """Abas do .xlsx (nome normalizado -> linhas). Assinatura ZIP conferida antes do openpyxl."""
+    if not raw.startswith(b"PK\x03\x04") or len(raw) > MAX_ARQUIVO:
+        raise ErroFonte("histórico: arquivo não é .xlsx ou acima do limite")
+    import openpyxl  # extra [excel] da imagem do coletor
+    wb = openpyxl.load_workbook(io.BytesIO(raw), read_only=True, data_only=True)
+    try:
+        return {_norm(ws.title): list(ws.iter_rows(values_only=True)) for ws in wb.worksheets}
+    finally:
+        wb.close()
+
+
+def _dia(v, hoje: date) -> date:
+    if isinstance(v, datetime):
+        d = v.date()
+    elif isinstance(v, date):
+        d = v
+    elif isinstance(v, (int, float)) and not isinstance(v, bool) and 30000 < v < 80000:
+        d = date.fromordinal(date(1899, 12, 30).toordinal() + int(v))   # número de série do Excel
+    else:
+        try:
+            d = datetime.strptime(str(v).strip()[:10], "%d/%m/%Y" if "/" in str(v) else "%Y-%m-%d").date()
+        except ValueError as exc:
+            raise ErroFonte(f"IMEA histórico: data inválida {str(v)[:20]}") from exc
+    if d > hoje or d < date(2000, 1, 1):
+        raise ErroFonte(f"IMEA histórico: data fora do intervalo {d}")
+    return d
+
+
+def _num(v) -> Decimal | None:
+    if v is None or str(v).strip() in ("", "-"):
+        return None
+    if isinstance(v, (int, float)) and not isinstance(v, bool):
+        return Decimal(repr(float(v))) if isinstance(v, float) else Decimal(v)
+    return decimal(str(v), decimal_br="," in str(v))
+
+
+def ler_imea(abas: dict[str, list[tuple]], *, hoje: date) -> tuple[list[tuple], dict]:
+    """Abas -> [(série, entidade, dia, valor, unidade, extra)] + resumo (abas, pulados). Fail-closed."""
+    out, resumo = [], {"abas": {}, "outras_fontes": 0, "nao_mapeados": Counter(), "abas_desconhecidas": []}
+    for nome, linhas in abas.items():
+        if nome not in _ABAS:
+            resumo["abas_desconhecidas"].append(nome)
+            continue
+        cab = [_norm(c) if c is not None else "" for c in (linhas[0] if linhas else ())]
+        falta = [c for c in _ABAS[nome] if c not in cab]
+        if falta:
+            raise ErroFonte(f"IMEA histórico: aba '{nome}' sem colunas {falta}")
+        col = {c: cab.index(c) for c in cab if c}
+        antes = len(out)
+        for lin in linhas[1:]:
+            if not any(c is not None and str(c).strip() for c in lin):
+                continue
+            g = lambda c: lin[col[c]] if col[c] < len(lin) else None  # noqa: E731
+            dia = _dia(g("DATA"), hoje)
+            if nome in ("INDICADORES DIARIOS", "INDICADORES SEMANAIS"):
+                prod, info, local, un = _norm(g("PRODUTO")), _norm(g("INFORMACAO")), str(g("LOCAL") or ""), _norm(g("UNIDADE"))
+                v = _num(g("DADO"))
+                if v is None:
+                    continue
+                extra = {"informacao": g("INFORMACAO"), "fonte_original": g("FONTE"), "aba": nome.lower()}
+                if nome == "INDICADORES DIARIOS" and (prod, info) in IMEA_DIARIO:
+                    serie, unidades, unidade, (lo, hi) = IMEA_DIARIO[(prod, info)]
+                    if un not in unidades:
+                        raise ErroFonte(f"IMEA histórico: {serie} com unidade inesperada {un}")
+                    v = (v * unidades[un]).quantize(Decimal("0.0001"))
+                    if unidade == "US¢/bu" and unidades[un] != 1:
+                        extra["unidade_original"] = g("UNIDADE")
+                    ent = _slug(local)
+                elif nome == "INDICADORES SEMANAIS" and info in IMEA_SEMANAL:
+                    serie, unidade, (lo, hi) = "imea.subprodutos", "R$/t", (100, 30000)
+                    if un != "R$/T":
+                        raise ErroFonte(f"IMEA histórico: {info} com unidade inesperada {un}")
+                    ent = f"{_slug(info)}|{_slug(local)}"
+                elif info in IMEA_OUTRAS_FONTES:
+                    resumo["outras_fontes"] += 1
+                    continue
+                else:
+                    resumo["nao_mapeados"][f"{prod}|{info}|{un}"] += 1
+                    continue
+                if not Decimal(lo) <= v <= Decimal(hi):
+                    raise ErroFonte(f"IMEA histórico: {serie} fora de faixa em {dia}: {v}")
+                out.append((serie, ent, dia, v, unidade, extra))
+            elif nome == "FRETE":
+                tipo = IMEA_FRETE.get(_norm(g("TIPO_FRETE")))
+                v = _num(g("FRETE"))
+                if tipo is None:
+                    resumo["nao_mapeados"][f"FRETE|{_norm(g('TIPO_FRETE'))}"] += 1
+                    continue
+                if v is None:
+                    continue
+                if _norm(g("UNIDADE")) != "R$/T" or not Decimal(5) <= v <= Decimal(2000):
+                    raise ErroFonte(f"IMEA histórico: frete com unidade/faixa inválida em {dia}: {v}")
+                out.append(("imea.frete_rota", f"{_slug(str(g('ORIGEM')))}|{_slug(str(g('DESTINO')))}|{tipo}", dia,
+                            v, "R$/t", {"origem": g("ORIGEM"), "destino": g("DESTINO"), "tipo_frete": g("TIPO_FRETE")}))
+            else:
+                serie = "imea.semeadura" if nome == "SEMEADURA" else "imea.colheita"
+                prod, safra = _slug(str(g("PRODUTO"))), str(g("SAFRA") or "").strip()
+                if not re.fullmatch(r"\d{2}/\d{2}", safra):
+                    raise ErroFonte(f"IMEA histórico: safra inválida {safra[:10]}")
+                for reg in _REGIOES:
+                    if reg not in col:
+                        continue
+                    v = _num(g(reg))
+                    if v is None:
+                        continue
+                    if not Decimal(0) <= v <= Decimal("1.0001"):
+                        raise ErroFonte(f"IMEA histórico: {serie} fora de 0..1 em {dia}: {v}")
+                    out.append((serie, f"{prod}|{safra}|{_slug(reg)}", dia, (v * 100).quantize(Decimal("0.01")),
+                                "%", {"safra": safra, "regiao": reg}))
+        resumo["abas"][nome.lower()] = len(out) - antes
+    if not resumo["abas"]:
+        raise ErroFonte("IMEA histórico: nenhuma aba reconhecida")
+    if len(out) < MIN_LINHAS:
+        raise ErroFonte("IMEA histórico: poucas linhas com valor")
+    vistos = {}
+    for serie, ent, dia, v, *_ in out:
+        k = (serie, ent, dia)
+        if k in vistos and vistos[k] != v:
+            raise ErroFonte(f"IMEA histórico: valores conflitantes para {serie}|{ent}|{dia}")
+        vistos[k] = v
+    resumo["nao_mapeados"] = dict(resumo["nao_mapeados"].most_common(15))
+    return out, resumo
+
+
+def _slug(s: str) -> str:
+    return re.sub(r"[^a-z0-9/]+", "_", _norm(s).lower()).strip("_")
+
+
+def registros_imea(abas, *, sha256: str, arquivo: str, agora: datetime) -> list[dict]:
+    linhas, _ = ler_imea(abas, hoje=agora.date())
+    unicos = {}
+    for serie, ent, dia, v, unidade, extra in linhas:
+        unicos[(serie, ent, dia)] = obs(
+            fonte="imea", serie=serie, entidade=ent, referencia=dia, valor=v, unidade=unidade, natureza="INFORMADO",
+            extra={**extra, "origem_arquivo": "planilha IMEA enviada pelo Bruno", "arquivo": arquivo,
+                   "arquivo_sha256": sha256, "data_coleta": agora.isoformat()})
+    return list(unicos.values())
+
+
+LEITORES = {"cepea": (lambda raw: linhas_xls(raw), registros_cepea, "application/vnd.ms-excel", (".xls",)),
+            # .xlsx não está na lista fechada de MIME do ledger: guardado como binário (como o PDF de fretes)
+            "imea": (abas_xlsx, registros_imea, "application/octet-stream", (".xlsx",))}
+DATASETS = {"cepea": DATASET, "imea": DATASET_IMEA}
 
 
 def _arquivos_gcs(bucket: str):
@@ -190,7 +362,7 @@ def executar(*, base, projeto, dataset, bucket, agora=None, ler=None, carregar=N
             series = Counter(r["campos"]["serie"] for r in regs)
             r = (carregar or cadeia_observacoes.carregar)(
                 base=Path(base) / f"arq{i}", projeto=projeto, dataset=dataset, bucket=bucket,
-                dataset_id=DATASET, origem=_origem(bucket, nome), raw=raw, tipo=tipo, registros=regs,
+                dataset_id=DATASETS[assunto], origem=_origem(bucket, nome), raw=raw, tipo=tipo, registros=regs,
                 coletado_em=agora, nome_stage=f"historico_{assunto}.jsonl", erro=ErroFonte)
             cargas.append({"arquivo": nome, "sha256": sha, "series": dict(series), "carga": r})
         except ErroFonte as exc:
@@ -223,7 +395,20 @@ def main(argv=None) -> int:
     if a.arquivo:
         agora = datetime.now(timezone.utc)
         for f in a.arquivo:
-            regs = registros_cepea(linhas_xls(Path(f).read_bytes()), sha256="-", arquivo=Path(f).name, agora=agora)
+            raw = Path(f).read_bytes()
+            if raw.startswith(b"PK\x03\x04"):
+                linhas, resumo = ler_imea(abas_xlsx(raw), hoje=agora.date())
+                por = {}
+                for serie, ent, dia, *_ in linhas:
+                    x = por.setdefault(serie, [0, dia, dia, set()])
+                    x[0] += 1
+                    x[1], x[2] = min(x[1], dia), max(x[2], dia)
+                    x[3].add(ent)
+                print(json.dumps({"arquivo": Path(f).name, **resumo}, ensure_ascii=False, default=str))
+                for serie, (n, de, ate, ents) in sorted(por.items()):
+                    print(f"{serie:28} {n:6} linhas  {de} .. {ate}  {len(ents)} entidades")
+                continue
+            regs = registros_cepea(linhas_xls(raw), sha256="-", arquivo=Path(f).name, agora=agora)
             refs = sorted(r["referencia"] for r in regs)
             print(json.dumps({"arquivo": Path(f).name, "serie": regs[0]["campos"]["serie"], "dias": len(regs),
                               "de": refs[0], "ate": refs[-1]}, ensure_ascii=False))
