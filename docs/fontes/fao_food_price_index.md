@@ -15,3 +15,7 @@ Preenchida por: ChatGPT em 2026-12-07. Status: rascunho (a verificar antes de im
 - **Riscos:** https://www.fao.org/robots.txt consultado: proíbe /index.php e alguns caminhos técnicos, não o índice FFPI. Verificar caminho exato dos downloads e bloqueio Cloudflare A VERIFICAR. Cuidado com revisões, base e mistura nominal/real. Classificação: útil para pesquisa; licença específica pendente antes de redistribuir.
 
 **Homologação (Claude, 07/12/2026):** IMPLEMENTAR (P1). CC BY 4.0 confirmado nos termos de bases FAO. Baixar o CSV do índice, não a API: a API do FAOSTAT respondeu 401 (pede token) em 07/12.
+
+
+## Complemento pacote D — 07/12/2026
+Arquivo CSV oficial (link clicado na página FAO): https://www.fao.org/media/docs/worldfoodsituationlibraries/wfs-library/food_price_indices_data.csv?download=true . A ferramenta não conseguiu abrir o arquivo; HTTP bruto A VERIFICAR, sem alegar sucesso. Nominal mensal desde 1990; Excel anual nominal/real desde 1961. Página https://www.fao.org/worldfoodsituation/foodpricesindex abriu; amostra real de 04/12/2026, novembro/2026, base 2014–2016=100: FFPI 132,0; cereais 113,6; óleos vegetais 198,3. São dados da página, não CSV. Carne pode combinar estimativas/projeções e preços observados; guardar revisões mensais. Licença CC BY 4.0 confirmada pelo Claude na homologação, checar exceções. Sem duplicar ficha nem API FAOSTAT; P1 útil. Custo anunciado gratuito; status HTTP CSV e cabeçalho A VERIFICAR.

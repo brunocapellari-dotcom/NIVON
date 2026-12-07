@@ -1,0 +1,18 @@
+# Ficha de fonte: ABIOVE — processamento e capacidade de soja
+
+Preenchida por: ChatGPT em 2026-12-07. Status: rascunho (a verificar antes de implementar).
+
+- **Órgão/empresa e URL oficial:** https://abiove.org.br/estatisticas-cadeia-da-soja/
+- **Arquivo/endpoint real:** https://abiove.org.br/estatisticas-cadeia-da-soja-mensal/ e https://abiove.org.br/cadeia-da-soja-capacidade-instalada/ : páginas abertas exibem iframe Power BI e formulário de login; arquivo/API oficial de dados não localizado. Não usar endpoint privado do iframe.
+- **O que mede (séries) e unidade:** Balanço nacional, processamento, compras, consumo, estoques mensais; capacidade e plantas ativas/inativas por UF. Unidades por tabela; estimativas separadas de dados declarados.
+- **Frequência e horário de divulgação:** Mensal balanço; capacidade por edição anual; hora A VERIFICAR.
+- **Histórico disponível (desde quando) e como baixar o histórico:** Histórico por edição A VERIFICAR. Não automatizar até arquivo autorizado.
+- **Formato e acesso:** HTML/Power BI, arquivo direto e exportação A VERIFICAR.
+- **Exemplo de campos:** Sem linhas verificadas nas tabelas. A VERIFICAR. Artigo oficial de capacidade: https://abiove.org.br/capacidade-de-processamento-cresce-57-e-supera-76-milhoes-de-toneladas-em-2025/ .
+- **Termos de uso:** termos não encontrados para armazenamento, uso comercial e redistribuição das séries. Solicitar autorização; atribuir ABIOVE se permitido.
+- **Revisões:** Estimativas revisadas (https://abiove.org.br/abiove-atualiza-projecoes-e-confirma-recorde-de-esmagamento-de-soja/); manter vintages.
+- **Entidades:** Brasil, UF, região e planta quando publicada.
+- **Já existe no NIVON?:** IMEA já tem esmagamento_soja; sem adaptador ABIOVE localizado.
+- **Uso no NIVON:** Validar demanda de soja e produção de óleo/farelo; exportações da ABIOVE reproduzem Comex Stat, não duplicar.
+- **Classificação e prioridade:** Restrita P0; acesso e licença.
+- **Riscos:** Teste em 07/12/2026: leitura via pesquisa web; status HTTP bruto não exposto. GET direto no ambiente indisponível (falha DNS); não declarar 200 nem bloqueio do órgão. Repetir download e registrar status, tipo MIME e hash. robots.txt, Cloudflare, limites e horário A VERIFICAR; não contornar login, não confundir acesso público com licença. Custo de acesso observado: sem cobrança anunciada para páginas públicas; custo do processamento e direitos adicionais A VERIFICAR.

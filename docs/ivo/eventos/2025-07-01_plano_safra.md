@@ -1,0 +1,22 @@
+# Plano Safra empresarial 2025/26
+
+- data_inicio: 2025-07-01
+- data_fim: A VERIFICAR por linha de crédito
+- tipo: política
+- status: semente documental; não validado como rótulo de treinamento
+- pesquisado_em: 2026-12-07
+
+## O que aconteceu e fonte
+[observado] lançamento em 01/07; https://www.gov.br/mdr/pt-br/noticias/fundos-de-financiamento-destinam-r-24-bilhoes-para-plano-safra-empresarial ; https://www.gov.br/agricultura/pt-br/assuntos/politica-agricola/plano-safra/2025-2026/
+
+## Mercados e regiões afetados ou expostos
+Crédito rural, custeio, investimento e armazenagem; MT.
+
+## Efeito observado e interpretação
+[observado: anunciado] R$ 516,2 bilhões disponíveis para agricultura empresarial, R$ 8 bilhões acima do anterior. Não é crédito contratado/desembolsado. [inferido] possibilidade de alterar demanda de insumos/capacidade; efeitos realizados A VERIFICAR no SICOR por município/finalidade e Conab.
+
+## Sinais antecedentes e teste retrospectivo
+Calendário anual, normas e taxas por programa; comparar concessões realizadas e taxa efetiva, não só teto.
+
+## Gate do IVO
+Preservar data de divulgação, competência, versão e natureza. Medir série de interesse antes/depois com janela comparável e controle sazonal; nunca substituir efeito local ausente por efeito nacional/global. Quantidade não confirmada é A VERIFICAR, não zero. Separar fato, valor anunciado/estimado, projeção e hipótese causal. Não usar dado publicado depois do cutoff em backtest. Nenhum resultado causal homologado.

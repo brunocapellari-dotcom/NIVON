@@ -1,0 +1,22 @@
+# Safra 2020/21: quebra do milho
+
+- data_inicio: 2021-09 (dia 01 no nome é chave de mês, NÃO data do choque)
+- data_fim: 2021-09 (12º levantamento)
+- tipo: clima
+- status: semente documental; não validado como rótulo de treinamento
+- pesquisado_em: 2026-12-07
+
+## O que aconteceu e fonte
+[observado] 12º levantamento Conab publicado em setembro aponta perdas relacionadas ao clima. https://www.gov.br/agricultura/pt-br/assuntos/noticias/2022/producao-de-graos-na-safra-2020-21-tem-volume-estimado-em-252-3-milhoes-de-toneladas
+
+## Mercados e regiões afetados ou expostos
+Milho segunda safra, Brasil/MT; ração, etanol, exportação.
+
+## Efeito observado e interpretação
+[observado: publicação de estimativa] Brasil 85,75 milhões t de milho vs 102,5 milhões t safra anterior (-16,4% informado). Previsão de exportação de 22 milhões t e queda de 37% era projetada, não embarque realizado. [inferido] menor oferta pode alterar basis e competição interna; efeito específico MT a confirmar nos levantamentos UF e frete.
+
+## Sinais antecedentes e teste retrospectivo
+Chuva insuficiente, geada em regiões afetadas, atraso da soja e revisão mensal Conab; reconstruir vintages, não usar relatório final em previsão anterior.
+
+## Gate do IVO
+Preservar data de divulgação, competência, versão e natureza. Medir série de interesse antes/depois com janela comparável e controle sazonal; nunca substituir efeito local ausente por efeito nacional/global. Quantidade não confirmada é A VERIFICAR, não zero. Separar fato, valor anunciado/estimado, projeção e hipótese causal. Não usar dado publicado depois do cutoff em backtest. Nenhum resultado causal homologado.
