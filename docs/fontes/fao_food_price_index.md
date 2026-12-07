@@ -1,0 +1,15 @@
+# Ficha de fonte: FAO — Food Price Index
+
+Preenchida por: ChatGPT em 2026-12-07. Status: rascunho (a verificar antes de implementar).
+
+- **Órgão/empresa e URL oficial:** FAO — https://www.fao.org/worldfoodsituation/foodpricesindex ; calendário https://www.fao.org/statistics/data-releases/ .
+- **O que mede (séries) e unidade:** Índice global de preços alimentares e cinco grupos: carne, laticínios, cereais, óleos vegetais e açúcar, em pontos, base 2014–2016=100; ponderações pela participação média nas exportações. Não representa inflação ao consumidor nem preço individual em USD/t.
+- **Frequência e horário de divulgação:** Mensal, calendário oficial no índice; geralmente início do mês, horário A VERIFICAR. Datas podem mudar.
+- **Histórico disponível (desde quando) e como baixar o histórico:** CSV nominal mensal desde 1990; XLSX nominal e real mensal/anual desde 1990; XLSX nominal e real anual desde 1961. Usar os links Download datasets da página oficial.
+- **Formato e acesso:** CSV/XLSX e HTML, downloads públicos; sem chave/cadastro observado.
+- **Exemplo de campos:** Cabeçalho normalizado proposto: competencia; indice_total; carne; laticinios; cereais; oleos; acucar; base; nominal_real. Cabeçalho bruto A VERIFICAR.
+- **Termos de uso:** https://www.fao.org/contact-us/terms/db-terms-of-use/ — literal: “licensed under the Creative Commons Attribution-4.0 International licence (CC BY 4.0)”. A mesma política proíbe usos promocionais que impliquem endosso. https://www.fao.org/contact-us/terms/en/ distingue bases específicas de outros conteúdos não comerciais. Aplicabilidade expressa ao CSV FFPI e trecho específico sobre redistribuição comercial/atribuição A VERIFICAR; não estender licença ao texto editorial.
+- **Revisões:** Sim; a página identifica valores do mês anterior revisados e a metodologia mudou em julho de 2020. Guardar edição/data de divulgação, CSV original e hash; separar base metodológica e nominal/real.
+- **Entidades:** Mundo, grupos de alimentos; nenhuma praça local ou código IBGE.
+- **Uso no NIVON:** Complemento a CBOT/ICE e Pink Sheet: indicador de regime global de preços; variável mensal de contexto e cenário para o IVO. Não duplicar preços de grãos individuais.
+- **Riscos:** https://www.fao.org/robots.txt consultado: proíbe /index.php e alguns caminhos técnicos, não o índice FFPI. Verificar caminho exato dos downloads e bloqueio Cloudflare A VERIFICAR. Cuidado com revisões, base e mistura nominal/real. Classificação: útil para pesquisa; licença específica pendente antes de redistribuir.
