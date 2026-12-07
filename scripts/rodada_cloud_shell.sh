@@ -53,6 +53,7 @@ H conab_logistico
 H porto_santos
 H anp_biocombustiveis
 H ibge_sidra
+H abiove
 
 etapa "5/7 Histórico dos portos (só o que ainda falta)"
 if [[ "${1:-}" == "--sem-historico" ]]; then
@@ -79,6 +80,9 @@ else
   i="$(primeiro_mes IBGE_SIDRA_SAFRA_ESTOQUES_MT)"
   if [[ -n "$i" && "$i" < "2007-03" ]]; then echo "IBGE SIDRA já tem histórico desde $i"
   else H ibge_sidra 2006-09-01 "$(date +%F)"; fi
+  v="$(primeiro_mes ABIOVE_BALANCO_MENSAL_COMPLEXO_SOJA)"
+  if [[ -n "$v" && "$v" < "2007-03" ]]; then echo "ABIOVE já tem histórico desde $v"
+  else H abiove 2007-01-01 "$(date +%F)"; fi
 fi
 
 etapa "6/7 Relatórios (todos os módulos, HTML + PDF)"
@@ -94,13 +98,13 @@ fi
 
 etapa "7/7 Conferência"
 bq query -q --nouse_legacy_sql --format=pretty \
-  "SELECT dataset_id, COUNT(DISTINCT JSON_VALUE(campos,'$.serie')) AS series, COUNT(*) AS linhas, MIN(data_referencia) AS de, MAX(data_referencia) AS ate FROM \`$T\` WHERE data_referencia >= '1970-01-01' AND (dataset_id IN ('CEPEA_HISTORICO_INFORMADO_XLS','CEPEA_PREMIO_HISTORICO_INFERIDO','IMEA_HISTORICO_INFORMADO_XLS','FRETES_INFORMADOS_PDF','PORTO_SANTOS_MENSARIO','PORTO_PARANAGUA_ESTATISTICA_MENSAL','CONAB_PORTAL_DADOS_ABERTOS','CONAB_BOLETIM_LOGISTICO','ANP_PAINEL_PRODUTORES_BIOCOMBUSTIVEIS','IBGE_SIDRA_SAFRA_ESTOQUES_MT') OR JSON_VALUE(campos,'$.fonte') = 'antt_mdfe') GROUP BY 1 ORDER BY 1"
+  "SELECT dataset_id, COUNT(DISTINCT JSON_VALUE(campos,'$.serie')) AS series, COUNT(*) AS linhas, MIN(data_referencia) AS de, MAX(data_referencia) AS ate FROM \`$T\` WHERE data_referencia >= '1970-01-01' AND (dataset_id IN ('CEPEA_HISTORICO_INFORMADO_XLS','CEPEA_PREMIO_HISTORICO_INFERIDO','IMEA_HISTORICO_INFORMADO_XLS','FRETES_INFORMADOS_PDF','PORTO_SANTOS_MENSARIO','PORTO_PARANAGUA_ESTATISTICA_MENSAL','CONAB_PORTAL_DADOS_ABERTOS','CONAB_BOLETIM_LOGISTICO','ANP_PAINEL_PRODUTORES_BIOCOMBUSTIVEIS','IBGE_SIDRA_SAFRA_ESTOQUES_MT','ABIOVE_BALANCO_MENSAL_COMPLEXO_SOJA') OR JSON_VALUE(campos,'$.fonte') = 'antt_mdfe') GROUP BY 1 ORDER BY 1"
 bq query -q --nouse_legacy_sql --format=pretty \
   "SELECT JSON_VALUE(campos,'$.fonte') AS porto, data_referencia AS mes, JSON_VALUE(campos,'$.entidade') AS item, valor FROM \`$T\` WHERE data_referencia >= '2026-08-01' AND dataset_id IN ('PORTO_SANTOS_MENSARIO','PORTO_PARANAGUA_ESTATISTICA_MENSAL') AND JSON_VALUE(campos,'$.entidade') IN ('soja|exportacao','milho|exportacao','adubo|importacao') ORDER BY 1,2,3"
 bq query -q --nouse_legacy_sql --format=pretty \
   "SELECT data_referencia AS mes, JSON_VALUE(campos,'$.entidade') AS rota, valor, JSON_VALUE(campos,'$.valor_mes_anterior') AS mes_ant FROM \`$T\` WHERE data_referencia >= '2026-09-01' AND dataset_id = 'CONAB_BOLETIM_LOGISTICO' AND JSON_VALUE(campos,'$.origem') = 'SORRISO (MT)' ORDER BY 2"
 bq query -q --nouse_legacy_sql --format=pretty \
-  "SELECT JSON_VALUE(campos,'$.serie') AS serie, JSON_VALUE(campos,'$.entidade') AS item, MAX(data_referencia) AS ultimo, ARRAY_AGG(valor ORDER BY data_referencia DESC LIMIT 1)[OFFSET(0)] AS valor FROM \`$T\` WHERE data_referencia >= '2025-06-01' AND JSON_VALUE(campos,'$.entidade') IN ('MT|milho','MT|cana_de_acucar','MT|oleo_de_soja','MT|total','MT|anidro','MT|hidratado','Sorriso|soja','Sorriso|milho') AND (JSON_VALUE(campos,'$.serie') LIKE 'anp_bio.%' OR JSON_VALUE(campos,'$.serie') LIKE 'ibge.%' OR JSON_VALUE(campos,'$.serie') LIKE 'secex.exportacao_municipio_t') GROUP BY 1,2 ORDER BY 1,2"
+  "SELECT JSON_VALUE(campos,'$.serie') AS serie, JSON_VALUE(campos,'$.entidade') AS item, MAX(data_referencia) AS ultimo, ARRAY_AGG(valor ORDER BY data_referencia DESC LIMIT 1)[OFFSET(0)] AS valor FROM \`$T\` WHERE data_referencia >= '2025-06-01' AND JSON_VALUE(campos,'$.entidade') IN ('MT|milho','MT|cana_de_acucar','MT|oleo_de_soja','MT|total','MT|anidro','MT|hidratado','Sorriso|soja','Sorriso|milho','soja|processamento|ajustado','soja|processamento|reportado') AND (JSON_VALUE(campos,'$.serie') LIKE 'anp_bio.%' OR JSON_VALUE(campos,'$.serie') LIKE 'ibge.%' OR JSON_VALUE(campos,'$.serie') LIKE 'secex.exportacao_municipio_t' OR JSON_VALUE(campos,'$.serie') = 'abiove.balanco_mensal') GROUP BY 1,2 ORDER BY 1,2"
 
 echo
 echo "PDFs no Cloud Shell: $D"

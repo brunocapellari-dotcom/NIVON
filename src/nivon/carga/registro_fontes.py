@@ -117,6 +117,7 @@ _FONTES_BOLETIM = {
                              "produção e capacidade por planta de MT"), 168),
     "ibge_sidra": (("IBGE SIDRA: LSPA mensal (6588), estoques (255) e capacidade de armazenagem (259) "
                     "de MT e municípios"), 24),
+    "abiove": ("ABIOVE painel mensal: esmagamento e balanço de grão, farelo e óleo de soja (Brasil)", 24),
 }
 
 

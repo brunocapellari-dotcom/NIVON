@@ -33,3 +33,11 @@ Preenchida por: ChatGPT em 2026-12-07. Status: rascunho (a verificar antes de im
 ## Decisão do Bruno (07/12/2026)
 
 **Uso autorizado pelo Bruno.** Na página pública `/estatisticas/` há XLSX abertos com o nome mudando a cada mês (`exp_AAAAMM.xlsx`, `AAAA.MM-materia_prima.xlsx`, `AAAA.MM-producao_entrega.xlsx`, `AAAA.MM-venda_importacao_dieselB.xlsx`; a versão 2026.10 foi conferida). Mas o conteúdo repete fontes que o NIVON já coleta direto: as exportações vêm da Secex e o biodiesel vem do painel da ANP (o próprio arquivo diz isso). Por isso, sem coletor desses arquivos. O dado exclusivo da ABIOVE (balanço mensal e esmagamento da soja, capacidade instalada por UF) está só em painéis Power BI, sem arquivo nem API. Ler as chamadas internas do Power BI continua fora da regra. Caminhos: (1) pedir à ABIOVE o arquivo mensal ou o acesso direto, já que há autorização; (2) o Bruno exporta o painel uma vez por mês para o bucket, lido como `informado_bruno` pelo mesmo caminho do `historico_informado`.
+
+## Coletor do painel (Claude, 07/12/2026)
+
+**IMPLEMENTADA** (`src/nivon/fontes/abiove.py`). Após o Bruno confirmar que a autorização da ABIOVE cobre a leitura automática, o painel público é lido pela consulta do Power BI, como o `antt_mdfe` (modelo 8446637, atualizado em 26/11/2026). Série `abiove.balanco_mensal`, Brasil, de 01/2007 a 09/2026:
+- grão: estoques, aquisição, processamento (esmagamento), exportação e consumo;
+- farelo e óleo: produção, importação, exportação, consumo e estoques.
+
+Anos fechados vêm na medida ajustada (100% da indústria, ESTIMADO); o ano corrente vem na medida reportada (só as associadas que reportaram, INFORMADO). As duas medidas nunca se somam. Esmagamento conferido: 2023 = 54,17 Mt; 2024 = 55,81 Mt; 2025 = 58,70 Mt; 09/2026 = 4,56 Mt (reportado). Sem corte por UF no painel.

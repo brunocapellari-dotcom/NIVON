@@ -1077,6 +1077,25 @@
         }
       },
       "nota": "07/12/2026, homologação dos PRs #354/#355: SIDRA 259 substitui o SICARM (aplicação sem API). Símbolo '-' do IBGE é zero; '..', '...' e 'X' (sigilo) ficam ausentes. LSPA guarda cada mês como vintage (ESTIMADO), nunca sobrescreve a estimativa anterior. PIM-PF 8885 (CNAE 10.41 óleos vegetais em bruto) é o único dado oficial aberto e mensal ligado ao esmagamento: índice nacional, não toneladas, sem MT."
+    },
+    "abiove": {
+      "nome": "ABIOVE — balanço mensal do complexo soja (painel público Power BI)",
+      "direito_uso": "autorizado",
+      "situacao": "ativa",
+      "coletor": [
+        "abiove"
+      ],
+      "intervalo_h": 24,
+      "backfill_desde": "2007-01-01",
+      "segredos": [],
+      "series": {
+        "balanco_mensal": {
+          "unidade": "t",
+          "rotulo": "Balanço mensal da indústria de soja no Brasil: processamento (esmagamento), aquisição, exportação, consumo e estoques de grão, farelo e óleo",
+          "comparar_anos": 5
+        }
+      },
+      "nota": "07/12/2026, decisão do Bruno: ABIOVE autorizou o uso dos dados e a leitura automática do painel. Leitura pela consulta pública do Power BI ('Publicar na Web'), como antt_mdfe. Anos fechados = medida ajustada (100% da indústria, ESTIMADO); ano corrente = reportado pelas associadas (cobertura parcial, INFORMADO). Nunca somar as duas medidas. Só Brasil (sem UF)."
     }
   },
   "boletim": {

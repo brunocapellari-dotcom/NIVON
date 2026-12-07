@@ -52,6 +52,7 @@ ADAPTADORES = {
     "conab_logistico": "nivon.fontes.conab_logistico",
     "anp_biocombustiveis": "nivon.fontes.anp_biocombustiveis",
     "ibge_sidra": "nivon.fontes.ibge_sidra",
+    "abiove": "nivon.fontes.abiove",
 }
 
 

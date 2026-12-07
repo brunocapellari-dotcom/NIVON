@@ -336,7 +336,8 @@ Endereços testados a partir do ambiente de coleta. Substitui o que a 7.10 dizia
 | P0 | IBGE Localidades (chave do cadastro mestre) | aprovada; a tabela do cadastro mestre é a próxima etapa |
 | P1 | MAPA etanol de milho quinzenal por UF; Conab série da indústria | aprovadas como checagem cruzada, sem coletor |
 | P2 | FAOSTAT bulk (sem login), UN Comtrade (China até 12/2024) | aprovadas tecnicamente; sem uso atual |
-| AUTORIZADAS, sem coletor | ABIOVE e UNEM (uso liberado pelo Bruno em 07/12) | os arquivos públicos repetem Secex e ANP; o dado exclusivo (esmagamento mensal, capacidade instalada, DDG) só sai em Power BI ou imagem: pedir arquivo à associação ou exportação mensal pelo Bruno para o bucket |
+| P0 | ABIOVE: balanço mensal do complexo soja (esmagamento, farelo e óleo; Brasil, 2007–09/2026), lido do painel com autorização | **IMPLEMENTADA** (`abiove`) |
+| AUTORIZADA, sem coletor | UNEM (uso liberado pelo Bruno em 07/12); arquivos XLSX abertos da ABIOVE (repetem Secex e ANP) | os arquivos públicos repetem Secex e ANP; o dado exclusivo (esmagamento mensal, capacidade instalada, DDG) só sai em Power BI ou imagem: pedir arquivo à associação ou exportação mensal pelo Bruno para o bucket |
 | RESERVA | CNPJ/RFB (sem URL oficial), UNICA (sem licença), ABARES (403), DNIT PNCT, PRF (Drive) | dependem de terceiros; DNIT e PRF sem necessidade atual |
 | REJEITADAS | AgroStat (login, coberto pelo Comex Stat), espelho não oficial do CNPJ, SICARM, DOU/INLABS (decisão do Bruno) | — |
 
