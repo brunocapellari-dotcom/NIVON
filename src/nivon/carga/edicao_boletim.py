@@ -6,7 +6,10 @@ Rios, Clima, Portos...) em `gs://<bucket>/boletim/AAAA-MM-DD/<relatorio>.html` e
 fixa `boletim/<relatorio>.html`, mais o índice `boletim/ultimo.html` (e `AAAA-MM-DD.html`) com
 o link de cada relatório e o texto `AAAA-MM-DD.txt`. Nada é público: o objeto herda o IAM
 privado do bucket; os links usam storage.cloud.google.com (exige login do dono).
-Entrega por e-mail/mensagem fica para quando o canal for escolhido.
+Cada relatório sai também em PDF de distribuição (`<relatorio>.pdf`, mais o boletim completo
+`AAAA-MM-DD.pdf` / `ultimo.pdf`): cabeçalho com a data de divulgação, sem notas de fonte, avisos
+internos, rodapé técnico, versão ou marca de uso interno. O PDF é renderizado sem rede (nenhum
+recurso externo é buscado). Entrega por e-mail/mensagem fica para quando o canal for escolhido.
 
 Fim de semana/feriado: gera de novo a edição do último dia útil (marcada), para
 quem abrir o link ver o fechamento mais recente.
@@ -146,6 +149,56 @@ CARTOES_MERCADO = (
 _ICONES = {"noticias": "📰", "hidrologia": "🌊", "clima": "🌦️", "portos": "⚓", "exportacao": "🚢",
            "combustiveis": "⛽", "fretes": "🚚", "safra_brasil": "🌱", "safra_eua_argentina": "🌎", "fundos": "🏦", "fluxo_rodoviario": "🚛",
            "especial_mensal": "📊"}
+
+
+_PDF_CSS = """
+@page{size:A4;margin:14mm 11mm 15mm;
+ @bottom-left{content:"%RODAPE%";font-family:'DejaVu Sans',sans-serif;font-size:7.5pt;color:#7b867d}
+ @bottom-right{content:"Página " counter(page) " de " counter(pages);font-family:'DejaVu Sans',sans-serif;
+  font-size:7.5pt;color:#7b867d}}
+body{background:#fff;font-family:'DejaVu Sans',sans-serif;font-size:9.5pt}
+.pg{max-width:none;padding:0}
+header{border-radius:8px;padding:14px 16px 10px}
+header .marca{font-weight:900;letter-spacing:2px;color:#a8801a;font-size:10pt}
+h1{font-size:20pt}
+.grade{grid-template-columns:1fr 1fr}
+.cartao,tr,.nt-lista li{break-inside:avoid}.faixa{break-after:avoid;font-size:11pt}
+.cartao{box-shadow:none;border:1px solid #e3e6dd}.rol{overflow:visible}
+"""
+# emoji/pictogramas: a fonte do PDF não os tem (sairiam como quadrados)
+_RX_EMOJI = re.compile("[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF\uFE0F\u200D]")
+# notas de fonte e avisos operacionais (markup gerado aqui; texto externo sempre escapado, nunca casa)
+_RX_INTERNO = re.compile(r"<p class='(?:nota|aviso)[^']*'>.*?</p>", re.DOTALL)
+
+
+def _distribuicao(pagina: str, rodape: str) -> str:
+    css = _PDF_CSS.replace("%RODAPE%", re.sub(r'[^\w ·/,.-]', "", rodape))
+    pagina = _RX_INTERNO.sub("", pagina).replace("</style>", css + "</style>", 1)
+    pagina = pagina.replace("<span class='etq'>Reserva: ", "<span class='etq'>")  # jargão operacional
+    return _RX_EMOJI.sub("", pagina)
+
+
+def _fetcher_sem_rede():
+    """Busca de recurso do WeasyPrint que recusa tudo (http, file, data): o PDF nunca sai da página."""
+    from weasyprint.urls import URLFetcher
+
+    class SemRede(URLFetcher):
+        def fetch(self, url, headers=None):
+            raise ValueError("PDF sem recursos externos")
+
+    return SemRede()
+
+
+def gerar_pdfs(paginas: list[tuple[str, str]]) -> tuple[dict[str, bytes], bytes]:
+    """[(slug, html de distribuição)] -> ({slug: pdf}, pdf completo com todos em sequência)."""
+    from weasyprint import HTML  # extra [relatorio] da imagem
+    busca = _fetcher_sem_rede()
+    docs = {slug: HTML(string=h, url_fetcher=busca).render() for slug, h in paginas}
+    individuais = {slug: doc.write_pdf() for slug, doc in docs.items()}
+    if not docs:
+        return {}, b""
+    primeiro = next(iter(docs.values()))
+    return individuais, primeiro.copy([pg for doc in docs.values() for pg in doc.pages]).write_pdf()
 
 
 def _num_br(v: Decimal, casas: int = 2) -> str:
@@ -1034,7 +1087,7 @@ def _versao() -> str:
 
 
 def render_indice(rels: list[tuple[str, str, list[dict]]], d: date, *, bucket: str, repeticao: bool,
-                  gerado_em: datetime, prefixo: str = PREFIXO, teste: bool = False) -> str:
+                  gerado_em: datetime, prefixo: str = PREFIXO, teste: bool = False, pdf: bool = False) -> str:
     """Índice da edição: um cartão por relatório, com link e contagem de itens sem dado."""
     e = html.escape
     partes = _abertura(f"Boletim NIVON — {d:%d/%m/%Y}", d, e, "Relatórios do dia <span>NIVON</span>")
@@ -1043,12 +1096,16 @@ def render_indice(rels: list[tuple[str, str, list[dict]]], d: date, *, bucket: s
                       "semana (não substitui o boletim do dia).</p>")
     if repeticao:
         partes.append(f"<p class='aviso'>Sem edição hoje (fim de semana/feriado). Relatórios de {d:%d/%m}.</p>")
+    if pdf and rels:
+        completo = e(_url(bucket, "ultimo.pdf", prefixo), quote=True)
+        partes.append(f"<p class='sub'><a href='{completo}'>📄 Boletim completo em PDF</a></p>")
     partes.append("<section class='cartao'><ul class='nt-lista'>")
     for slug, nome, lista in rels:
         com = sum(1 for i in lista if i["valor"] is not None or (i.get("detalhe") or {}).get("titulo"))
         icone = "📈" if slug == "mercado" else _ICONES.get(slug, "📌")
         link = e(_url(bucket, f"{slug}.html", prefixo), quote=True)
-        partes.append(f"<li><a href='{link}'>{icone} {e(nome)}</a>"
+        lpdf = (f" · <a href='{e(_url(bucket, f'{slug}.pdf', prefixo), quote=True)}'>PDF</a>" if pdf else "")
+        partes.append(f"<li><a href='{link}'>{icone} {e(nome)}</a>{lpdf}"
                       f"<small>{com} de {len(lista)} itens com dado</small></li>")
     if not rels:
         partes.append("<li><small>Nenhum relatório programado para esta data.</small></li>")
@@ -1059,12 +1116,24 @@ def render_indice(rels: list[tuple[str, str, list[dict]]], d: date, *, bucket: s
 
 
 def render_html(itens: list[dict], d: date, *, repeticao: bool, gerado_em: datetime,
-                relatorio: str | None = None, indice_url: str | None = None, teste: bool = False) -> str:
+                relatorio: str | None = None, indice_url: str | None = None, teste: bool = False,
+                distribuicao: bool = False) -> str:
+    """distribuicao=True: versão do PDF (cabeçalho com data de divulgação; sem notas, avisos e rodapé)."""
     e = html.escape  # todo texto vindo de fonte é UNTRUSTED_EXTERNAL
     titulo = f"{relatorio} — {d:%d/%m/%Y}" if relatorio else f"Boletim NIVON — {d:%d/%m/%Y}"
     cab = (f"{e(relatorio)} <span>NIVON</span>" if relatorio
            else "Resumo estratégico <span>do agronegócio</span>")
-    partes = _abertura(titulo, d, e, cab)
+    if distribuicao:
+        divulgacao = gerado_em.astimezone(SP).date()
+        dados = f" · dados de {d:%d/%m/%Y}" if d != divulgacao else ""
+        partes = ["<!doctype html><html lang='pt-BR'><head><meta charset='utf-8'>",
+                  f"<title>{e(titulo)}</title><style>{_CSS}</style></head><body><div class='pg'>",
+                  f"<header><div class='marca'>NIVON</div><h1>{e(relatorio or 'Boletim do agronegócio')}</h1>",
+                  f"<div class='sub'>Data de divulgação: <b>{divulgacao:%d/%m/%Y}</b>{dados}</div></header>"]
+        indice_url = None
+        teste = repeticao = False
+    else:
+        partes = _abertura(titulo, d, e, cab)
     if indice_url:
         partes.append(f"<p class='sub'><a href='{e(indice_url, quote=True)}'>← Todos os relatórios do dia</a></p>")
     if teste:
@@ -1146,6 +1215,10 @@ def render_html(itens: list[dict], d: date, *, repeticao: bool, gerado_em: datet
 
     if not itens:
         partes.append("<p class='aviso'>Nenhum item programado para esta data.</p>")
+    if distribuicao:
+        partes.append("</div></body></html>")
+        rodape = f"NIVON · {relatorio or 'Boletim'} · {gerado_em.astimezone(SP):%d/%m/%Y}"
+        return _distribuicao("\n".join(partes), rodape)
     partes.append(f"<footer>Variação contra a observação anterior da mesma série. “Atualizado em” = fonte sem "
                   f"coleta válida no intervalo; “Reserva” = fonte alternativa identificada. Gerado em "
                   f"{gerado_em.astimezone(SP):%d/%m/%Y %H:%M} (Brasília){_versao()}. Uso interno — não distribuir.</footer>")
@@ -1153,7 +1226,7 @@ def render_html(itens: list[dict], d: date, *, repeticao: bool, gerado_em: datet
     return "\n".join(partes)
 
 
-def gravar_gcs(bucket: str, arquivos: dict[str, tuple[str, str]], *, cliente=None, sdk=None) -> list[str]:
+def gravar_gcs(bucket: str, arquivos: dict[str, tuple[str | bytes, str]], *, cliente=None, sdk=None) -> list[str]:
     if sdk is None:
         from google.cloud import storage as sdk
     b = (cliente or sdk.Client()).bucket(bucket)
@@ -1161,13 +1234,14 @@ def gravar_gcs(bucket: str, arquivos: dict[str, tuple[str, str]], *, cliente=Non
     for nome, (conteudo, tipo) in arquivos.items():
         blob = b.blob(nome)
         blob.cache_control = "no-store"
-        blob.upload_from_string(conteudo.encode("utf-8"), content_type=tipo)
+        dados = conteudo if isinstance(conteudo, bytes) else conteudo.encode("utf-8")
+        blob.upload_from_string(dados, content_type=tipo)
         out.append(f"gs://{bucket}/{nome}")
     return out
 
 
 def main(argv=None, *, env=None, consultar=consultar_observacoes, ultimas=ultimas_execucoes_ok,
-         gravar=gravar_gcs, registrar=registrar_saude, agora=lambda: datetime.now(timezone.utc)):
+         gravar=gravar_gcs, registrar=registrar_saude, agora=lambda: datetime.now(timezone.utc), pdf=gerar_pdfs):
     env = os.environ if env is None else env
     p = argparse.ArgumentParser(description="NIVON boletim diário (Cloud Run Job)")
     p.add_argument("--data", type=date.fromisoformat, help="edição AAAA-MM-DD (padrão: hoje em Brasília)")
@@ -1211,8 +1285,15 @@ def main(argv=None, *, env=None, consultar=consultar_observacoes, ultimas=ultima
         com_valor = sum(1 for i in itens if i["valor"] is not None)
         rels = relatorios(itens)
         H = "text/html; charset=utf-8"
+        pdfs, completo, erro_pdf = {}, b"", None
+        try:
+            pdfs, completo = pdf([(slug, render_html(lista, d, repeticao=repeticao, gerado_em=t0, relatorio=nome,
+                                                     distribuicao=True)) for slug, nome, lista in rels])
+        except Exception as exc:  # HTML sai mesmo assim; a falha do PDF fica no status
+            erro_pdf = f"{type(exc).__name__}: {str(exc)[:200]}"
+            print(json.dumps({"erro_pdf": erro_pdf}))
         indice = render_indice(rels, d, bucket=bucket, repeticao=repeticao, gerado_em=t0, prefixo=prefixo,
-                               teste=a.todos_modulos)
+                               teste=a.todos_modulos, pdf=bool(pdfs))
         txt = (f"Boletim NIVON {d:%d/%m/%Y}" + (" (repetição: fim de semana/feriado)" if repeticao else "")
                + "\n" + boletim.texto(itens))
         arquivos = {f"{prefixo}/{d.isoformat()}.html": (indice, H),
@@ -1223,13 +1304,20 @@ def main(argv=None, *, env=None, consultar=consultar_observacoes, ultimas=ultima
                                  indice_url=_url(bucket, "ultimo.html", prefixo), teste=a.todos_modulos)
             arquivos[f"{prefixo}/{d.isoformat()}/{slug}.html"] = (pagina, H)
             arquivos[f"{prefixo}/{slug}.html"] = (pagina, H)
+        P = "application/pdf"
+        for slug, conteudo in pdfs.items():
+            arquivos[f"{prefixo}/{d.isoformat()}/{slug}.pdf"] = (conteudo, P)
+            arquivos[f"{prefixo}/{slug}.pdf"] = (conteudo, P)
+        if completo:
+            arquivos[f"{prefixo}/{d.isoformat()}.pdf"] = (completo, P)
+            arquivos[f"{prefixo}/ultimo.pdf"] = (completo, P)
         gravados = gravar(bucket, arquivos)
         resumo = {"edicao": d.isoformat(), "repeticao": repeticao, "teste": a.todos_modulos,
                   "itens": len(itens), "com_valor": com_valor,
                   "contingencia": sum(1 for i in itens if i["contingencia"]), "observacoes": len(obs),
-                  "relatorios": [slug for slug, _, _ in rels]}
+                  "relatorios": [slug for slug, _, _ in rels], "pdfs": len(pdfs), "erro_pdf": erro_pdf}
         # Edição de dia útil sem nenhum valor é falha (fica visível em saude_fontes), mas o arquivo é gravado.
-        if com_valor or not itens:
+        if (com_valor or not itens) and not erro_pdf:
             status, codigo = "OK", 0
     except Exception as exc:
         print(json.dumps({"erro": type(exc).__name__, "detalhe": str(exc)[:300]}))

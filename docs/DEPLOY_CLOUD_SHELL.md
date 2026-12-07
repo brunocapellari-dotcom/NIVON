@@ -103,6 +103,18 @@ O job grava no bucket privado (nada público) **um relatório por módulo do dia
 
 No navegador, logado com a conta dona do projeto: https://storage.cloud.google.com/nivon-data-raw-2026/boletim/ultimo.html
 
+**PDF de distribuição.** Cada relatório sai também em PDF (`boletim/<relatorio>.pdf`, e o boletim completo em `boletim/ultimo.pdf` e `boletim/AAAA-MM-DD.pdf`), com cabeçalho NIVON, nome do relatório e data de divulgação, numeração de páginas, e **sem** notas de fonte, avisos operacionais, versão, rodapé técnico ou marca de uso interno. O HTML continua com essas informações para conferência. O PDF é gerado sem acesso à rede (WeasyPrint com busca de recursos bloqueada). Se o PDF falhar, o HTML é gravado mesmo assim e a execução fica como FALHA em `saude_fontes`.
+
+Boletim completo em PDF: https://storage.cloud.google.com/nivon-data-raw-2026/boletim/ultimo.pdf
+
+**Rodada completa num comando só** (implanta, coleta as fontes novas, carrega o histórico que ainda faltar, gera todos os relatórios em HTML e PDF, baixa os PDFs e confere o BigQuery). Para na primeira falha, mostrando o motivo:
+
+```bash
+cd ~/NIVON && git fetch -q origin && git reset -q --hard origin/feat/refatoracao-arquitetura-nivon && bash scripts/rodada_cloud_shell.sh
+```
+
+`bash scripts/rodada_cloud_shell.sh --sem-historico` pula a carga histórica. Os PDFs ficam em `~/NIVON_relatorios/AAAA-MM-DD/` no Cloud Shell, e o boletim completo é oferecido para download no navegador.
+
 Para gerar na hora, sem esperar as 06h40, e ler no terminal:
 
 ```bash

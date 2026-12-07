@@ -6,6 +6,9 @@ COPY pyproject.toml ./
 COPY src ./src
 COPY scripts ./scripts
 COPY config ./config
-RUN python -m pip install --no-cache-dir '.[gcp,excel,pdf]'
+# Pango/HarfBuzz + fonte DejaVu: PDF do boletim (WeasyPrint). Sem recomendados, sem cache do apt.
+RUN apt-get update && apt-get install -y --no-install-recommends libpango-1.0-0 libpangoft2-1.0-0 \
+    libharfbuzz-subset0 fonts-dejavu-core && rm -rf /var/lib/apt/lists/*
+RUN python -m pip install --no-cache-dir '.[gcp,excel,pdf,relatorio]'
 USER 65532:65532
 CMD ["python","-m","nivon.carga.coletor"]

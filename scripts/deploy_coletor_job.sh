@@ -75,7 +75,7 @@ fi
 BJOB=nivon-boletim
 gcloud run jobs deploy "$BJOB" --project="$P" --region="$R" --image="$IMAGE" \
   --service-account="$SA" --tasks=1 --max-retries=1 --task-timeout=10m \
-  --cpu=1 --memory=512Mi --command=python --args=-m,nivon.carga.edicao_boletim \
+  --cpu=1 --memory=1Gi --command=python --args=-m,nivon.carga.edicao_boletim \
   --labels=nivon-component=boletim,managed-by=cloud-shell \
   --set-env-vars="NIVON_BOLETIM_HABILITADO=true,NIVON_BQ_PROJECT=$P,NIVON_BQ_DATASET=$DATASET,NIVON_GCS_BUCKET=$BUCKET,NIVON_REVISAO=$REV"
 gcloud run jobs add-iam-policy-binding "$BJOB" --project="$P" --region="$R" \

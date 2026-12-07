@@ -164,6 +164,77 @@ class Safra(unittest.TestCase):
         self.assertIn("Algodão · Plantio", html)
 
 
+class Distribuicao(unittest.TestCase):
+    """PDF de distribuição: cabeçalho com data de divulgação; nada de uso interno, notas, versão ou rodapé."""
+    D = date(2026, 12, 7)
+
+    def rodar(self, pdf=None):
+        obs = [o("dolar_fechamento.usd_brl_17h", self.D, "5.6782", "BRL=X"),
+               o("clima.chuva_7d", self.D, "35.2", "Sorriso")]
+        gravados = {}
+        kw = {"pdf": pdf} if pdf else {}
+        cod = e.main([], env=ENV, consultar=lambda *a: obs, ultimas=lambda p: {"mercado": AGORA},
+                     gravar=lambda b, a: gravados.update(a) or list(a), registrar=lambda r, **k: None,
+                     agora=lambda: AGORA, **kw)
+        return cod, gravados
+
+    def test_versao_de_distribuicao_limpa(self):
+        import os
+        from unittest import mock
+        with mock.patch.dict(os.environ, {"NIVON_REVISAO": "9d95bbb8abcd"}):
+            h = e.render_html([], self.D, repeticao=True, gerado_em=AGORA, relatorio="Fretes",
+                              indice_url="https://x/ultimo.html", teste=True, distribuicao=True)
+        self.assertIn("Data de divulgação: <b>07/12/2026</b>", h)
+        for proibido in ("uso interno", "Uso interno", "versão", "Gerado em", "<footer", "TESTE",
+                         "Todos os relatórios", "Sem edição hoje", "class='nota", "class='aviso", "📅"):
+            self.assertNotIn(proibido, h)
+        self.assertIn("@page", h)
+        self.assertIn("NIVON · Fretes · 07/12/2026", h)
+
+    def test_notas_de_fonte_saem_e_dado_fica(self):
+        pagina = ("<html><head><style>x</style></head><body><p class='nota'>Fonte: ANTT, painel</p>"
+                  "<td>R$ 5,68</td><span class='etq'>Reserva: Brent spot (EIA) de 04/12</span>"
+                  "<p class='aviso'>Tabela ainda não carregada (PDF em gs://b)</p></body></html>")
+        h = e._distribuicao(pagina, "NIVON · X · 07/12/2026")
+        self.assertNotIn("Fonte:", h)
+        self.assertNotIn("gs://", h)
+        self.assertIn("R$ 5,68", h)
+        self.assertIn("<span class='etq'>Brent spot (EIA) de 04/12</span>", h)
+
+    def test_texto_externo_nao_forja_nota(self):
+        # texto de fonte é escapado antes; mesmo com "</p>" no título nada além da nota sai
+        h = e._distribuicao("<style></style><li>&lt;p class=&#x27;nota&#x27;&gt;X&lt;/p&gt; Soja</li>", "r")
+        self.assertIn("Soja", h)
+
+    def test_job_grava_pdf_por_relatorio_e_completo(self):
+        cod, arq = self.rodar()
+        self.assertEqual(cod, 0)
+        for nome in ("boletim/mercado.pdf", "boletim/2026-12-07/mercado.pdf", "boletim/clima.pdf",
+                     "boletim/2026-12-07.pdf", "boletim/ultimo.pdf"):
+            conteudo, tipo = arq[nome]
+            self.assertTrue(conteudo.startswith(b"%PDF"), nome)
+            self.assertEqual(tipo, "application/pdf")
+        indice = arq["boletim/ultimo.html"][0]
+        self.assertIn("bucket-teste/boletim/ultimo.pdf", indice)
+        self.assertIn("bucket-teste/boletim/clima.pdf", indice)
+
+    def test_falha_do_pdf_grava_html_e_marca_falha(self):
+        def quebra(paginas):
+            raise RuntimeError("pango ausente")
+        cod, arq = self.rodar(pdf=quebra)
+        self.assertEqual(cod, 1)
+        self.assertIn("boletim/mercado.html", arq)
+        self.assertFalse(any(k.endswith(".pdf") for k in arq))
+        self.assertNotIn(".pdf", arq["boletim/ultimo.html"][0])
+
+    def test_pdf_nunca_busca_recurso_externo(self):
+        for url in ("https://169.254.169.254/x", "file:///etc/passwd", "data:text/plain,x"):
+            with self.assertRaises(ValueError):
+                e._fetcher_sem_rede().fetch(url)
+        _, c = e.gerar_pdfs([("x", "<p>ok</p><img src='https://169.254.169.254/latest'>")])
+        self.assertTrue(c.startswith(b"%PDF"))
+
+
 class Artefatos(unittest.TestCase):
     def test_deploy_cria_job_e_agenda_do_boletim(self):
         from pathlib import Path
@@ -171,6 +242,17 @@ class Artefatos(unittest.TestCase):
         self.assertIn("nivon.carga.edicao_boletim", t)
         self.assertIn("NIVON_BOLETIM_HABILITADO=true", t)
         self.assertIn('BOLETIM_CRON="${NIVON_BOLETIM_CRON:-40 9 * * *}"', t)
+
+    def test_rodada_do_cloud_shell_para_na_falha_e_nao_mexe_em_iam(self):
+        from pathlib import Path
+        t = (Path(__file__).resolve().parents[1] / "scripts/rodada_cloud_shell.sh").read_text()
+        self.assertIn("set -euo pipefail", t)
+        self.assertIn("bash scripts/deploy_coletor_job.sh", t)
+        self.assertIn("--todos-modulos", t)
+        self.assertIn("boletim/teste/*.pdf", t)
+        for proibido in ("add-iam-policy-binding", "allUsers", "allAuthenticatedUsers", "secrets versions access",
+                         "--set-secrets", "acl ch", "make-public"):
+            self.assertNotIn(proibido, t)
 
 
 class Versao(unittest.TestCase):

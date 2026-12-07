@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+# Rodada completa pelo DONO no Cloud Shell do projeto nivon-data, na raiz do clone ~/NIVON:
+#   1. mostra a versão; 2. implanta coletor + boletim (scripts/deploy_coletor_job.sh);
+#   3. mostra erros recentes de BCB/USDA/Conab; 4. coleta as fontes novas;
+#   5. carrega o histórico dos portos só se ainda faltar (idempotente: pula o que já está no BigQuery);
+#   6. gera todos os relatórios (HTML + PDF de distribuição) e baixa os PDFs para o computador;
+#   7. confere o que foi carregado. Termina com PRONTO; qualquer falha para a rodada com a mensagem.
+# Nada aqui concede IAM, cria bucket/dataset ou torna arquivo público.
+set -euo pipefail
+P=nivon-data
+R=southamerica-east1
+B="${NIVON_GCS_BUCKET:-nivon-data-raw-2026}"
+export NIVON_COLETOR_ARTIFACT_REPO="${NIVON_COLETOR_ARTIFACT_REPO:-nivon}"
+export NIVON_COLETOR_SA="${NIVON_COLETOR_SA:-nivon-coletor-de-dados@nivon-data.iam.gserviceaccount.com}"
+T="$P.nivon_raw.nivon_observacoes"
+etapa() { printf '\n=== %s ===\n' "$*"; }
+
+# Executa o coletor para uma fonte (e período histórico opcional); na falha mostra o motivo do log.
+H() {
+  echo "-> $1${2:+ ($2 a $3)}"
+  gcloud run jobs execute nivon-coletor --region="$R" --wait --format=none \
+    "--update-env-vars=^@^NIVON_COLETOR_FONTES=$1${2:+@NIVON_HISTORICO_DESDE=$2@NIVON_HISTORICO_ATE=$3}" || {
+    gcloud logging read "resource.type=\"cloud_run_job\" AND (jsonPayload.fonte=\"$1\" OR jsonPayload.diagnostico=\"$1\")" \
+      --project="$P" --limit=2 --freshness=1h \
+      --format="value(jsonPayload.status,jsonPayload.falhas,jsonPayload.motivo,jsonPayload.linhas,jsonPayload.tabelas_descartadas)"
+    return 1
+  }
+}
+
+# Primeiro mês já carregado de um dataset (vazio se não houver nada).
+primeiro_mes() {
+  bq query -q --nouse_legacy_sql --format=csv \
+    "SELECT FORMAT_DATE('%Y-%m', MIN(data_referencia)) FROM \`$T\` WHERE data_referencia >= '1970-01-01' AND dataset_id = '$1'" |
+    tail -n +2 | tr -d '\r'
+}
+
+etapa "1/7 Versão"
+[[ "$(gcloud config get-value project 2>/dev/null)" == "$P" ]] || { echo "PROJETO_ATIVO_NAO_E_$P"; exit 3; }
+git rev-parse --short=12 HEAD
+
+etapa "2/7 Implantação (coletor e boletim, uns 8 minutos)"
+bash scripts/deploy_coletor_job.sh
+
+etapa "3/7 Erros recentes de BCB/USDA/Conab (diagnóstico; não para a rodada)"
+gcloud logging read 'resource.type="cloud_run_job" AND resource.labels.job_name="nivon-coletor" AND (jsonPayload.fonte=("bcb" OR "usda") OR severity>=ERROR OR textPayload:"conab")' \
+  --project="$P" --freshness=8h --limit=12 \
+  --format="value(timestamp,jsonPayload.fonte,jsonPayload.falhas,textPayload)" || true
+
+etapa "4/7 Coleta das fontes novas"
+H porto_paranagua
+H conab_dados
+H conab_logistico
+H porto_santos
+
+etapa "5/7 Histórico dos portos (só o que ainda falta)"
+if [[ "${1:-}" == "--sem-historico" ]]; then
+  echo "pulado (--sem-historico)"
+else
+  s="$(primeiro_mes PORTO_SANTOS_MENSARIO)"
+  if [[ -n "$s" && "$s" < "2010-03" ]]; then
+    echo "Santos já tem histórico desde $s"
+  else
+    for b in 2010:2012 2013:2015 2016:2018 2019:2021 2022:2024; do H porto_santos "${b%:*}-01-01" "${b#*:}-12-31"; done
+    H porto_santos 2025-01-01 "$(date -d "$(date +%Y-%m-01) -1 day" +%F)"
+  fi
+  p="$(primeiro_mes PORTO_PARANAGUA_ESTATISTICA_MENSAL)"
+  if [[ -n "$p" && "$p" < "2012-03" ]]; then
+    echo "Paranaguá já tem histórico desde $p"
+  else
+    H porto_paranagua 2012-01-01 2016-12-31
+    H porto_paranagua 2017-01-01 2021-12-31
+    H porto_paranagua 2022-01-01 "$(date -d "$(date +%Y-%m-01) -1 day" +%F)"
+  fi
+fi
+
+etapa "6/7 Relatórios (todos os módulos, HTML + PDF)"
+gcloud run jobs execute nivon-boletim --region="$R" --wait --format=none \
+  --args=-m,nivon.carga.edicao_boletim,--todos-modulos
+D="$HOME/NIVON_relatorios/$(TZ=America/Sao_Paulo date +%F)"
+mkdir -p "$D"
+gcloud storage cp "gs://$B/boletim/teste/*.pdf" "$D/" --quiet
+ls -1 "$D"
+if command -v cloudshell >/dev/null 2>&1; then
+  cloudshell download "$D/ultimo.pdf" || true   # abre o download do boletim completo no navegador
+fi
+
+etapa "7/7 Conferência"
+bq query -q --nouse_legacy_sql --format=pretty \
+  "SELECT dataset_id, COUNT(DISTINCT JSON_VALUE(campos,'$.serie')) AS series, COUNT(*) AS linhas, MIN(data_referencia) AS de, MAX(data_referencia) AS ate FROM \`$T\` WHERE data_referencia >= '1970-01-01' AND (dataset_id IN ('CEPEA_HISTORICO_INFORMADO_XLS','CEPEA_PREMIO_HISTORICO_INFERIDO','IMEA_HISTORICO_INFORMADO_XLS','FRETES_INFORMADOS_PDF','PORTO_SANTOS_MENSARIO','PORTO_PARANAGUA_ESTATISTICA_MENSAL','CONAB_PORTAL_DADOS_ABERTOS','CONAB_BOLETIM_LOGISTICO') OR JSON_VALUE(campos,'$.fonte') = 'antt_mdfe') GROUP BY 1 ORDER BY 1"
+bq query -q --nouse_legacy_sql --format=pretty \
+  "SELECT JSON_VALUE(campos,'$.fonte') AS porto, data_referencia AS mes, JSON_VALUE(campos,'$.entidade') AS item, valor FROM \`$T\` WHERE data_referencia >= '2026-08-01' AND dataset_id IN ('PORTO_SANTOS_MENSARIO','PORTO_PARANAGUA_ESTATISTICA_MENSAL') AND JSON_VALUE(campos,'$.entidade') IN ('soja|exportacao','milho|exportacao','adubo|importacao') ORDER BY 1,2,3"
+bq query -q --nouse_legacy_sql --format=pretty \
+  "SELECT data_referencia AS mes, JSON_VALUE(campos,'$.entidade') AS rota, valor, JSON_VALUE(campos,'$.valor_mes_anterior') AS mes_ant FROM \`$T\` WHERE data_referencia >= '2026-09-01' AND dataset_id = 'CONAB_BOLETIM_LOGISTICO' AND JSON_VALUE(campos,'$.origem') = 'SORRISO (MT)' ORDER BY 2"
+
+echo
+echo "PDFs no Cloud Shell: $D"
+echo "Boletim completo (login do dono): https://storage.cloud.google.com/$B/boletim/teste/ultimo.pdf"
+echo "Boletim do dia (automático, 06:40 Brasília): https://storage.cloud.google.com/$B/boletim/ultimo.pdf"
+echo PRONTO
