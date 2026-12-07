@@ -5,7 +5,8 @@
 #   5. carrega o histórico dos portos só se ainda faltar (idempotente: pula o que já está no BigQuery);
 #   6. gera todos os relatórios (HTML + PDF de distribuição) e baixa os PDFs para o computador;
 #   7. confere o que foi carregado. Termina com PRONTO; fonte com erro na etapa 4 não para as outras
-#      (aparece no fim, com o erro do log); falha nas demais etapas para a rodada com a mensagem.
+#      e falha no histórico (etapa 5) também não (aparecem no fim, com o erro do log);
+#      falha nas demais etapas para a rodada com a mensagem.
 # Nada aqui concede IAM, cria bucket/dataset ou torna arquivo público.
 set -euo pipefail
 P=nivon-data
@@ -65,26 +66,26 @@ else
   if [[ -n "$s" && "$s" < "2010-03" ]]; then
     echo "Santos já tem histórico desde $s"
   else
-    for b in 2010:2012 2013:2015 2016:2018 2019:2021 2022:2024; do H porto_santos "${b%:*}-01-01" "${b#*:}-12-31"; done
-    H porto_santos 2025-01-01 "$(date -d "$(date +%Y-%m-01) -1 day" +%F)"
+    for b in 2010:2012 2013:2015 2016:2018 2019:2021 2022:2024; do H porto_santos "${b%:*}-01-01" "${b#*:}-12-31" || FALHARAM+=("porto_santos (histórico)"); done
+    H porto_santos 2025-01-01 "$(date -d "$(date +%Y-%m-01) -1 day" +%F)" || FALHARAM+=("porto_santos (histórico)")
   fi
   p="$(primeiro_mes PORTO_PARANAGUA_ESTATISTICA_MENSAL)"
   if [[ -n "$p" && "$p" < "2012-03" ]]; then
     echo "Paranaguá já tem histórico desde $p"
   else
-    H porto_paranagua 2012-01-01 2016-12-31
-    H porto_paranagua 2017-01-01 2021-12-31
-    H porto_paranagua 2022-01-01 "$(date -d "$(date +%Y-%m-01) -1 day" +%F)"
+    H porto_paranagua 2012-01-01 2016-12-31 || FALHARAM+=("porto_paranagua (histórico)")
+    H porto_paranagua 2017-01-01 2021-12-31 || FALHARAM+=("porto_paranagua (histórico)")
+    H porto_paranagua 2022-01-01 "$(date -d "$(date +%Y-%m-01) -1 day" +%F)" || FALHARAM+=("porto_paranagua (histórico)")
   fi
   a="$(primeiro_mes ANP_PAINEL_PRODUTORES_BIOCOMBUSTIVEIS)"
   if [[ -n "$a" && "$a" < "2017-03" ]]; then echo "ANP biocombustíveis já tem histórico desde $a"
-  else H anp_biocombustiveis 2017-01-01 "$(date +%F)"; fi
+  else H anp_biocombustiveis 2017-01-01 "$(date +%F)" || FALHARAM+=("anp_biocombustiveis (histórico)"); fi
   i="$(primeiro_mes IBGE_SIDRA_SAFRA_ESTOQUES_MT)"
   if [[ -n "$i" && "$i" < "2007-03" ]]; then echo "IBGE SIDRA já tem histórico desde $i"
-  else H ibge_sidra 2006-09-01 "$(date +%F)"; fi
+  else H ibge_sidra 2006-09-01 "$(date +%F)" || FALHARAM+=("ibge_sidra (histórico)"); fi
   v="$(primeiro_mes ABIOVE_BALANCO_MENSAL_COMPLEXO_SOJA)"
   if [[ -n "$v" && "$v" < "2007-03" ]]; then echo "ABIOVE já tem histórico desde $v"
-  else H abiove 2007-01-01 "$(date +%F)"; fi
+  else H abiove 2007-01-01 "$(date +%F)" || FALHARAM+=("abiove (histórico)"); fi
 fi
 
 etapa "6/7 Relatórios (todos os módulos, HTML + PDF)"
@@ -112,5 +113,5 @@ echo
 echo "PDFs no Cloud Shell: $D"
 echo "Boletim completo (login do dono): https://storage.cloud.google.com/$B/boletim/teste/ultimo.pdf"
 echo "Boletim do dia (automático, 06:40 Brasília): https://storage.cloud.google.com/$B/boletim/ultimo.pdf"
-if ((${#FALHARAM[@]})); then echo "TERMINOU COM FALHA EM: ${FALHARAM[*]} (erro de cada uma logo abaixo do nome, na etapa 4)"; exit 1; fi
+if ((${#FALHARAM[@]})); then echo "TERMINOU COM FALHA EM: ${FALHARAM[*]} (erro de cada uma logo abaixo do nome, nas etapas 4 e 5)"; exit 1; fi
 echo PRONTO
