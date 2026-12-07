@@ -190,6 +190,35 @@ class Paranagua(unittest.TestCase):
         with self.assertRaises(ErroFonte):  # nome do arquivo diz outro mês
             pr.ler(cab, resumo(), referencia="2026-04-01", agora=AGORA)
 
+    def test_layout_out_2026_farelo_de_soja_quadro_vizinho_e_total_sem_t(self):
+        # Linhas como saem do PDF de out/2026 (diagnóstico da rodada): "Farelo de Soja" não pode virar
+        # soja; "Milho" vem colado ao quadro RESUMO POR NATUREZA; o quadro por terminal não entra.
+        linhas = ["RESUMO POR MERCADORIA (Ton) RESUMO POR NATUREZA (Ton)",
+                  "Mercadoria Outubro.25(T) Outubro.26(T) % Acum. 2025 Acum. 2026 %",
+                  "Soja 815.327 1.094.940 34% 13.015.446 14.388.022 11%",
+                  ("Milho 611.864 309.117 -49% 3.547.433 1.950.425 -45% Carga Geral 1.073.662 778.503 "
+                   "1.852.165 15.812.966 16.816.697 6,3%"),
+                  "Farelo de Soja 431.989 494.338 14% 5.517.043 5.483.238 -0,6%",
+                  "Total Exportações 1.859.180 1.898.395 2,1% 22.079.922 21.821.685 -1,2%",
+                  "Fertilizantes 916.109 550.892 -40% 9.533.111 7.379.315 -23%",
+                  "Total Importações 916.109 550.892 -40% 9.533.111 7.379.315 -23%",
+                  "Total Geral 2.775.289 2.449.287 -12% 31.613.033 29.201.000 -7,6%",
+                  "GRÃOS SÓLIDOS EXPORTAÇÃO (Ton)",
+                  "Soja - - 277.105 817.835 1.094.940 13.015.446 14.388.022 11%",
+                  "Farelo de Soja - - 62.743 431.595 494.338 5.517.043 5.483.238 -0,6%"]
+        r = por_ent(pr.ler("CONTÊINERES", linhas, referencia="2026-10-01", agora=AGORA))
+        self.assertEqual(r["soja|exportacao"]["valor"], "1094940")
+        self.assertEqual(r["farelo_soja|exportacao"]["valor"], "494338")
+        self.assertEqual(r["milho|exportacao"]["valor"], "309117")
+        self.assertEqual(r["adubo|importacao"]["valor"], "550892")
+        self.assertEqual(r["total|total"]["valor"], "2449287")
+        self.assertNotIn("carga_geral|exportacao", r)
+
+    def test_produto_composto_nao_vira_o_grao(self):
+        self.assertEqual(pr._rotulo("Óleo de Milho"), "OLEO DE MILHO")
+        self.assertEqual(pr._rotulo("6 Farelo de Soja"), "FARELO DE SOJA")
+        self.assertEqual(pr._rotulo("% SOJA"), "SOJA")
+
     def test_mercadoria_nova_entra_com_nome_proprio(self):
         r = por_ent(pr.ler(CAB, resumo(extra_exp=["CELULOSE 1 2 100% 3 4 33%"],
                                        total_exp="1.000.001 1.200.002 20% 2.000.003 2.300.004 15%"),

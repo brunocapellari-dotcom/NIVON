@@ -15,6 +15,7 @@ import hashlib
 import importlib
 import json
 import os
+import re
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -72,6 +73,16 @@ def url_publica(url: str) -> str:
     p = urlsplit(url)
     q = [(k, v) for k, v in parse_qsl(p.query, keep_blank_values=True) if k.lower() not in _PARAMS_SECRETOS]
     return urlunsplit((p.scheme, p.netloc, p.path, urlencode(q), ""))
+
+
+def origem_carga(url: str) -> str:
+    """Endereço do recurso para a coluna origem da carga: esquema + host + caminho, sem consulta nem
+    parâmetros de função OData ("...CotacaoDolarPeriodo(dataInicial=@dataInicial,...)" do PTAX).
+    O "@" segue proibido na origem (ingestao_fontes_reais/arquivo_raw_gcs); a URL completa de cada
+    resposta continua no RAW (envelope) para a linhagem."""
+    p = urlsplit(url_publica(url))
+    caminho = re.split(r"[@(#]", p.path, maxsplit=1)[0]
+    return urlunsplit((p.scheme, p.netloc.rsplit("@", 1)[-1], caminho, "", ""))
 
 
 def envelope(nome: str, agora: datetime, respostas: list[dict]) -> bytes:
@@ -161,7 +172,7 @@ def executar(nome: str, *, base, projeto, dataset, bucket, agora=None, env=None,
         cargas = [cadeia_observacoes.carregar(
             base=Path(base) / (f"lote_{i}" if len(partes) > 1 else ""), projeto=projeto,
             dataset=dataset, bucket=bucket,
-            dataset_id=mod.DATASET, origem=lt["respostas"][0]["url"].split("?")[0],
+            dataset_id=mod.DATASET, origem=origem_carga(lt["respostas"][0]["url"]),
             raw=envelope(nome, tempo, lt["respostas"]), tipo="application/json",
             registros=lt["registros"], coletado_em=tempo,
             nome_stage=f"{nome}.jsonl" if len(partes) == 1 else f"{nome}.{i}.jsonl",

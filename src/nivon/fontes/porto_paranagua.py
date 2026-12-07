@@ -46,15 +46,19 @@ PRODUTOS = {"MILHO": "milho", "SOJA": "soja", "FARELOS": "farelo_soja", "FARELO"
             "ACUCAR (GR. + SC.)": "acucar", "ACUCAR": "acucar", "OLEOS VEGETAIS": "oleo_vegetal",
             "CARGA GERAL": "carga_geral", "DERIV. PETROLEO": "derivados_petroleo", "OUTROS": "outros",
             "TRIGO": "trigo", "ADUBO": "adubo", "FERTILIZANTES": "adubo", "METANOL": "metanol",
-            "CEVADA/MALTE": "cevada_malte", "MALTE/CEVADA": "cevada_malte", "SAL": "sal"}
+            "CEVADA/MALTE": "cevada_malte", "MALTE/CEVADA": "cevada_malte", "SAL": "sal",
+            "FARELO DE SOJA": "farelo_soja", "OLEO DE SOJA": "oleo_soja"}
+# 2026: "Total Exportações" sem "(t)" (o título do quadro passou a dizer "(Ton)")
 TOTAIS = {"TOTAL EXPORTACOES (T)": "exportacao", "TOTAL IMPORTACOES (T)": "importacao",
-          "TOTAL GERAL (T)": "total"}
+          "TOTAL GERAL (T)": "total", "TOTAL EXPORTACOES": "exportacao",
+          "TOTAL IMPORTACOES": "importacao", "TOTAL GERAL": "total"}
 OBRIGATORIOS = {"milho|exportacao", "soja|exportacao", "farelo_soja|exportacao", "adubo|importacao",
                 "total|exportacao", "total|importacao", "total|total"}
 _N = r"(-|\d{1,3}(?:\.\d{3})*)"
 _P = r"(?:-|-?\d[\d.,]*\s?%)"
-RX_LINHA = re.compile(rf"^(.*?[A-Za-z)].*?)\s+{_N}\s+{_N}\s+{_P}\s+{_N}\s+{_N}\s+{_P}$")
-MAX_LINHA_T = Decimal(30_000_000)
+# Fim da linha ou, em 2026, o quadro vizinho na mesma linha ("... -45% Carga Geral 1.073.662 ...").
+RX_LINHA = re.compile(rf"^(.*?[A-Za-z)].*?)\s+{_N}\s+{_N}\s+{_P}\s+{_N}\s+{_N}\s+{_P}(?=$|\s+[^\W\d_])")
+MAX_LINHA_T = Decimal(150_000_000)  # acumulado anual do total geral passa de 60 Mt
 
 
 def _norm(s) -> str:
@@ -150,6 +154,11 @@ def texto_pdf(raw: bytes) -> tuple[str, list[str]]:
                         and _norm(ws[i + 1]["text"]) == "POR" and _norm(ws[i + 2]["text"]) == "MERCADORIA"):
                     # recorte dentro da caixa da página (PDFs de 2026 têm origem deslocada)
                     x0, y0, x1, y1 = pg.bbox
+                    # 2026: "RESUMO POR NATUREZA" ao lado, na mesma altura -> o quadro termina antes dele
+                    direita = [v["x0"] for j, v in enumerate(ws[:-2]) if v["text"].upper() == "RESUMO"
+                               and _norm(ws[j + 2]["text"]) == "NATUREZA" and v["x0"] > w["x0"] + 100
+                               and abs(v["top"] - w["top"]) < 6]
+                    x1 = min([x1, *(d - 2 for d in direita)])
                     corte = pg.crop((max(x0, w["x0"] - 120), max(y0, w["top"] - 2), x1, y1))
                     return t, (corte.extract_text() or "").splitlines()
         _diagnostico("sem_resumo", cabecalho.splitlines())
@@ -184,6 +193,9 @@ def _rotulo(txt: str) -> str:
     r = _norm(txt)
     for k in sorted({*PRODUTOS, *TOTAIS}, key=len, reverse=True):
         if r == k or r.endswith(" " + k):
+            composto = re.search(rf"([A-Z/.]+ D[AEO]S? {re.escape(k)})$", r)
+            if composto and composto.group(1) not in PRODUTOS:  # "ÓLEO DE MILHO" não é milho
+                return composto.group(1)
             return k
     return re.sub(r"^[^A-Z]+\s+", "", r)  # sobra de coluna vizinha (ex.: "6 ", "% ")
 

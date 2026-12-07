@@ -3,9 +3,9 @@ import json
 import unittest
 from datetime import datetime, timezone
 
-from nivon.carga.executar_fonte import ADAPTADORES, coletar, url_publica
+from nivon.carga.executar_fonte import ADAPTADORES, coletar, origem_carga, url_publica
+from nivon.fontes import bcb, usda
 from nivon.fontes import clima_open_meteo as clima
-from nivon.fontes import usda
 from nivon.fontes.base import ErroFonte
 
 AGORA = datetime(2026, 12, 3, 9, 0, tzinfo=timezone.utc)
@@ -168,3 +168,16 @@ class ChaveNuncaNoRaw(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OrigemDaCarga(unittest.TestCase):
+    def test_ptax_odata_sem_arroba_e_sem_consulta(self):
+        url = bcb.pedidos(AGORA, {})[0].url
+        self.assertIn("@", url)  # a URL do PTAX tem "@" no caminho (parâmetros OData)
+        o = origem_carga(url)
+        self.assertEqual(o, "https://olinda.bcb.gov.br/olinda/servico/PTAX/versao/v1/odata/CotacaoDolarPeriodo")
+        self.assertFalse(any(x in o for x in "@#?("))
+
+    def test_credencial_e_usuario_nunca_vao_para_a_origem(self):
+        o = origem_carga("https://u:s@api.exemplo.gov.br/v1/dados?api_key=SEGREDO&x=1#frag")
+        self.assertEqual(o, "https://api.exemplo.gov.br/v1/dados")
