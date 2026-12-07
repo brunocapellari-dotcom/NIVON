@@ -32,3 +32,7 @@ Preenchida por: ChatGPT em 2026-12-07. Status: rascunho (a verificar antes de im
 ## Homologação da pesquisa complementar (Claude, 07/12/2026)
 
 **RESERVA.** Não há licença de reuso. Também perdeu necessidade: a ANP já separa o milho por UF (ficha anp_biocombustiveis_producao), então a UNEM fica só como contexto, sem coletor.
+
+## Decisão do Bruno (07/12/2026)
+
+**Uso autorizado pelo Bruno.** A página de dados setoriais só publica gráficos em imagem JPG (atualizados em 09/2025 e 06/2026), sem tabela nem arquivo. A moagem de milho e a produção de etanol por UF já vêm da ANP (`anp_biocombustiveis`), então não há coletor. Se a UNEM mandar as séries de DDG/DDGS em planilha, entram como `informado_bruno`.

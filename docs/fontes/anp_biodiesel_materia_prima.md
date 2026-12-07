@@ -36,3 +36,7 @@ Preenchida por: ChatGPT em 2026-12-07. Status: rascunho (a verificar antes de im
 ## Homologação da pesquisa complementar (Claude, 07/12/2026)
 
 **APROVADA e IMPLEMENTADA (corrigida).** O ZIP novo traz a matéria-prima **por UF** e mês até 10/2026 (o ChatGPT deixou a granularidade A VERIFICAR). Em MT, 10/2026: óleo de soja 139.950 m³, óleo de algodão 8.720 m³, óleo de milho 5.353 m³. Série `anp_bio.materia_prima_biodiesel_m3`. A produção de biodiesel continua só por grande região.
+
+## Decisão do Bruno (07/12/2026)
+
+Licença CC BY-ND 3.0: o Bruno aceitou seguir com o uso dos dados da ANP no NIVON, inclusive em produto. Manter a atribuição "Fonte: ANP" em todo relatório.

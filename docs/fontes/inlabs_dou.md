@@ -24,3 +24,7 @@ Pesquisa 07/12/2026. HTTP numérico A VERIFICAR: ferramenta web não expõe stat
 ## Homologação da pesquisa complementar (Claude, 07/12/2026)
 
 **RESERVA.** Exige cadastro e login (confirmado). Conta institucional só com decisão do Bruno. Legislação já tem a Câmara/Senado (aprovadas) e notícias. Sem coletor.
+
+## Decisão do Bruno (07/12/2026)
+
+**REJEITADA (decisão do Bruno): não será usada.**

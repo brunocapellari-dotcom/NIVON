@@ -37,3 +37,7 @@ Preenchida por: ChatGPT em 2026-12-07. Status: rascunho (a verificar antes de im
 ## Homologação da pesquisa complementar (Claude, 07/12/2026)
 
 **APROVADA e IMPLEMENTADA.** Os ZIPs novos respondem 200 com dados até **10/2026** e substituem os CSVs parados em 08/2023: `pb-da-etanol.zip` (998 KB) e `pb-da-biodiesel.zip` (114 KB). Colunas: Mês/Ano, Razão Social, CNPJ, Região, Estado, Município e capacidade (m³/d); CSV com vírgula e decimal brasileiro. Em 10/2026, MT tinha 28 plantas de etanol (24.848 m³/d de anidro e 31.263 m³/d de hidratado) e 17 de biodiesel (10.770 m³/d). Implementado em `src/nivon/fontes/anp_biocombustiveis.py`: soma por UF e planta a planta em MT, base do cadastro de usinas. Capacidade autorizada ≠ produção.
+
+## Decisão do Bruno (07/12/2026)
+
+Licença CC BY-ND 3.0: o Bruno aceitou seguir com o uso dos dados da ANP no NIVON, inclusive em produto. Manter a atribuição "Fonte: ANP" em todo relatório.

@@ -336,8 +336,11 @@ Endereços testados a partir do ambiente de coleta. Substitui o que a 7.10 dizia
 | P0 | IBGE Localidades (chave do cadastro mestre) | aprovada; a tabela do cadastro mestre é a próxima etapa |
 | P1 | MAPA etanol de milho quinzenal por UF; Conab série da indústria | aprovadas como checagem cruzada, sem coletor |
 | P2 | FAOSTAT bulk (sem login), UN Comtrade (China até 12/2024) | aprovadas tecnicamente; sem uso atual |
-| RESERVA | CNPJ/RFB (sem URL oficial), ABIOVE, UNEM, UNICA (sem licença), ABARES (403), DNIT PNCT, PRF (Drive), INLABS (login) | dependem de terceiros ou do Bruno; DNIT, PRF e INLABS sem necessidade atual |
-| REJEITADAS | AgroStat (login, coberto pelo Comex Stat), espelho não oficial do CNPJ, SICARM | — |
+| AUTORIZADAS, sem coletor | ABIOVE e UNEM (uso liberado pelo Bruno em 07/12) | os arquivos públicos repetem Secex e ANP; o dado exclusivo (esmagamento mensal, capacidade instalada, DDG) só sai em Power BI ou imagem: pedir arquivo à associação ou exportação mensal pelo Bruno para o bucket |
+| RESERVA | CNPJ/RFB (sem URL oficial), UNICA (sem licença), ABARES (403), DNIT PNCT, PRF (Drive) | dependem de terceiros; DNIT e PRF sem necessidade atual |
+| REJEITADAS | AgroStat (login, coberto pelo Comex Stat), espelho não oficial do CNPJ, SICARM, DOU/INLABS (decisão do Bruno) | — |
+
+ANP: licença CC BY-ND aceita pelo Bruno para uso em produto (07/12), com atribuição.
 
 Indicadores: critérios de validação do ChatGPT aceitos com ajustes (Diebold-Mariano com HAC para horizontes sobrepostos; limiares congelados antes do teste). Bloqueios de dado: histórico HidroWeb das 4 estações para o River Risk e snapshots de line-up para o Port Pressure. **Nenhum indicador homologado.**
 

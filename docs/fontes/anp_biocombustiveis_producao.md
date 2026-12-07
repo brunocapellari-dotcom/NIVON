@@ -30,3 +30,7 @@ Preenchida por: ChatGPT em 2026-12-07. Status: rascunho (a verificar antes de im
 ## Homologação da pesquisa complementar (Claude, 07/12/2026)
 
 **APROVADA e IMPLEMENTADA. A separação milho × cana foi resolvida pela própria ANP:** `Etanol_MatériaPrima.csv` dá as toneladas processadas por UF e matéria-prima. Em MT, 10/2026: milho 1.404.839 t, cana 1.506.861 t, melaço 81.379 t. Produção de MT em 10/2026: 325.172 m³ de anidro e 429.958 m³ de hidratado. Séries `anp_bio.materia_prima_etanol_t` e `anp_bio.producao_etanol_m3` (OBSERVADO). O volume de etanol de milho continua ESTIMADO: toneladas de milho × fator técnico. As fontes extras foram conferidas e ficam como checagem cruzada P1, sem coletor: o XLSX quinzenal do MAPA (`ProducaoMensaldeEtanolAnidroMilho_2627_202611Q1.xlsx`, por UF, em m³) e o XLS anual da Conab (`canaseriehist-industria.xls`, com abas Etanol Anidro e Hidratado de milho por UF e safra; ESTIMADO).
+
+## Decisão do Bruno (07/12/2026)
+
+Licença CC BY-ND 3.0: o Bruno aceitou seguir com o uso dos dados da ANP no NIVON, inclusive em produto. Manter a atribuição "Fonte: ANP" em todo relatório.
