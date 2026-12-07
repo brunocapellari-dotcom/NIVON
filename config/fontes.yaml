@@ -1046,7 +1046,7 @@
       "nota": "07/12/2026, homologação do PR #355: pb-da-etanol.zip e pb-da-biodiesel.zip (gov.br/anp), mensal desde 01/2017, competência 10/2026 conferida. Matéria-prima do etanol separa milho de cana por UF (t processadas, OBSERVADO). Biodiesel: produção só por grande região. Licença do portal CC BY-ND 3.0: o Bruno aceitou o uso em produto em 07/12/2026; citar \"Fonte: ANP\" em todo relatório."
     },
     "ibge": {
-      "nome": "IBGE SIDRA — LSPA (6588), Pesquisa de Estoques (255) e capacidade de armazenagem (259)",
+      "nome": "IBGE SIDRA — LSPA (6588), Pesquisa de Estoques (255), capacidade de armazenagem (259) e PIM-PF óleos vegetais (8885)",
       "direito_uso": "aberto_oficial",
       "situacao": "ativa",
       "coletor": [
@@ -1069,9 +1069,14 @@
           "unidade": "t",
           "rotulo": "Capacidade útil de armazéns e silos (Brasil, MT e municípios de MT)",
           "comparar_anos": 5
+        },
+        "pim_oleos_indice": {
+          "unidade": "índice 2022=100",
+          "rotulo": "Produção física de óleos vegetais em bruto (proxy do esmagamento de soja, Brasil)",
+          "comparar_anos": 5
         }
       },
-      "nota": "07/12/2026, homologação dos PRs #354/#355: SIDRA 259 substitui o SICARM (aplicação sem API). Símbolo '-' do IBGE é zero; '..', '...' e 'X' (sigilo) ficam ausentes. LSPA guarda cada mês como vintage (ESTIMADO), nunca sobrescreve a estimativa anterior."
+      "nota": "07/12/2026, homologação dos PRs #354/#355: SIDRA 259 substitui o SICARM (aplicação sem API). Símbolo '-' do IBGE é zero; '..', '...' e 'X' (sigilo) ficam ausentes. LSPA guarda cada mês como vintage (ESTIMADO), nunca sobrescreve a estimativa anterior. PIM-PF 8885 (CNAE 10.41 óleos vegetais em bruto) é o único dado oficial aberto e mensal ligado ao esmagamento: índice nacional, não toneladas, sem MT."
     }
   },
   "boletim": {

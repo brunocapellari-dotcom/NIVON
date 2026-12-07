@@ -7,6 +7,9 @@
         município de MT (N6). OBSERVADO (declarado pelos informantes).
   259   Pesquisa de Estoques: capacidade útil de armazéns e silos a granel, mesma abrangência.
         Substitui o SICARM (aplicação sem API documentada). Capacidade estática ≠ espaço livre.
+  8885  PIM-PF, índice mensal de produção física (2022=100), Brasil: CNAE 10.41 óleos vegetais em
+        bruto (proxy oficial do esmagamento de soja; inclui outras oleaginosas, exceto milho), 10.42
+        refinados e 10.4 total. Índice, não toneladas; sem corte por UF nessa abertura.
 
 Símbolos do IBGE: "-" é zero absoluto (vira 0); "..", "..." e "X" (sigilo) viram None, com o símbolo
 no extra. Cabeçalho, variável e unidade conferidos (fail-closed).
@@ -23,7 +26,7 @@ from nivon.fontes.base import ErroFonte, Pedido, decimal, obs, periodo_historico
 NOME = "ibge_sidra"
 DATASET = "IBGE_SIDRA_SAFRA_ESTOQUES_MT"
 HOSTS = frozenset({"apisidra.ibge.gov.br"})
-SERIES = frozenset({"ibge.lspa", "ibge.estoque_t", "ibge.capacidade_armazenagem_t"})
+SERIES = frozenset({"ibge.lspa", "ibge.estoque_t", "ibge.capacidade_armazenagem_t", "ibge.pim_oleos_indice"})
 BASE = "https://apisidra.ibge.gov.br/values"
 JSON = ("application/json",)
 UF = "51"  # Mato Grosso (código IBGE)
@@ -35,11 +38,13 @@ LSPA_PROD = {"39429": "algodao_herbaceo", "39441": "milho_1a_safra", "39442": "m
              "39444": "sorgo", "39445": "trigo"}
 ESTOQUE_PROD = {"118423": "total", "3047": "soja", "3045": "milho", "3034": "algodao_pluma",
                 "3036": "caroco_algodao"}
+PIM_OLEOS = {"129181": "oleos_gorduras_total", "129182": "oleos_vegetais_bruto", "129183": "oleos_vegetais_refinados"}
 ARMAZEM = {"114626": "total", "114627": "graneleiros_granelizados", "114628": "silos"}
 TABELAS = {
     "lspa": ("6588", NIVEIS, {"109", "216", "35", "36"}, "c48", LSPA_PROD, "mensal", date(2006, 9, 1)),
     "estoque": ("255", f"{NIVEIS}/n6/in n3 {UF}", {"2173"}, "c162", ESTOQUE_PROD, "semestral", date(2007, 1, 1)),
     "capacidade": ("259", f"{NIVEIS}/n6/in n3 {UF}", {"153"}, "c12687", ARMAZEM, "semestral", date(2007, 1, 1)),
+    "pim_oleos": ("8885", "n1/all", {"12606"}, "c542", PIM_OLEOS, "mensal", date(2002, 1, 1)),
 }
 CABECALHO = {"NC", "NN", "MC", "MN", "V", "D1C", "D1N", "D2C", "D2N", "D3C", "D3N", "D4C", "D4N"}
 SIMBOLOS_NULOS = {"..", "...", "X"}
@@ -111,7 +116,13 @@ def normalizar(pedido: Pedido, raw: bytes, agora: datetime) -> list[dict]:
                  "categoria": r["D4N"], **extra_t}
         if simbolo:
             extra["simbolo_ibge"] = simbolo
-        if tipo == "lspa":
+        if tipo == "pim_oleos":
+            if r["MN"] != "Número-índice" or entidade != "BR" or not re.fullmatch(r"\d{6}", r["D3C"]):
+                raise ErroFonte(f"SIDRA 8885: unidade, território ou mês inesperado ({r['MN']}, {r['D3C']})")
+            rec = obs(fonte=NOME, serie="ibge.pim_oleos_indice", entidade=f"BR|{cats[r['D4C']]}",
+                      referencia=f"{r['D3C'][:4]}-{r['D3C'][4:]}", valor=valor, unidade="índice 2022=100",
+                      extra={**extra, "nota": "produção física industrial (índice), não toneladas esmagadas"})
+        elif tipo == "lspa":
             nome, mn, unidade = LSPA_VAR[r["D2C"]]
             if r["MN"] != mn:
                 raise ErroFonte(f"SIDRA 6588: unidade mudou ({r['MN']})")

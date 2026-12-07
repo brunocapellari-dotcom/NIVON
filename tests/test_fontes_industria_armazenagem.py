@@ -173,6 +173,18 @@ class IbgeSidra(unittest.TestCase):
         x = r["ibge.lspa|MT|soja|producao|2026-10-01"]
         self.assertEqual((x["valor"], x["natureza"], x["campos"]["ano_safra"]), ("100", "ESTIMADO", 2026))
 
+    def test_pim_oleos_indice_nacional(self):
+        p = self.pedido("pim_oleos")
+        self.assertIn("/t/8885/n1/all/v/12606/p/last%2013/c542/", p.url)
+        raw = sidra([linha("1", "1", "Brasil", "12606", "PIMPF - Número-índice", "202610", "outubro 2026",
+                           "129182", "10.41 Óleos em bruto", "Número-índice", "111.5")], d4="Grupos")
+        r = por_id(ibge_sidra.normalizar(p, raw, AGORA))
+        x = r["ibge.pim_oleos_indice|BR|oleos_vegetais_bruto|2026-10-01"]
+        self.assertEqual((x["valor"], x["unidade"], x["natureza"]), ("111.5", "índice 2022=100", "OBSERVADO"))
+        ruim = sidra([linha("1", "1", "Brasil", "12606", "x", "202610", "o", "129182", "x", "Toneladas", "1")])
+        with self.assertRaises(ErroFonte):
+            ibge_sidra.normalizar(p, ruim, AGORA)
+
     def test_fora_de_mt_unidade_ou_categoria_nao_pedida_falham(self):
         casos = [
             linha("6", "4100001", "Cidade (PR)", "2173", "E", "202601", "s", "3047", "Soja", "Toneladas", "1"),
