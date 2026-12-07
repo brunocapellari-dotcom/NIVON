@@ -128,8 +128,19 @@ def _upload_imutavel(bucket_obj, *, arquivo, nome, sha, mime):
         return "EXISTENTE_CONFERIDO"
     blob = bucket_obj.blob(nome)
     blob.metadata = {"sha256": sha}
-    blob.upload_from_filename(str(arquivo), content_type=mime,
-                              if_generation_match=0, checksum="crc32c", timeout=90)
+    try:
+        blob.upload_from_filename(str(arquivo), content_type=mime,
+                                  if_generation_match=0, checksum="crc32c", timeout=300)
+    except Exception as exc:
+        # Stage grande (ex.: Conab, ~50 MB): a resposta do 1º envio se perde, a biblioteca repete e a
+        # repetição recebe 412 porque o objeto já foi criado. Só conta como gravado se o objeto no
+        # bucket for exatamente este stage (tamanho e SHA); qualquer outra coisa segue falha e nada
+        # é sobrescrito (mesma regra do RAW em arquivo_raw_gcs).
+        try:
+            _conferir_objeto(bucket_obj, nome, sha, arquivo.stat().st_size)
+        except Exception:  # noqa: BLE001 - sem confirmação, o erro original sobe
+            raise exc from None
+        return "GRAVADO_CONFIRMADO_APOS_REPETICAO"
     _conferir_objeto(bucket_obj, nome, sha, arquivo.stat().st_size)
     return "GRAVADO"
 

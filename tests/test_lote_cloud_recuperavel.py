@@ -186,6 +186,34 @@ class TestLoteCloudE2E(unittest.TestCase):
                 sha="a"*64,mime="application/x-ndjson")
         self.assertFalse(self.client.storage.objects)
 
+    def test_repeticao_com_412_aceita_so_o_mesmo_stage(self):
+        import hashlib
+        arquivo=self.root/"grande.jsonl"
+        arquivo.write_bytes(b"linha\n"*10)
+        sha=hashlib.sha256(arquivo.read_bytes()).hexdigest()
+        nome="nivon/staging/v1/"+sha+".jsonl"
+        storage=self.client.storage
+
+        class Perdida(Blob):  # 1º envio grava, mas a resposta se perde e a repetição leva 412
+            def upload_from_filename(self, filename, **kw):
+                super().upload_from_filename(filename, **kw)
+                raise RuntimeError("412 Precondition Failed")
+        storage.blob=lambda key: Perdida(storage,key)
+        self.assertEqual(_upload_imutavel(storage,arquivo=arquivo,nome=nome,sha=sha,mime="application/x-ndjson"),
+                         "GRAVADO_CONFIRMADO_APOS_REPETICAO")
+
+        class Terceiro(Blob):  # objeto de outro conteúdo no mesmo nome: falha, sem sobrescrever
+            def upload_from_filename(self, filename, **kw):
+                self.bucket.objects[self.key]=(b"outro", {"sha256":"b"*64})
+                raise RuntimeError("412 Precondition Failed")
+        outro=self.root/"outro.jsonl"
+        outro.write_bytes(b"x\n")
+        sha2=hashlib.sha256(b"x\n").hexdigest()
+        storage.blob=lambda key: Terceiro(storage,key)
+        with self.assertRaisesRegex(RuntimeError,"412"):
+            _upload_imutavel(storage,arquivo=outro,nome="nivon/staging/v1/"+sha2+".jsonl",
+                             sha=sha2,mime="application/x-ndjson")
+
     def test_replay_sem_execucao_nao_consulta_cloud(self):
         r=reprocessar_manifesto(manifesto_sha256="a"*64,
                                 executar=False,**DESTINO)
