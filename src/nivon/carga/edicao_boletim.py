@@ -42,7 +42,7 @@ URL_GCS = "https://storage.cloud.google.com"
 RELATORIO_DO_MODULO = {"resumo_mercado": "mercado", "noticias": "mercado"}
 NOME_RELATORIO = {"mercado": "Mercado e notícias"}
 _MODULOS = {
-    "resumo_mercado": "Mercado", "noticias": "Notícias", "hidrologia": "Rios (ANA)", "clima": "Clima MT",
+    "resumo_mercado": "Mercado", "noticias": "Notícias", "hidrologia": "Nível dos Rios", "clima": "Clima MT",
     "portos": "Portos (line-up)", "exportacao": "Exportação", "combustiveis": "Combustíveis",
     "fretes": "Fretes", "safra_brasil": "Safra Brasil", "safra_eua_argentina": "Safra EUA e Argentina",
     "fundos": "Fundos (CFTC)", "fluxo_rodoviario": "Fluxo rodoviário (MDF-e)",

@@ -139,6 +139,10 @@ class Relatorio(unittest.TestCase):
         self.assertNotIn("<svg class='graf'", html)
         self.assertIn("<td class='v'>1.336</td>", html)
 
+    def test_nome_do_relatorio(self):
+        [(slug, nome, _)] = eb.relatorios([self._item()])
+        self.assertEqual(nome, "Nível dos Rios")
+
     def test_sem_estacao_de_rio_nao_consulta(self):
         chamado = []
         eb.anexar_curvas([{"item": "cbot.soja_c1"}], lambda e: chamado.append(e))

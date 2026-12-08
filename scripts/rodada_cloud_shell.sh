@@ -148,9 +148,9 @@ else
   # Cotas dos rios (ANA telemetria) desde 2010, para as curvas históricas do relatório de Rios.
   # Um ano por execução (48 pedidos mensais, RAW ~60 MB); só roda enquanto houver menos de 3 anos.
   c="$(bq query -q --nouse_legacy_sql --format=csv "SELECT COUNT(*) FROM \`$T\` WHERE data_referencia >= '2010-01-01' AND dataset_id = 'ANA_TELEMETRIA_BOLETIM' AND JSON_VALUE(campos,'$.serie') LIKE 'ana.cota_%'" | tr -d '\r' | grep -Eo '^[0-9]+$' | tail -n 1 || true)"
-  if (( ${c:-0} >= 4 * 365 * 3 )); then echo "Rios (ANA) já têm histórico ($c dias-estação)"
+  if (( ${c:-0} >= 4 * 365 * 3 )); then echo "Nível dos Rios: histórico presente ($c dias-estação)"
   else
-    echo "Rios (ANA): $c dias-estação; carregando 2010 em diante (um ano por vez, ~5 min cada)"
+    echo "Nível dos Rios: $c dias-estação; carregando 2010 em diante (um ano por vez, ~5 min cada)"
     for ano in $(seq 2010 "$(date +%Y)"); do
       fim="$ano-12-31"; [[ "$ano" == "$(date +%Y)" ]] && fim="$(date -d yesterday +%F)"
       H ana_telemetria "$ano-01-01" "$fim" || FALHARAM+=("ana_telemetria (histórico $ano)")
