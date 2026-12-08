@@ -13,6 +13,9 @@ SA="nivon-coletor-de-dados@$P.iam.gserviceaccount.com"
 # Mesmos nomes dos secrets do GitHub (workflow acessos-privados.yml).
 SEGREDOS=(NIVON_ANA_IDENTIFICADOR NIVON_ANA_SENHA AGROBR_USDA_API_KEY NIVON_NASS_API_KEY)
 SO=""
+# Terminal para as perguntas: /dev/tty (Cloud Shell, Linux); no Git Bash do Windows pode não abrir -> stdin.
+TTY=/dev/tty
+{ : </dev/tty; } 2>/dev/null || TTY=/dev/stdin
 if [[ "${1:-}" == "--so" ]]; then shift; SEGREDOS=(); SO=1; fi
 
 [[ "$(gcloud config get-value project 2>/dev/null)" == "$P" ]] || {
@@ -27,18 +30,18 @@ for nome in "${SEGREDOS[@]+"${SEGREDOS[@]}"}" "$@"; do
     echo "Criado: $id"
   fi
   # Descarta o que chegou junto com o comando colado (Enter extra do celular respondia vazio sozinho).
-  while read -r -s -t 0.3 _sobra </dev/tty 2>/dev/null; do :; done
+  while read -r -s -t 0.3 _sobra <"$TTY" 2>/dev/null; do :; done
   valor=""
   for tentativa in 1 2 3; do
     if [[ "$nome" == NIVON_EMAIL_CONTA ]]; then
       # Não é segredo: aparece na tela. No celular o @ atrapalha; basta o nome antes de @gmail.com.
-      read -r -p "Seu Gmail, só a parte antes de @gmail.com: " valor </dev/tty
+      read -r -p "Seu Gmail, só a parte antes de @gmail.com: " valor <"$TTY"
       valor="$(printf '%s' "$valor" | tr -d '\r ')"
       [[ -n "$valor" && "$valor" != *@* ]] && valor="$valor@gmail.com"
       [[ -n "$valor" ]] && echo "  Gmail: $valor"
     else
       if [[ -n "${SO:-}" ]]; then dica="obrigatório"; else dica="Enter vazio = manter atual"; fi
-      read -r -s -p "Valor de $nome ($dica): " valor </dev/tty; echo
+      read -r -s -p "Valor de $nome ($dica): " valor <"$TTY"; echo
       valor="$(printf '%s' "$valor" | tr -d '\r')"
       [[ -n "$valor" ]] && echo "  recebido (${#valor} caracteres, não exibido)"
     fi

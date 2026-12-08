@@ -9,6 +9,10 @@ export PYTHONWARNINGS=ignore
 P=nivon-data
 R=southamerica-east1
 cd "$(dirname "$0")/.."
+# Python: python3 (Linux/Cloud Shell) ou python (Windows; o python3 do Windows pode ser só o atalho da Loja)
+PY=""
+for c in python3 python; do "$c" -c "import json" >/dev/null 2>&1 && { PY="$c"; break; }; done
+[[ -n "$PY" ]] || { echo "Python não encontrado"; exit 3; }
 [[ "$(gcloud config get-value project 2>/dev/null)" == "$P" ]] || { echo "Rode antes: gcloud config set project $P"; exit 3; }
 versao_ok() { [[ "$(gcloud secrets versions describe latest --secret="$1" --project="$P" --format='value(state)' 2>/dev/null)" == ENABLED ]]; }
 
@@ -36,7 +40,7 @@ gcloud run jobs execute nivon-boletim --region="$R" --project="$P" --wait --form
 
 gcloud logging read 'resource.type="cloud_run_job" AND resource.labels.job_name="nivon-boletim" AND jsonPayload.boletim.edicao:*' \
   --project="$P" --limit=1 --freshness=30m --format=json |
-  python3 -c 'import json,sys
+  "$PY" -c 'import json,sys
 r=json.load(sys.stdin); b=r[0]["jsonPayload"]["boletim"] if r else {}
 st=b.get("email")
 print()
