@@ -63,6 +63,13 @@ else
   bash scripts/preparar_segredos_coletor.sh --so NIVON_EMAIL_CONTA NIVON_EMAIL_SENHA
   versao_ok nivon-email-conta && versao_ok nivon-email-senha || { echo "E-mail NÃO cadastrado: a rodada segue sem e-mail"; }
 fi
+# Crédito no fim dos relatórios: texto guardado no Secret Manager (repositório é público). Pergunta uma vez.
+if versao_ok nivon-credito; then
+  echo "Crédito dos relatórios: segredo presente"
+elif [[ -z "${NIVON_RODADA_FUNDO:-}" ]]; then
+  bash scripts/preparar_segredos_coletor.sh --so NIVON_CREDITO
+  versao_ok nivon-credito || echo "Crédito NÃO cadastrado: os relatórios saem sem a linha de crédito"
+fi
 
 # Daqui em diante roda em segundo plano: celular com a tela apagada ou conexão do Cloud Shell caindo
 # não interrompem mais a rodada. A tela só acompanha o log; o status fica em scripts/status_rodada.sh.

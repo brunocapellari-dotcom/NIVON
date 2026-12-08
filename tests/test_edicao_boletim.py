@@ -300,6 +300,28 @@ class Versao(unittest.TestCase):
             self.assertNotIn("<script>", e.render_html([], date(2026, 12, 4), repeticao=False, gerado_em=AGORA))
 
 
+class Credito(unittest.TestCase):
+    """Linha de crédito: texto só no Secret Manager (repositório público), uma linha, escapada."""
+
+    def test_texto_do_segredo_saneado_e_no_fim_do_relatorio(self):
+        self.assertEqual(e.credito({}), "")
+        self.assertEqual(e.credito({"NIVON_CREDITO": "  Criado por\n Fulano\x07 "}), "Criado por Fulano")
+        self.assertEqual(len(e.credito({"NIVON_CREDITO": "x" * 200})), 80)
+        html = e.render_html([], date(2026, 12, 4), repeticao=False, gerado_em=AGORA, relatorio="Rios",
+                             distribuicao=True, credito="Criado por <b>Fulano</b>")
+        self.assertIn("<p class='credito'>Criado por &lt;b&gt;Fulano&lt;/b&gt;</p>", html)
+        self.assertNotIn("class='credito'", e.render_html([], date(2026, 12, 4), repeticao=False, gerado_em=AGORA))
+
+    def test_deploy_monta_o_segredo_sem_iam_novo(self):
+        from pathlib import Path
+        raiz = Path(__file__).resolve().parents[1]
+        t = (raiz / "scripts/deploy_coletor_job.sh").read_text()
+        self.assertIn("NIVON_CREDITO=nivon-credito:latest", t)
+        self.assertNotIn("NIVON_CREDITO", [l for l in t.splitlines() if "--set-env-vars" in l][-1])
+        r = (raiz / "scripts/rodada_cloud_shell.sh").read_text()
+        self.assertIn("preparar_segredos_coletor.sh --so NIVON_CREDITO", r)
+
+
 if __name__ == "__main__":
     unittest.main()
 

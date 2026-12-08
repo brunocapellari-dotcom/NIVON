@@ -204,6 +204,9 @@ h1{font-size:20pt}
 .grade{grid-template-columns:1fr 1fr}
 .cartao,tr,.nt-lista li{break-inside:avoid}.faixa{break-after:avoid;font-size:11pt}
 .cartao{box-shadow:none;border:1px solid #e3e6dd}.rol{overflow:visible}
+.grade.um>.cartao:nth-child(2n+1):not(:first-child){break-before:page}
+.rg{display:table;width:100%;table-layout:fixed}.rg-t,.rg-g{display:table-cell;vertical-align:top}.rg-t{width:37%}
+.rg-t table.tab{font-size:8pt}.rg-t table.tab td{padding:3px 4px}
 tr.sd,.cartao.vazio{display:none}
 """
 # emoji/pictogramas: a fonte do PDF não os tem (sairiam como quadrados)
@@ -357,8 +360,9 @@ table.tab tr:nth-child(even) td{background:#fafbf6}table.tab td.v{font-weight:60
 .aviso{background:#fdecea;padding:10px;border-radius:8px;margin-top:12px}
 footer{color:#7b867d;font-size:.78rem;margin:18px 2px}
 @media(max-width:480px){.pg{padding:8px}table.tab{font-size:.74rem}table.tab td{padding:4px 3px}}
-""" + grafico_rios.CSS + (".grade.um{grid-template-columns:1fr}.cartao .graf,.cartao .leg{margin-left:10px;"
-        "margin-right:10px}")
+""" + grafico_rios.CSS + (".grade.um{grid-template-columns:1fr}.rg{display:flex;flex-wrap:wrap;align-items:flex-start;gap:4px}"
+        ".rg-t{flex:0 0 37%;min-width:230px}.rg-g{flex:1 1 58%;min-width:300px;padding:0 8px 4px 0}"
+        ".credito{color:#9aa59e;font-size:.68rem;text-align:right;margin:14px 2px 0}")
 
 
 def _seta(i: dict) -> str:
@@ -460,12 +464,15 @@ def _cartao_historico(i: dict, e) -> str:
     nota = ("<p class='nota'>Limite: Sala de Situação ANA; dia ainda sem boletim usa o último limite "
             "publicado. Diferença = nível − limite (negativo = abaixo do limite).</p>") if limites else ""
     curva = i.get("curva") or {}
-    grafico = grafico_rios.svg(curva.get("serie") or {}, i["data_edicao"], curva.get("referencias")) if curva else ""
-    return (f"<section class='cartao'><h3>🌊 {e(titulo)}{etq}</h3>{topo}"
-            "<div class='rol'><table class='tab'>"
-            "<tr class='c2'><td>Data</td><td class='v'>Nível (cm)</td>"
-            "<td class='v'>Limite (cm)</td><td class='v'>Diferença (cm)</td></tr>"
-            + "".join(linhas) + "</table></div>" + grafico + nota + "</section>")
+    grafico = grafico_rios.svg(curva.get("serie") or {}, i["data_edicao"], curva.get("referencias"),
+                               largura=470, altura=250) if curva else ""
+    tabela = ("<div class='rol'><table class='tab'>"
+              "<tr class='c2'><td>Data</td><td class='v'>Nível (cm)</td>"
+              "<td class='v'>Limite (cm)</td><td class='v'>Diferença (cm)</td></tr>"
+              + "".join(linhas) + "</table></div>")
+    if grafico:  # tabela à esquerda e gráfico à direita: duas estações por página no PDF
+        tabela = f"<div class='rg'><div class='rg-t'>{tabela}</div><div class='rg-g'>{grafico}</div></div>"
+    return f"<section class='cartao'><h3>🌊 {e(titulo)}{etq}</h3>{topo}{tabela}{nota}</section>"
 
 
 # ---- relatórios em tabela (formato pedido pelo Bruno: uma linha por cidade/produto/UF/terminal) ----
@@ -1263,8 +1270,9 @@ def render_indice(rels: list[tuple[str, str, list[dict]]], d: date, *, bucket: s
 
 def render_html(itens: list[dict], d: date, *, repeticao: bool, gerado_em: datetime,
                 relatorio: str | None = None, indice_url: str | None = None, teste: bool = False,
-                distribuicao: bool = False) -> str:
-    """distribuicao=True: versão do PDF (cabeçalho com data de divulgação; sem notas, avisos e rodapé)."""
+                distribuicao: bool = False, credito: str = "") -> str:
+    """distribuicao=True: versão do PDF (cabeçalho com data de divulgação; sem notas, avisos e rodapé).
+    credito: linha discreta no fim do relatório (texto vem do Secret Manager, NIVON_CREDITO)."""
     e = html.escape  # todo texto vindo de fonte é UNTRUSTED_EXTERNAL
     titulo = f"{relatorio} — {d:%d/%m/%Y}" if relatorio else f"Boletim NIVON — {d:%d/%m/%Y}"
     cab = (f"{e(relatorio)} <span>NIVON</span>" if relatorio
@@ -1363,6 +1371,8 @@ def render_html(itens: list[dict], d: date, *, repeticao: bool, gerado_em: datet
 
     if not itens:
         partes.append("<p class='aviso'>Nenhum item programado para esta data.</p>")
+    if credito:
+        partes.append(f"<p class='credito'>{e(credito)}</p>")
     if distribuicao:
         partes.append("</div></body></html>")
         rodape = f"NIVON · {relatorio or 'Boletim'} · {gerado_em.astimezone(SP):%d/%m/%Y}"
@@ -1386,6 +1396,13 @@ def gravar_gcs(bucket: str, arquivos: dict[str, tuple[str | bytes, str]], *, cli
         blob.upload_from_string(dados, content_type=tipo)
         out.append(f"gs://{bucket}/{nome}")
     return out
+
+
+def credito(env) -> str:
+    """Linha de crédito dos relatórios (segredo NIVON_CREDITO, fora do repositório público): uma linha,
+    sem caracteres de controle, até 80 caracteres. Sem o segredo: relatório sem a linha."""
+    txt = " ".join(str(env.get("NIVON_CREDITO") or "").split())
+    return "".join(c for c in txt if c.isprintable())[:80]
 
 
 def anexar_curvas(itens: list[dict], consultar) -> None:
@@ -1452,9 +1469,10 @@ def main(argv=None, *, env=None, consultar=consultar_observacoes, ultimas=ultima
         rels = relatorios(itens)
         H = "text/html; charset=utf-8"
         pdfs, completo, erro_pdf = {}, b"", None
+        cred = credito(env)
         try:
             pdfs, completo = pdf([(slug, render_html(lista, d, repeticao=repeticao, gerado_em=t0, relatorio=nome,
-                                                     distribuicao=True)) for slug, nome, lista in rels])
+                                                     distribuicao=True, credito=cred)) for slug, nome, lista in rels])
         except Exception as exc:  # HTML sai mesmo assim; a falha do PDF fica no status
             erro_pdf = f"{type(exc).__name__}: {str(exc)[:200]}"
             print(json.dumps({"erro_pdf": erro_pdf}))
@@ -1467,7 +1485,7 @@ def main(argv=None, *, env=None, consultar=consultar_observacoes, ultimas=ultima
                     f"{prefixo}/ultimo.html": (indice, H)}
         for slug, nome, lista in rels:
             pagina = render_html(lista, d, repeticao=repeticao, gerado_em=t0, relatorio=nome,
-                                 indice_url=_url(bucket, "ultimo.html", prefixo), teste=a.todos_modulos)
+                                 indice_url=_url(bucket, "ultimo.html", prefixo), teste=a.todos_modulos, credito=cred)
             arquivos[f"{prefixo}/{d.isoformat()}/{slug}.html"] = (pagina, H)
             arquivos[f"{prefixo}/{slug}.html"] = (pagina, H)
         P = "application/pdf"

@@ -33,7 +33,12 @@ for nome in "${SEGREDOS[@]+"${SEGREDOS[@]}"}" "$@"; do
   while read -r -s -t 0.3 _sobra <"$TTY" 2>/dev/null; do :; done
   valor=""
   for tentativa in 1 2 3; do
-    if [[ "$nome" == NIVON_EMAIL_CONTA ]]; then
+    if [[ "$nome" == NIVON_CREDITO ]]; then
+      # Não é senha: aparece na tela. Fica fora do repositório público (vai no fim de cada relatório).
+      read -r -p "Texto do crédito no fim dos relatórios (ex.: Criado por Fulano): " valor <"$TTY"
+      valor="$(printf '%s' "$valor" | tr -d '\r')"
+      [[ -n "$valor" ]] && echo "  Crédito: $valor"
+    elif [[ "$nome" == NIVON_EMAIL_CONTA ]]; then
       # Não é segredo: aparece na tela. No celular o @ atrapalha; basta o nome antes de @gmail.com.
       read -r -p "Seu Gmail, só a parte antes de @gmail.com: " valor <"$TTY"
       valor="$(printf '%s' "$valor" | tr -d '\r ')"

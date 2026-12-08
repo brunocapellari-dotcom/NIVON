@@ -75,14 +75,21 @@ fi
 BJOB=nivon-boletim
 # E-mail dos PDFs (Gmail do dono, senha de app): só monta se os dois segredos existirem
 # (scripts/preparar_segredos_coletor.sh NIVON_EMAIL_CONTA NIVON_EMAIL_SENHA). Sem eles o boletim sai sem e-mail.
-ARG_EMAIL=()
-if [[ "$(gcloud secrets versions describe latest --secret=nivon-email-conta --project="$P" --format='value(state)' 2>/dev/null)" == ENABLED &&
-      "$(gcloud secrets versions describe latest --secret=nivon-email-senha --project="$P" --format='value(state)' 2>/dev/null)" == ENABLED ]]; then
-  ARG_EMAIL=(--set-secrets=NIVON_EMAIL_CONTA=nivon-email-conta:latest,NIVON_EMAIL_SENHA=nivon-email-senha:latest)
+# Crédito no fim dos relatórios (NIVON_CREDITO): texto fora do repositório público; sem ele, sai sem a linha.
+segredo_ok() { [[ "$(gcloud secrets versions describe latest --secret="$1" --project="$P" --format='value(state)' 2>/dev/null)" == ENABLED ]]; }
+SEG_BOLETIM=()
+if segredo_ok nivon-email-conta && segredo_ok nivon-email-senha; then
+  SEG_BOLETIM+=(NIVON_EMAIL_CONTA=nivon-email-conta:latest NIVON_EMAIL_SENHA=nivon-email-senha:latest)
   echo "EMAIL_BOLETIM_CONFIGURADO"
 else
   echo "AVISO: e-mail do boletim não configurado (segredos nivon-email-conta/nivon-email-senha)"
 fi
+if segredo_ok nivon-credito; then
+  SEG_BOLETIM+=(NIVON_CREDITO=nivon-credito:latest)
+  echo "CREDITO_RELATORIOS_CONFIGURADO"
+fi
+ARG_EMAIL=()
+if ((${#SEG_BOLETIM[@]})); then ARG_EMAIL=(--set-secrets="$(IFS=,; echo "${SEG_BOLETIM[*]}")"); fi
 gcloud run jobs deploy "$BJOB" --project="$P" --region="$R" --image="$IMAGE" \
   --service-account="$SA" --tasks=1 --max-retries=1 --task-timeout=10m \
   --cpu=1 --memory=1Gi --command=python --args=-m,nivon.carga.edicao_boletim \

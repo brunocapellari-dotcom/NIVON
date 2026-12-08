@@ -101,11 +101,13 @@ def svg(serie: dict[date, Decimal], hoje: date, referencias: dict | None = None,
     lo, hi = min(valores), max(valores)
     passo = next(p for p in (50, 100, 200, 250, 500, 1000) if (hi - lo) / p <= 8)
     lo, hi = (lo // passo) * passo, -(-hi // passo) * passo
-    esq, dir_, topo, base = 46, 128, 10, altura - 24
+    rotulos = [f"{r} {int(v)}" for k, r, _ in REFERENCIAS if (v := referencias.get(k)) is not None]
+    # margem direita do tamanho do maior rótulo de cota (DejaVu 9,5: ~5,8 unidades por caractere)
+    esq, dir_, topo, base = 42, max((round(len(t) * 5.8) + 10 for t in rotulos), default=12), 10, altura - 24
     x = lambda dia: esq + dia * (largura - esq - dir_) / 364  # noqa: E731
     y = lambda v: base - (v - lo) * (base - topo) / ((hi - lo) or 1)  # noqa: E731
     g = [f"<svg class='graf' xmlns='http://www.w3.org/2000/svg' viewBox='0 0 {largura} {altura}' "
-         f"width='100%' role='img' aria-label='Nível diário em {hoje.year} comparado aos anos anteriores'>"]
+         f"width='{largura}' height='{altura}' role='img' aria-label='Nível diário em {hoje.year} comparado aos anos anteriores'>"]
     v = lo
     while v <= hi:  # grade e eixo Y recessivos
         g.append(f"<line x1='{esq}' x2='{largura - dir_}' y1='{y(v):.1f}' y2='{y(v):.1f}' stroke='#e6e9e7'/>"
@@ -153,7 +155,7 @@ def svg(serie: dict[date, Decimal], hoje: date, referencias: dict | None = None,
     return "".join(g) + "<div class='leg'>" + "".join(legenda) + "</div>"
 
 
-CSS = (".graf{display:block;margin:6px 0 2px}"
+CSS = (".graf{display:block;margin:6px 0 2px;width:100%;height:auto}"
        ".leg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:10.5px;color:#33413a;margin:2px 0 4px}"
        ".leg span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}.leg i{display:inline-block;width:18px}"
        ".leg i.fx{height:9px;border-radius:2px}.leg i.tr{border-top:2px dashed;height:0}"
