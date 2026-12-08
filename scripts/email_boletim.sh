@@ -17,8 +17,8 @@ if versao_ok nivon-email-conta && versao_ok nivon-email-senha; then
 else
   echo
   echo ">>> Vão aparecer DUAS perguntas:"
-  echo ">>>   1) Valor de NIVON_EMAIL_CONTA  -> digite o seu Gmail (ex.: nome@gmail.com) e Enter"
-  echo ">>>   2) Valor de NIVON_EMAIL_SENHA  -> digite a senha de app de 16 letras e Enter (não aparece na tela)"
+  echo ">>>   1) Seu Gmail -> só a parte ANTES de @gmail.com (sem o @) e Enter"
+  echo ">>>   2) Valor de NIVON_EMAIL_SENHA -> a senha de app de 16 letras e Enter (não aparece; depois mostra quantos caracteres recebeu)"
   echo ">>> Não aperte Enter vazio: Enter vazio deixa sem cadastrar."
   echo
   bash scripts/preparar_segredos_coletor.sh --so NIVON_EMAIL_CONTA NIVON_EMAIL_SENHA

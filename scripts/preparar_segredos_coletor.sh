@@ -30,8 +30,17 @@ for nome in "${SEGREDOS[@]+"${SEGREDOS[@]}"}" "$@"; do
   while read -r -s -t 0.3 _sobra </dev/tty 2>/dev/null; do :; done
   valor=""
   for tentativa in 1 2 3; do
-    read -r -s -p "Valor de $nome${SO:+ (obrigatório)}${SO:- (Enter vazio = manter atual)}: " valor </dev/tty; echo
-    valor="$(printf '%s' "$valor" | tr -d '\r')"
+    if [[ "$nome" == NIVON_EMAIL_CONTA ]]; then
+      # Não é segredo: aparece na tela. No celular o @ atrapalha; basta o nome antes de @gmail.com.
+      read -r -p "Seu Gmail, só a parte antes de @gmail.com: " valor </dev/tty
+      valor="$(printf '%s' "$valor" | tr -d '\r ')"
+      [[ -n "$valor" && "$valor" != *@* ]] && valor="$valor@gmail.com"
+      [[ -n "$valor" ]] && echo "  Gmail: $valor"
+    else
+      read -r -s -p "Valor de $nome${SO:+ (obrigatório)}${SO:- (Enter vazio = manter atual)}: " valor </dev/tty; echo
+      valor="$(printf '%s' "$valor" | tr -d '\r')"
+      [[ -n "$valor" ]] && echo "  recebido (${#valor} caracteres, não exibido)"
+    fi
     if [[ "$nome" == NIVON_EMAIL_CONTA && -n "$valor" && ! "$valor" =~ ^[A-Za-z0-9._%+-]+@(gmail|googlemail)\.com$ ]]; then
       echo "  Isso não parece um Gmail (nome@gmail.com). Tente de novo."; valor=""; continue
     fi
