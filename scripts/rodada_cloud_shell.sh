@@ -127,9 +127,14 @@ else
   if [[ -n "$v" && "$v" < "2007-03" ]]; then echo "ABIOVE já tem histórico desde $v"
   else H abiove 2007-01-01 "$(date +%F)" || FALHARAM+=("abiove (histórico)"); fi
   # Navios atracados (IMF PortWatch, AIS) desde 2019: Itacoatiara e demais portos sem line-up público.
-  w="$(primeiro_mes IMF_PORTWATCH_PORTOS_DIARIO)"
-  if [[ -n "$w" && "$w" < "2019-02" ]]; then echo "PortWatch já tem histórico desde $w"
-  else H portwatch 2019-01-01 "$(date -d '46 days ago' +%F)" || FALHARAM+=("portwatch (histórico)"); fi
+  # Completo = 6 portos x dias desde 2019 (tolerância de 2%); carga parcial repete (MERGE, sem duplicar).
+  w="$(bq query -q --nouse_legacy_sql --format=csv "SELECT COUNT(*) FROM \`$T\` WHERE data_referencia >= '2019-01-01' AND dataset_id = 'IMF_PORTWATCH_PORTOS_DIARIO' AND JSON_VALUE(campos,'$.serie') = 'portwatch.escalas_granel'" | tail -n 1 | tr -d '\r')"
+  esperado=$(( 6 * ( ($(date -d '46 days ago' +%s) - $(date -d 2019-01-01 +%s)) / 86400 ) * 98 / 100 ))
+  if (( ${w:-0} >= esperado )); then echo "PortWatch já tem histórico completo ($w dias-porto)"
+  else
+    echo "PortWatch: $w de ~$esperado dias-porto; carregando o que falta"
+    H portwatch 2019-01-01 "$(date -d '46 days ago' +%F)" || FALHARAM+=("portwatch (histórico)")
+  fi
 fi
 
 etapa "6/7 Relatórios (todos os módulos, HTML + PDF)"
