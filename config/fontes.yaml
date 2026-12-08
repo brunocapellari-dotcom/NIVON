@@ -546,7 +546,8 @@
           "rotulo": "Navios na fila (não atracados), por porto/fluxo/produto",
           "entidades": [
             "paranagua|",
-            "santos|"
+            "santos|",
+            "sao_francisco_do_sul|"
           ]
         },
         "tonelagem": {
@@ -554,7 +555,8 @@
           "rotulo": "Toneladas previstas na fila, por porto/fluxo/produto",
           "entidades": [
             "paranagua|",
-            "santos|"
+            "santos|",
+            "sao_francisco_do_sul|"
           ]
         },
         "espera_media": {
@@ -562,7 +564,8 @@
           "rotulo": "Espera média desde a chegada, por porto/fluxo/produto",
           "entidades": [
             "paranagua|",
-            "santos|"
+            "santos|",
+            "sao_francisco_do_sul|"
           ]
         },
         "consulta_disponivel": {
@@ -1105,6 +1108,28 @@
         }
       },
       "nota": "07/12/2026, decisão do Bruno: ABIOVE autorizou o uso dos dados e a leitura automática do painel. Leitura pela consulta pública do Power BI ('Publicar na Web'), como antt_mdfe. Anos fechados = medida ajustada (100% da indústria, ESTIMADO); ano corrente = reportado pelas associadas (cobertura parcial, INFORMADO). Nunca somar as duas medidas. Só Brasil (sem UF)."
+    },
+    "portwatch": {
+      "nome": "IMF PortWatch — navios atracados por porto (AIS, diário)",
+      "direito_uso": "aberto_oficial",
+      "situacao": "ativa",
+      "coletor": [
+        "portwatch"
+      ],
+      "intervalo_h": 24,
+      "backfill_desde": "2019-01-01",
+      "segredos": [],
+      "series": {
+        "escalas_granel": {
+          "unidade": "navios",
+          "rotulo": "Navios graneleiros que atracaram no dia (Itacoatiara, Santarém, Vila do Conde, Itaqui, Tubarão, São Francisco do Sul), estimado por AIS"
+        },
+        "exportacao_granel_t": {
+          "unidade": "t",
+          "rotulo": "Exportação estimada de granel sólido no dia, por porto (AIS; indicativa)"
+        }
+      },
+      "nota": "08/12/2026: terminais privados sem line-up público (Itacoatiara/Hermasa, Tubarão/Vale). PortWatch (FMI/Oxford, API ArcGIS aberta, citar a fonte) mede o realizado com ~10 dias de defasagem, não o line-up. Cobertura AIS parcial no Amazonas (Itacoatiara 2025: 3,9 Mt contra ~6 Mt no Comex). Granel em Itaqui, Tubarão e Vila do Conde inclui minério/bauxita. Tudo ESTIMADO."
     }
   },
   "boletim": {
@@ -1208,8 +1233,16 @@
         "itens": [
           "portos.navios",
           "portos.tonelagem",
-          "portos.espera_media"
-        ]
+          "portos.espera_media",
+          "portos.consulta_disponivel",
+          "portos_agencia.navios",
+          "portos_agencia.tonelagem",
+          "portos_agencia.espera_media",
+          "anec.embarque_semanal",
+          "portwatch.escalas_granel",
+          "portwatch.exportacao_granel_t"
+        ],
+        "historico_dias": 40
       },
       "exportacao": {
         "dias": [

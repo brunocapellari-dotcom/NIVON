@@ -70,7 +70,7 @@ gcloud logging read 'resource.type="cloud_run_job" AND resource.labels.job_name=
 etapa "4/7 Coleta das fontes novas"
 # Uma fonte com erro não para as outras; a rodada termina com a lista das que falharam.
 FALHARAM=()
-for f in porto_paranagua conab_dados conab_logistico porto_santos anp_biocombustiveis ibge_sidra abiove secex; do
+for f in porto_paranagua conab_dados conab_logistico porto_santos anp_biocombustiveis ibge_sidra abiove secex portwatch; do
   H "$f" || FALHARAM+=("$f")
 done
 
@@ -109,6 +109,10 @@ else
   v="$(primeiro_mes ABIOVE_BALANCO_MENSAL_COMPLEXO_SOJA)"
   if [[ -n "$v" && "$v" < "2007-03" ]]; then echo "ABIOVE já tem histórico desde $v"
   else H abiove 2007-01-01 "$(date +%F)" || FALHARAM+=("abiove (histórico)"); fi
+  # Navios atracados (IMF PortWatch, AIS) desde 2019: Itacoatiara e demais portos sem line-up público.
+  w="$(primeiro_mes IMF_PORTWATCH_PORTOS_DIARIO)"
+  if [[ -n "$w" && "$w" < "2019-02" ]]; then echo "PortWatch já tem histórico desde $w"
+  else H portwatch 2019-01-01 "$(date -d '46 days ago' +%F)" || FALHARAM+=("portwatch (histórico)"); fi
 fi
 
 etapa "6/7 Relatórios (todos os módulos, HTML + PDF)"

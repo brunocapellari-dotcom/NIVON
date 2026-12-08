@@ -53,6 +53,7 @@ ADAPTADORES = {
     "anp_biocombustiveis": "nivon.fontes.anp_biocombustiveis",
     "ibge_sidra": "nivon.fontes.ibge_sidra",
     "abiove": "nivon.fontes.abiove",
+    "portwatch": "nivon.fontes.portwatch",
 }
 
 

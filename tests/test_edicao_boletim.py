@@ -322,7 +322,7 @@ class Tabelas(unittest.TestCase):
             obs += [o("portos.navios", self.D, n, ent, navios_chegados=cheg), o("portos.tonelagem", self.D, t, ent),
                     o("portos.espera_media", self.D, esp, ent, navios_chegados=cheg)]
         html = self.montar(obs, "portos")
-        self.assertNotIn("itaqui", html.lower())  # recorte: só Paranaguá e Santos
+        self.assertNotIn("999", html)  # recorte do line-up: Itaqui (consulta suspensa) fica fora da tabela
         # tabela única da planilha: Porto | Tipo | Produto | QTD. Navios | Tons previstas | Espera média
         self.assertIn("<td>Porto</td><td>Tipo</td><td>Produto</td><td class='v'>QTD. Navios</td>"
                       "<td class='v'>Tons previstas</td><td class='v'>Espera média (dias)</td>", html)
@@ -335,6 +335,26 @@ class Tabelas(unittest.TestCase):
                       "<td class='v'>20,0</td></tr>", html)
         ordem = [html.index(x) for x in ("<b>Paranaguá</b>", "<b>Santos</b>", "<b>Total</b>")]
         self.assertEqual(ordem, sorted(ordem))
+
+    def test_portos_restantes_e_sem_line_up_publico(self):
+        obs = [o("portos.navios", self.D, 3, "sao_francisco_do_sul|exportacao|soja"),
+               o("portos.tonelagem", self.D, 180000, "sao_francisco_do_sul|exportacao|soja"),
+               o("portos_agencia.navios", self.D, 4, "santarem|exportacao|milho"),
+               o("portos_agencia.tonelagem", self.D, 240000, "santarem|exportacao|milho"),
+               o("anec.embarque_semanal", date(2026, 11, 30), 310000, "soja|itacoatiara"),
+               o("anec.embarque_semanal", date(2026, 11, 30), 55000, "milho|itacoatiara")]
+        for k in range(12):  # PortWatch: 1 graneleiro por dia em Itacoatiara até 27/11
+            obs.append(o("portwatch.escalas_granel", date(2026, 11, 27) - timedelta(days=k), 1, "itacoatiara"))
+        html = self.montar(obs, "portos")
+        # SFS (oficial) e Santarém (agência, identificada) só com as linhas que têm navio
+        self.assertIn("<tr><td rowspan='1'><b>São Francisco do Sul</b></td><td rowspan='1'>Exportação</td>"
+                      "<td>Soja</td><td class='v'>3</td><td class='v'>180.000</td>", html)
+        self.assertIn("<b>Santarém (agência)</b>", html)
+        sem = html[html.index("Portos sem line-up público"):]
+        # Itacoatiara: ANEC 310 mil t de soja e 55 de milho; 7 navios em 7 dias, 12 em 30
+        self.assertIn("terminal privado (Hermasa/Amaggi)</small></td><td class='v'>310</td>"
+                      "<td class='v'>55</td><td class='v'>—</td><td class='v'>7</td><td class='v'>12</td>", sem)
+        self.assertIn("PortWatch até 27/11", sem)
 
     def test_conab_so_soja_milho_algodao_e_grupo_incompleto_omitido(self):
         ref = date(2026, 11, 27)

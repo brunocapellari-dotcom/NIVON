@@ -465,60 +465,122 @@ def _tabela_clima(lista: list[dict], e) -> str:
 
 
 _PORTOS = (("paranagua", "Paranaguá"), ("santos", "Santos"))
+# Demais line-ups publicados, fora do Total (Paranaguá + Santos, como a planilha do Bruno).
+# Agência marítima = terceiro (portos_agencia.*): identificado no nome, nunca somado ao oficial.
+_PORTOS_OUTROS = (("sao_francisco_do_sul", "São Francisco do Sul"), ("vila_do_conde", "Vila do Conde (agência)"),
+                  ("santarem", "Santarém (agência)"))
 _PORTOS_LINHAS = (("exportacao", "acucar", "Açúcar"), ("exportacao", "soja", "Soja"), ("exportacao", "milho", "Milho"),
                   ("exportacao", "farelo_soja", "Farelo de soja"), ("exportacao", "ddgs", "DDG"),
                   ("importacao", "fertilizantes", "Fertilizante"), ("importacao", "diesel", "Diesel"))
+_LINEUP = ("portos.navios", "portos.tonelagem", "portos.espera_media",
+           "portos_agencia.navios", "portos_agencia.tonelagem", "portos_agencia.espera_media")
+# Portos sem line-up público: (nome, porto ANEC, porto PortWatch, observação)
+_SEM_LINEUP = (("Itacoatiara (AM)", "itacoatiara", "itacoatiara", "terminal privado (Hermasa/Amaggi)"),
+               ("Santarém (PA)", "santarem", "santarem", "line-up só por agência"),
+               ("Itaqui (MA)", "sao_luis_itaqui", "itaqui_sao_luis", "consulta da EMAP suspensa"),
+               ("Barcarena / Vila do Conde (PA)", "barcarena", "vila_do_conde_belem", "line-up só por agência"),
+               ("Vitória / Tubarão (ES)", "vitoria", "tubarao_vitoria", "terminal privado (Vale)"))
 
 
 def _tabela_portos(lista: list[dict], e) -> str:
-    """Tabela única como a planilha do Bruno: Porto | Tipo | Produto | Navios | Tons previstas | Espera média,
-    Paranaguá, Santos e Total (Paranaguá + Santos), cada um com Exportação e Importação."""
-    por = {(i["item"].split(".")[-1], i["entidade"]): i for i in lista}
+    """Line-up: tabela como a planilha do Bruno (Paranaguá, Santos e Total), depois os demais line-ups
+    publicados (São Francisco do Sul; Vila do Conde e Santarém por agência) e, por fim, os portos sem
+    line-up público com o que existe no lugar: programação da ANEC e navios atracados (PortWatch)."""
+    fila = [i for i in lista if i["item"] in _LINEUP]
+    por = {(i["item"].split(".")[-1], i["entidade"]): i for i in fila}
 
     def val(campo, porto, fluxo, prod):
         i = por.get((campo, f"{porto}|{fluxo}|{prod}")) or {}
         return i.get("valor"), i
 
-    grupos = []  # (nome do porto, [(fluxo, rótulo, navios, toneladas, espera)])
-    totais: dict[tuple, list] = {}
-    for porto, nome in _PORTOS:
-        tem = any(str(k[1]).startswith(porto + "|") for k in por)
-        linhas = []
+    def linhas_do(porto):
+        if not any(str(k[1]).startswith(porto + "|") for k in por):
+            return None
+        out = []
         for fluxo, prod, rot in _PORTOS_LINHAS:
             n, _ = val("navios", porto, fluxo, prod)
             t, _ = val("tonelagem", porto, fluxo, prod)
             esp, ie = val("espera_media", porto, fluxo, prod)
             pesos = (ie.get("detalhe") or {}).get("navios_chegados") or n
+            out.append((fluxo, rot, n, t, esp, pesos))
+        return out
+
+    grupos = [(nome, linhas_do(porto)) for porto, nome in _PORTOS]
+    totais: dict[tuple, list] = {}
+    for _, linhas in grupos:
+        for fluxo, rot, n, t, esp, pesos in linhas or []:
             totais.setdefault((fluxo, rot), []).append((n, t, esp, pesos))
-            linhas.append((fluxo, rot, n, t, esp))
-        grupos.append((nome, linhas if tem else None))
-    linhas = []
+    tot = []
     for (fluxo, rot), vals in totais.items():
         ns = [Decimal(n) for n, *_ in vals if n is not None]
         ts = [Decimal(t) for _, t, *_ in vals if t is not None]
         ps = [(Decimal(esp), Decimal(p)) for _, _, esp, p in vals if esp is not None and p]
-        linhas.append((fluxo, rot, sum(ns) if ns else None, sum(ts) if ts else None,
-                       (sum(a * b for a, b in ps) / sum(b for _, b in ps)) if ps else None))
-    grupos.append(("Total", linhas))
+        tot.append((fluxo, rot, sum(ns) if ns else None, sum(ts) if ts else None,
+                    (sum(a * b for a, b in ps) / sum(b for _, b in ps)) if ps else None, None))
+    grupos.append(("Total", tot))
+    outros = {nome for _, nome in _PORTOS_OUTROS}
+    grupos += [(nome, linhas_do(porto)) for porto, nome in _PORTOS_OUTROS]
     corpo = []
     for nome, linhas in grupos:
         cls = " class='tot'" if nome == "Total" else ""
-        if linhas is None:
-            corpo.append(f"<tr><td>{e(nome)}</td><td colspan='5'>sem dado (line-up não coletado)</td></tr>")
+        if not linhas:
+            corpo.append(f"<tr><td><b>{e(nome)}</b></td><td colspan='5'>sem line-up nesta coleta</td></tr>")
             continue
-        for k, (fluxo, rot, n, t, esp) in enumerate(linhas):
+        if nome in outros:  # demais portos: só as linhas com navio na fila (tabela enxuta)
+            linhas = [x for x in linhas if x[2]] or linhas[:1]
+        for k, (fluxo, rot, n, t, esp, _) in enumerate(linhas):
             cel_porto = f"<td rowspan='{len(linhas)}'><b>{e(nome)}</b></td>" if k == 0 else ""
             mesmo = [x for x in linhas if x[0] == fluxo]
             cel_tipo = (f"<td rowspan='{len(mesmo)}'>{'Exportação' if fluxo == 'exportacao' else 'Importação'}</td>"
                         if k == 0 or linhas[k - 1][0] != fluxo else "")
             corpo.append(f"<tr{cls}>{cel_porto}{cel_tipo}<td>{rot}</td><td class='v'>{_cel(n)}</td>"
                          f"<td class='v'>{_cel(t)}</td><td class='v'>{_cel(esp, 1)}</td></tr>")
-    ref = max((i["data_referencia"] for i in lista if i["data_referencia"]), default=None)
+    ref = max((i["data_referencia"] for i in fila if i["data_referencia"]), default=None)
     quando = f" — {ref:%d/%m}" if ref else ""
-    return _secao(f"Line-up Paranaguá e Santos{quando}", "⚓",
-                  ["Porto", "Tipo", "Produto", "QTD. Navios", "Tons previstas", "Espera média (dias)"], corpo,
-                  "Fila de navios não atracados no line-up oficial de cada porto. Espera média = dias desde a "
-                  "chegada; no Total, média ponderada pelos navios já chegados.", texto=3)
+    return (_secao(f"Line-up dos portos{quando}", "⚓",
+                   ["Porto", "Tipo", "Produto", "QTD. Navios", "Tons previstas", "Espera média (dias)"], corpo,
+                   "Fila de navios não atracados no line-up publicado de cada porto. Total = Paranaguá + Santos; "
+                   "espera média do Total ponderada pelos navios já chegados. Vila do Conde e Santarém vêm do "
+                   "site de uma agência marítima (terceiro), fora do Total.", texto=3)
+            + _sem_lineup(lista, e))
+
+
+def _sem_lineup(lista: list[dict], e) -> str:
+    """Portos sem line-up público: programação semanal da ANEC (semana corrente = navios programados)
+    e navios graneleiros que de fato atracaram (IMF PortWatch, AIS, ~10 dias de atraso)."""
+    anec = [i for i in lista if i["item"] == "anec.embarque_semanal" and i["valor"] is not None]
+    pw = {i["entidade"]: i for i in lista if i["item"] == "portwatch.escalas_granel"}
+    if not anec and not pw:
+        return ""
+    ref_anec = max((i["data_referencia"] for i in anec), default=None)
+    prog = {}
+    for i in anec:
+        prod, porto = (str(i["entidade"]).split("|", 1) + [""])[:2]
+        if i["data_referencia"] == ref_anec and prod in ("soja", "milho", "farelo_soja"):
+            prog.setdefault(porto, {})[prod] = _d(i["valor"])
+    ref_pw = max((h[0][0] for i in pw.values() if (h := i.get("historico"))), default=None)
+
+    def navios(porto, dias):
+        h = (pw.get(porto) or {}).get("historico") or []
+        vs = [v for dia, v in h if v is not None and (ref_pw - dia).days < dias]
+        return sum(vs) if vs else None
+
+    corpo = []
+    for nome, p_anec, p_pw, obs_ in _SEM_LINEUP:
+        g = prog.get(p_anec, {})
+        cels = [g.get("soja"), g.get("milho"), g.get("farelo_soja")]
+        corpo.append(f"<tr><td><b>{e(nome)}</b><br><small>{e(obs_)}</small></td>" + "".join(
+            f"<td class='v'>{_cel(v / 1000 if v is not None else None, 0)}</td>" for v in cels)
+            + f"<td class='v'>{_cel(navios(p_pw, 7) if ref_pw else None)}</td>"
+            f"<td class='v'>{_cel(navios(p_pw, 30) if ref_pw else None)}</td></tr>")
+    sem = f"ANEC semana de {ref_anec:%d/%m}" if ref_anec else "ANEC sem publicação recente"
+    atr = f"PortWatch até {ref_pw:%d/%m}" if ref_pw else "PortWatch sem dado"
+    return _secao("Portos sem line-up público", "🛳️",
+                  ["Porto", "Soja (mil t)", "Milho (mil t)", "Farelo (mil t)", "Navios 7 dias", "Navios 30 dias"],
+                  corpo,
+                  f"Toneladas: programação de embarque da semana ({sem}; semana corrente = navios programados, "
+                  f"projetado). Navios: graneleiros que atracaram ({atr}; estimado por AIS, cobertura parcial no "
+                  "rio Amazonas; em Itaqui, Vila do Conde e Tubarão inclui navios de minério/bauxita).", texto=1)
 
 
 _CULTURAS = {"soja": "Soja", "milho_1a": "Milho 1ª safra", "milho_2a": "Milho 2ª safra", "milho": "Milho",

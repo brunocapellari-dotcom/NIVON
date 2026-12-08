@@ -118,6 +118,8 @@ _FONTES_BOLETIM = {
     "ibge_sidra": (("IBGE SIDRA: LSPA mensal (6588), estoques (255) e capacidade de armazenagem (259) "
                     "de MT e municípios"), 24),
     "abiove": ("ABIOVE painel mensal: esmagamento e balanço de grão, farelo e óleo de soja (Brasil)", 24),
+    "portwatch": (("IMF PortWatch: navios graneleiros atracados por dia (AIS) em Itacoatiara, Santarém, "
+                   "Vila do Conde, Itaqui, Tubarão e São Francisco do Sul"), 24),
 }
 
 
