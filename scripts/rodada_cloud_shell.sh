@@ -53,10 +53,27 @@ git rev-parse --short=12 HEAD
 versao_ok() { [[ "$(gcloud secrets versions describe latest --secret="$1" --project="$P" --format='value(state)' 2>/dev/null)" == ENABLED ]]; }
 if versao_ok nivon-email-conta && versao_ok nivon-email-senha; then
   echo "E-mail do boletim: segredos presentes"
+elif [[ -n "${NIVON_RODADA_FUNDO:-}" ]]; then
+  echo "E-mail do boletim não cadastrado (segundo plano não pergunta): a rodada segue sem e-mail"
 else
   echo "E-mail do boletim ainda não cadastrado. Digite o seu Gmail e depois a senha de app (16 letras; não aparece na tela)."
   bash scripts/preparar_segredos_coletor.sh --so NIVON_EMAIL_CONTA NIVON_EMAIL_SENHA
   versao_ok nivon-email-conta && versao_ok nivon-email-senha || { echo "E-mail NÃO cadastrado: a rodada segue sem e-mail"; }
+fi
+
+# Daqui em diante roda em segundo plano: celular com a tela apagada ou conexão do Cloud Shell caindo
+# não interrompem mais a rodada. A tela só acompanha o log; o status fica em scripts/status_rodada.sh.
+if [[ -z "${NIVON_RODADA_FUNDO:-}" ]]; then
+  LOG="$HOME/NIVON_relatorios/rodada_$(TZ=America/Sao_Paulo date +%F_%H%M).log"
+  mkdir -p "$(dirname "$LOG")"
+  ln -sfn "$LOG" "$HOME/NIVON_relatorios/rodada_ultima.log"
+  NIVON_RODADA_FUNDO=1 setsid nohup bash "$0" "$@" >"$LOG" 2>&1 </dev/null &
+  echo "Rodada continua em segundo plano (pode fechar o Cloud Shell ou apagar a tela)."
+  echo "Log: $LOG"
+  echo "Para ver depois: cd ~/NIVON && bash scripts/status_rodada.sh"
+  echo "Acompanhando ao vivo (Ctrl+C só para de mostrar, a rodada continua):"
+  sleep 2
+  exec tail -n +1 -f "$LOG"
 fi
 
 etapa "2/7 Implantação (coletor e boletim, uns 8 minutos)"
@@ -75,7 +92,7 @@ for f in porto_paranagua conab_dados conab_logistico porto_santos anp_biocombust
 done
 
 etapa "5/7 Histórico dos portos (só o que ainda falta)"
-if [[ "${1:-}" == "--sem-historico" ]]; then
+if [[ " $* " == *" --sem-historico "* ]]; then
   echo "pulado (--sem-historico)"
 else
   s="$(primeiro_mes PORTO_SANTOS_MENSARIO)"

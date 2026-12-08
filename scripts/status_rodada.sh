@@ -12,6 +12,16 @@ etapa() { printf '\n=== %s ===\n' "$*"; }
 etapa "Versão do clone"
 git log --oneline -1
 
+etapa "Rodada em segundo plano"
+if pgrep -f "rodada_cloud_shell.sh" >/dev/null; then echo "AINDA RODANDO"; else echo "não está rodando agora"; fi
+L="$HOME/NIVON_relatorios/rodada_ultima.log"
+if [[ -e "$L" ]]; then
+  echo "Log: $(readlink -f "$L")"
+  grep -E "^=== |^-> |TERMINOU COM FALHA|^PRONTO|^E-mail:" "$L" | tail -n 25
+else
+  echo "sem log de rodada em segundo plano (rodadas antigas só mostravam na tela)"
+fi
+
 etapa "Segredos do e-mail (só o estado, nunca o valor)"
 for s in nivon-email-conta nivon-email-senha; do
   printf '%s: %s\n' "$s" "$(gcloud secrets versions describe latest --secret="$s" --project="$P" --format='value(state)' 2>/dev/null || echo AUSENTE)"
@@ -45,7 +55,8 @@ gcloud logging read 'resource.type="cloud_run_job" AND resource.labels.job_name=
   --project="$P" --limit=20 --freshness=24h --format='value(timestamp.date("%d/%m %H:%M"),jsonPayload.fonte,jsonPayload.status,jsonPayload.motivo)' | sort -u
 
 etapa "BigQuery: portos e PortWatch"
-bq query -q --nouse_legacy_sql --format=pretty \
-  "SELECT dataset_id, JSON_VALUE(campos,'$.serie') AS serie, COUNT(*) AS linhas, MIN(data_referencia) AS de, MAX(data_referencia) AS ate FROM \`$T\` WHERE data_referencia >= '2010-01-01' AND (dataset_id = 'IMF_PORTWATCH_PORTOS_DIARIO' OR JSON_VALUE(campos,'$.serie') = 'secex.exportacao_porto_t') GROUP BY 1,2 ORDER BY 1,2"
+Q=$(bq query -q --nouse_legacy_sql --format=pretty \
+  "SELECT dataset_id, JSON_VALUE(campos,'$.serie') AS serie, COUNT(*) AS linhas, MIN(data_referencia) AS de, MAX(data_referencia) AS ate FROM \`$T\` WHERE data_referencia >= '2010-01-01' AND (dataset_id = 'IMF_PORTWATCH_PORTOS_DIARIO' OR JSON_VALUE(campos,'$.serie') = 'secex.exportacao_porto_t') GROUP BY 1,2 ORDER BY 1,2" 2>/dev/null)
+if [[ -n "$Q" ]]; then echo "$Q"; else echo "ainda nada carregado (PortWatch e exportação por porto entram nas etapas 4 e 5)"; fi
 echo
 echo "FIM DO STATUS (nada foi alterado)"
