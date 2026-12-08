@@ -116,9 +116,9 @@ class Gerar(unittest.TestCase):
         self.assertNotIn("Sinop", html)  # clima fica no relatório próprio
         self.assertIn("Todos os relatórios do dia", html)
         self.assertIn("Soja jan/27<", html)  # contrato pelo vencimento; entidade única não polui o rótulo
-        self.assertIn("R$ 5,6782", html)
+        self.assertIn("5,6782</span><span class='un'>R$ por US$", html)
         self.assertIn("Cotações — fechamento 07/12", html)
-        self.assertIn("1.060,75 ¢/bu", html)
+        self.assertIn("<span class='num'>1.060,75</span><span class='un'>¢/bu</span>", html)
         self.assertIn("+1,00%", html)
         self.assertIn("Sorriso", clima)
         self.assertIn("Sinop", clima)
@@ -159,9 +159,22 @@ class Safra(unittest.TestCase):
         self.assertIn("Estados Unidos: vendas líquidas de exportação — semana até 26/11", html)
         self.assertIn("🇦🇷 Argentina: avanço de plantio e colheita", html)
         self.assertIn("entressafra", html)        # Crop Progress em dezembro
-        self.assertIn("1,43 mi t", html)
+        self.assertIn("1,43</span><span class='un'>milhões de t", html)
         self.assertIn("+9 p.p.", html)            # 48% contra 39%: pontos, não %
         self.assertIn("Algodão · Plantio", html)
+        self.assertNotIn("cartao vazio'><h3>🇺🇸 Estados Unidos (USDA)", html)  # entressafra é informação
+
+    def test_pdf_esconde_linha_e_cartao_sem_dado(self):
+        seg = date(2026, 12, 7)
+        obs = [o("dolar_fechamento.usd_brl_17h", seg, "5.6782", "BRL=X")]
+        from nivon.terminal import boletim
+        itens = boletim.montar(seg, obs, fontes_ok_hoje={"dolar_fechamento"}, modo="interno",
+                               modulos=["resumo_mercado"])
+        h = e.render_html(itens, seg, repeticao=False, gerado_em=AGORA, relatorio="Mercado", distribuicao=True)
+        self.assertIn("<section class='cartao vazio'><h3> Chicago — CBOT", h)  # emoji sai no PDF
+        self.assertIn("<section class='cartao ouro'><h3>", h)  # energia tem o dólar
+        self.assertIn("<tr class='sd'>", h)
+        self.assertIn("tr.sd,.cartao.vazio{display:none}", h)
 
 
 class Distribuicao(unittest.TestCase):

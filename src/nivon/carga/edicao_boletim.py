@@ -159,12 +159,12 @@ _PDF_CSS = """
   font-size:7.5pt;color:#7b867d}}
 body{background:#fff;font-family:'DejaVu Sans',sans-serif;font-size:9.5pt}
 .pg{max-width:none;padding:0}
-header{border-radius:8px;padding:14px 16px 10px}
-header .marca{font-weight:900;letter-spacing:2px;color:#a8801a;font-size:10pt}
+header{border-radius:8px;padding:14px 16px 12px}
 h1{font-size:20pt}
 .grade{grid-template-columns:1fr 1fr}
 .cartao,tr,.nt-lista li{break-inside:avoid}.faixa{break-after:avoid;font-size:11pt}
 .cartao{box-shadow:none;border:1px solid #e3e6dd}.rol{overflow:visible}
+tr.sd,.cartao.vazio{display:none}
 """
 # emoji/pictogramas: a fonte do PDF não os tem (sairiam como quadrados)
 _RX_EMOJI = re.compile("[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF\uFE0F\u200D]")
@@ -235,6 +235,26 @@ def _valor(v: Decimal | None, unidade: str | None) -> str:
     return f"{_fmt(v)} {u}".strip()
 
 
+def _partes(v: Decimal | None, unidade: str | None) -> tuple[str, str]:
+    """(número, unidade) para o cartão: o número em destaque e a unidade embaixo, menor."""
+    if v is None:
+        return "sem dado", ""
+    u = unidade or ""
+    if u == "BRL/USD":
+        return _num_br(v, 4), "R$ por US$"
+    if u.startswith("R$/") or u.startswith("US$/"):
+        return _fmt(v), "US$/barril" if u == "US$/bbl" else u
+    if u.startswith("US¢/"):
+        return _fmt(v), f"¢/{u[4:]}"
+    if u.startswith("%"):
+        return _num_br(v, 0 if v == v.to_integral_value() else 1), u
+    if u == "t" and abs(v) >= 1_000_000:
+        return _num_br(v / 1_000_000, 2), "milhões de t"
+    if u == "t" and abs(v) >= 1_000:
+        return _num_br(v / 1_000, 1), "mil t"
+    return _fmt(v), u
+
+
 def _rotulo(i: dict) -> str:
     venc = (i.get("detalhe") or {}).get("vencimento")
     if venc and len(venc) == 7 and i["item"].endswith(("_c1", "_c2")):
@@ -251,12 +271,16 @@ def _link_seguro(url) -> str | None:
 _CSS = """
 *{box-sizing:border-box}body{margin:0;background:#f6f3e8;color:#1d2a1f;font-family:'Segoe UI',system-ui,sans-serif}
 .pg{max-width:900px;margin:0 auto;padding:16px}
-header{background:linear-gradient(120deg,#fffdf5 55%,#e9dfb8);border-bottom:3px solid #b8901f;padding:18px 16px 12px;border-radius:12px}
-h1{margin:0;font-size:clamp(1.5rem,5vw,2.3rem);line-height:1.05;font-weight:900;color:#17402a;letter-spacing:-.5px}
-h1 span{color:#a8801a;display:block}
+header{background:linear-gradient(120deg,#0f2e1d,#1f5132 62%,#2f6b3d);border-bottom:5px solid #c9a227;
+ padding:18px 18px 14px;border-radius:12px;color:#fff}
+header .marca{font-weight:900;letter-spacing:3px;color:#e5c158;font-size:.8rem}
+h1{margin:0;font-size:clamp(1.5rem,5vw,2.3rem);line-height:1.05;font-weight:900;color:#fff;letter-spacing:-.5px}
+h1 span{color:#e5c158;display:block}
 .sub{margin-top:8px;color:#17402a;font-size:.95rem}.sub b{font-weight:600}
+header .sub{color:#dfe9da}header .sub b{color:#fff}.data b{color:#10301f !important}
+.data{display:inline-block;background:#c9a227;color:#10301f !important;font-weight:800;border-radius:6px;padding:3px 10px}
 .faixa{background:linear-gradient(90deg,#17402a,#2f6b3d);color:#fff;font-weight:800;text-transform:uppercase;
- letter-spacing:.3px;padding:10px 14px;border-radius:10px;margin:20px 0 10px;font-size:1.15rem}
+ letter-spacing:.4px;padding:9px 14px;border-radius:8px;margin:22px 0 10px;font-size:1.05rem;border-left:7px solid #c9a227}
 .grade{display:grid;grid-template-columns:1fr;gap:10px}
 @media(min-width:640px){.grade{grid-template-columns:1fr 1fr}}
 .cartao{background:#fff;border-radius:10px;box-shadow:0 1px 3px rgba(0,0,0,.12);overflow:hidden}
@@ -267,6 +291,14 @@ table{width:100%;border-collapse:collapse;font-size:.93rem}
 td{padding:6px 10px;border-bottom:1px solid #eef0ea;vertical-align:middle}
 td.v{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 td.p{text-align:right;white-space:nowrap;width:1%;font-weight:600}
+td.nm{width:46%}.rot{display:block;font-weight:600;color:#1d2a1f;line-height:1.2}
+tr.c2 td.nm .rot{font-weight:400;color:#5b6b5e}
+.num{display:block;font-size:1.12em;font-weight:800;color:#17402a;line-height:1.15}
+.un{display:block;font-size:.68rem;color:#7b867d;font-weight:400}
+tr.c2 .num{font-size:.95em;font-weight:600;color:#5b6b5e}
+.sd .num{font-size:.8rem;font-weight:400;color:#9aa39b}
+.bdg{display:inline-block;padding:3px 8px;border-radius:12px;font-weight:700;font-size:.78rem}
+.bdg.up{background:#e2f3e5;color:#16702a}.bdg.dn{background:#fde5e5;color:#b71c1c}.bdg.nt{background:#eef0ea;color:#5b6b5e}
 tr.c2 td{color:#5b6b5e;font-size:.85rem}
 .s{display:inline-block;width:18px;height:18px;border-radius:50%;color:#fff;font-size:.62rem;
  text-align:center;line-height:18px;margin-right:4px;vertical-align:1px}
@@ -274,10 +306,13 @@ tr.c2 td{color:#5b6b5e;font-size:.85rem}
 .etq{display:inline-block;font-size:.72rem;color:#7a5200;background:#fff1c9;padding:1px 6px;border-radius:4px;margin-left:4px}
 .ref{color:#7b867d;font-size:.75rem;white-space:nowrap}.ref.qb{white-space:normal}
 .nota{color:#7b867d;font-size:.75rem;margin:.4rem 10px}
-table.tab{font-size:.8rem}table.tab td{padding:5px 4px}table.tab tr.c2 td{white-space:normal;font-size:.7rem;line-height:1.15;vertical-align:bottom}.rol{overflow-x:auto}.vc{font-size:.8em;font-weight:600}tr.tot td{font-weight:700;border-top:2px solid #cfd8cc}
+table.tab{font-size:.8rem}table.tab td{padding:5px 4px}table.tab tr.c2 td{white-space:normal;font-size:.7rem;line-height:1.15;vertical-align:bottom;background:#eef3ea;color:#17402a;font-weight:700}
+table.tab tr:nth-child(even) td{background:#fafbf6}table.tab td.v{font-weight:600}.rol{overflow-x:auto}.vc{font-size:.8em;font-weight:600}tr.tot td{font-weight:700;background:#f6f0da}
 .comp{color:#7b867d;font-size:.75rem}.nota.lim{color:#17402a;font-size:.85rem}
 .nt-lista{list-style:none;margin:0;padding:0}.nt-lista li{padding:8px 12px;border-bottom:1px solid #eef0ea}
-.nt-lista a{color:#17402a;font-weight:700;text-decoration:none}.nt-lista small{display:block;color:#7b867d;font-size:.75rem}
+.nt-lista a{color:#17402a;font-weight:700;text-decoration:none}
+.cat{display:inline-block;font-size:.66rem;font-weight:800;text-transform:uppercase;letter-spacing:.4px;
+ color:#fff;background:#2f6b3d;border-radius:4px;padding:1px 6px;margin-right:6px;vertical-align:1px}.nt-lista small{display:block;color:#7b867d;font-size:.75rem}
 .rs{margin:3px 0 2px;color:#3d4a40;font-size:.88rem;line-height:1.35}
 .aviso{background:#fdecea;padding:10px;border-radius:8px;margin-top:12px}
 footer{color:#7b867d;font-size:.78rem;margin:18px 2px}
@@ -290,14 +325,14 @@ def _seta(i: dict) -> str:
             and i.get("valor_anterior") is not None:
         pp = i["valor"] - i["valor_anterior"]  # percentual: diferença em pontos, não % sobre %
         cls = "up" if pp > 0 else "dn" if pp < 0 else "nt"
-        return f"<span class='{cls}'>{'+' if pp > 0 else ''}{_num_br(pp, 0 if pp == pp.to_integral_value() else 1)} p.p.</span>"
+        seta = "▲ " if pp > 0 else "▼ " if pp < 0 else ""
+        return (f"<span class='bdg {cls}'>{seta}{'+' if pp > 0 else ''}"
+                f"{_num_br(pp, 0 if pp == pp.to_integral_value() else 1)} p.p.</span>")
     var = i.get("variacao_pct")
     if var is None:
         return ""
-    cls, s = ("up", "▲") if var > 0 else ("dn", "▼") if var < 0 else ("nt", "")
-    sinal = "+" if var > 0 else ""
-    marca = f"<span class='s'>{s}</span>" if s else ""
-    return f"<span class='{cls}'>{marca}{sinal}{_num_br(var)}%</span>"
+    cls, s = ("up", "▲ ") if var > 0 else ("dn", "▼ ") if var < 0 else ("nt", "")
+    return f"<span class='bdg {cls}'>{s}{'+' if var > 0 else ''}{_num_br(var)}%</span>"
 
 
 _TRADUZ = {"siembra": "plantio", "cosecha": "colheita", "algodao": "algodão", "girassol": "girassol",
@@ -324,16 +359,20 @@ def _linha(i: dict, e, rotulo: str | None = None) -> str:
     nota = f"{ref:%d/%m}" if ref else ""
     if nat and nat != "OBSERVADO":
         nota += f" · {nat.lower()}"
-    cls = " class='c2'" if i["item"].endswith("_c2") else ""
-    return (f"<tr{cls}><td>{e(rotulo or _rotulo(i))}{etq}<br><span class='ref'>{e(nota)}</span></td>"
-            f"<td class='v'>{e(_valor(i['valor'], i.get('unidade')))}</td><td class='p'>{_seta(i)}</td></tr>")
+    cls = " ".join(c for c in ("c2" if i["item"].endswith("_c2") else "", "sd" if i["valor"] is None else "") if c)
+    num, un = _partes(i["valor"], i.get("unidade"))
+    return (f"<tr{f' class={chr(39)}{cls}{chr(39)}' if cls else ''}><td class='nm'><span class='rot'>"
+            f"{e(rotulo or _rotulo(i))}</span>{etq}<span class='ref'>{e(nota)}</span></td>"
+            f"<td class='v'><span class='num'>{e(num)}</span><span class='un'>{e(un)}</span></td>"
+            f"<td class='p'>{_seta(i)}</td></tr>")
 
 
 def _cartao(titulo: str, icone: str, itens: list[dict], e, ouro=False, por_entidade=False) -> str:
     if not itens:
         return ""
     corpo = "".join(_linha(i, e, _entidade(i) if por_entidade else None) for i in itens)
-    return (f"<section class='cartao{' ouro' if ouro else ''}'><h3>{icone} {e(titulo)}</h3>"
+    vazio = corpo.count("<tr") == corpo.count(" sd'") + corpo.count("'sd'")  # só linhas sem dado
+    return (f"<section class='cartao{' ouro' if ouro else ''}{' vazio' if vazio else ''}'><h3>{icone} {e(titulo)}</h3>"
             f"<table>{corpo}</table></section>")
 
 
@@ -1139,8 +1178,8 @@ def _abertura(titulo: str, d: date, e, subtitulo: str) -> list[str]:
     return ["<!doctype html><html lang='pt-BR'><head><meta charset='utf-8'>",
             "<meta name='viewport' content='width=device-width,initial-scale=1'>",
             f"<title>{e(titulo)}</title><style>{_CSS}</style></head><body><div class='pg'>",
-            f"<header><h1>{subtitulo}</h1>",
-            f"<div class='sub'>📅 <b>{e(_data_longa(d))}</b> · Boletim NIVON · uso interno</div></header>"]
+            f"<header><div class='marca'>NIVON</div><h1>{subtitulo}</h1>",
+            f"<div class='sub'><span class='data'>{e(_data_longa(d))}</span> · uso interno</div></header>"]
 
 
 def _versao() -> str:
@@ -1192,7 +1231,8 @@ def render_html(itens: list[dict], d: date, *, repeticao: bool, gerado_em: datet
         partes = ["<!doctype html><html lang='pt-BR'><head><meta charset='utf-8'>",
                   f"<title>{e(titulo)}</title><style>{_CSS}</style></head><body><div class='pg'>",
                   f"<header><div class='marca'>NIVON</div><h1>{e(relatorio or 'Boletim do agronegócio')}</h1>",
-                  f"<div class='sub'>Data de divulgação: <b>{divulgacao:%d/%m/%Y}</b>{dados}</div></header>"]
+                  f"<div class='sub'><span class='data'>Data de divulgação: <b>{divulgacao:%d/%m/%Y}</b></span>{dados}</div>"
+                  "</header>"]
         indice_url = None
         teste = repeticao = False
     else:
@@ -1236,9 +1276,9 @@ def render_html(itens: list[dict], d: date, *, repeticao: bool, gerado_em: datet
             t = f"<a href='{e(link, quote=True)}' rel='noopener noreferrer'>{t}</a>" if link else t
             etq = f"<span class='etq'>{e(i['etiqueta'])}</span>" if i.get("etiqueta") else ""
             resumo = f"<p class='rs'>{e(det['resumo'])}</p>" if det.get("resumo") else ""
-            origem = " · ".join(x for x in (str(det.get("veiculo") or ""),
-                                            str(det.get("categoria") or "").replace("-", " ")) if x)
-            partes.append(f"<li>{t}{etq}{resumo}<small>{e(origem)}</small></li>")
+            cat = str(det.get("categoria") or "").replace("-", " ").strip()
+            tag = f"<span class='cat'>{e(cat)}</span>" if cat else ""
+            partes.append(f"<li>{tag}{t}{etq}{resumo}<small>{e(str(det.get('veiculo') or ''))}</small></li>")
         partes.append("</ul></section>")
 
     for modulo, lista in por_modulo.items():
