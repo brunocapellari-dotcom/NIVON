@@ -670,6 +670,15 @@
         "exportacao_municipio_usd": {
           "unidade": "US$ FOB",
           "rotulo": "Exportação mensal por município de MT (SH4, US$ FOB)"
+        },
+        "exportacao_porto_t": {
+          "unidade": "t",
+          "rotulo": "Exportação mensal por porto (URF de despacho, SH4, t)",
+          "comparar_anos": 5
+        },
+        "exportacao_porto_usd": {
+          "unidade": "US$ FOB",
+          "rotulo": "Exportação mensal por porto (URF de despacho, SH4, US$ FOB)"
         }
       }
     },

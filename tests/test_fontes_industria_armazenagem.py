@@ -221,5 +221,36 @@ class ComexMunicipio(unittest.TestCase):
                 comexstat.normalizar(p, json.dumps({"success": True, "data": {"list": [ruim]}}).encode(), AGORA)
 
 
+
+class ComexPorto(unittest.TestCase):
+    def pedido(self):
+        return next(p for p in comexstat.pedidos(AGORA) if p.contexto["tipo"] == "porto_urf")
+
+    def test_pedido_por_urf_e_sh4(self):
+        corpo = json.loads(self.pedido().corpo)
+        self.assertEqual(corpo["details"], ["urf", "heading"])
+        self.assertEqual(sorted(corpo["filters"][0]["values"]), sorted(comexstat.SH4_MUNICIPIO))
+
+    def test_normaliza_urf_com_nome_do_porto(self):
+        lista = [{"year": "2026", "monthNumber": "10", "urf": "0210200 - SANTAREM", "headingCode": "1005",
+                  "heading": "Milho", "metricKG": "3000000", "metricFOB": "600000"},
+                 {"year": "2026", "monthNumber": "10", "urf": "9999999 - URF FICTICIA", "headingCode": "1201",
+                  "heading": "Soja", "metricKG": "1000", "metricFOB": "400"}]
+        r = por_id(comexstat.normalizar(self.pedido(), json.dumps({"success": True, "data": {"list": lista}}).encode(),
+                                        AGORA))
+        t = r["secex.exportacao_porto_t|0210200|milho|2026-10-01"]
+        self.assertEqual((t["valor"], t["campos"]["porto"], t["campos"]["urf_nome"]), ("3000", "santarem", "SANTAREM"))
+        self.assertEqual(r["secex.exportacao_porto_usd|0210200|milho|2026-10-01"]["valor"], "600000")
+        self.assertIsNone(r["secex.exportacao_porto_t|9999999|soja|2026-10-01"]["campos"]["porto"])
+
+    def test_urf_mal_formada_sh4_estranho_ou_repetida_falham(self):
+        base = {"year": "2026", "monthNumber": "10", "urf": "0210200 - SANTAREM", "headingCode": "1005",
+                "metricKG": "1", "metricFOB": "1"}
+        for lista in ([{**base, "urf": "SANTAREM"}], [{**base, "headingCode": "0901"}], [base, base]):
+            with self.subTest(lista=lista), self.assertRaises(ErroFonte):
+                comexstat.normalizar(self.pedido(), json.dumps({"success": True, "data": {"list": lista}}).encode(),
+                                     AGORA)
+
+
 if __name__ == "__main__":
     unittest.main()

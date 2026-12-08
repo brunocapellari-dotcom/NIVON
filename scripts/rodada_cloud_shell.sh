@@ -32,6 +32,13 @@ H() {
   }
 }
 
+# Primeiro mês já carregado de uma série de um dataset (vazio se não houver nada).
+primeiro_mes_serie() {
+  bq query -q --nouse_legacy_sql --format=csv \
+    "SELECT FORMAT_DATE('%Y-%m', MIN(data_referencia)) FROM \`$T\` WHERE data_referencia >= '1970-01-01' AND dataset_id = '$1' AND JSON_VALUE(campos,'$.serie') = '$2'" |
+    tail -n +2 | tr -d '\r'
+}
+
 # Primeiro mês já carregado de um dataset (vazio se não houver nada).
 primeiro_mes() {
   bq query -q --nouse_legacy_sql --format=csv \
@@ -54,7 +61,7 @@ gcloud logging read 'resource.type="cloud_run_job" AND resource.labels.job_name=
 etapa "4/7 Coleta das fontes novas"
 # Uma fonte com erro não para as outras; a rodada termina com a lista das que falharam.
 FALHARAM=()
-for f in porto_paranagua conab_dados conab_logistico porto_santos anp_biocombustiveis ibge_sidra abiove; do
+for f in porto_paranagua conab_dados conab_logistico porto_santos anp_biocombustiveis ibge_sidra abiove secex; do
   H "$f" || FALHARAM+=("$f")
 done
 
@@ -82,6 +89,14 @@ else
   i="$(primeiro_mes IBGE_SIDRA_SAFRA_ESTOQUES_MT)"
   if [[ -n "$i" && "$i" < "2007-03" ]]; then echo "IBGE SIDRA já tem histórico desde $i"
   else H ibge_sidra 2006-09-01 "$(date +%F)" || FALHARAM+=("ibge_sidra (histórico)"); fi
+  # Exportação por porto (Comex Stat por URF) desde 2010, em faixas de 5 anos (teto de linhas por carga).
+  u="$(primeiro_mes_serie SECEX_COMEXSTAT_EXPORTACAO secex.exportacao_porto_t)"
+  if [[ -n "$u" && "$u" < "2010-03" ]]; then echo "Exportação por porto já tem histórico desde $u"
+  else
+    for b in 2010:2014 2015:2019 2020:2024; do
+      H secex "${b%:*}-01-01" "${b#*:}-12-31" || FALHARAM+=("secex (histórico)")
+    done
+  fi
   v="$(primeiro_mes ABIOVE_BALANCO_MENSAL_COMPLEXO_SOJA)"
   if [[ -n "$v" && "$v" < "2007-03" ]]; then echo "ABIOVE já tem histórico desde $v"
   else H abiove 2007-01-01 "$(date +%F)" || FALHARAM+=("abiove (histórico)"); fi
@@ -107,6 +122,8 @@ bq query -q --nouse_legacy_sql --format=pretty \
   "SELECT data_referencia AS mes, JSON_VALUE(campos,'$.entidade') AS rota, valor, JSON_VALUE(campos,'$.valor_mes_anterior') AS mes_ant FROM \`$T\` WHERE data_referencia >= '2026-09-01' AND dataset_id = 'CONAB_BOLETIM_LOGISTICO' AND JSON_VALUE(campos,'$.origem') = 'SORRISO (MT)' ORDER BY 2"
 bq query -q --nouse_legacy_sql --format=pretty \
   "SELECT JSON_VALUE(campos,'$.serie') AS serie, JSON_VALUE(campos,'$.entidade') AS item, MAX(data_referencia) AS ultimo, ARRAY_AGG(valor ORDER BY data_referencia DESC LIMIT 1)[OFFSET(0)] AS valor FROM \`$T\` WHERE data_referencia >= '2025-06-01' AND JSON_VALUE(campos,'$.entidade') IN ('MT|milho','MT|cana_de_acucar','MT|oleo_de_soja','MT|total','MT|anidro','MT|hidratado','Sorriso|soja','Sorriso|milho','soja|processamento|ajustado','soja|processamento|reportado') AND (JSON_VALUE(campos,'$.serie') LIKE 'anp_bio.%' OR JSON_VALUE(campos,'$.serie') LIKE 'ibge.%' OR JSON_VALUE(campos,'$.serie') LIKE 'secex.exportacao_municipio_t' OR JSON_VALUE(campos,'$.serie') = 'abiove.balanco_mensal') GROUP BY 1,2 ORDER BY 1,2"
+bq query -q --nouse_legacy_sql --format=pretty \
+  "SELECT JSON_VALUE(campos,'$.porto') AS porto, EXTRACT(YEAR FROM data_referencia) AS ano, ROUND(SUM(IF(JSON_VALUE(campos,'$.sh4')='1201',valor,0))/1e6,2) AS soja_mt, ROUND(SUM(IF(JSON_VALUE(campos,'$.sh4')='1005',valor,0))/1e6,2) AS milho_mt, MIN(data_referencia) AS de, MAX(data_referencia) AS ate FROM \`$T\` WHERE data_referencia >= '2010-01-01' AND dataset_id = 'SECEX_COMEXSTAT_EXPORTACAO' AND JSON_VALUE(campos,'$.serie') = 'secex.exportacao_porto_t' AND JSON_VALUE(campos,'$.porto') IN ('santarem','itaqui_sao_luis','sao_francisco_do_sul','tubarao_vitoria','vila_do_conde_belem') AND EXTRACT(YEAR FROM data_referencia) IN (2010, 2025, 2026) GROUP BY 1,2 ORDER BY 1,2"
 
 echo
 echo "PDFs no Cloud Shell: $D"
