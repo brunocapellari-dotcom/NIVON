@@ -37,7 +37,8 @@ for nome in "${SEGREDOS[@]+"${SEGREDOS[@]}"}" "$@"; do
       [[ -n "$valor" && "$valor" != *@* ]] && valor="$valor@gmail.com"
       [[ -n "$valor" ]] && echo "  Gmail: $valor"
     else
-      read -r -s -p "Valor de $nome${SO:+ (obrigatório)}${SO:- (Enter vazio = manter atual)}: " valor </dev/tty; echo
+      if [[ -n "${SO:-}" ]]; then dica="obrigatório"; else dica="Enter vazio = manter atual"; fi
+      read -r -s -p "Valor de $nome ($dica): " valor </dev/tty; echo
       valor="$(printf '%s' "$valor" | tr -d '\r')"
       [[ -n "$valor" ]] && echo "  recebido (${#valor} caracteres, não exibido)"
     fi
