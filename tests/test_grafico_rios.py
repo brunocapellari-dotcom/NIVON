@@ -136,7 +136,7 @@ class Relatorio(unittest.TestCase):
         eb.anexar_curvas([i], quebra)
         self.assertNotIn("curva", i)
         html = eb.render_html([i], HOJE, repeticao=False, gerado_em=datetime(2026, 7, 15, 10, tzinfo=timezone.utc))
-        self.assertNotIn("<svg", html)
+        self.assertNotIn("<svg class='graf'", html)
         self.assertIn("<td class='v'>1.336</td>", html)
 
     def test_sem_estacao_de_rio_nao_consulta(self):

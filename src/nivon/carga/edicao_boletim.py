@@ -311,12 +311,22 @@ def _link_seguro(url) -> str | None:
     return url if isinstance(url, str) and url.startswith(("https://", "http://")) else None
 
 
+# Logo NIVON (proposta 1 "Crescimento", aprovada pelo Bruno em 08/12): barras subindo + folha dourada.
+# Versão para o cabeçalho escuro; SVG inline porque o PDF é gerado sem rede.
+_LOGO = ("<svg class='logo' xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 90' width='132' height='40' "
+         "role='img' aria-label='NIVON'><g transform='translate(6,8)'>"
+         "<rect x='0' y='34' width='14' height='40' rx='3' fill='#fff'/>"
+         "<rect x='20' y='18' width='14' height='56' rx='3' fill='#fff'/>"
+         "<rect x='40' y='2' width='14' height='72' rx='3' fill='#fff'/>"
+         "<path d='M58 2 C80 4 88 24 76 44 C70 30 64 22 58 18 Z' fill='#c9a227'/></g>"
+         "<text x='104' y='66' font-family='DejaVu Sans, Segoe UI, Arial, sans-serif' font-size='50' "
+         "font-weight='800' letter-spacing='3' fill='#fff'>NIVON</text></svg>")
 _CSS = """
 *{box-sizing:border-box}body{margin:0;background:#f6f3e8;color:#1d2a1f;font-family:'Segoe UI',system-ui,sans-serif}
 .pg{max-width:900px;margin:0 auto;padding:16px}
 header{background:linear-gradient(120deg,#0f2e1d,#1f5132 62%,#2f6b3d);border-bottom:5px solid #c9a227;
  padding:18px 18px 14px;border-radius:12px;color:#fff}
-header .marca{font-weight:900;letter-spacing:3px;color:#e5c158;font-size:.8rem}
+header .marca{line-height:0;margin:0 0 8px}header .marca .logo{display:block;width:132px;height:40px}
 h1{margin:0;font-size:clamp(1.5rem,5vw,2.3rem);line-height:1.05;font-weight:900;color:#fff;letter-spacing:-.5px}
 h1 span{color:#e5c158;display:block}
 .sub{margin-top:8px;color:#17402a;font-size:.95rem}.sub b{font-weight:600}
@@ -1229,7 +1239,7 @@ def _abertura(titulo: str, d: date, e, subtitulo: str) -> list[str]:
     return ["<!doctype html><html lang='pt-BR'><head><meta charset='utf-8'>",
             "<meta name='viewport' content='width=device-width,initial-scale=1'>",
             f"<title>{e(titulo)}</title><style>{_CSS}</style></head><body><div class='pg'>",
-            f"<header><div class='marca'>NIVON</div><h1>{subtitulo}</h1>",
+            f"<header><div class='marca'>{_LOGO}</div><h1>{subtitulo}</h1>",
             f"<div class='sub'><span class='data'>{e(_data_longa(d))}</span> · uso interno</div></header>"]
 
 
@@ -1243,7 +1253,7 @@ def render_indice(rels: list[tuple[str, str, list[dict]]], d: date, *, bucket: s
                   gerado_em: datetime, prefixo: str = PREFIXO, teste: bool = False, pdf: bool = False) -> str:
     """Índice da edição: um cartão por relatório, com link e contagem de itens sem dado."""
     e = html.escape
-    partes = _abertura(f"Boletim NIVON — {d:%d/%m/%Y}", d, e, "Relatórios do dia <span>NIVON</span>")
+    partes = _abertura(f"Boletim NIVON — {d:%d/%m/%Y}", d, e, "Relatórios do dia")
     if teste:
         partes.append("<p class='aviso'>Edição de TESTE: todos os relatórios, independentemente do dia da "
                       "semana (não substitui o boletim do dia).</p>")
@@ -1275,14 +1285,14 @@ def render_html(itens: list[dict], d: date, *, repeticao: bool, gerado_em: datet
     credito: linha discreta no fim do relatório (texto vem do Secret Manager, NIVON_CREDITO)."""
     e = html.escape  # todo texto vindo de fonte é UNTRUSTED_EXTERNAL
     titulo = f"{relatorio} — {d:%d/%m/%Y}" if relatorio else f"Boletim NIVON — {d:%d/%m/%Y}"
-    cab = (f"{e(relatorio)} <span>NIVON</span>" if relatorio
+    cab = (e(relatorio) if relatorio
            else "Resumo estratégico <span>do agronegócio</span>")
     if distribuicao:
         divulgacao = gerado_em.astimezone(SP).date()
         dados = f" · dados de {d:%d/%m/%Y}" if d != divulgacao else ""
         partes = ["<!doctype html><html lang='pt-BR'><head><meta charset='utf-8'>",
                   f"<title>{e(titulo)}</title><style>{_CSS}</style></head><body><div class='pg'>",
-                  f"<header><div class='marca'>NIVON</div><h1>{e(relatorio or 'Boletim do agronegócio')}</h1>",
+                  f"<header><div class='marca'>{_LOGO}</div><h1>{e(relatorio or 'Boletim do agronegócio')}</h1>",
                   f"<div class='sub'><span class='data'>Data de divulgação: <b>{divulgacao:%d/%m/%Y}</b></span>{dados}</div>"
                   "</header>"]
         indice_url = None

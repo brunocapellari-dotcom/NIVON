@@ -322,6 +322,16 @@ class Credito(unittest.TestCase):
         self.assertIn("preparar_segredos_coletor.sh --so NIVON_CREDITO", r)
 
 
+class Logo(unittest.TestCase):
+    def test_logo_inline_no_cabecalho_de_todos_os_formatos(self):
+        for kw in ({}, {"relatorio": "Rios", "distribuicao": True}):
+            html = e.render_html([], date(2026, 12, 4), repeticao=False, gerado_em=AGORA, **kw)
+            self.assertIn("<div class='marca'><svg class='logo'", html)
+            self.assertNotIn("href=", html.split("</header>")[0].split("<header>")[1])  # sem recurso externo
+        self.assertIn("<svg class='logo'", e.render_indice([], date(2026, 12, 4), bucket="b", repeticao=False,
+                                                          gerado_em=AGORA))
+
+
 if __name__ == "__main__":
     unittest.main()
 
