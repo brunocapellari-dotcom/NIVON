@@ -30,6 +30,7 @@ class FakeSMTP:
     def login(self, usuario, senha):
         assert self.passos == ["tls"], "login só depois do TLS"
         self.passos.append(("login", usuario))
+        self.senha = senha
 
     def send_message(self, msg, from_addr=None, to_addrs=None):
         self.msg, self.para = msg, to_addrs
@@ -58,6 +59,11 @@ class EntregaEmail(unittest.TestCase):
         self.assertEqual(nomes, ["NIVON_2026-12-07_rios.pdf", "NIVON_2026-12-07_clima.pdf"])
         self.assertEqual(r, {"status": "ENVIADO", "anexos": 2})
         self.assertNotIn("senha-de-app-ficticia", s.msg.as_string())
+
+    def test_senha_de_app_com_espacos_do_gmail_e_aceita(self):
+        env = {"NIVON_EMAIL_CONTA": CONTA, "NIVON_EMAIL_SENHA": " abcd efgh ijkl mnop\n"}
+        m.enviar(env, date(2026, 12, 7), {"rios": PDF}, PDF, nomes={}, smtp=FakeSMTP)
+        self.assertEqual(FakeSMTP.ultimo.senha, "abcdefghijklmnop")
 
     def test_pdfs_grandes_vao_so_no_completo_ou_falham(self):
         grande = {"a": b"x" * (m.LIMITE_ANEXOS // 2 + 1), "b": b"y" * (m.LIMITE_ANEXOS // 2 + 1)}

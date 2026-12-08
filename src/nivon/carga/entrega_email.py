@@ -61,7 +61,8 @@ def enviar(env, d: date, pdfs: dict[str, bytes], completo: bytes, *, nomes: dict
     try:
         with smtp(HOST, PORTA, timeout=60) as s:
             s.starttls(context=ssl.create_default_context())
-            s.login(conta, env["NIVON_EMAIL_SENHA"].strip())
+            # o Gmail exibe a senha de app em grupos ("abcd efgh ..."); os espaços não fazem parte dela
+            s.login(conta, "".join(env["NIVON_EMAIL_SENHA"].split()))
             recusados = s.send_message(msg, from_addr=conta, to_addrs=[conta])
     except (smtplib.SMTPException, OSError) as exc:
         # só a classe e o código SMTP; a mensagem do servidor pode ecoar dados da conta

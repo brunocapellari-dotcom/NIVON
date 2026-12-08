@@ -49,6 +49,15 @@ primeiro_mes() {
 etapa "1/7 Versão"
 [[ "$(gcloud config get-value project 2>/dev/null)" == "$P" ]] || { echo "PROJETO_ATIVO_NAO_E_$P"; exit 3; }
 git rev-parse --short=12 HEAD
+# E-mail dos PDFs: sem os dois segredos o boletim sai só no bucket. Pede aqui, uma vez (valor sem eco).
+versao_ok() { [[ "$(gcloud secrets versions describe latest --secret="$1" --project="$P" --format='value(state)' 2>/dev/null)" == ENABLED ]]; }
+if versao_ok nivon-email-conta && versao_ok nivon-email-senha; then
+  echo "E-mail do boletim: segredos presentes"
+else
+  echo "E-mail do boletim ainda não cadastrado. Digite o seu Gmail e depois a senha de app (16 letras; não aparece na tela)."
+  bash scripts/preparar_segredos_coletor.sh --so NIVON_EMAIL_CONTA NIVON_EMAIL_SENHA
+  versao_ok nivon-email-conta && versao_ok nivon-email-senha || { echo "E-mail NÃO cadastrado: a rodada segue sem e-mail"; }
+fi
 
 etapa "2/7 Implantação (coletor e boletim, uns 8 minutos)"
 bash scripts/deploy_coletor_job.sh
@@ -105,6 +114,17 @@ fi
 etapa "6/7 Relatórios (todos os módulos, HTML + PDF)"
 gcloud run jobs execute nivon-boletim --region="$R" --wait --format=none \
   --args=-m,nivon.carga.edicao_boletim,--todos-modulos
+# Resultado da entrega por e-mail (linha JSON final do job; nunca contém a senha).
+gcloud logging read 'resource.type="cloud_run_job" AND resource.labels.job_name="nivon-boletim" AND textPayload:"\"boletim\""' \
+  --project="$P" --limit=1 --freshness=30m --format='value(textPayload)' |
+  python3 -c 'import json,sys
+t=sys.stdin.read().strip()
+b=json.loads(t)["boletim"] if t else {}
+m={"ENVIADO":"ENVIADO (%s PDFs) - confira a caixa de entrada" % b.get("email_anexos"),
+   "NAO_CONFIGURADO":"NAO ENVIADO: job sem os segredos de e-mail (rode a rodada de novo e cadastre)",
+   "SEM_PDF":"NAO ENVIADO: nenhum PDF gerado (%s)" % b.get("erro_pdf"),
+   "FALHA":"FALHOU: %s" % b.get("erro_email")}
+print("E-mail:", m.get(b.get("email"), "sem registro do job"))'
 D="$HOME/NIVON_relatorios/$(TZ=America/Sao_Paulo date +%F)"
 mkdir -p "$D"
 gcloud storage cp "gs://$B/boletim/teste/*.pdf" "$D/" --quiet
