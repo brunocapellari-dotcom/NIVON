@@ -235,6 +235,48 @@ class Paranagua(unittest.TestCase):
             with self.subTest(nome), self.assertRaises(ErroFonte):
                 pr.ler(cab, linhas, referencia=ref, agora=AGORA)
 
+    # Formatos encontrados nos PDFs de 2020-2026 (linhas sintéticas no mesmo formato, valores inventados)
+    def test_layout_ate_2020_com_tres_colunas(self):
+        linhas = ["RESUMO POR MERCADORIA",
+                  "MERCADORIA Abril.20(T) Acum. 2020 (t) Acum. 2019 (t) %",
+                  "MILHO - 300 900 -67%", "SOJA 2.000 5.000 4.000 25%", "FARELOS 500 1.800 1.700 6%",
+                  "Total Exportações (t) 2.500 7.100 6.600 8%",
+                  "ADUBO 700 2.800 2.500 12%", "Total Importações (t) 700 2.800 2.500 12%",
+                  "Total Geral (t) 3.200 9.900 9.100 9%"]
+        r = por_ent(pr.ler("ESTATÍSTICA ABRIL/2020", linhas, referencia="2020-04-01", agora=AGORA))
+        self.assertEqual(r["soja|exportacao"]["valor"], "2000")
+        self.assertEqual(r["soja|exportacao"]["campos"]["acumulado_ano"], "5000")
+        self.assertEqual(r["soja|exportacao"]["campos"]["acumulado_ano_anterior"], "4000")
+        self.assertNotIn("mesmo_mes_ano_anterior", r["soja|exportacao"]["campos"])
+        self.assertEqual(r["total|total"]["valor"], "3200")
+        with self.assertRaises(ErroFonte):  # soma do acumulado não fecha: continua fail-closed
+            pr.ler("ESTATÍSTICA ABRIL/2020", [x.replace("SOJA 2.000 5.000", "SOJA 2.000 6.000") for x in linhas],
+                   referencia="2020-04-01", agora=AGORA)
+
+    def test_digitos_soltos_erro_de_planilha_e_fertilizante(self):
+        linhas = ["RESUMO POR MERCADORIA (Ton)",
+                  "Mercadoria Setembro 2024 Setembro 2025 % Acum. 2024 Acum. 2025 %",
+                  "Milho 100 200 100% 1.000 1.200 20%", "Soja 300 400 33% 3.000 3.400 13%",
+                  "Farelo de Soja 5 4 5 . 6 3 7 5 5 9 . 8 3 2 3% 4.000 4.500 #REF!",
+                  "Total Exportações 546.037 560.432 3% 8.000 9.100 14%",
+                  "FERTILIZANTE 1.000 2 7 . 9 3 2 -67% 5.000 6.000 20%",
+                  "Total Importações 1.000 27.932 -67% 5.000 6.000 20%",
+                  "Total Geral 547.037 588.364 8% 13.000 15.100 16%"]
+        r = por_ent(pr.ler("ESTATÍSTICA", linhas, referencia="2025-09-01", agora=AGORA))
+        self.assertEqual(r["farelo_soja|exportacao"]["valor"], "559832")
+        self.assertEqual(r["farelo_soja|exportacao"]["campos"]["mesmo_mes_ano_anterior"], "545637")
+        self.assertEqual(r["adubo|importacao"]["valor"], "27932")
+        self.assertEqual(pr._juntar_digitos("Cevada 84.704 2 7 . 9 3 2 -67%"), "Cevada 84.704 27.932 -67%")
+
+    def test_carga_geral_com_nome_estavel(self):
+        embaralhado = ("C A A C R U G C A A R G ( E S R C A . L ) ( E S E C M ON C TE E I L N U E LO R) SE,")
+        self.assertEqual(pr._rotulo(embaralhado), "CARGA GERAL (SEM CELULOSE, ACUCAR (SC.) E CONTEINER)")
+        self.assertEqual(pr.PRODUTOS[pr._rotulo("CARGA GERAL (Sem Celulose,")],
+                         "carga_geral_sem_celulose_acucar_conteiner")
+        self.assertEqual(pr.PRODUTOS[pr._rotulo("CARGA GERAL (- Açúcar Sc / - Celulose)")],
+                         "carga_geral_sem_acucar_sc_celulose")
+        self.assertEqual(pr._rotulo("C A R G A X Y Z W Q"), "C A R G A X Y Z W Q")  # sem casar: fica como veio
+
     def test_pdf_com_origem_deslocada(self):  # PDFs de 2026: MediaBox com y negativo
         raw = pdf_sintetico([*CAB.splitlines(), *resumo()])
         r = por_ent(pr.normalizar(Pedido("x", "https://www.documentador.pr.gov.br/x", ("application/pdf",),

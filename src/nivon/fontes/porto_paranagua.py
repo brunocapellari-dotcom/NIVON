@@ -34,9 +34,9 @@ BASE = "https://www.portosdoparana.pr.gov.br/webservices/documentador/estatistic
 RX_PASTA = re.compile(r'id="(Estat[ií]sticas (20\d{2}))"')
 RX_ARQ = re.compile(r'<a title="([^"]{1,120})" href="(https://www\.documentador\.pr\.gov\.br/documentador/pub\.do\?'
                     r'action=d&(?:amp;)?uuid=@gtf-escriba-appa@[0-9a-f-]{36})"')
-# Histórico desde 2017: na rodada de 07/12/2026 os PDFs de 2013-2015 não têm o bloco RESUMO POR
-# MERCADORIA e o de set/2016 traz outro formato de colunas (mês, acumulado do ano e do ano anterior);
-# ambos são recusados pelo leitor (fail-closed). Ler o layout antigo exige um leitor próprio.
+# Histórico desde 2017: os PDFs de 2013-2015 não têm o bloco RESUMO POR MERCADORIA (recusados,
+# fail-closed). O formato de 3 colunas (mês, acumulado do ano e do ano anterior) de set/2016 a out/2020
+# é lido por RX_LINHA_3; 2020-2026 conferido em 78 PDFs reais (08/12/2026, só out/2022 recusado).
 HISTORICO_MIN = date(2017, 1, 1)
 MESES_DIARIO = 2
 PDF_MIME = ("application/pdf", "application/octet-stream", "application/x-download",
@@ -50,7 +50,13 @@ PRODUTOS = {"MILHO": "milho", "SOJA": "soja", "FARELOS": "farelo_soja", "FARELO"
             "CARGA GERAL": "carga_geral", "DERIV. PETROLEO": "derivados_petroleo", "OUTROS": "outros",
             "TRIGO": "trigo", "ADUBO": "adubo", "FERTILIZANTES": "adubo", "METANOL": "metanol",
             "CEVADA/MALTE": "cevada_malte", "MALTE/CEVADA": "cevada_malte", "SAL": "sal",
-            "FARELO DE SOJA": "farelo_soja", "OLEO DE SOJA": "oleo_soja"}
+            "FARELO DE SOJA": "farelo_soja", "OLEO DE SOJA": "oleo_soja", "FERTILIZANTE": "adubo",
+            # Carga Geral muda de recorte: fev-abr/2023 sem açúcar ensacado e celulose; desde mai/2023
+            # também sem contêiner (linha própria). Nome estável por recorte; o rótulo vai no extra.
+            "CARGA GERAL (- ACUCAR SC / - CELULOSE)": "carga_geral_sem_acucar_sc_celulose",
+            "CARGA GERAL (SEM CELULOSE, ACUCAR (SC.) E CONTEINER)": "carga_geral_sem_celulose_acucar_conteiner",
+            "CARGA GERAL (SEM CELULOSE,": "carga_geral_sem_celulose_acucar_conteiner",  # rótulo em 2 linhas
+            "CARGA GERAL (SEM CONTEINER)": "carga_geral_sem_conteiner"}
 # 2026: "Total Exportações" sem "(t)" (o título do quadro passou a dizer "(Ton)")
 TOTAIS = {"TOTAL EXPORTACOES (T)": "exportacao", "TOTAL IMPORTACOES (T)": "importacao",
           "TOTAL GERAL (T)": "total", "TOTAL EXPORTACOES": "exportacao",
@@ -58,9 +64,14 @@ TOTAIS = {"TOTAL EXPORTACOES (T)": "exportacao", "TOTAL IMPORTACOES (T)": "impor
 OBRIGATORIOS = {"milho|exportacao", "soja|exportacao", "farelo_soja|exportacao", "adubo|importacao",
                 "total|exportacao", "total|importacao", "total|total"}
 _N = r"(-|\d{1,3}(?:\.\d{3})*)"
-_P = r"(?:-|-?\d[\d.,]*\s?%)"
+# % não é usado; nov/2021 traz "#REF!" (erro da planilha da APPA) na coluna de % do acumulado
+_P = r"(?:-|-?\d[\d.,]*\s?%|#(?:REF|DIV/0|N/D|N/A|VALOR|VALUE)!?)"
 # Fim da linha ou, em 2026, o quadro vizinho na mesma linha ("... -45% Carga Geral 1.073.662 ...").
 RX_LINHA = re.compile(rf"^(.*?[A-Za-z)].*?)\s+{_N}\s+{_N}\s+{_P}\s+{_N}\s+{_N}\s+{_P}(?=$|\s+[^\W\d_])")
+# Até out/2020 (e set/2016): só mês, acumulado do ano, acumulado do ano anterior e % (sem o mesmo mês
+# do ano anterior). Cabeçalho "MERCADORIA Abril.20(T) Acum. 2020 (t) Acum. 2019 (t) %".
+RX_LINHA_3 = re.compile(rf"^(.*?[A-Za-z)].*?)\s+{_N}\s+{_N}\s+{_N}\s+{_P}(?=$|\s+[^\W\d_])")
+RX_CAB_3 = re.compile(r"MERCADORIA\s+\S+\s+ACUM\b")
 MAX_LINHA_T = Decimal(150_000_000)  # acumulado anual do total geral passa de 60 Mt
 
 
@@ -161,8 +172,17 @@ def texto_pdf(raw: bytes) -> tuple[str, list[str]]:
                     direita = [v["x0"] for j, v in enumerate(ws[:-2]) if v["text"].upper() == "RESUMO"
                                and _norm(ws[j + 2]["text"]) == "NATUREZA" and v["x0"] > w["x0"] + 100
                                and abs(v["top"] - w["top"]) < 6]
+                    # 2024-2025: quadro "Natureza / Exportação / Importação" colado à direita, com o
+                    # cabeçalho na mesma linha de "Mercadoria" -> o resumo termina antes de "Natureza"
+                    direita += [v["x0"] for v in ws if _norm(v["text"]) == "NATUREZA"
+                                and v["x0"] > w["x0"] + 100 and 0 < v["top"] - w["top"] < 30]
                     x1 = min([x1, *(d - 2 for d in direita)])
-                    corte = pg.crop((max(x0, w["x0"] - 120), max(y0, w["top"] - 2), x1, y1))
+                    # borda esquerda = coluna dos rótulos (MILHO/SOJA logo abaixo do título); em 2024
+                    # o título fica deslocado à direita e "título - 120" cortava "MILHO" em "HO"
+                    rotulos = [v["x0"] for v in ws if _norm(v["text"]) in ("MILHO", "SOJA")
+                               and w["top"] < v["top"] < w["top"] + 80 and w["x0"] - 300 < v["x0"] < w["x0"] + 60]
+                    esquerda = min(rotulos) - 4 if rotulos else w["x0"] - 120
+                    corte = pg.crop((max(x0, esquerda), max(y0, w["top"] - 2), x1, y1))
                     return t, (corte.extract_text() or "").splitlines()
         _diagnostico("sem_resumo", cabecalho.splitlines())
     raise ErroFonte("Paranaguá: layout mudou, bloco RESUMO POR MERCADORIA não encontrado")
@@ -194,6 +214,11 @@ def referencia_cabecalho(texto: str) -> str | None:
 
 def _rotulo(txt: str) -> str:
     r = _norm(txt)
+    toks = r.split()
+    if len(toks) >= 8 and sum(len(t) == 1 for t in toks) * 2 > len(toks):  # letras embaralhadas
+        for longo in ROTULOS_LONGOS:
+            if _letras(r) == _letras(longo):
+                return longo
     for k in sorted({*PRODUTOS, *TOTAIS}, key=len, reverse=True):
         if r == k or r.endswith(" " + k):
             composto = re.search(rf"([A-Z/.]+ D[AEO]S? {re.escape(k)})$", r)
@@ -201,6 +226,24 @@ def _rotulo(txt: str) -> str:
                 return composto.group(1)
             return k
     return re.sub(r"^[^A-Z]+\s+", "", r)  # sobra de coluna vizinha (ex.: "6 ", "% ")
+
+
+_RX_DIGITOS_SOLTOS = re.compile(r"(?<![\d.,])\d(?: [\d.]{1,2}){3,}(?![\d.])")
+# Mesma linha com texto sobreposto em duas linhas da célula (2024-2025): só a ordem das letras muda.
+ROTULOS_LONGOS = ("CARGA GERAL (SEM CELULOSE, ACUCAR (SC.) E CONTEINER)",)
+
+
+def _juntar_digitos(ln: str) -> str:
+    """PDF de set/2025 extrai "2 7 . 9 3 2" (um caractere por vez): volta a "27.932". Só junta
+    sequência de dígitos/pontos isolados; a soma conferida contra o total publicado pega qualquer erro."""
+    def junta(m):
+        # dois números colados ("5 8 6 . 8 0 3 3 0 9 . 1 7 5", dez/2024): separa pelo milhar
+        return " ".join(re.findall(r"\d{1,3}(?:\.\d{3})*", m.group(0).replace(" ", "")))
+    return _RX_DIGITOS_SOLTOS.sub(junta, ln)
+
+
+def _letras(s: str) -> str:
+    return "".join(sorted(c for c in _norm(s) if c.isalnum()))
 
 
 def ler(cabecalho: str, linhas: list[str], *, referencia: str | None, agora: datetime,
@@ -213,13 +256,18 @@ def ler(cabecalho: str, linhas: list[str], *, referencia: str | None, agora: dat
     if ref > f"{agora:%Y-%m}-01":
         raise ErroFonte(f"Paranaguá: mês futuro {ref}")
     sentido, itens, totais = "exportacao", {}, {}
+    tres = any(RX_CAB_3.search(_norm(ln)) for ln in linhas[:6])
     for ln in linhas:
-        m = RX_LINHA.match(ln.strip())
+        m = (RX_LINHA_3 if tres else RX_LINHA).match(_juntar_digitos(ln.strip()))
         if not m:
             continue
         rot = _rotulo(m.group(1))
-        ant, atual, acum_ant, acum = (_t(x) for x in m.groups()[1:])
-        if max(ant, atual, acum_ant, acum) > MAX_LINHA_T:
+        if tres:  # mês, acumulado do ano, acumulado do ano anterior
+            ant = None
+            atual, acum, acum_ant = (_t(x) for x in m.groups()[1:])
+        else:
+            ant, atual, acum_ant, acum = (_t(x) for x in m.groups()[1:])
+        if max(v for v in (ant, atual, acum_ant, acum) if v is not None) > MAX_LINHA_T:
             raise ErroFonte(f"Paranaguá {ref}: {rot} fora de faixa")
         if rot in TOTAIS:
             totais[TOTAIS[rot]] = (ant, atual, acum_ant, acum)
@@ -239,8 +287,10 @@ def ler(cabecalho: str, linhas: list[str], *, referencia: str | None, agora: dat
         if s not in totais:
             continue
         for k, col in ((1, "mês anterior"), (2, "mês"), (4, "acumulado")):
-            soma = sum(v[k] for c, v in itens.items() if c.endswith("|" + s))
             pub = totais[s][k - 1]
+            if pub is None:  # layout de 3 colunas: sem o mesmo mês do ano anterior
+                continue
+            soma = sum(v[k] for c, v in itens.items() if c.endswith("|" + s))
             if abs(soma - pub) > max(Decimal(10), pub * Decimal("0.0005")):
                 raise ErroFonte(f"Paranaguá {ref}: soma de {s} ({col}) {soma} != total {pub}")
     if ({"total", "exportacao", "importacao"} <= set(totais)
@@ -257,7 +307,8 @@ def ler(cabecalho: str, linhas: list[str], *, referencia: str | None, agora: dat
         regs.append(obs(fonte="porto_paranagua", serie="porto_paranagua.movimento_mensal",
                         entidade=chave, referencia=ref, valor=atual, unidade="t", natureza="OBSERVADO",
                         extra={"produto": prod, "sentido": sentido, "rotulo_pdf": rot,
-                               "mesmo_mes_ano_anterior": str(ant), "acumulado_ano": str(acum),
+                               **({} if ant is None else {"mesmo_mes_ano_anterior": str(ant)}),
+                               "acumulado_ano": str(acum),
                                "acumulado_ano_anterior": str(acum_ant), "portos": "Paranaguá e Antonina",
                                "arquivo": arquivo, "url": url, "data_coleta": agora.isoformat()}))
     return regs
