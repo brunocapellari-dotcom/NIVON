@@ -34,7 +34,10 @@ BASE = "https://www.portosdoparana.pr.gov.br/webservices/documentador/estatistic
 RX_PASTA = re.compile(r'id="(Estat[ií]sticas (20\d{2}))"')
 RX_ARQ = re.compile(r'<a title="([^"]{1,120})" href="(https://www\.documentador\.pr\.gov\.br/documentador/pub\.do\?'
                     r'action=d&(?:amp;)?uuid=@gtf-escriba-appa@[0-9a-f-]{36})"')
-HISTORICO_MIN = date(2012, 1, 1)
+# Histórico desde 2017: na rodada de 07/12/2026 os PDFs de 2013-2015 não têm o bloco RESUMO POR
+# MERCADORIA e o de set/2016 traz outro formato de colunas (mês, acumulado do ano e do ano anterior);
+# ambos são recusados pelo leitor (fail-closed). Ler o layout antigo exige um leitor próprio.
+HISTORICO_MIN = date(2017, 1, 1)
 MESES_DIARIO = 2
 PDF_MIME = ("application/pdf", "application/octet-stream", "application/x-download",
             "application/force-download", "binary/octet-stream")

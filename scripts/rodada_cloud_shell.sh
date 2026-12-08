@@ -70,10 +70,9 @@ else
     H porto_santos 2025-01-01 "$(date -d "$(date +%Y-%m-01) -1 day" +%F)" || FALHARAM+=("porto_santos (histórico)")
   fi
   p="$(primeiro_mes PORTO_PARANAGUA_ESTATISTICA_MENSAL)"
-  if [[ -n "$p" && "$p" < "2012-03" ]]; then
+  if [[ -n "$p" && "$p" < "2017-03" ]]; then
     echo "Paranaguá já tem histórico desde $p"
-  else
-    H porto_paranagua 2012-01-01 2016-12-31 || FALHARAM+=("porto_paranagua (histórico)")
+  else  # antes de 2017 o layout da APPA é outro (ver nivon.fontes.porto_paranagua)
     H porto_paranagua 2017-01-01 2021-12-31 || FALHARAM+=("porto_paranagua (histórico)")
     H porto_paranagua 2022-01-01 "$(date -d "$(date +%Y-%m-01) -1 day" +%F)" || FALHARAM+=("porto_paranagua (histórico)")
   fi
