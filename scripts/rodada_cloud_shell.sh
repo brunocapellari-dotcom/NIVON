@@ -15,6 +15,9 @@ B="${NIVON_GCS_BUCKET:-nivon-data-raw-2026}"
 export NIVON_COLETOR_ARTIFACT_REPO="${NIVON_COLETOR_ARTIFACT_REPO:-nivon}"
 export NIVON_COLETOR_SA="${NIVON_COLETOR_SA:-nivon-coletor-de-dados@nivon-data.iam.gserviceaccount.com}"
 T="$P.nivon_raw.nivon_observacoes"
+# O bq do Cloud Shell imprime RequestsDependencyWarning; o aviso era lido como "mês já carregado"
+# (texto com espaço < "2010-03") e o histórico era pulado sem ter sido carregado. Helpers só aceitam AAAA-MM.
+export PYTHONWARNINGS=ignore
 etapa() { printf '\n=== %s ===\n' "$*"; }
 
 # Executa o coletor para uma fonte (e período histórico opcional); na falha mostra o motivo do log.
@@ -36,14 +39,14 @@ H() {
 primeiro_mes_serie() {
   bq query -q --nouse_legacy_sql --format=csv \
     "SELECT FORMAT_DATE('%Y-%m', MIN(data_referencia)) FROM \`$T\` WHERE data_referencia >= '1970-01-01' AND dataset_id = '$1' AND JSON_VALUE(campos,'$.serie') = '$2'" |
-    tail -n +2 | tr -d '\r'
+    tr -d '\r' | grep -Eo '^[0-9]{4}-[0-9]{2}$' | head -n 1 || true
 }
 
 # Primeiro mês já carregado de um dataset (vazio se não houver nada).
 primeiro_mes() {
   bq query -q --nouse_legacy_sql --format=csv \
     "SELECT FORMAT_DATE('%Y-%m', MIN(data_referencia)) FROM \`$T\` WHERE data_referencia >= '1970-01-01' AND dataset_id = '$1'" |
-    tail -n +2 | tr -d '\r'
+    tr -d '\r' | grep -Eo '^[0-9]{4}-[0-9]{2}$' | head -n 1 || true
 }
 
 etapa "1/7 Versão"
@@ -128,7 +131,7 @@ else
   else H abiove 2007-01-01 "$(date +%F)" || FALHARAM+=("abiove (histórico)"); fi
   # Navios atracados (IMF PortWatch, AIS) desde 2019: Itacoatiara e demais portos sem line-up público.
   # Completo = 6 portos x dias desde 2019 (tolerância de 2%); carga parcial repete (MERGE, sem duplicar).
-  w="$(bq query -q --nouse_legacy_sql --format=csv "SELECT COUNT(*) FROM \`$T\` WHERE data_referencia >= '2019-01-01' AND dataset_id = 'IMF_PORTWATCH_PORTOS_DIARIO' AND JSON_VALUE(campos,'$.serie') = 'portwatch.escalas_granel'" | tail -n 1 | tr -d '\r')"
+  w="$(bq query -q --nouse_legacy_sql --format=csv "SELECT COUNT(*) FROM \`$T\` WHERE data_referencia >= '2019-01-01' AND dataset_id = 'IMF_PORTWATCH_PORTOS_DIARIO' AND JSON_VALUE(campos,'$.serie') = 'portwatch.escalas_granel'" | tr -d '\r' | grep -Eo '^[0-9]+$' | tail -n 1 || true)"
   esperado=$(( 6 * ( ($(date -d '46 days ago' +%s) - $(date -d 2019-01-01 +%s)) / 86400 ) * 98 / 100 ))
   if (( ${w:-0} >= esperado )); then echo "PortWatch já tem histórico completo ($w dias-porto)"
   else
@@ -141,11 +144,12 @@ etapa "6/7 Relatórios (todos os módulos, HTML + PDF)"
 gcloud run jobs execute nivon-boletim --region="$R" --wait --format=none \
   --args=-m,nivon.carga.edicao_boletim,--todos-modulos
 # Resultado da entrega por e-mail (linha JSON final do job; nunca contém a senha).
-gcloud logging read 'resource.type="cloud_run_job" AND resource.labels.job_name="nivon-boletim" AND textPayload:"\"boletim\""' \
-  --project="$P" --limit=1 --freshness=30m --format='value(textPayload)' |
+# Cloud Run grava a linha JSON do stdout como jsonPayload (não textPayload).
+gcloud logging read 'resource.type="cloud_run_job" AND resource.labels.job_name="nivon-boletim" AND jsonPayload.boletim.edicao:*' \
+  --project="$P" --limit=1 --freshness=30m --format=json |
   python3 -c 'import json,sys
-t=sys.stdin.read().strip()
-b=json.loads(t)["boletim"] if t else {}
+r=json.load(sys.stdin)
+b=r[0]["jsonPayload"]["boletim"] if r else {}
 m={"ENVIADO":"ENVIADO (%s PDFs) - confira a caixa de entrada" % b.get("email_anexos"),
    "NAO_CONFIGURADO":"NAO ENVIADO: job sem os segredos de e-mail (rode a rodada de novo e cadastre)",
    "SEM_PDF":"NAO ENVIADO: nenhum PDF gerado (%s)" % b.get("erro_pdf"),

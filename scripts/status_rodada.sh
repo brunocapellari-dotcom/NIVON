@@ -8,6 +8,7 @@ P=nivon-data
 R=southamerica-east1
 T="$P.nivon_raw.nivon_observacoes"
 etapa() { printf '\n=== %s ===\n' "$*"; }
+export PYTHONWARNINGS=ignore
 
 etapa "Versão do clone"
 git log --oneline -1
@@ -17,7 +18,11 @@ if pgrep -f "rodada_cloud_shell.sh" >/dev/null; then echo "AINDA RODANDO"; else 
 L="$HOME/NIVON_relatorios/rodada_ultima.log"
 if [[ -e "$L" ]]; then
   echo "Log: $(readlink -f "$L")"
-  grep -E "^=== |^-> |TERMINOU COM FALHA|^PRONTO|^E-mail:" "$L" | tail -n 25
+  grep -E "^=== |^-> |TERMINOU COM FALHA|^PRONTO|^E-mail:|já tem histórico|PortWatch:" "$L" | tail -n 30
+  if ! pgrep -f "rodada_cloud_shell.sh" >/dev/null && ! grep -qE "^PRONTO|TERMINOU COM FALHA" "$L"; then
+    echo "-- a rodada parou antes do fim; últimas linhas do log:"
+    tail -n 15 "$L"
+  fi
 else
   echo "sem log de rodada em segundo plano (rodadas antigas só mostravam na tela)"
 fi
@@ -40,13 +45,13 @@ for j in nivon-boletim nivon-coletor; do
 done
 
 etapa "E-mail do boletim (últimas 24 h)"
-gcloud logging read 'resource.type="cloud_run_job" AND resource.labels.job_name="nivon-boletim" AND textPayload:"\"boletim\""' \
-  --project="$P" --limit=3 --freshness=24h --format='value(timestamp,textPayload)' |
+gcloud logging read 'resource.type="cloud_run_job" AND resource.labels.job_name="nivon-boletim" AND jsonPayload.boletim.edicao:*' \
+  --project="$P" --limit=3 --freshness=24h --format=json |
   python3 -c 'import json,sys
-linhas=[l for l in sys.stdin.read().splitlines() if l.strip()]
-if not linhas: print("nenhuma execução do boletim nas últimas 24 h")
-for l in linhas:
-    ts,_,t=l.partition("\t"); b=json.loads(t).get("boletim",{})
+r=json.load(sys.stdin)
+if not r: print("nenhuma execução do boletim nas últimas 24 h")
+for x in r:
+    ts=x.get("timestamp",""); b=x["jsonPayload"]["boletim"]
     st=b.get("email"); extra={"ENVIADO":"%s PDFs" % b.get("email_anexos"),"FALHA":b.get("erro_email"),"SEM_PDF":b.get("erro_pdf")}.get(st,"")
     print(ts[:16], "teste" if b.get("teste") else "do dia", "| e-mail:", st, extra or "")'
 
