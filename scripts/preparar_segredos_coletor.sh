@@ -12,7 +12,8 @@ P=nivon-data
 SA="nivon-coletor-de-dados@$P.iam.gserviceaccount.com"
 # Mesmos nomes dos secrets do GitHub (workflow acessos-privados.yml).
 SEGREDOS=(NIVON_ANA_IDENTIFICADOR NIVON_ANA_SENHA AGROBR_USDA_API_KEY NIVON_NASS_API_KEY)
-if [[ "${1:-}" == "--so" ]]; then shift; SEGREDOS=(); fi
+SO=""
+if [[ "${1:-}" == "--so" ]]; then shift; SEGREDOS=(); SO=1; fi
 
 [[ "$(gcloud config get-value project 2>/dev/null)" == "$P" ]] || {
   echo "Projeto ativo não é $P. Rode: gcloud config set project $P"; exit 3; }
@@ -25,7 +26,21 @@ for nome in "${SEGREDOS[@]+"${SEGREDOS[@]}"}" "$@"; do
       --labels=sistema=nivon,uso=coletor >/dev/null
     echo "Criado: $id"
   fi
-  read -r -s -p "Valor de $nome (Enter vazio = manter atual): " valor; echo
+  # Descarta o que chegou junto com o comando colado (Enter extra do celular respondia vazio sozinho).
+  while read -r -s -t 0.3 _sobra </dev/tty 2>/dev/null; do :; done
+  valor=""
+  for tentativa in 1 2 3; do
+    read -r -s -p "Valor de $nome${SO:+ (obrigatório)}${SO:- (Enter vazio = manter atual)}: " valor </dev/tty; echo
+    valor="$(printf '%s' "$valor" | tr -d '\r')"
+    if [[ "$nome" == NIVON_EMAIL_CONTA && -n "$valor" && ! "$valor" =~ ^[A-Za-z0-9._%+-]+@(gmail|googlemail)\.com$ ]]; then
+      echo "  Isso não parece um Gmail (nome@gmail.com). Tente de novo."; valor=""; continue
+    fi
+    if [[ "$nome" == NIVON_EMAIL_SENHA && -n "$valor" && ${#valor} -ne 16 && "$(printf '%s' "$valor" | tr -d ' ' | wc -c)" -ne 16 ]]; then
+      echo "  A senha de app tem 16 letras (com ou sem espaços). Tente de novo."; valor=""; continue
+    fi
+    [[ -n "$valor" || -z "${SO:-}" ]] && break
+    echo "  Vazio. Digite o valor e depois Enter."
+  done
   if [[ -n "$valor" ]]; then
     printf '%s' "$valor" | gcloud secrets versions add "$id" --project="$P" --data-file=- >/dev/null
     echo "Nova versão gravada em $id"
