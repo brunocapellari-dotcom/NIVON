@@ -121,6 +121,56 @@ class SalaDeSituacao(unittest.TestCase):
         self.assertEqual(r["campos"]["estado_referencia"], "Estiagem")
 
 
+def texto_graficos(cota95="228"):
+    """Texto no formato das páginas de gráficos do boletim (valores artificiais)."""
+    return ("\fPORTO VELHO (15400000) - RIO MADEIRA\n"
+            f"Cota 95% (4000m³/s) = {cota95} cm Cota 5% = 1500 cm Cota Inundação (SGB) = 1700 cm\n"
+            "ITAITUBA (17730000) - RIO TAPAJÓS\nCota 95% = 200 cm Cota 5% = 820 cm\n")
+
+
+class CargaHistorica(unittest.TestCase):
+    def test_um_pedido_por_estacao_e_mes_sem_a_sala(self):
+        env = {"NIVON_HISTORICO_DESDE": "2020-01-15", "NIVON_HISTORICO_ATE": "2020-03-10"}
+        ps = ana.pedidos(AGORA, env)
+        self.assertEqual(len(ps), 3 * len(ana.ESTACOES))
+        self.assertFalse(any(p.contexto.get("tipo") for p in ps))  # sem Sala de Situação
+        jan = next(p for p in ps if p.chave == f"{EST}_2020-01")
+        self.assertIn("dataInicio=15/01/2020&dataFim=31/01/2020", jan.url)
+        mar = next(p for p in ps if p.chave == f"{EST}_2020-03")
+        self.assertIn("dataInicio=01/03/2020&dataFim=10/03/2020", mar.url)
+        with self.assertRaises(ErroFonte):  # antes do início da fonte
+            ana.pedidos(AGORA, {"NIVON_HISTORICO_DESDE": "2009-12-01"})
+
+    def test_mes_sem_leitura_no_historico_nao_falha(self):
+        hist = next(p for p in ana.pedidos(AGORA, {"NIVON_HISTORICO_DESDE": "2020-01-01",
+                                                    "NIVON_HISTORICO_ATE": "2020-01-31"})
+                    if p.contexto["estacao"] == EST)
+        self.assertEqual(ana.normalizar(hist, xml(), AGORA), [])
+        with self.assertRaises(ErroFonte):  # na coleta diária, resposta vazia continua sendo falha
+            ana.normalizar(P, xml(), AGORA)
+
+    def test_cotas_de_referencia_das_paginas_de_graficos(self):
+        refs = ana.ler_referencias(texto_graficos())
+        self.assertEqual(refs["15400000"], {"cota_95": Decimal(228), "cota_5": Decimal(1500),
+                                            "cota_inundacao": Decimal(1700)})
+        self.assertEqual(refs["17730000"], {"cota_95": Decimal(200), "cota_5": Decimal(820)})
+
+    def test_cotas_entram_no_limite_so_se_batem_com_a_estiagem(self):
+        pdf = ana.Pedido("sala_situacao_pdf", "https://www.gov.br/x.pdf", ("application/pdf",),
+                         contexto={"tipo": "pdf"})
+        orig = ana._texto_pdf
+        try:
+            for cota95, esperado in (("200", Decimal(200)), ("201", None)):
+                # Itaituba está em Estiagem com limite 200: a Cota 95% precisa ser 200
+                ana._texto_pdf = lambda raw, c=cota95: texto_sala() + texto_graficos().replace(
+                    "Cota 95% = 200", f"Cota 95% = {c}")
+                regs = ana.normalizar(pdf, b"%PDF-1.7", AGORA)
+                r = next(x for x in regs if x["identidade"] == "ana.limite_17730000|17730000|2026-12-03")
+                self.assertEqual(r["campos"].get("cota_95") and Decimal(r["campos"]["cota_95"]), esperado)
+        finally:
+            ana._texto_pdf = orig
+
+
 class Relatorio(unittest.TestCase):
     def test_rios_com_ultimos_dias_e_variacao(self):
         obs = [{"serie": f"ana.cota_{EST}", "entidade": EST, "data_referencia": date(2026, 12, d),

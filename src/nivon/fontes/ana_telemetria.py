@@ -24,7 +24,7 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
-from nivon.fontes.base import ErroFonte, Pedido, decimal, obs
+from nivon.fontes.base import ErroFonte, Pedido, decimal, obs, periodo_historico
 
 NOME = "ana_telemetria"
 DATASET = "ANA_TELEMETRIA_BOLETIM"
@@ -41,6 +41,9 @@ ESTACOES = {"16030000": ("Itacoatiara", "Amazonas"), "15400000": ("Porto Velho",
 SERIES = frozenset({f"ana.cota_{e}" for e in ESTACOES} | {f"ana.limite_{e}" for e in ESTACOES})
 SP = ZoneInfo("America/Sao_Paulo")
 JANELA_DIAS = 10
+# Carga histórica: telemetria desde 2010 (mês sem transmissão vem vazio e não é falha). Serve às
+# curvas do relatório de Rios (faixa histórica, média e anos anteriores).
+HISTORICO_MIN = date(2010, 1, 1)
 FAIXA_CM = (Decimal(-500), Decimal(3500))
 PAUSA_S = 2
 _LINHA = re.compile(r"<DadosHidrometereologicos\b[^>]*>(.*?)</DadosHidrometereologicos>", re.S)
@@ -51,12 +54,26 @@ def _campo(bloco: str, nome: str) -> str:
     return m.group(1).strip() if m else ""
 
 
+def _pedido_cota(chave: str, est: str, ini: date, fim: date, **ctx) -> Pedido:
+    return Pedido(chave, f"{BASE}?codEstacao={est}&dataInicio={ini:%d/%m/%Y}&dataFim={fim:%d/%m/%Y}",
+                  ("text/xml", "application/xml"), contexto={"estacao": est, **ctx})
+
+
 def pedidos(agora: datetime, env=None) -> list[Pedido]:
     hoje = agora.astimezone(SP).date()
+    hist = periodo_historico(env, HISTORICO_MIN, hoje)
+    if hist:  # carga histórica (curvas do relatório de Rios): um mês por pedido, sem a Sala
+        de, ate = hist
+        out, m = [], date(de.year, de.month, 1)
+        while m <= ate:
+            prox = date(m.year + (m.month == 12), m.month % 12 + 1, 1)
+            ini, fim = max(de, m), min(ate, prox - timedelta(days=1))
+            out += [_pedido_cota(f"{est}_{m:%Y-%m}", est, ini, fim, historico=True) for est in ESTACOES]
+            m = prox
+        return out
     ini = hoje - timedelta(days=JANELA_DIAS)
-    return [Pedido(est, f"{BASE}?codEstacao={est}&dataInicio={ini:%d/%m/%Y}&dataFim={hoje:%d/%m/%Y}",
-                   ("text/xml", "application/xml"), contexto={"estacao": est})
-            for est in ESTACOES] + [Pedido("sala_situacao", SALA, ("text/html",), contexto={"tipo": "sala"})]
+    return [_pedido_cota(est, est, ini, hoje) for est in ESTACOES] + [
+        Pedido("sala_situacao", SALA, ("text/html",), contexto={"tipo": "sala"})]
 
 
 def pdf_mais_recente(html: str, hoje: date) -> str:
@@ -125,32 +142,56 @@ def _texto_pdf(raw: bytes) -> str:
         leitor = pypdf.PdfReader(io.BytesIO(raw))
         if not 0 < len(leitor.pages) <= PDF_PAGINAS_MAX:
             raise ErroFonte("Sala de Situação: número de páginas inesperado")
-        return leitor.pages[0].extract_text() or ""
+        return "\f".join(pg.extract_text() or "" for pg in leitor.pages)
     except pypdf.errors.PdfReadError as exc:
         raise ErroFonte(f"Sala de Situação: PDF ilegível ({exc})") from exc
 
 
+_REF_ESTACAO = re.compile(r"\((\d{8})\)\s*-\s*RIO[^\n]*\n?([^\n]*)")
+_REF_COTAS = {"cota_95": re.compile(r"Cota 95%(?:\s*\([^)]*\))?\s*=\s*(-?\d+)\s*cm"),
+              "cota_5": re.compile(r"Cota 5%\s*=\s*(-?\d+)\s*cm"),
+              "cota_inundacao": re.compile(r"Cota Inunda\S*o \(SGB\)\s*=\s*(-?\d+)\s*cm"),
+              "cota_inundacao_severa": re.compile(r"Cota Inunda\S*o Severa \(SGB\)\s*=\s*(-?\d+)\s*cm")}
+
+
+def ler_referencias(texto: str) -> dict[str, dict[str, Decimal]]:
+    """Cotas de referência por estação, das páginas de gráficos do boletim (Cota 95%, Cota 5%,
+    inundação): "PORTO VELHO (15400000) - RIO MADEIRA / Cota 95% (4223m³/s) = 228 cm ..."."""
+    out = {}
+    for est, linha in _REF_ESTACAO.findall(texto):
+        cotas = {k: Decimal(m.group(1)) for k, rx in _REF_COTAS.items() if (m := rx.search(linha))}
+        if cotas and all(FAIXA_CM[0] <= v <= FAIXA_CM[1] for v in cotas.values()):
+            out.setdefault(est, cotas)
+    return out
+
+
 def _normalizar_sala(raw: bytes, agora: datetime) -> list[dict]:
     hoje = agora.astimezone(SP).date()
-    data_boletim, tabela = ler_sala(_texto_pdf(raw))
+    texto = _texto_pdf(raw)
+    data_boletim, tabela = ler_sala(texto.split("\f", 1)[0])
+    refs = ler_referencias(texto)
     if data_boletim > hoje:
         raise ErroFonte(f"Sala de Situação: boletim com data futura {data_boletim}")
     regs = []
     for est, linhas in sorted(tabela.items()):
         nome, rio = ESTACOES[est]
+        cotas = refs.get(est, {})
+        # conferência: em Estiagem o limite da tabela é a Cota 95%; se não bate, não usa as referências
+        if any(r == "Estiagem" and "cota_95" in cotas and lim != cotas["cota_95"] for _, _, r, lim, _ in linhas):
+            cotas = {}
         for dia, nivel, ref, limite, diferenca in linhas:
             if dia > data_boletim:
                 raise ErroFonte(f"Sala de Situação {est}: linha posterior ao boletim {dia}")
             regs.append(obs(fonte=NOME, serie=f"ana.limite_{est}", entidade=est, referencia=dia, valor=limite,
                             unidade="cm", natureza="INFORMADO", publicacao=data_boletim,
                             extra={"estacao": est, "nome": nome, "rio": rio, "estado_referencia": ref,
-                                   "nivel_boletim": nivel, "diferenca_boletim": diferenca,
+                                   "nivel_boletim": nivel, "diferenca_boletim": diferenca, **cotas,
                                    "dado": "Sala de Situação ANA (boletim diário do Amazonas)",
                                    "data_coleta": agora.isoformat()}))
     return regs
 
 
-def ler(raw: bytes, estacao: str) -> dict[date, tuple[datetime, Decimal]]:
+def ler(raw: bytes, estacao: str, *, vazio_ok: bool = False) -> dict[date, tuple[datetime, Decimal]]:
     """{dia: (hora da última leitura, nível cm)}; XML com DOCTYPE/ENTITY é recusado."""
     if b"<!DOCTYPE" in raw[:4096].upper() or b"<!ENTITY" in raw.upper():
         raise ErroFonte("ANA telemetria: XML com DOCTYPE/ENTITY recusado")
@@ -171,7 +212,7 @@ def ler(raw: bytes, estacao: str) -> dict[date, tuple[datetime, Decimal]]:
         atual = dias.get(quando.date())
         if atual is None or quando > atual[0]:
             dias[quando.date()] = (quando, v)
-    if not dias:
+    if not dias and not vazio_ok:
         raise ErroFonte(f"ANA telemetria {estacao}: nenhuma leitura de nível na janela")
     return dias
 
@@ -186,7 +227,8 @@ def normalizar(pedido: Pedido, raw: bytes, agora: datetime) -> list[dict]:
     nome, rio = ESTACOES[est]
     hoje = agora.astimezone(SP).date()
     regs = []
-    for dia, (quando, v) in sorted(ler(raw, est).items()):
+    historico = bool(pedido.contexto.get("historico"))
+    for dia, (quando, v) in sorted(ler(raw, est, vazio_ok=historico).items()):
         if dia > hoje:
             raise ErroFonte(f"ANA telemetria {est}: leitura com data futura {dia}")
         regs.append(obs(fonte=NOME, serie=f"ana.cota_{est}", entidade=est, referencia=dia, valor=v,

@@ -27,7 +27,7 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
-from nivon.carga import entrega_email
+from nivon.carga import entrega_email, grafico_rios
 from nivon.carga.coletor import FOLGA, PROJETO_ESPERADO, registrar_saude, ultimas_execucoes_ok
 from nivon.carga.registro_fontes import FONTES
 from nivon.nucleo import config
@@ -128,6 +128,46 @@ def consultar_observacoes(projeto, dataset, d: date, series: list[str], longas: 
                 campos[k] = json.loads(campos[k])
         out.append({"serie": r["serie"], "entidade": r["entidade"], "data_referencia": r["data_referencia"],
                     "valor": r["valor"], "natureza": r["natureza"], "campos": campos})
+    return out
+
+
+CURVA_DESDE = date(2010, 1, 1)  # início do histórico de telemetria carregado (ana_telemetria.HISTORICO_MIN)
+_REF_CAMPOS = tuple(k for k, _, _ in grafico_rios.REFERENCIAS)
+
+
+def consultar_curvas_rios(projeto, dataset, d: date, estacoes: list[str], *, cliente=None, sdk=None) -> dict:
+    """{estação: {"serie": {dia: cota}, "referencias": {cota_95: ...}}} para o gráfico anual do relatório de Rios.
+
+    Série: `ana.cota_<estação>` desde CURVA_DESDE (última revisão por identidade). Referências: as cotas do
+    boletim da Sala de Situação mais recente da estação (campos do `ana.limite_<estação>`)."""
+    if not estacoes:
+        return {}
+    if sdk is None:
+        from google.cloud import bigquery as sdk
+    cliente = cliente or sdk.Client(project=projeto, location="southamerica-east1")
+    refs = ", ".join(f"JSON_VALUE(campos, '$.{k}') AS {k}" for k in _REF_CAMPOS)
+    sql = (
+        f"SELECT JSON_VALUE(campos, '$.serie') AS serie, data_referencia, valor, {refs} "
+        f"FROM `{projeto}.{dataset}.nivon_observacoes` "
+        "WHERE data_referencia BETWEEN @desde AND @d AND JSON_VALUE(campos, '$.serie') IN UNNEST(@series) "
+        "QUALIFY ROW_NUMBER() OVER (PARTITION BY identidade ORDER BY data_coleta DESC) = 1")
+    series = [f"ana.cota_{e}" for e in estacoes] + [f"ana.limite_{e}" for e in estacoes]
+    P = sdk.ScalarQueryParameter
+    cfg = sdk.QueryJobConfig(query_parameters=[P("desde", "DATE", CURVA_DESDE), P("d", "DATE", d),
+                                               sdk.ArrayQueryParameter("series", "STRING", series)],
+                             maximum_bytes_billed=LIMITE_BYTES)
+    out = {e: {"serie": {}, "referencias": {}} for e in estacoes}
+    ref_dia: dict[str, date] = {}
+    for r in cliente.query(sql, job_config=cfg).result():
+        tipo, _, est = str(r["serie"]).partition(".")[2].partition("_")
+        if est not in out or r["valor"] is None:
+            continue
+        if tipo == "cota":
+            out[est]["serie"][r["data_referencia"]] = Decimal(str(r["valor"]))
+        elif tipo == "limite" and r["data_referencia"] >= ref_dia.get(est, date.min):
+            cotas = {k: Decimal(str(r[k])) for k in _REF_CAMPOS if r[k] not in (None, "")}
+            if cotas:  # boletim mais recente que trouxe as cotas de referência
+                ref_dia[est], out[est]["referencias"] = r["data_referencia"], cotas
     return out
 
 
@@ -317,7 +357,8 @@ table.tab tr:nth-child(even) td{background:#fafbf6}table.tab td.v{font-weight:60
 .aviso{background:#fdecea;padding:10px;border-radius:8px;margin-top:12px}
 footer{color:#7b867d;font-size:.78rem;margin:18px 2px}
 @media(max-width:480px){.pg{padding:8px}table.tab{font-size:.74rem}table.tab td{padding:4px 3px}}
-"""
+""" + grafico_rios.CSS + (".grade.um{grid-template-columns:1fr}.cartao .graf,.cartao .leg{margin-left:10px;"
+        "margin-right:10px}")
 
 
 def _seta(i: dict) -> str:
@@ -418,10 +459,13 @@ def _cartao_historico(i: dict, e) -> str:
                 "(ver saúde da fonte ana_telemetria).</p>")
     nota = ("<p class='nota'>Limite: Sala de Situação ANA; dia ainda sem boletim usa o último limite "
             "publicado. Diferença = nível − limite (negativo = abaixo do limite).</p>") if limites else ""
-    return (f"<section class='cartao'><h3>🌊 {e(titulo)}{etq}</h3>{topo}<div class='rol'><table class='tab'>"
+    curva = i.get("curva") or {}
+    grafico = grafico_rios.svg(curva.get("serie") or {}, i["data_edicao"], curva.get("referencias")) if curva else ""
+    return (f"<section class='cartao'><h3>🌊 {e(titulo)}{etq}</h3>{topo}"
+            "<div class='rol'><table class='tab'>"
             "<tr class='c2'><td>Data</td><td class='v'>Nível (cm)</td>"
             "<td class='v'>Limite (cm)</td><td class='v'>Diferença (cm)</td></tr>"
-            + "".join(linhas) + "</table></div>" + nota + "</section>")
+            + "".join(linhas) + "</table></div>" + grafico + nota + "</section>")
 
 
 # ---- relatórios em tabela (formato pedido pelo Bruno: uma linha por cidade/produto/UF/terminal) ----
@@ -1291,7 +1335,8 @@ def render_html(itens: list[dict], d: date, *, repeticao: bool, gerado_em: datet
         if ferrovia:
             lista = [i for i in lista if i["item"] != "antt.tu_terminal"]
         if any(i.get("historico") is not None for i in lista):
-            partes.append(f"<div class='faixa'>{_ICONES.get(modulo, '📌')} {e(nome)}</div><div class='grade'>")
+            um = " um" if any(i.get("curva") for i in lista) else ""  # gráfico anual pede largura total
+            partes.append(f"<div class='faixa'>{_ICONES.get(modulo, '📌')} {e(nome)}</div><div class='grade{um}'>")
             partes.extend(_cartao_historico(i, e) for i in lista)
             partes.append("</div>")
             continue
@@ -1343,9 +1388,25 @@ def gravar_gcs(bucket: str, arquivos: dict[str, tuple[str | bytes, str]], *, cli
     return out
 
 
+def anexar_curvas(itens: list[dict], consultar) -> None:
+    """Gráfico anual nas estações de rio do relatório. Falha na consulta = relatório sem gráfico (nunca sem boletim)."""
+    rios = {str(i["item"]).removeprefix("ana.cota_"): i for i in itens
+            if str(i["item"]).startswith("ana.cota_") and i.get("historico")}
+    if not rios:
+        return
+    try:
+        dados = consultar(sorted(rios))
+    except Exception as exc:
+        print(json.dumps({"aviso": "CURVAS_RIOS_INDISPONIVEIS", "erro": type(exc).__name__}))
+        return
+    for est, i in rios.items():
+        if (c := dados.get(est)) and c.get("serie"):
+            i["curva"] = c
+
+
 def main(argv=None, *, env=None, consultar=consultar_observacoes, ultimas=ultimas_execucoes_ok,
          gravar=gravar_gcs, registrar=registrar_saude, agora=lambda: datetime.now(timezone.utc), pdf=gerar_pdfs,
-         email=entrega_email.enviar):
+         email=entrega_email.enviar, curvas=consultar_curvas_rios):
     env = os.environ if env is None else env
     p = argparse.ArgumentParser(description="NIVON boletim diário (Cloud Run Job)")
     p.add_argument("--data", type=date.fromisoformat, help="edição AAAA-MM-DD (padrão: hoje em Brasília)")
@@ -1386,6 +1447,7 @@ def main(argv=None, *, env=None, consultar=consultar_observacoes, ultimas=ultima
             print(json.dumps({"aviso": "SAUDE_INDISPONIVEL", "erro": type(exc).__name__}))
             frescas = set()
         itens = boletim.montar(d, obs, fontes_ok_hoje=frescas, dados=dados, modulos=modulos)
+        anexar_curvas(itens, lambda est: curvas(projeto, dataset, d, est))
         com_valor = sum(1 for i in itens if i["valor"] is not None)
         rels = relatorios(itens)
         H = "text/html; charset=utf-8"
