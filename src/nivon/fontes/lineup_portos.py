@@ -227,7 +227,7 @@ _CDP_FORA = {"atracado", "desatracado", "cancelado", "concluido", "finalizado"}
 
 def _celulas(linha: str) -> list[str]:
     return [re.sub(r"\s+", " ", html_mod.unescape(re.sub(r"<[^>]+>", "", c))).strip()
-            for c in re.findall(r"<td[^>]*>(.*?)</td>", linha, flags=re.S | re.I)]
+            for c in re.findall(r"<td[^>]*>(.*?)</td>", linha, flags=re.DOTALL | re.IGNORECASE)]
 
 
 def _navios_cdp(texto: str, agora: datetime) -> list[dict]:
@@ -240,7 +240,7 @@ def _navios_cdp(texto: str, agora: datetime) -> list[dict]:
     if "RELAT" not in texto.upper() or "LINE" not in texto.upper():
         raise ErroFonte("CDP: relatório de line-up não encontrado")
     hoje = agora.astimezone(SP).replace(hour=0, minute=0, second=0, microsecond=0)
-    blocos = re.split(r"<th[^>]*colspan=.?12[^>]*>", texto, flags=re.I)[1:]
+    blocos = re.split(r"<th[^>]*colspan=.?12[^>]*>", texto, flags=re.IGNORECASE)[1:]
     if not blocos and "berços cadastrados" not in texto:
         raise ErroFonte("CDP: nenhum berço no relatório (layout mudou?)")
     navios: list[dict] = []
@@ -248,7 +248,7 @@ def _navios_cdp(texto: str, agora: datetime) -> list[dict]:
         berco = re.sub(r"\s+", " ", html_mod.unescape(re.sub(r"<[^>]+>", " ", bloco.split("</th>", 1)[0])))
         berco = berco.split("-LOA", 1)[0].replace("BERÇO", "").strip()
         atual = None
-        for linha in re.split(r"<tr[^>]*>", bloco, flags=re.I)[1:]:  # HTML do CDP nem sempre fecha </tr>
+        for linha in re.split(r"<tr[^>]*>", bloco, flags=re.IGNORECASE)[1:]:  # HTML do CDP nem sempre fecha </tr>
             c = _celulas(linha)
             if len(c) == 12 and c[1]:
                 atual = {"navio": c[1], "eta": _data(c[3]), "chegada": _data(c[4]), "saida": _data(c[6]),
