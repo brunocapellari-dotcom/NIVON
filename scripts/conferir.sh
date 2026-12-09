@@ -7,6 +7,11 @@ set -uo pipefail
 P=nivon-data
 T="$P.nivon_raw.nivon_observacoes"
 S="$P.nivon_core.saude_fontes"
+if ! gcloud auth print-access-token >/dev/null 2>&1; then
+  echo "O Cloud Shell está sem login no Google Cloud (nada foi conferido)."
+  echo "Rode:  gcloud auth login   -> abra o link, escolha sua conta, copie o código e cole aqui."
+  exit 1
+fi
 cd "$(dirname "$0")/.."
 export PYTHONWARNINGS=ignore
 FALTA=()
