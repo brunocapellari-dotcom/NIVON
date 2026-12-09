@@ -30,7 +30,7 @@ class Runner:
         return subprocess.CompletedProcess(cmd, 0)
 
 
-BOLETIM = ("mercado", "b3", "noticias", "clima", "portos", "secex", "anp", "usda", "bcb", "cepea", "imea", "conab_boletim", "antt_boletim", "argentina", "brent_eia", "enso", "cftc", "antt_mdfe", "anec", "noticias_agricolas", "ana_telemetria", "porto_santos", "porto_paranagua", "conab_dados", "conab_logistico", "anp_biocombustiveis", "ibge_sidra", "abiove", "portwatch")
+BOLETIM = ("mercado", "b3", "noticias", "clima", "portos", "secex", "anp", "usda", "bcb", "cepea", "imea", "imea_boletim", "conab_boletim", "antt_boletim", "argentina", "brent_eia", "enso", "cftc", "antt_mdfe", "anec", "noticias_agricolas", "ana_telemetria", "porto_santos", "porto_paranagua", "conab_dados", "conab_logistico", "anp_biocombustiveis", "ibge_sidra", "abiove", "portwatch")
 
 
 class Fontes(unittest.TestCase):
@@ -207,7 +207,7 @@ class Main(unittest.TestCase):
 class Vencimento(unittest.TestCase):
     def test_intervalos_pedidos(self):
         self.assertEqual({n: f.intervalo for n, f in FONTES.items()},
-                         {"ptax": timedelta(hours=6), "imea": timedelta(hours=24), "cepea": timedelta(hours=24),
+                         {"ptax": timedelta(hours=6), "imea": timedelta(hours=24), "imea_boletim": timedelta(hours=24), "cepea": timedelta(hours=24),
                           "conab": timedelta(hours=24), "antt_ferrovia": timedelta(days=7),
                           "ana_telemetria": timedelta(hours=6), "bcb": timedelta(hours=6),
                           "conab_boletim": timedelta(hours=24), "antt_boletim": timedelta(days=7),

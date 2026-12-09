@@ -36,6 +36,7 @@ ADAPTADORES = {
     "bcb": "nivon.fontes.bcb",
     "cepea": "nivon.fontes.cepea",
     "imea": "nivon.fontes.imea",
+    "imea_boletim": "nivon.fontes.imea_boletim",
     "conab_boletim": "nivon.fontes.conab",
     "antt_boletim": "nivon.fontes.antt_ferrovia",
     "argentina": "nivon.fontes.argentina",
@@ -69,7 +70,8 @@ MAX_PEDIDOS = 200
 # das respostas que produziram seus registros.
 LIMITE_LOTE_B64 = 18_000_000
 LIMITE_LOTE_REGISTROS = 140_000  # teto de observações por carga em cadeia_observacoes: 150 mil
-_PARAMS_SECRETOS = {"key", "api_key", "apikey", "token", "access_token"}
+_PARAMS_SECRETOS = {"key", "api_key", "apikey", "token", "access_token",
+                    "x-amz-credential", "x-amz-signature", "x-amz-security-token"}  # link assinado (S3)
 
 
 def url_publica(url: str) -> str:

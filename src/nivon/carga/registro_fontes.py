@@ -85,7 +85,7 @@ _GATE_BOLETIM = {"NIVON_FONTES_BOLETIM_WRITE_APPROVED": "true"}
 # nome -> (descrição, intervalo mínimo entre coletas)
 _FONTES_BOLETIM = {
     "mercado": ("CBOT/ICE 1º e 2º contratos, Brent e dólar 17h (Yahoo chart) -> nivon_observacoes", 5),
-    "b3": ("B3 ajustes DI, etanol e milho -> nivon_observacoes", 5),
+    "b3": ("B3 ajustes DI, etanol, milho, café arábica e soja -> nivon_observacoes", 5),
     "noticias": ("Notícias RSS Top 8 com sentimento e tags -> nivon_observacoes", 1),
     "clima": ("Previsão de chuva 7/15 dias em 10 municípios de MT (Open-Meteo)", 12),
     "portos": ("Line-up de 6 portos por fluxo e produto (oficial + agência)", 12),
@@ -93,8 +93,9 @@ _FONTES_BOLETIM = {
     "anp": ("ANP diesel S10/S500 por UF (semanal)", 24),
     "usda": ("USDA Export Sales, WASDE (PSD) e Crop Progress", 24),
     "bcb": ("BCB PTAX venda (Olinda), meta Selic (SGS 432) e Focus (câmbio/Selic)", 6),
-    "cepea": ("CEPEA soja Paranaguá, milho ESALQ/B3, açúcar cristal e prêmio implícito", 24),
+    "cepea": ("CEPEA soja Paranaguá, milho ESALQ/B3, açúcar cristal SP e Santos, trigo PR, algodão e prêmio implícito", 24),
     "imea": ("IMEA preços Sorriso, pluma, paridade, comercialização e frete de grãos", 24),
+    "imea_boletim": ("IMEA Boletim Semanal (PDF público): prêmio portuário Santos soja e milho, dia a dia", 24),
     "conab_boletim": ("Conab levantamento mensal (Brasil/MT) e progresso semanal por UF", 24),
     "antt_boletim": ("ANTT SIADE: TU mensal Rondonópolis <-> Baixada Santista por produto", 168),
     "argentina": ("MAGyP Informe Semanal: avance de siembra/cosecha Argentina", 24),

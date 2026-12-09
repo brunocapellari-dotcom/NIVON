@@ -183,21 +183,23 @@ COLUNAS_MERCADO = (
                           "ice.acucar_c1", "ice.acucar_c2")),
      ("B3", ("b3.milho_b3", "b3.soja_b3", "b3.cafe_b3", "b3.etanol"))),
     (("Mercado físico — Brasil", ("cepea.soja_paranagua", "imea.soja_sorriso", "imea.paridade_soja_mt",
-                                  "cepea.premio_paranagua", "cepea.milho_campinas", "imea.milho_sorriso",
+                                  "cepea.premio_paranagua", "imea.premio_santos_soja", "cepea.milho_campinas",
+                                  "imea.milho_sorriso", "imea.premio_santos_milho",
                                   "imea.algodao_pluma", "cepea.algodao_pluma", "cepea.trigo_parana",
                                   "cepea.acucar_cristal", "cepea.acucar_santos_fob")),
      ("Câmbio e energia", ("dolar_fechamento.usd_brl_17h", "brent.brent_c1"))),
 )
 # nomes sem a fonte (pedido do Bruno, 09/12: nada de "CEPEA"/"IMEA" escrito no relatório)
 ROTULO_CURTO = {"cepea.soja_paranagua": "Soja Paranaguá", "imea.soja_sorriso": "Soja Sorriso (MT)",
-                "imea.paridade_soja_mt": "Paridade exportação MT", "cepea.premio_paranagua": "Prêmio soja Paranaguá",
+                "imea.paridade_soja_mt": "Paridade export. MT", "cepea.premio_paranagua": "Prêmio soja Paranaguá",
                 "cepea.milho_campinas": "Milho Campinas (SP)", "imea.milho_sorriso": "Milho Sorriso (MT)",
                 "imea.algodao_pluma": "Algodão pluma MT", "cepea.acucar_cristal": "Açúcar cristal (SP)",
-                "cepea.algodao_pluma": "Algodão pluma nacional", "cepea.trigo_parana": "Trigo Paraná",
-                "cepea.acucar_santos_fob": "Açúcar exportação Santos",
+                "cepea.algodao_pluma": "Algodão nacional", "cepea.trigo_parana": "Trigo Paraná",
+                "cepea.acucar_santos_fob": "Açúcar export. Santos",
+                "imea.premio_santos_soja": "Prêmio soja Santos", "imea.premio_santos_milho": "Prêmio milho Santos",
                 "dolar_fechamento.usd_brl_17h": "Dólar", "b3.etanol": "Etanol", "b3.di_futuro": "DI futuro",
                 "b3.milho_b3": "Milho", "b3.soja_b3": "Soja", "b3.cafe_b3": "Café arábica"}
-RESUMO_MAX = 170  # caracteres do resumo de cada notícia (cartão compacto; relatório cabe em 1 página)
+RESUMO_MAX = 150  # caracteres do resumo de cada notícia (cartão compacto; relatório cabe em 1 página)
 _ICONES = {"noticias": "📰", "hidrologia": "🌊", "clima": "🌦️", "portos": "⚓", "exportacao": "🚢",
            "combustiveis": "⛽", "fretes": "🚚", "safra_brasil": "🌱", "safra_eua_argentina": "🌎", "fundos": "🏦", "fluxo_rodoviario": "🚛",
            "especial_mensal": "📊"}
@@ -222,10 +224,10 @@ tr.sd,.cartao.vazio,table.cot.vazio{display:none}
 .cols{display:table;width:100%;table-layout:fixed;border-spacing:0}.cols>.col{display:table-cell;vertical-align:top;width:50%}
 .cols>.col:first-child{padding-right:5px}.cols>.col+.col{padding-left:5px}
 table.cot{font-size:7.6pt;border:1px solid #e3e6dd;margin-bottom:5px}table.cot th{font-size:7pt;padding:3px 6px}
-table.cot td{padding:2px 6px}table.cot tr.c2 td{font-size:7pt}table.cot .bdg{font-size:7pt}table.cot td.u{font-size:6.5pt}
+table.cot td{padding:2px 4px}table.cot tr.c2 td{font-size:7pt}table.cot .bdg{font-size:7pt}table.cot td.u{font-size:6.5pt}
 .nts{display:block;column-count:2;column-gap:10px}.ntc{break-inside:avoid;margin-bottom:6px;border:1px solid #e3e6dd;border-left:3px solid #2f6b3d;padding:4px 7px}
 .ntc h4{font-size:8pt}.ntc .rs{font-size:7.2pt;line-height:1.25}.ntc small{font-size:6.5pt}.ntc .cat{font-size:5.8pt}
-table.cot .ref{font-size:6pt}.faixa{margin:12px 0 7px;padding:6px 12px}.credito{margin-top:4px}
+table.cot .ref{font-size:6pt}table.cot td.nm{white-space:nowrap}.faixa{margin:10px 0 6px;padding:5px 12px}.credito{margin-top:4px}
 """
 # emoji/pictogramas: a fonte do PDF não os tem (sairiam como quadrados)
 _RX_EMOJI = re.compile("[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF\uFE0F\u200D]")
@@ -1329,6 +1331,7 @@ def _linha_cot(i: dict, e, dia) -> str:
     etq = f"<span class='etq'>{e(i['etiqueta'])}</span>" if i.get("etiqueta") else ""
     cls = " ".join(c for c in ("c2" if i["item"].endswith("_c2") else "", "sd" if i["valor"] is None else "") if c)
     num, un = _partes(i["valor"], i.get("unidade"))
+    un = {"centavos de R$/lp": "centavos/lp"}.get(un, un)
     return (f"<tr{f' class={chr(39)}{cls}{chr(39)}' if cls else ''}><td class='nm'>{e(_rotulo_cot(i))}{nota_h}{etq}</td>"
             f"<td class='v'>{e(num)}</td><td class='u'>{e(un)}</td><td class='p'>{_seta(i)}</td></tr>")
 

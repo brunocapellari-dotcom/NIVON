@@ -256,6 +256,7 @@
       "situacao": "ativa",
       "coletor": [
         "imea",
+        "imea_boletim",
         "historico_informado"
       ],
       "intervalo_h": 24,
@@ -285,6 +286,14 @@
         "frete_graos": {
           "unidade": "R$/t",
           "rotulo": "Frete de grãos IMEA (rota)"
+        },
+        "premio_santos_soja": {
+          "unidade": "US¢/bu",
+          "rotulo": "Prêmio portuário Santos soja (Esalq, via IMEA Boletim Semanal)"
+        },
+        "premio_santos_milho": {
+          "unidade": "US$/bu",
+          "rotulo": "Prêmio portuário Santos milho (Esalq, via IMEA Boletim Semanal)"
         },
         "preco_praca_soja": {
           "unidade": "R$/sc",
@@ -1184,6 +1193,8 @@
           "cepea.milho_campinas",
           "cepea.acucar_cristal",
           "cepea.premio_paranagua",
+          "imea.premio_santos_soja",
+          "imea.premio_santos_milho",
           "cepea.trigo_parana",
           "cepea.algodao_pluma",
           "cepea.acucar_santos_fob",
