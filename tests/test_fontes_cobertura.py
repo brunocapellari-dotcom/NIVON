@@ -186,6 +186,29 @@ class Cepea(unittest.TestCase):
         with self.assertRaises(ErroFonte):
             cepea.normalizar(self.P["acucar"], pagina_cepea("Outro indicador", [("02/12/2026", "1,00", "1,00")]), AGORA)
 
+    def test_trigo_algodao_e_acucar_santos(self):
+        r = cepea.normalizar(self.P["trigo"], pagina_cepea("Preço Médio do Trigo CEPEA/ESALQ - Paraná",
+                                                           [("02/12/2026", "1.350,00", "230,00")]), AGORA)
+        self.assertEqual((r[0]["campos"]["serie"], r[0]["unidade"]), ("cepea.trigo_parana", "R$/t"))
+        r = cepea.normalizar(self.P["algodao"], pagina_cepea(
+            "Indicador do Algodão em Pluma CEPEA/ESALQ - Prazo de 8 dias", [("02/12/2026", "410,00", "70,00")]), AGORA)
+        self.assertEqual(r[0]["campos"]["serie"], "cepea.algodao_pluma")
+        # página do açúcar com os dois indicadores (título do site com "do", planilha sem)
+        dois = pagina_cepea("Indicador do Açúcar Cristal Branco CEPEA/ESALQ - São Paulo",
+                            [("02/12/2026", "130,00", "24,00")]) + pagina_cepea(
+            "Indicador do Açúcar Cristal - Santos (FOB)", [("02/12/2026", "120,00", "22,00")])
+        series = {x["campos"]["serie"] for x in cepea.normalizar(self.P["acucar"], dois, AGORA)}
+        self.assertEqual(series, {"cepea.acucar_cristal", "cepea.acucar_santos_fob"})
+        # Santos é opcional: sumir da página não derruba o indicador de São Paulo
+        so_sp = cepea.normalizar(self.P["acucar"], pagina_cepea(
+            "Indicador do Açúcar Cristal Branco CEPEA/ESALQ - São Paulo", [("02/12/2026", "130,00", "24,00")]), AGORA)
+        self.assertEqual([x["campos"]["serie"] for x in so_sp], ["cepea.acucar_cristal"])
+        with self.assertRaises(ErroFonte):  # trigo é o indicador da página: sumir = falha visível
+            cepea.normalizar(self.P["trigo"], pagina_cepea("Outro", [("02/12/2026", "1.350,00", "230,00")]), AGORA)
+        with self.assertRaises(ErroFonte):  # faixa
+            cepea.normalizar(self.P["trigo"], pagina_cepea("Preço Médio do Trigo CEPEA/ESALQ - Paraná",
+                                                           [("02/12/2026", "13,50", "2,30")]), AGORA)
+
 
 def imea_fake():
     inds = {"soja": [{"Id": "1", "Nome": "Preço soja disponível compra"},

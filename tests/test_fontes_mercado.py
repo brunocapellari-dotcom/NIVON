@@ -160,6 +160,16 @@ class B3(unittest.TestCase):
         self.assertEqual((out["b3.di_futuro"]["campos"]["contrato"], out["b3.di_futuro"]["valor"]), ("DI1F28", "13.5"))
         self.assertEqual(out["b3.etanol"]["campos"]["contrato"], "ETHZ26")
 
+    def test_cafe_e_soja_b3_vencimento_mais_proximo(self):
+        icf = b3_resp([fut("ICFZ26", 327.95, "2026-12-18", 20), fut("ICFH27", 336.5, "2027-03-23", 4793)])
+        sjc = b3_resp([fut("SJCF27", 27.877, "2027-01-14", 1564), fut("SJCH27", 27.78, "2027-03-12", 1828)])
+        regs = b3.normalizar(Pedido("ICF", b3.URL, (), contexto={"ativo": "ICF"}), icf, AGORA)
+        regs += b3.normalizar(Pedido("SJC", b3.URL, (), contexto={"ativo": "SJC"}), sjc, AGORA)
+        out = {r["campos"]["serie"]: r for r in b3.consolidar(regs, AGORA)}
+        self.assertEqual((out["b3.cafe_b3"]["campos"]["contrato"], out["b3.cafe_b3"]["unidade"]), ("ICFZ26", "US$/sc"))
+        self.assertEqual((out["b3.soja_b3"]["campos"]["contrato"], out["b3.soja_b3"]["valor"]), ("SJCF27", "27.877"))
+        self.assertTrue({"b3.cafe_b3", "b3.soja_b3"} <= b3.SERIES)
+
     def test_status_nao_ok(self):
         with self.assertRaises(ErroFonte):
             b3.normalizar(Pedido("DI1", b3.URL, (), contexto={"ativo": "DI1"}),
@@ -172,13 +182,13 @@ class Executor(unittest.TestCase):
         resp = {b3.URL.format(a="DI1"): Resp(b3_resp([fut("DI1F27", 13.67, "2027-01-01", 9)])),
                 b3.URL.format(a="ETH"): 503}
         c = ex.coletar(b3, agora=AGORA, abridor=Abridor(resp), espera=lambda s: None)
-        self.assertEqual(set(c["falhas"]), {"ETH", "CCM"})
+        self.assertEqual(set(c["falhas"]), {"ETH", "CCM", "ICF", "SJC"})
         self.assertEqual(len(c["respostas"]), 1)
         env = json.loads(ex.envelope("b3", AGORA, c["respostas"]))
         bruto = base64.b64decode(env["respostas"][0]["base64"])
         self.assertEqual(hashlib.sha256(bruto).hexdigest(), env["respostas"][0]["sha256"])
         self.assertIn("b3.di_futuro", {r["campos"]["serie"] for r in c["registros"]})
-        self.assertEqual(len(urls), 3)
+        self.assertEqual(len(urls), 5)
 
     def test_vencido_404_nao_e_falha(self):
         c = ex.coletar(y, agora=AGORA, abridor=Abridor({}), espera=lambda s: None)

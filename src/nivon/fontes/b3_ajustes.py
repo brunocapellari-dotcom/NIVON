@@ -1,4 +1,4 @@
-"""B3: ajuste do dia anterior dos futuros DI1, etanol hidratado (ETH) e milho (CCM).
+"""B3: ajuste do dia anterior dos futuros DI1, etanol hidratado (ETH), milho (CCM), café arábica (ICF) e soja (SJC).
 
 Fonte: API pública de cotações do site da B3 (cotacao.b3.com.br, a mesma da página
 de cotações). Usa `prvsDayAdjstmntPric` (ajuste do último pregão), que é o preço
@@ -17,12 +17,14 @@ from nivon.fontes.base import ErroFonte, Pedido, decimal, obs
 NOME = "b3"
 DATASET = "B3_AJUSTES_FUTUROS"
 HOSTS = frozenset({"cotacao.b3.com.br"})
-SERIES = frozenset({"b3.etanol", "b3.di_futuro", "b3.milho_b3"})
+SERIES = frozenset({"b3.etanol", "b3.di_futuro", "b3.milho_b3", "b3.cafe_b3", "b3.soja_b3"})
 URL = "https://cotacao.b3.com.br/mds/api/v1/DerivativeQuotation/{a}"
 ATIVOS = {
     "DI1": ("di", "% a.a."),
     "ETH": ("etanol", "R$/m³"),
     "CCM": ("milho_b3", "R$/sc"),
+    "ICF": ("cafe_b3", "US$/sc"),  # café arábica 4/5, saca de 60 kg
+    "SJC": ("soja_b3", "US$/sc"),  # soja cross listed CME, saca de 60 kg
 }
 
 
@@ -64,7 +66,7 @@ def normalizar(pedido: Pedido, raw: bytes, agora: datetime) -> list[dict]:
 
 
 def consolidar(registros: list[dict], agora: datetime) -> list[dict]:
-    """Séries do boletim: DI = contrato com mais posições em aberto; etanol/milho = vencimento mais próximo."""
+    """Séries do boletim: DI = contrato com mais posições em aberto; demais = vencimento mais próximo."""
     extras = []
     grupos: dict[tuple[str, str], list[dict]] = {}
     for r in registros:
@@ -78,7 +80,7 @@ def consolidar(registros: list[dict], agora: datetime) -> list[dict]:
             if not vivos:
                 continue
             esc = min(vivos, key=lambda x: x["campos"]["vencimento"])
-            alvo = "b3.etanol" if serie == "b3.etanol_curva" else "b3.milho_b3"
+            alvo = serie.removesuffix("_curva")
             regra = "vencimento mais próximo ainda não vencido"
         extras.append({**esc, "identidade": f"{alvo}|{ref}",
                        "campos": {**esc["campos"], "serie": alvo, "contrato": esc["campos"]["entidade"],

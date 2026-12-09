@@ -1,5 +1,5 @@
-"""CEPEA/ESALQ: soja Paranaguá, milho (Indicador ESALQ/B3, Campinas), açúcar cristal (SP)
-e prêmio implícito de exportação em Paranaguá.
+"""CEPEA/ESALQ: soja Paranaguá, milho (Indicador ESALQ/B3, Campinas), açúcar cristal (SP e Santos FOB),
+trigo Paraná, algodão em pluma (8 dias) e prêmio implícito de exportação em Paranaguá.
 
 Licença CC BY-NC 4.0 -> direito_uso = uso_interno_ia (nunca no modo externo).
 Lê as tabelas públicas das páginas de indicador (sem login, sem contornar bloqueio).
@@ -12,6 +12,7 @@ mesmo dia. É um prêmio implícito do mercado físico no porto, não cotação 
 from __future__ import annotations
 
 import json
+import re
 import unicodedata
 from datetime import datetime
 from decimal import Decimal
@@ -23,19 +24,28 @@ from nivon.fontes.html_tabelas import tabelas
 NOME = "cepea"
 DATASET = "CEPEA_INDICADORES_BOLETIM"
 HOSTS = frozenset({"www.cepea.org.br", "query1.finance.yahoo.com"})
-SERIES = frozenset({"cepea.soja_paranagua", "cepea.milho_campinas", "cepea.acucar_cristal", "cepea.premio_paranagua"})
+SERIES = frozenset({"cepea.soja_paranagua", "cepea.milho_campinas", "cepea.acucar_cristal", "cepea.premio_paranagua",
+                    "cepea.acucar_santos_fob", "cepea.trigo_parana", "cepea.algodao_pluma"})
 SP = ZoneInfo("America/Sao_Paulo")
 HTML = ("text/html",)
 BASE = "https://www.cepea.org.br/br/indicador/{}.aspx"
 KG_BUSHEL_SOJA = Decimal("27.2155")
-# pagina -> [(titulo do indicador na página, serie, entidade, unidade, faixa R$)]
+# pagina -> [(titulo do indicador na página, serie, entidade, unidade, faixa R$, opcional)]
+# opcional: indicador secundário de uma página já coletada; se o título sumir, só ele fica sem dado
+# (os demais da página seguem). Títulos dos indicadores novos (09/12) = os das planilhas "consulta" do site.
 INDICADORES = {
     "soja": [("INDICADOR DA SOJA CEPEA/ESALQ - PARANAGUA", "cepea.soja_paranagua", "paranagua",
-              "R$/sc 60 kg", (Decimal(30), Decimal(600)))],
+              "R$/sc 60 kg", (Decimal(30), Decimal(600)), False)],
     "milho": [("INDICADOR DO MILHO ESALQ/BM&FBOVESPA", "cepea.milho_campinas", "campinas",
-               "R$/sc 60 kg", (Decimal(10), Decimal(300)))],
+               "R$/sc 60 kg", (Decimal(10), Decimal(300)), False)],
     "acucar": [("INDICADOR DO ACUCAR CRISTAL BRANCO CEPEA/ESALQ - SAO PAULO", "cepea.acucar_cristal", "sao_paulo",
-                "R$/sc 50 kg", (Decimal(30), Decimal(600)))],
+                "R$/sc 50 kg", (Decimal(30), Decimal(600)), False),
+               ("INDICADOR ACUCAR CRISTAL - SANTOS (FOB)", "cepea.acucar_santos_fob", "santos",
+                "R$/sc 50 kg", (Decimal(20), Decimal(600)), True)],
+    "trigo": [("PRECO MEDIO DO TRIGO CEPEA/ESALQ - PARANA", "cepea.trigo_parana", "parana",
+               "R$/t", (Decimal(200), Decimal(5000)), False)],
+    "algodao": [("INDICADOR DO ALGODAO EM PLUMA CEPEA/ESALQ - PRAZO DE 8 DIAS", "cepea.algodao_pluma", "8_dias",
+                 "centavos de R$/lp", (Decimal(50), Decimal(1500)), False)],
 }
 
 
@@ -50,11 +60,16 @@ def pedidos(agora: datetime, env=None) -> list[Pedido]:
     return out
 
 
+def _sem_ligacao(s: str) -> str:
+    """Título comparável: sem acento, sem 'do/da/de' (o site e a planilha variam nisso) e espaços únicos."""
+    return " ".join(re.sub(r"\b(DOS|DAS|DO|DA|DE)\b", " ", _sem_acento(s)).split())
+
+
 def _tabela(html: str, titulo: str):
     """Primeira tabela cujo contexto termina no título do indicador (o título precede a tabela)."""
+    alvo = _sem_ligacao(titulo)
     for t in tabelas(html):
-        ctx = _sem_acento(t.contexto)
-        if ctx.rstrip().endswith(titulo):
+        if _sem_ligacao(t.contexto).endswith(alvo):
             return t
     raise ErroFonte(f"CEPEA: tabela '{titulo}' não encontrada (layout mudou?)")
 
@@ -62,8 +77,13 @@ def _tabela(html: str, titulo: str):
 def ler_pagina(pagina: str, html: str, agora: datetime) -> list[dict]:
     hoje = agora.astimezone(SP).date()
     regs = []
-    for titulo, serie, entidade, unidade, (lo, hi) in INDICADORES[pagina]:
-        t = _tabela(html, titulo)
+    for titulo, serie, entidade, unidade, (lo, hi), opcional in INDICADORES[pagina]:
+        try:
+            t = _tabela(html, titulo)
+        except ErroFonte:
+            if opcional:
+                continue
+            raise
         cab = [_sem_acento(c) for c in t.linhas[0]]
         if len(cab) < 5 or "VALOR R$" not in cab[1] or "VALOR US$" not in cab[4]:
             raise ErroFonte(f"CEPEA {pagina}: cabeçalho inesperado {t.linhas[0]}")

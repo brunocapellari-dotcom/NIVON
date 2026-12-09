@@ -239,6 +239,14 @@
         "milho_b3": {
           "unidade": "R$/sc",
           "rotulo": "Milho B3 (vencimento mais próximo)"
+        },
+        "cafe_b3": {
+          "unidade": "US$/sc",
+          "rotulo": "Café arábica B3 (vencimento mais próximo)"
+        },
+        "soja_b3": {
+          "unidade": "US$/sc",
+          "rotulo": "Soja B3 (vencimento mais próximo)"
         }
       }
     },
@@ -386,7 +394,7 @@
           "rotulo": "Dólar CEPEA"
         }
       },
-      "nota": "CC BY-NC 4.0: nunca no modo externo. Prêmio = INFERIDO: CEPEA Paranaguá em US$/sc convertido para US¢/bu menos CBOT ZS=F do mesmo dia (prêmio implícito do físico no porto, não cotação FOB). Histórico diário desde 04/01/2016 (açúcar Santos desde 2020) pelas planilhas 'consulta' do site, enviadas pelo Bruno em qualquer pasta do bucket privado (hoje gs://nivon-data-raw-2026/entrada/cepea/), reconhecidas pelo conteúdo (nivon.carga.historico_informado); mesma identidade do coletor diário. Prêmio Paranaguá histórico: reconstruído desde 2016 pelo mesmo cálculo (planilha soja Paranaguá + fechamento diário ZS=F do Yahoo), carga própria CEPEA_PREMIO_HISTORICO_INFERIDO. soja_parana, acucar_santos_fob, trigo_parana, algodao_pluma e dolar: só histórico para a IA (fora do boletim)."
+      "nota": "CC BY-NC 4.0: nunca no modo externo. Prêmio = INFERIDO: CEPEA Paranaguá em US$/sc convertido para US¢/bu menos CBOT ZS=F do mesmo dia (prêmio implícito do físico no porto, não cotação FOB). Histórico diário desde 04/01/2016 (açúcar Santos desde 2020) pelas planilhas 'consulta' do site, enviadas pelo Bruno em qualquer pasta do bucket privado (hoje gs://nivon-data-raw-2026/entrada/cepea/), reconhecidas pelo conteúdo (nivon.carga.historico_informado); mesma identidade do coletor diário. Prêmio Paranaguá histórico: reconstruído desde 2016 pelo mesmo cálculo (planilha soja Paranaguá + fechamento diário ZS=F do Yahoo), carga própria CEPEA_PREMIO_HISTORICO_INFERIDO. acucar_santos_fob, trigo_parana e algodao_pluma: coleta diária desde 09/12/2026 (Resumo de Mercado); soja_parana e dolar: só histórico para a IA (fora do boletim)."
     },
     "noticias_agricolas": {
       "nome": "Notícias Agrícolas (destaques da página inicial)",
@@ -1176,9 +1184,15 @@
           "cepea.milho_campinas",
           "cepea.acucar_cristal",
           "cepea.premio_paranagua",
+          "cepea.trigo_parana",
+          "cepea.algodao_pluma",
+          "cepea.acucar_santos_fob",
           "dolar_fechamento.usd_brl_17h",
           "brent.brent_c1",
-          "b3.etanol"
+          "b3.etanol",
+          "b3.milho_b3",
+          "b3.cafe_b3",
+          "b3.soja_b3"
         ]
       },
       "noticias": {

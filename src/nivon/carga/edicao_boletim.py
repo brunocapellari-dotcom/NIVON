@@ -181,10 +181,11 @@ COLUNAS_MERCADO = (
                          "cbot.trigo_c1", "cbot.trigo_c2")),
      ("Nova York — ICE", ("ice.cafe_c1", "ice.cafe_c2", "ice.algodao_c1", "ice.algodao_c2",
                           "ice.acucar_c1", "ice.acucar_c2")),
-     ("B3", ("b3.etanol",))),
+     ("B3", ("b3.milho_b3", "b3.soja_b3", "b3.cafe_b3", "b3.etanol"))),
     (("Mercado físico — Brasil", ("cepea.soja_paranagua", "imea.soja_sorriso", "imea.paridade_soja_mt",
                                   "cepea.premio_paranagua", "cepea.milho_campinas", "imea.milho_sorriso",
-                                  "imea.algodao_pluma", "cepea.acucar_cristal")),
+                                  "imea.algodao_pluma", "cepea.algodao_pluma", "cepea.trigo_parana",
+                                  "cepea.acucar_cristal", "cepea.acucar_santos_fob")),
      ("Câmbio e energia", ("dolar_fechamento.usd_brl_17h", "brent.brent_c1"))),
 )
 # nomes sem a fonte (pedido do Bruno, 09/12: nada de "CEPEA"/"IMEA" escrito no relatório)
@@ -192,7 +193,10 @@ ROTULO_CURTO = {"cepea.soja_paranagua": "Soja Paranaguá", "imea.soja_sorriso": 
                 "imea.paridade_soja_mt": "Paridade exportação MT", "cepea.premio_paranagua": "Prêmio soja Paranaguá",
                 "cepea.milho_campinas": "Milho Campinas (SP)", "imea.milho_sorriso": "Milho Sorriso (MT)",
                 "imea.algodao_pluma": "Algodão pluma MT", "cepea.acucar_cristal": "Açúcar cristal (SP)",
-                "dolar_fechamento.usd_brl_17h": "Dólar", "b3.etanol": "Etanol", "b3.di_futuro": "DI futuro"}
+                "cepea.algodao_pluma": "Algodão pluma nacional", "cepea.trigo_parana": "Trigo Paraná",
+                "cepea.acucar_santos_fob": "Açúcar exportação Santos",
+                "dolar_fechamento.usd_brl_17h": "Dólar", "b3.etanol": "Etanol", "b3.di_futuro": "DI futuro",
+                "b3.milho_b3": "Milho", "b3.soja_b3": "Soja", "b3.cafe_b3": "Café arábica"}
 RESUMO_MAX = 170  # caracteres do resumo de cada notícia (cartão compacto; relatório cabe em 1 página)
 _ICONES = {"noticias": "📰", "hidrologia": "🌊", "clima": "🌦️", "portos": "⚓", "exportacao": "🚢",
            "combustiveis": "⛽", "fretes": "🚚", "safra_brasil": "🌱", "safra_eua_argentina": "🌎", "fundos": "🏦", "fluxo_rodoviario": "🚛",
