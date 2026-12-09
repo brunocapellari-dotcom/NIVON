@@ -42,7 +42,7 @@ URL_GCS = "https://storage.cloud.google.com"
 RELATORIO_DO_MODULO = {"resumo_mercado": "mercado", "noticias": "mercado"}
 NOME_RELATORIO = {"mercado": "Resumo de Mercado"}
 _MODULOS = {
-    "resumo_mercado": "Mercado", "noticias": "Notícias", "hidrologia": "Nível dos Rios", "clima": "Clima",
+    "resumo_mercado": "Mercado", "noticias": "Notícias", "hidrologia": "Nível dos Rios", "clima": "Previsão do Tempo",
     "portos": "Line-up", "exportacao": "Exportação", "combustiveis": "Diesel",
     "fretes": "Fretes", "safra_brasil": "Plantio e Colheita", "safra_eua_argentina": "Safra EUA e Argentina",
     "fundos": "Fundos (CFTC)", "fluxo_rodoviario": "Fluxo rodoviário (MDF-e)",
@@ -1873,24 +1873,63 @@ def _var_curta(i: dict | None) -> str:
     return f"<br><span class='{cls} vc'>{'+' if v > 0 else ''}{_num_br(v, 1)}%</span>"
 
 
+_ACENTOS_CIDADE = {"CUIABA": "Cuiabá", "RONDONOPOLIS": "Rondonópolis", "UBERLANDIA": "Uberlândia",
+                   "ARAGUAINA": "Araguaína"}
+
+
+def _nome_cidade(ent: str) -> str:
+    uf, _, m = ent.partition("|")
+    return f"{_ACENTOS_CIDADE.get(m) or m.title()} ({uf})"
+
+
+def _graficos_diesel(curvas: dict, hoje: date) -> str:
+    blocos = []
+    for serie, ent, titulo in GRAFICOS_DIESEL:
+        semanal = curvas.get((serie, ent)) or {}
+        g = grafico_rios.svg(grafico_rios.diaria(semanal, max_gap=35), hoje, passos=(0.05, 0.1, 0.2, 0.25, 0.5, 1.0), casas=2,
+                             origem="pesquisa ANP", aria=f"Diesel S-10 em {titulo}", largura=520, altura=220)
+        if g:
+            blocos.append(f"<div class='mp'><h4 class='sub'>{html.escape(titulo)} — S-10, R$/L</h4>{g}</div>")
+    if not blocos:
+        return ""
+    pares = ["<div class='mapas'>" + "".join(blocos[k:k + 2]) + "</div>" for k in range(0, len(blocos), 2)]
+    return ("<h4 class='sub'>Diesel S-10 no ano comparado aos anos anteriores</h4>" + "".join(pares)
+            + "<p class='leg'>Preço médio semanal de revenda (ANP), ligado entre semanas para o desenho. Faixa, "
+              "média, mínima e máxima: mesmas semanas dos anos anteriores (pesquisa por revenda desde 2023).</p>")
+
+
 def _tabela_combustiveis(lista: list[dict], e) -> str:
-    """Diesel S-10 e S-500 lado a lado por UF (preço médio de revenda ANP)."""
+    """Diesel S-10 e S-500 lado a lado por UF e por cidade (preço médio de revenda ANP) e gráficos do ano."""
     por = {(i["item"], i["entidade"]): i for i in lista}
-    ufs = sorted({i["entidade"] for i in lista if i["item"] in ("anp.diesel_s10", "anp.diesel_s500")
-                  and i["entidade"]}, key=lambda u: (u != "MT", u))
-    linhas = []
-    for uf in ufs:
-        cels = []
-        for serie in ("anp.diesel_s10", "anp.diesel_s500"):
-            i = por.get((serie, uf))
-            v = (i or {}).get("valor")
-            cels.append(("—" if v is None else f"R$ {_num_br(_d(v), 2)}") + _var_curta(i))
-        linhas.append(f"<tr><td>{e(uf)}</td>" + "".join(f"<td class='v'>{c}</td>" for c in cels) + "</tr>")
+
+    def linhas_de(series, ents, nome):
+        out = []
+        for ent in ents:
+            cels = []
+            for serie in series:
+                i = por.get((serie, ent))
+                v = (i or {}).get("valor")
+                cels.append(("—" if v is None else f"R$ {_num_br(_d(v), 2)}") + _var_curta(i).replace("<br>", " "))
+            out.append(f"<tr><td>{e(nome(ent))}</td>" + "".join(f"<td class='v'>{c}</td>" for c in cels) + "</tr>")
+        return out
+
+    uf_series, cid_series = ("anp.diesel_s10", "anp.diesel_s500"), ("anp.diesel_s10_cidade", "anp.diesel_s500_cidade")
+    ufs = sorted({i["entidade"] for i in lista if i["item"] in uf_series and i["entidade"]},
+                 key=lambda u: (u != "MT", u))
+    cidades = sorted({i["entidade"] for i in lista if i["item"] in cid_series and i["entidade"]},
+                     key=lambda c: (not c.startswith("MT|"), c))
     ref = max((i["data_referencia"] for i in lista if i["data_referencia"]), default=None)
-    resto = [i for i in lista if i["item"] not in ("anp.diesel_s10", "anp.diesel_s500")]
-    return (_secao("Diesel — R$/litro" + (f", semana até {ref:%d/%m}" if ref else ""), "⛽",
-                   ["UF", "S-10", "S-500"], linhas or ["<tr><td>sem dado</td></tr>"],
-                   "Preço médio de revenda (levantamento semanal ANP). Variação contra a semana anterior.")
+    curvas = next((i.get("curvas_diesel") for i in lista if i.get("curvas_diesel")), None)
+    resto = [i for i in lista if i["item"] not in uf_series + cid_series]
+    nota = "Preço médio de revenda (levantamento semanal ANP). Variação contra a semana anterior."
+    estados = _secao("Por estado — R$/litro" + (f", semana até {ref:%d/%m}" if ref else ""), "⛽",
+                     ["UF", "S-10", "S-500"], linhas_de(uf_series, ufs, str) or ["<tr><td>sem dado</td></tr>"], nota)
+    polos = (_secao("Polos do agro — R$/litro", "⛽", ["Cidade", "S-10", "S-500"],
+                    linhas_de(cid_series, cidades, _nome_cidade),
+                    "Cidade com ao menos 3 revendas pesquisadas na semana.") if cidades else "")
+    return ((f"<div class='cols'><div class='col'>{estados}</div><div class='col'>{polos}</div></div>" if polos
+             else estados)
+            + (_graficos_diesel(curvas, ref or date.today()) if curvas else "")
             + (_cartao("Outros", "⛽", resto, e, por_entidade=True) if resto else ""))
 
 
@@ -2333,10 +2372,53 @@ def anexar_curvas(itens: list[dict], consultar) -> None:
             i["curva"] = c
 
 
+DIESEL_DESDE = date(2023, 1, 1)  # arquivos mensais por revenda da ANP (anp_lpc.HISTORICO_MIN)
+# gráficos do relatório Diesel (S-10): média de MT e polos; título de cada um
+GRAFICOS_DIESEL = (("anp.diesel_s10", "MT", "Mato Grosso (média estadual)"),
+                   ("anp.diesel_s10_cidade", "MT|SORRISO", "Sorriso (MT)"),
+                   ("anp.diesel_s10_cidade", "MT|RONDONOPOLIS", "Rondonópolis (MT)"),
+                   ("anp.diesel_s10_cidade", "GO|RIO VERDE", "Rio Verde (GO)"))
+
+
+def consultar_curvas_diesel(projeto, dataset, d: date, *, cliente=None, sdk=None) -> dict:
+    """{(serie, entidade): {semana: preço}} do diesel S-10 desde DIESEL_DESDE para os gráficos anuais."""
+    if sdk is None:
+        from google.cloud import bigquery as sdk
+    cliente = cliente or sdk.Client(project=projeto, location="southamerica-east1")
+    sql = (
+        "SELECT JSON_VALUE(campos, '$.serie') AS serie, JSON_VALUE(campos, '$.entidade') AS entidade, "
+        f"data_referencia, valor FROM `{projeto}.{dataset}.nivon_observacoes` "
+        "WHERE data_referencia BETWEEN @desde AND @d "
+        "AND JSON_VALUE(campos, '$.serie') IN ('anp.diesel_s10', 'anp.diesel_s10_cidade') "
+        "AND JSON_VALUE(campos, '$.entidade') IN UNNEST(@ents) "
+        "QUALIFY ROW_NUMBER() OVER (PARTITION BY identidade ORDER BY data_coleta DESC) = 1")
+    P = sdk.ScalarQueryParameter
+    cfg = sdk.QueryJobConfig(query_parameters=[P("desde", "DATE", DIESEL_DESDE), P("d", "DATE", d),
+                                               sdk.ArrayQueryParameter("ents", "STRING",
+                                                                       [g[1] for g in GRAFICOS_DIESEL])],
+                             maximum_bytes_billed=LIMITE_BYTES)
+    out: dict = {}
+    for r in cliente.query(sql, job_config=cfg).result():
+        if r["valor"] is not None:
+            out.setdefault((r["serie"], r["entidade"]), {})[r["data_referencia"]] = Decimal(str(r["valor"]))
+    return out
+
+
+def anexar_curvas_diesel(itens: list[dict], consultar) -> None:
+    """Séries semanais do S-10 no item de MT do relatório Diesel. Falha = relatório sem gráfico."""
+    alvo = next((i for i in itens if i.get("item") == "anp.diesel_s10" and i.get("entidade") == "MT"), None)
+    if alvo is None:
+        return
+    try:
+        alvo["curvas_diesel"] = consultar()
+    except Exception as exc:
+        print(json.dumps({"aviso": "CURVAS_DIESEL_INDISPONIVEIS", "erro": type(exc).__name__}))
+
+
 def main(argv=None, *, env=None, consultar=consultar_observacoes, ultimas=ultimas_execucoes_ok,
          gravar=gravar_gcs, registrar=registrar_saude, agora=lambda: datetime.now(timezone.utc), pdf=gerar_pdfs,
          email=entrega_email.enviar, curvas=consultar_curvas_rios, normais=consultar_normais_clima,
-         evolucao=consultar_evolucao_safra, fogo=consultar_queimadas):
+         evolucao=consultar_evolucao_safra, fogo=consultar_queimadas, diesel=consultar_curvas_diesel):
     env = os.environ if env is None else env
     p = argparse.ArgumentParser(description="NIVON boletim diário (Cloud Run Job)")
     p.add_argument("--data", type=date.fromisoformat, help="edição AAAA-MM-DD (padrão: hoje em Brasília)")
@@ -2381,6 +2463,7 @@ def main(argv=None, *, env=None, consultar=consultar_observacoes, ultimas=ultima
         anexar_normais(itens, lambda: normais(projeto, dataset, d))
         anexar_evolucao(itens, lambda ents: evolucao(projeto, dataset, d, ents))
         anexar_queimadas(itens, lambda: fogo(projeto, dataset, d), d.year)
+        anexar_curvas_diesel(itens, lambda: diesel(projeto, dataset, d))
         com_valor = sum(1 for i in itens if i["valor"] is not None)
         rels = relatorios(itens)
         H = "text/html; charset=utf-8"

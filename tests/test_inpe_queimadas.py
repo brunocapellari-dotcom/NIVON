@@ -72,5 +72,15 @@ class Relatorio(unittest.TestCase):
         self.assertEqual(eb._secao_queimadas(itens, eb.html.escape), "")
 
 
+class Diaria(unittest.TestCase):
+    def test_interpola_semanas_e_respeita_buraco(self):
+        from decimal import Decimal
+        from nivon.carga import grafico_rios as g
+        d0 = date(2026, 1, 3)
+        r = g.diaria({d0: Decimal("7"), date(2026, 1, 10): Decimal("7.7"), date(2026, 3, 1): Decimal("8")}, max_gap=21)
+        self.assertAlmostEqual(r[date(2026, 1, 5)], 7.2)
+        self.assertNotIn(date(2026, 2, 1), r)  # 50 dias sem leitura: fica buraco
+
+
 if __name__ == "__main__":
     unittest.main()

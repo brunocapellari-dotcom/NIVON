@@ -119,8 +119,16 @@ class Anp(unittest.TestCase):
         seg = anp.seguintes(p, html.encode(), AGORA)
         self.assertEqual([x.chave for x in seg], ["diesel_2026_09", "diesel_2026_10"])
         self.assertTrue(all(x.url.startswith(BASE_ANP) for x in seg))
-        with self.assertRaises(ErroFonte):  # mês faltando: nunca série com buraco silencioso
-            anp.seguintes(p, f'<a href="{BASE_ANP}/2026/10-diesel-gnv.csv">'.encode(), AGORA)
+        # mês faltando na página da ANP (aconteceu com 04/2026): segue com os outros e avisa no log, nunca em silêncio
+        import contextlib
+        import io as _io
+        saida = _io.StringIO()
+        with contextlib.redirect_stdout(saida):
+            seg = anp.seguintes(p, f'<a href="{BASE_ANP}/2026/10-diesel-gnv.csv">'.encode(), AGORA)
+        self.assertEqual([x.chave for x in seg], ["diesel_2026_10"])
+        self.assertIn("ANP_MES_AUSENTE", saida.getvalue())
+        with self.assertRaises(ErroFonte):  # nenhum mês: falha
+            anp.seguintes(p, b"<html></html>", AGORA)
 
     def test_semana_que_cruza_o_mes_junta_os_dois_arquivos(self):
         p = anp.pedidos(AGORA, self.ENV)[0]

@@ -84,9 +84,25 @@ def _caminho(pontos: list[tuple[float, float] | None]) -> str:
     return " ".join(partes)
 
 
+def diaria(semanal: dict[date, Decimal], max_gap: int = 21) -> dict[date, float]:
+    """Série semanal -> diária por interpolação linear entre leituras até `max_gap` dias (o gráfico anual e a
+    faixa trabalham por dia do ano). Buraco maior fica buraco."""
+    pts = sorted((d, float(v)) for d, v in semanal.items())
+    out = {d: v for d, v in pts}
+    for (d0, v0), (d1, v1) in zip(pts, pts[1:]):
+        n = (d1 - d0).days
+        if 1 < n <= max_gap:
+            for k in range(1, n):
+                out[d0 + timedelta(days=k)] = v0 + (v1 - v0) * k / n
+    return out
+
+
 def svg(serie: dict[date, Decimal], hoje: date, referencias: dict | None = None, *,
-        largura: int = 680, altura: int = 260) -> str:
-    """Gráfico anual (jan–dez) da estação; string vazia se não há leitura no ano atual."""
+        largura: int = 680, altura: int = 260, passos=(50, 100, 200, 250, 500, 1000), casas: int = 0,
+        origem: str = "telemetria", aria: str = "Nível diário") -> str:
+    """Gráfico anual (jan–dez); string vazia se não há leitura no ano atual. `passos`/`casas` = eixo Y
+    (cota em cm: inteiros; preço em R$/L: centavos); `origem` entra no rótulo do período da estatística."""
+    fmt = lambda v: f"{v:.{casas}f}".replace(".", ",")  # noqa: E731
     referencias = {k: float(v) for k, v in (referencias or {}).items() if v is not None}
     atual = {d: float(v) for d, v in serie.items() if d.year == hoje.year and d <= hoje}
     if not atual:
@@ -99,19 +115,19 @@ def svg(serie: dict[date, Decimal], hoje: date, referencias: dict | None = None,
         valores += [v for k in ("minimo", "maximo") for v in est[k] if v is not None]
     valores += [v for k, _, _ in REFERENCIAS if (v := referencias.get(k)) is not None]
     lo, hi = min(valores), max(valores)
-    passo = next(p for p in (50, 100, 200, 250, 500, 1000) if (hi - lo) / p <= 10)  # até ~11 linhas: menos sobra no eixo
+    passo = next((p for p in passos if (hi - lo) / p <= 10), passos[-1])  # até ~11 linhas: menos sobra no eixo
     lo, hi = (lo // passo) * passo, -(-hi // passo) * passo
-    rotulos = [f"{r} {int(v)}" for k, r, _ in REFERENCIAS if (v := referencias.get(k)) is not None]
+    rotulos = [f"{r} {fmt(v)}" for k, r, _ in REFERENCIAS if (v := referencias.get(k)) is not None]
     # margem direita do tamanho do maior rótulo de cota (DejaVu 9,5: ~5,8 unidades por caractere)
     esq, dir_, topo, base = 42, max((round(len(t) * 5.8) + 10 for t in rotulos), default=12), 10, altura - 24
     x = lambda dia: esq + dia * (largura - esq - dir_) / 364  # noqa: E731
     y = lambda v: base - (v - lo) * (base - topo) / ((hi - lo) or 1)  # noqa: E731
     g = [f"<svg class='graf' xmlns='http://www.w3.org/2000/svg' viewBox='0 0 {largura} {altura}' "
-         f"width='{largura}' height='{altura}' role='img' aria-label='Nível diário em {hoje.year} comparado aos anos anteriores'>"]
+         f"width='{largura}' height='{altura}' role='img' aria-label='{aria} em {hoje.year} comparado aos anos anteriores'>"]
     v = lo
     while v <= hi:  # grade e eixo Y recessivos
         g.append(f"<line x1='{esq}' x2='{largura - dir_}' y1='{y(v):.1f}' y2='{y(v):.1f}' stroke='#e6e9e7'/>"
-                 f"<text x='{esq - 6}' y='{y(v) + 3:.1f}' text-anchor='end' {_AX}>{int(v)}</text>")
+                 f"<text x='{esq - 6}' y='{y(v) + 3:.1f}' text-anchor='end' {_AX}>{fmt(v)}</text>")
         v += passo
     for n, ini in enumerate(_INICIO_MES):
         g.append(f"<text x='{x(ini + 15):.1f}' y='{altura - 8}' text-anchor='middle' {_AX}>{_MESES[n]}</text>")
@@ -132,7 +148,7 @@ def svg(serie: dict[date, Decimal], hoje: date, referencias: dict | None = None,
         ty_ant = ty
         g.append(f"<line x1='{esq}' x2='{largura - dir_}' y1='{yv:.1f}' y2='{yv:.1f}' stroke='{cor}' "
                  f"stroke-width='1.2' stroke-dasharray='6,3'/><text x='{largura - dir_ + 4}' y='{ty:.1f}' "
-                 f"{_RF}>{rotulo} {int(v)}</text>")
+                 f"{_RF}>{rotulo} {fmt(v)}</text>")
     for n in (2, 1, 0):  # ano atual por cima
         a = anos[n]
         pts = [(x(d), y(linhas[a][d])) if d in linhas[a] else None for d in range(365)]
@@ -149,9 +165,9 @@ def svg(serie: dict[date, Decimal], hoje: date, referencias: dict | None = None,
         legenda += [f"<span><i class='fx' style='background:{COR_FAIXA}'></i>Faixa 10%–90%</span>",
                     f"<span><i class='tr' style='border-color:{COR_MEDIA}'></i>Média</span>",
                     f"<span><i class='pt' style='border-color:{COR_EXTREMO}'></i>Mínima e máxima</span>",
-                    f"<span class='per'>estatística {a0}–{a1} ({qtd} anos de telemetria)</span>"]
+                    f"<span class='per'>estatística {a0}–{a1} ({qtd} anos de {origem})</span>"]
     else:
-        legenda.append("<span class='per'>faixa histórica: menos de 3 anos completos de telemetria</span>")
+        legenda.append(f"<span class='per'>faixa histórica: menos de 3 anos completos de {origem}</span>")
     return "".join(g) + "<div class='leg'>" + "".join(legenda) + "</div>"
 
 

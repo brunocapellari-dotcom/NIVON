@@ -177,6 +177,22 @@ else
       H b3 "$ini" "$fim" || FALHARAM+=("b3 (histórico $ini)")
     done
   fi
+  # Diesel (ANP, CSV mensal por revenda) desde 2023: base dos gráficos do relatório Diesel.
+  # Um trimestre por execução (~4 MB por mês; o RAW de uma carga fica abaixo de 25 MB).
+  w="$(bq query -q --nouse_legacy_sql --format=csv "SELECT COUNT(DISTINCT data_referencia) FROM \`$T\` WHERE data_referencia >= '2023-01-01' AND JSON_VALUE(campos,'$.serie') = 'anp.diesel_s10_cidade' AND JSON_VALUE(campos,'$.entidade') = 'MT|RONDONOPOLIS'" | tr -d '\r' | grep -Eo '^[0-9]+$' | tail -n 1 || true)"
+  if (( ${w:-0} >= 150 )); then echo "Diesel: histórico presente ($w semanas em Rondonópolis)"
+  else
+    echo "Diesel: $w semanas; carregando desde 2023 (um trimestre por vez, ~2 min cada)"
+    fim_mes="$(date -d "$(date +%Y-%m-01) -1 day" +%F)"
+    for a in $(seq 2023 "$(date +%Y)"); do
+      for t in 01 04 07 10; do
+        ini="$a-$t-01"; fim="$(date -d "$ini +3 month -1 day" +%F)"
+        [[ "$ini" > "$fim_mes" ]] && break
+        [[ "$fim" > "$fim_mes" ]] && fim="$fim_mes"
+        H anp "$ini" "$fim" || FALHARAM+=("anp (histórico $ini)")
+      done
+    done
+  fi
   # Focos de queimada (INPE, satélite de referência) desde 2016: base da média de 10 anos do relatório de Clima.
   # Anos fechados em blocos (arquivo anual por ano); o ano corrente em duas metades (um arquivo por dia).
   q="$(bq query -q --nouse_legacy_sql --format=csv "SELECT COUNT(DISTINCT data_referencia) FROM \`$T\` WHERE data_referencia >= '2016-01-01' AND JSON_VALUE(campos,'$.serie') = 'inpe.focos_ref'" | tr -d '\r' | grep -Eo '^[0-9]+$' | tail -n 1 || true)"

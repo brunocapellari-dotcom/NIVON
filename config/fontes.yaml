@@ -777,6 +777,14 @@
         "diesel_s500": {
           "unidade": "R$/L",
           "rotulo": "Diesel S-500"
+        },
+        "diesel_s10_cidade": {
+          "unidade": "R$/L",
+          "rotulo": "Diesel S-10 (cidade)"
+        },
+        "diesel_s500_cidade": {
+          "unidade": "R$/L",
+          "rotulo": "Diesel S-500 (cidade)"
         }
       }
     },

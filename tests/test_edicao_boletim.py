@@ -600,6 +600,6 @@ class Tabelas(unittest.TestCase):
         itens = boletim.montar(self.D, obs, fontes_ok_hoje={"anp"}, modo="interno", modulos=["combustiveis"])
         html = e.render_html(itens, self.D, repeticao=False, gerado_em=AGORA)
         self.assertLess(html.index("<td>MT</td>"), html.index("<td>GO</td>"))
-        self.assertIn("<tr><td>MT</td><td class='v'>R$ 7,48<br><span class='up vc'>+0,2%</span></td>"
+        self.assertIn("<tr><td>MT</td><td class='v'>R$ 7,48 <span class='up vc'>+0,2%</span></td>"
                       "<td class='v'>R$ 7,25</td></tr>", html)
         self.assertIn("semana até 28/11", html)

@@ -87,10 +87,14 @@ class Anp(unittest.TestCase):
         linhas = [f"CO;MT;SORRISO;P{i};DIESEL S10;2{i + 2}/11/2026;7,{40 + i};R$ / litro\n" for i in range(5)]
         linhas += [f"CO;MT;SORRISO;Q{i};DIESEL;24/11/2026;7,00;R$ / litro\n" for i in range(4)]  # 4 postos: fora
         linhas += ["S;SC;X;Z;DIESEL S10;24/11/2026;6,00;R$ / litro\n"]  # UF fora do boletim
-        r = anp_lpc.normalizar(self.P, csv_anp(linhas), AGORA)
+        todos = anp_lpc.normalizar(self.P, csv_anp(linhas), AGORA)
+        r = [x for x in todos if not x["campos"]["serie"].endswith("_cidade")]
         self.assertEqual(len(r), 1)
         self.assertEqual((r[0]["identidade"], r[0]["valor"], r[0]["campos"]["postos"]),
                          ("anp.diesel_s10|MT|2026-11-28", "7.420", 5))
+        # cidade-polo: mínimo de 3 revendas (Sorriso entra nos dois produtos)
+        self.assertEqual(sorted(x["identidade"] for x in todos if x["campos"]["serie"].endswith("_cidade")),
+                         ["anp.diesel_s10_cidade|MT|SORRISO|2026-11-28", "anp.diesel_s500_cidade|MT|SORRISO|2026-11-28"])
         self.assertEqual(r[0]["campos"]["semana_inicio"], "2026-11-22")
 
     def test_semana_em_andamento_e_preco_absurdo(self):
