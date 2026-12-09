@@ -449,18 +449,32 @@ class Tabelas(unittest.TestCase):
 
     def test_conab_so_soja_milho_algodao_e_grupo_incompleto_omitido(self):
         ref = date(2026, 11, 27)
-        obs = [o("conab.progresso_safra", ref, "90", "soja|semeadura|mato_grosso", semana_anterior="80"),
-               o("conab.progresso_safra", ref, "50", "soja|semeadura|parana"),
-               o("conab.progresso_safra", ref, "70", "soja|semeadura|amostra_nacional", abrangencia="2 estados"),
+        obs = [o("conab.progresso_safra", ref, "90", "soja|semeadura|mato_grosso", mesma_semana_ano_anterior="80",
+                 safra="2026/27"),
+               o("conab.progresso_safra", ref, "50", "soja|semeadura|parana", mesma_semana_ano_anterior="52.5"),
+               o("conab.progresso_safra", ref, "70", "soja|semeadura|amostra_nacional", abrangencia="2 estados",
+                 mesma_semana_ano_anterior="66", media_5_anos="68.2"),
                o("conab.progresso_safra", ref, "10", "algodao|semeadura|bahia"),
                o("conab.progresso_safra", ref, "5", "algodao|semeadura|amostra_nacional", abrangencia="2 estados"),
                o("conab.progresso_safra", ref, "40", "arroz|semeadura|rio_grande_do_sul")]
         html = self.montar(obs, "safra_brasil")
-        self.assertIn("<tr><td>MT</td><td class='v'>90%</td><td class='v'>80%</td>", html)
-        self.assertIn("<tr class='tot'><td>Brasil</td><td class='v'>70%</td>", html)
+        # um mapa por produto: atual (verde) x mesma semana da safra anterior (laranja), por UF
+        self.assertEqual(html.count("<figure class='mapa'>"), 1)
+        self.assertIn("Plantio comparativo — Soja", html)
+        self.assertIn("Safra 2026/27 x 2025/26 · semana até 27/11/2026", html)
+        self.assertIn("MT: 90,0% (2026/27) x 80,0% (2025/26)", html)
+        self.assertIn("PR: 50,0% (2026/27) x 52,5% (2025/26)", html)
+        self.assertIn("Brasil: 70,0%", html)
+        self.assertIn("Média 5 anos: 68,2%", html)
         self.assertNotIn("Arroz", html)
-        self.assertNotIn("<td>BA</td>", html)  # algodão sem MT: não publica parcial
-        self.assertIn("Omitido por falta de algum estado", html)
+        self.assertNotIn("Algodão", html.split("Sem mapa por falta")[0])  # algodão sem MT: não publica parcial
+        self.assertIn("Sem mapa por falta de algum estado no levantamento Conab: Algodão — Plantio", html)
+
+    def test_safra_anterior(self):
+        self.assertEqual(e._safra_anterior("2026/27"), "2025/26")
+        self.assertEqual(e._safra_anterior("2000/01"), "1999/00")
+        self.assertEqual(e._safra_anterior("2026"), "2025")
+        self.assertEqual(e._safra_anterior("x"), "")
 
     def test_argentina_so_quatro_culturas(self):
         obs = [o("argentina.progresso_ar", self.D, "48", "soja|siembra"),

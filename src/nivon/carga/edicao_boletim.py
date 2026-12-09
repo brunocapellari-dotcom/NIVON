@@ -27,7 +27,7 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
-from nivon.carga import entrega_email, grafico_rios
+from nivon.carga import entrega_email, grafico_rios, mapa_br
 from nivon.carga.coletor import FOLGA, PROJETO_ESPERADO, registrar_saude, ultimas_execucoes_ok
 from nivon.carga.registro_fontes import FONTES
 from nivon.nucleo import config
@@ -44,7 +44,7 @@ NOME_RELATORIO = {"mercado": "Resumo de Mercado"}
 _MODULOS = {
     "resumo_mercado": "Mercado", "noticias": "Notícias", "hidrologia": "Nível dos Rios", "clima": "Clima",
     "portos": "Portos (line-up)", "exportacao": "Exportação", "combustiveis": "Combustíveis",
-    "fretes": "Fretes", "safra_brasil": "Safra Brasil", "safra_eua_argentina": "Safra EUA e Argentina",
+    "fretes": "Fretes", "safra_brasil": "Plantio e Colheita", "safra_eua_argentina": "Safra EUA e Argentina",
     "fundos": "Fundos (CFTC)", "fluxo_rodoviario": "Fluxo rodoviário (MDF-e)",
     "especial_mensal": "Especial mensal",
 }
@@ -103,7 +103,8 @@ def consultar_observacoes(projeto, dataset, d: date, series: list[str], longas: 
         "TO_JSON_STRING(JSON_QUERY(campos, '$.principais')) AS principais, "
         "TO_JSON_STRING(JSON_QUERY(campos, '$.diaria')) AS diaria, "
         "JSON_VALUE(campos, '$.produto') AS produto, "
-        "JSON_VALUE(campos, '$.abrangencia') AS abrangencia "
+        "JSON_VALUE(campos, '$.abrangencia') AS abrangencia, JSON_VALUE(campos, '$.safra') AS safra, "
+        "JSON_VALUE(campos, '$.media_5_anos') AS media_5_anos "
         f"FROM `{projeto}.{dataset}.nivon_observacoes` "
         "WHERE data_referencia BETWEEN DATE_SUB(@d, INTERVAL @janela_longa DAY) AND @d "
         "AND data_referencia >= IF(JSON_VALUE(campos, '$.serie') IN UNNEST(@longas), "
@@ -123,7 +124,7 @@ def consultar_observacoes(projeto, dataset, d: date, series: list[str], longas: 
                                       "relevancia", "posicao_home", "rio", "hora_leitura",
                                       "estado_referencia", "nome", "uf", "navios_chegados", "semana_anterior",
                                       "mesma_semana_ano_anterior", "por_produto", "principais", "produto", "abrangencia",
-                                      "diaria")
+                                      "diaria", "safra", "media_5_anos")
                   if r[k] is not None and r[k] != "null"}
         for k in ("por_produto", "principais", "diaria"):
             if isinstance(campos.get(k), str):
@@ -313,6 +314,8 @@ table.cot .ref{font-size:6pt}table.cot td.nm{white-space:nowrap}.faixa{margin:10
 table.clima,table.cal{font-size:7.4pt}table.clima td,table.cal td{padding:2px 3px}table.cal td.dc{font-size:6.8pt}
 h4.sub{font-size:9pt;margin:8px 0 3px;break-after:avoid}.enso,.alertas li,.alertas p{font-size:8pt}.leg{font-size:6.6pt}
 .graf,table.cal,table.clima{break-inside:avoid}
+.mapas{display:table;width:100%;table-layout:fixed}.mapas>.mp{display:table-cell;width:50%;padding:0 4px 8px 0;vertical-align:top}
+figure.mapa{break-inside:avoid;padding:5px}figure.mapa figcaption b{font-size:9pt}figure.mapa figcaption span{font-size:6.8pt}
 """
 # emoji/pictogramas: a fonte do PDF não os tem (sairiam como quadrados)
 _RX_EMOJI = re.compile("[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF\uFE0F\u200D]")
@@ -489,6 +492,9 @@ table.cal tr.c2 td.dc{font-weight:600}table.cal tr.c2 td.fs{background:#e0e7dc}t
 td.nm{white-space:nowrap}.nrm{font-weight:700}.nrm.ab{color:#b03a2e}.nrm.ac{color:#1f5fa8}
 .leg{color:#5d6b62;font-size:.72rem;margin:4px 2px}.lg{display:inline-block;min-width:18px;text-align:center;border-radius:3px;padding:0 3px;margin:0 1px}
 .graf{background:#fff;border:1px solid #e3e6dd;border-radius:6px;padding:4px}
+.mapas{display:grid;grid-template-columns:1fr;gap:10px}@media(min-width:640px){.mapas{grid-template-columns:1fr 1fr}}
+figure.mapa{margin:0;background:#f4f6f7;border-radius:8px;padding:8px}figure.mapa figcaption b{display:block;color:#13293d;font-size:.95rem}
+figure.mapa figcaption span{display:block;color:#5d6b62;font-size:.72rem;margin-bottom:2px}
 """ + grafico_rios.CSS + (".grade.um{grid-template-columns:1fr}.rg{display:flex;flex-wrap:wrap;align-items:flex-start;gap:4px}"
         ".rg-t{flex:0 0 37%;min-width:230px}.rg-g{flex:1 1 58%;min-width:300px;padding:0 8px 4px 0}"
         ".credito{color:#9aa59e;font-size:.68rem;text-align:right;margin:14px 2px 0}"
@@ -1113,43 +1119,112 @@ _UFS = {"acre": "AC", "alagoas": "AL", "amapa": "AP", "amazonas": "AM", "bahia":
         "sergipe": "SE", "tocantins": "TO"}
 
 
+# Mapa de plantio/colheita: rótulo fora do centróide onde os estados apertam (x, y na caixa de mapa_br)
+_ROTULO_UF = {"SC": (300, 338), "PR": (222, 300), "SP": (270, 280), "GO": (243, 214), "PI": (326, 138),
+              "MA": (286, 98), "TO": (262, 152), "MG": (300, 238), "RS": (206, 362), "MS": (192, 258),
+              "BA": (328, 182), "DF": (290, 208), "RJ": (334, 288), "ES": (356, 254)}
+COR_ATUAL, COR_ANTERIOR = "#16804a", "#d9661a"
+
+
+def _safra_anterior(safra: str) -> str:
+    """'2026/27' -> '2025/26'; '2026' -> '2025' (trigo); vazio se não reconhecer."""
+    m = re.fullmatch(r"(\d{4})(?:/(\d{2}))?", safra or "")
+    if not m:
+        return ""
+    ano = int(m.group(1)) - 1
+    return f"{ano}/{(ano + 1) % 100:02d}" if m.group(2) else str(ano)
+
+
+def _pct_txt(v) -> str:
+    return "—" if v is None else f"{_num_br(_d(v), 1)}%"
+
+
+def mapa_progresso(valores: dict[str, tuple], brasil: tuple | None, rotulos: tuple[str, str, str]) -> str:
+    """SVG do Brasil por UF: atual (verde) e mesma semana da safra anterior (laranja). UF sem dado: escura.
+
+    valores = {UF: (atual, ano_anterior)}; brasil = (atual, ano_anterior, média 5 anos) do total Conab;
+    rotulos = (safra atual, safra anterior, operação)."""
+    W, H = mapa_br.LARGURA, mapa_br.ALTURA
+    t = _SVG_TXT
+    p = [f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 {W} {H:.0f}' width='100%' role='img'>"]
+    for uf, d in mapa_br.CONTORNO.items():
+        cor = "#dfe5ea" if uf in valores else "#1d3b4f"
+        p.append(f"<path d='{d}' fill='{cor}' stroke='#ffffff' "
+                 f"stroke-width='0.8'/>")
+    for uf, (atual, ant) in valores.items():
+        x, y = _ROTULO_UF.get(uf, mapa_br.CENTRO.get(uf, (0, 0)))
+        dica = f"{uf}: {_pct_txt(atual)} ({rotulos[0]}) x {_pct_txt(ant)} ({rotulos[1]})"
+        p.append(f"<g><title>{html.escape(dica)}</title>"
+                 f"<text x='{x}' y='{y - 9}' text-anchor='middle' {t} font-size='9.5' font-weight='700' "
+                 f"fill='#1d2a3a'>{uf}</text>"
+                 f"<text x='{x}' y='{y + 1}' text-anchor='middle' {t} font-size='9' font-weight='700' "
+                 f"fill='{COR_ATUAL}'>▸{_pct_txt(atual)}</text>"
+                 f"<text x='{x}' y='{y + 10}' text-anchor='middle' {t} font-size='9' font-weight='700' "
+                 f"fill='{COR_ANTERIOR}'>▸{_pct_txt(ant)}</text></g>")
+    ly = 318
+    br_txt = f"Brasil: {_pct_txt(brasil[0])}" if brasil else "Brasil: —"
+    p.append(f"<rect x='14' y='{ly}' width='11' height='11' fill='{COR_ATUAL}'/>"
+             f"<text x='30' y='{ly + 9}' {t} font-size='10' font-weight='700' fill='#1d2a3a'>"
+             f"Safra {html.escape(rotulos[0])}</text>"
+             f"<text x='30' y='{ly + 21}' {t} font-size='9.5' fill='#1d2a3a'>{br_txt}</text>"
+             f"<rect x='14' y='{ly + 30}' width='11' height='11' fill='{COR_ANTERIOR}'/>"
+             f"<text x='30' y='{ly + 39}' {t} font-size='10' font-weight='700' fill='#1d2a3a'>"
+             f"Safra {html.escape(rotulos[1])}</text>"
+             f"<text x='30' y='{ly + 51}' {t} font-size='9.5' fill='#1d2a3a'>"
+             f"Brasil: {_pct_txt(brasil[1]) if brasil else '—'}</text>"
+             f"<text x='14' y='{ly + 66}' {t} font-size='9' fill='#5d6b62'>"
+             f"Média 5 anos: {_pct_txt(brasil[2]) if brasil else '—'}</text>")
+    p.append("</svg>")
+    return "".join(p)
+
+
 def _tabela_conab(lista: list[dict], e) -> str:
+    """Plantio e colheita (Conab, semanal): um mapa por produto e operação, safra atual x anterior por UF."""
     grupos: dict[tuple, list[dict]] = {}
     for i in lista:
         partes_ent = str(i.get("entidade") or "").split("|")
         if len(partes_ent) == 3:
             grupos.setdefault((partes_ent[0], partes_ent[1]), []).append(i)
-    out, omitidos = [], []
-    for (cultura, op), itens in grupos.items():
-        nome = f"{_CULTURAS.get(cultura, cultura.title())} — {_OPERACAO.get(op, op)} (% da área)"
+    mapas, omitidos = [], []
+    ordem = ("soja", "milho_1a", "milho", "milho_2a", "algodao")
+    for (cultura, op), itens in sorted(grupos.items(), key=lambda g: (ordem.index(g[0][0]) if g[0][0] in ordem
+                                                                         else len(ordem), g[0])):
+        nome = f"{_CULTURAS.get(cultura, cultura.title())} — {_OPERACAO.get(op, op)}"
         ufs = [i for i in itens if not i["entidade"].endswith("|amostra_nacional") and i["valor"] is not None]
         br = next((i for i in itens if i["entidade"].endswith("|amostra_nacional")), None)
         m = re.search(r"\d+", str(((br or {}).get("detalhe") or {}).get("abrangencia") or ""))
         if not ufs or (m and len(ufs) < int(m.group())):
             omitidos.append(nome)  # falta estado: não publica parcial
             continue
-        linhas = []
-        for i in sorted(ufs, key=lambda i: -(i["valor"] or 0)):
-            det = i.get("detalhe") or {}
-            uf = i["entidade"].split("|")[2]
-            linhas.append(f"<tr><td>{_UFS.get(uf, uf.replace('_', ' ').title())}</td>"
-                          f"<td class='v'>{_cel(i['valor'], 0, '%')}</td>"
-                          f"<td class='v'>{_cel(_d(det.get('semana_anterior')), 0, '%')}</td>"
-                          f"<td class='v'>{_cel(_d(det.get('mesma_semana_ano_anterior')), 0, '%')}</td></tr>")
-        if br and br["valor"] is not None:
-            det = br.get("detalhe") or {}
-            linhas.append(f"<tr class='tot'><td>Brasil</td><td class='v'>{_cel(br['valor'], 0, '%')}</td>"
-                          f"<td class='v'>{_cel(_d(det.get('semana_anterior')), 0, '%')}</td>"
-                          f"<td class='v'>{_cel(_d(det.get('mesma_semana_ano_anterior')), 0, '%')}</td></tr>")
+        valores = {}
+        for i in ufs:
+            uf = _UFS.get(i["entidade"].split("|")[2])
+            if uf:
+                valores[uf] = (i["valor"], _d((i.get("detalhe") or {}).get("mesma_semana_ano_anterior")))
+        det_br = (br or {}).get("detalhe") or {}
+        brasil = ((br["valor"], _d(det_br.get("mesma_semana_ano_anterior")), _d(det_br.get("media_5_anos")))
+                  if br and br["valor"] is not None else None)
+        safra = str(next((((i.get("detalhe") or {}).get("safra")) for i in itens
+                          if (i.get("detalhe") or {}).get("safra")), "") or "")
+        rotulos = (safra or "atual", _safra_anterior(safra) or "anterior", _OPERACAO.get(op, op))
         ref = max((i["data_referencia"] for i in itens if i["data_referencia"]), default=None)
-        out.append(_secao(e(nome) + (f" — semana até {ref:%d/%m}" if ref else ""), "🌱",
-                          ["UF", "Atual", "Semana ant.", "Ano ant."], linhas))
+        titulo = f"{_OPERACAO.get(op, op)} comparativo — {_CULTURAS.get(cultura, cultura.title())}"
+        quando = " · ".join(x for x in (f"Safra {safra} x {rotulos[1]}" if safra else "",
+                                         f"semana até {ref:%d/%m/%Y}" if ref else "", "% da área") if x)
+        mapas.append(f"<figure class='mapa'><figcaption><b>{e(titulo)}</b><span>{e(quando)}</span>"
+                     f"</figcaption>{mapa_progresso(valores, brasil, rotulos)}</figure>")
+    out = []
+    for k in range(0, len(mapas), 2):  # dois mapas por linha (PDF: tabela de duas células)
+        par = mapas[k:k + 2]
+        out.append("<div class='mapas'>" + "".join(f"<div class='mp'>{x}</div>" for x in par)
+                   + ("<div class='mp'></div>" if len(par) == 1 else "") + "</div>")
     if omitidos:
-        out.append("<p class='nota'>Omitido por falta de algum estado no levantamento Conab: "
+        out.append("<p class='leg'>Sem mapa por falta de algum estado no levantamento Conab: "
                    + e(", ".join(omitidos)) + ".</p>")
-    if not out:
-        out.append("<p class='nota'>Sem progresso de safra Conab para soja, milho ou algodão.</p>")
-    return "".join(out) + "<p class='nota'>Fonte: Conab, progresso de safra semanal (estados acompanhados pela Conab).</p>"
+    if not mapas:
+        out.append("<p class='leg'>Sem progresso de safra Conab para soja, milho ou algodão.</p>")
+    return "".join(out) + ("<p class='leg'>Fonte: Conab, progresso de safra semanal. Estados em azul-escuro não são "
+                           "acompanhados pela Conab para o produto.</p>")
 
 
 _TERMINAIS = (("rondonopolis", "Rondonópolis (MT)"), ("alto_araguaia", "Alto Araguaia (MT)"),

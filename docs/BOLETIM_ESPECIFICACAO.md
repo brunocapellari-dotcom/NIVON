@@ -36,7 +36,7 @@ Cada relatório sai no dia em que a fonte já publicou o dado novo. Fonte canôn
 | Exportação (Secex + ANEC) e fertilizantes | ter | Secex semanal sai na segunda; ANEC na terça |
 | Combustíveis (ANP) | ter | levantamento semanal publicado na sexta/segunda |
 | **Fretes** | ter | IMEA (frete atual), tabela mensal do Bruno (histórico) e MDF-e (volume da rota) |
-| Safra Brasil (Conab progresso) | qua | Conab publica na segunda/terça |
+| Plantio e Colheita (Conab progresso, mapas por produto) | qua | Conab publica na segunda/terça |
 | Safra EUA/Argentina | sex | Crop Progress (seg), Export Sales (qui), MAGyP (qui) |
 | Especial mensal + **Fluxo rodoviário (MDF-e)** | dia 15 | WASDE, Conab, IMEA comercialização, ANTT SIADE e painel MDF-e (mês fechado) |
 

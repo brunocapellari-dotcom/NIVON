@@ -43,3 +43,4 @@ Fonte de verdade para decisões do proprietário durante a reorganização. Regi
 
 ## Decisões futuras
 Usar formato `AAAA-MM-DD — decisão — responsável — motivação — impactos — evidência/PR — status`. Nenhum plano de executor substitui autorização do proprietário.
+| 09/12/2026 | Relatório "Safra Brasil" passa a se chamar "Plantio e Colheita" e mostra um mapa do Brasil por produto (soja, milho 1ª, algodão): por UF, % da safra atual (verde) x mesma semana da safra anterior (laranja), total Brasil e média de 5 anos (Conab). Malha dos estados: IBGE (dado público), embutida no código como SVG. Clima: sem colunas "de hoje" e sem imagem de satélite (relatório sai 2x por semana; nada que valha só para o dia). | Pedido do Bruno com foto de referência. |
