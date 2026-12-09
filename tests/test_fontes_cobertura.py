@@ -339,6 +339,29 @@ class Conab(unittest.TestCase):
         a = por_id(conab.ler_progresso(linhas, AGORA))["conab.progresso_safra|soja|semeadura|amostra_nacional|2024-11-24"]
         self.assertEqual((a["valor"], a["campos"]["media_5_anos"]), ("77.4", None))
 
+    def test_progresso_estilos_corrompidos_e_datas_em_serie(self):
+        import io, zipfile
+        import openpyxl
+        wb = openpyxl.Workbook()
+        for r in [["Soja - Safra 2024/25"], ["Semeadura"], ["Estado", "Semana até:"],
+                  [datetime(2023, 11, 25), datetime(2024, 11, 17), datetime(2024, 11, 24)],
+                  ["Mato Grosso", 0.9, 0.95, 0.99, 0.97]]:
+            wb.active.append(r)
+        buf = io.BytesIO()
+        wb.save(buf)
+        # styles.xml com <fill> inválido: openpyxl recusa (TypeError) -> leitura sem estilos, datas viram série
+        zin, out = zipfile.ZipFile(io.BytesIO(buf.getvalue())), io.BytesIO()
+        with zipfile.ZipFile(out, "w") as z:
+            for i in zin.infolist():
+                x = zin.read(i)
+                if i.filename == "xl/styles.xml":
+                    x = x.replace(b"<fill>", b"<fill><gradientFill degree='x'/>", 1)
+                z.writestr(i.filename, x)
+        linhas = next(iter(conab._linhas_xlsx(out.getvalue()).values()))
+        self.assertEqual(linhas[3], [45255, 45613, 45620])  # datas como número de série do Excel
+        a = por_id(conab.ler_progresso(linhas, AGORA))["conab.progresso_safra|soja|semeadura|mato_grosso|2024-11-24"]
+        self.assertEqual(a["valor"], "99.0")
+
     def test_historico_paginas_e_zips(self):
         env = {"NIVON_HISTORICO_DESDE": "2024-01-01", "NIVON_HISTORICO_ATE": "2026-11-30"}
         ps = conab.pedidos(AGORA, env)

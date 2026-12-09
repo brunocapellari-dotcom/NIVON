@@ -185,6 +185,26 @@ def seguintes(pedido: Pedido, raw: bytes, agora: datetime) -> list[Pedido]:
                    xs[0], XLSX, contexto={"tipo": "progresso"})]
 
 
+_ESTILO_MINIMO = (b'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                  b'<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+                  b'<fonts count="1"><font/></fonts><fills count="1"><fill><patternFill/></fill></fills>'
+                  b'<borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs>'
+                  b'<cellXfs count="1"><xf/></cellXfs></styleSheet>')
+
+
+def _sem_estilos(raw: bytes) -> bytes:
+    """Mesmo XLSX com xl/styles.xml trocado por um mínimo válido (só em memória; RAW fica o original)."""
+    try:
+        zin = zipfile.ZipFile(io.BytesIO(raw))
+        out = io.BytesIO()
+        with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+            for info in zin.infolist():
+                z.writestr(info.filename, _ESTILO_MINIMO if info.filename == "xl/styles.xml" else zin.read(info))
+    except zipfile.BadZipFile as exc:
+        raise ErroFonte("planilha ilegível (BadZipFile)") from exc
+    return out.getvalue()
+
+
 def _linhas_xlsx(raw: bytes) -> dict[str, list[list]]:
     try:
         import openpyxl
@@ -192,7 +212,12 @@ def _linhas_xlsx(raw: bytes) -> dict[str, list[list]]:
         raise ErroFonte("openpyxl ausente (instalar extra excel)") from exc
     try:
         wb = openpyxl.load_workbook(io.BytesIO(raw), read_only=True, data_only=True)
-    except (TypeError, KeyError, ValueError, zipfile.BadZipFile) as exc:  # estilo/estrutura corrompidos
+    except TypeError:  # estilos corrompidos (ex.: Fill inválido): valores não dependem deles
+        try:
+            wb = openpyxl.load_workbook(io.BytesIO(_sem_estilos(raw)), read_only=True, data_only=True)
+        except (TypeError, KeyError, ValueError, zipfile.BadZipFile) as exc:
+            raise ErroFonte(f"planilha ilegível ({type(exc).__name__})") from exc
+    except (KeyError, ValueError, zipfile.BadZipFile) as exc:  # estrutura corrompida
         raise ErroFonte(f"planilha ilegível ({type(exc).__name__})") from exc
     return {ws.title: [[c for c in r if c is not None] for r in ws.iter_rows(values_only=True)]
             for ws in wb.worksheets}
@@ -254,6 +279,13 @@ def ler_levantamento(abas: dict[str, list[list]], info: dict, agora: datetime) -
 RX_CULTURA = re.compile(r"^(.+?) - SAFRA (\d{4}(?:/\d{2})?)$")
 
 
+def _serial_excel(c) -> date | None:
+    """Data como número de série do Excel (planilha lida sem estilos): só 2000..2099."""
+    if isinstance(c, int) and not isinstance(c, bool) and 36526 <= c <= 73050:
+        return date(1899, 12, 30) + timedelta(days=c)
+    return None
+
+
 def ler_progresso(linhas: list[list], agora: datetime) -> list[dict]:
     regs, cultura, safra, operacao, semana = [], None, None, None, None
     hoje = agora.date()
@@ -270,8 +302,9 @@ def ler_progresso(linhas: list[list], agora: datetime) -> list[dict]:
             if n.rstrip("*") in ("SEMEADURA", "COLHEITA"):
                 operacao, semana = n.rstrip("*").lower(), None
                 continue
-        if all(isinstance(c, (datetime, date)) for c in l) and len(l) == 3:
-            semana = [c.date() if isinstance(c, datetime) else c for c in l]
+        if len(l) == 3 and all(isinstance(c, (datetime, date)) or _serial_excel(c) for c in l):
+            semana = [c.date() if isinstance(c, datetime) else c if isinstance(c, date) else _serial_excel(c)
+                      for c in l]
             continue
         if (cultura and operacao and semana and isinstance(p, str) and len(l) in (4, 5)
                 and all(isinstance(c, (int, float)) for c in l[1:])):  # 4 colunas: planilhas até 2024 (sem média 5 anos)

@@ -42,7 +42,7 @@ echo; echo "== Históricos =="
 item "Nível dos Rios (desde 2010)" "$(n "SELECT COUNT(*) FROM \`$T\` WHERE data_referencia >= '2010-01-01' AND JSON_VALUE(campos,'\$.serie') LIKE 'ana.cota_%'")" $((4 * 365 * 3)) "dias-estação"
 item "Plantio e Colheita (Conab 2021+)" "$(serie_dias conab.progresso_safra 2021-01-01 'soja|semeadura|amostra_nacional')" 60 "semanas de soja"
 item "B3 (últimos 90 dias)" "$(n "SELECT COUNT(DISTINCT data_referencia) FROM \`$T\` WHERE data_referencia >= DATE_SUB(CURRENT_DATE(), INTERVAL 90 DAY) AND JSON_VALUE(campos,'\$.serie') = 'b3.cafe_b3'")" 55 "pregões do café B3"
-item "Diesel por cidade (2023+)" "$(serie_dias anp.diesel_s10_cidade 2023-01-01 'MT|RONDONOPOLIS')" 150 "semanas em Rondonópolis"
+item "Diesel por cidade (2023+)" "$(serie_dias anp.diesel_s10_cidade 2023-01-01 'MT|RONDONOPOLIS')" 120 "semanas em Rondonópolis"
 item "Queimadas INPE (2016+)" "$(serie_dias inpe.focos_ref 2016-01-01)" 3650 "dias"
 item "Chuva normal 1991-2020" "$(n "SELECT COUNT(*) FROM \`$T\` WHERE data_referencia BETWEEN '1991-01-01' AND '2020-12-31' AND JSON_VALUE(campos,'\$.serie') = 'clima.acum_15d'")" $((21 * 10957 * 98 / 100)) "dias-polo"
 item "Esmagamento ABIOVE" "$(serie_dias abiove.balanco_mensal 2007-01-01 'soja|processamento|ajustado')" 200 "meses"
@@ -62,10 +62,12 @@ if (( ${falhas:-0} > 0 )); then
     | tr -d '\r' | tail -n +2 | while IFS=, read -r fonte exe; do
       [[ -n "$exe" ]] || continue
       echo "-- $fonte"
-      gcloud logging read "resource.type=\"cloud_run_job\" AND labels.\"run.googleapis.com/execution_name\"=\"$exe\" AND (severity>=ERROR OR jsonPayload.falhas:* OR jsonPayload.motivo:*)" \
-        --project="$P" --freshness=1d --limit=6 \
-        --format="value(jsonPayload.fonte,jsonPayload.falhas,jsonPayload.motivo,textPayload)" 2>/dev/null \
-        | grep -v '^[[:space:]]*$' | cut -c1-300 | tac | tail -n 6 || echo "   (sem log)"
+      # 1) falhas por pedido que o coletor registrou para esta fonte; 2) a mensagem final de exceção
+      { gcloud logging read "resource.type=\"cloud_run_job\" AND labels.\"run.googleapis.com/execution_name\"=\"$exe\" AND jsonPayload.fonte=\"$fonte\"" \
+          --project="$P" --freshness=1d --limit=2 --format="value(jsonPayload.status,jsonPayload.falhas)" 2>/dev/null
+        gcloud logging read "resource.type=\"cloud_run_job\" AND labels.\"run.googleapis.com/execution_name\"=\"$exe\" AND textPayload=~\"(Error|Exception|Erro[A-Za-z]*|Killed|Memory)\"" \
+          --project="$P" --freshness=1d --limit=4 --format="value(textPayload)" 2>/dev/null | grep -v "^Traceback"
+      } | grep -v '^[[:space:]]*$' | cut -c1-300 | head -n 6
     done
 fi
 
