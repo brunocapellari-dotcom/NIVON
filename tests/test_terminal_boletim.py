@@ -40,7 +40,7 @@ class Montagem(unittest.TestCase):
            obs("cepea.soja_paranagua", date(2026, 12, 7), "142.90"),
            obs("ana.cota_16030000", date(2026, 12, 6), "1200"),
            obs("ana.cota_16030000", date(2026, 12, 7), "1180"),
-           obs("bcb.ptax_venda", date(2026, 12, 7), "5.40", situacao="QUARENTENA")]
+           obs("dolar_fechamento.usd_brl_17h", date(2026, 12, 7), "5.40", situacao="QUARENTENA")]
 
     def item(self, itens, serie):
         return next(i for i in itens if i["item"] == serie)
@@ -71,11 +71,11 @@ class Montagem(unittest.TestCase):
 
     def test_ausencia_nunca_vira_zero_e_quarentena_ignorada(self):
         itens = b.montar(SEG, self.OBS, fontes_ok_hoje=set(), modo="interno")
-        ptax = self.item(itens, "bcb.ptax_venda")
+        ptax = self.item(itens, "dolar_fechamento.usd_brl_17h")
         self.assertIsNone(ptax["valor"])
         self.assertIsNone(ptax["variacao_pct"])
         self.assertFalse(ptax["contingencia"])
-        self.assertIn("Dólar PTAX (venda): sem dado", b.texto(itens))
+        self.assertIn("Dólar comercial 17h: sem dado", b.texto(itens))
 
     def test_nao_usa_dado_futuro(self):
         itens = b.montar(SEG, [obs("ana.cota_16030000", date(2026, 12, 8), "999")],

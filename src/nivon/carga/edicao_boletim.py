@@ -181,18 +181,18 @@ COLUNAS_MERCADO = (
                          "cbot.trigo_c1", "cbot.trigo_c2")),
      ("Nova York — ICE", ("ice.cafe_c1", "ice.cafe_c2", "ice.algodao_c1", "ice.algodao_c2",
                           "ice.acucar_c1", "ice.acucar_c2")),
-     ("B3", ("b3.etanol", "b3.di_futuro"))),
+     ("B3", ("b3.etanol",))),
     (("Mercado físico — Brasil", ("cepea.soja_paranagua", "imea.soja_sorriso", "imea.paridade_soja_mt",
                                   "cepea.premio_paranagua", "cepea.milho_campinas", "imea.milho_sorriso",
                                   "imea.algodao_pluma", "cepea.acucar_cristal")),
-     ("Câmbio e energia", ("dolar_fechamento.usd_brl_17h", "bcb.ptax_venda", "bcb.focus_cambio_ano",
-                           "bcb.focus_cambio_prox", "brent.brent_c1"))),
+     ("Câmbio e energia", ("dolar_fechamento.usd_brl_17h", "brent.brent_c1"))),
 )
-ROTULO_CURTO = {"cepea.premio_paranagua": "Prêmio Paranaguá (implícito)",
-                "cepea.milho_campinas": "Milho Campinas (CEPEA)", "cepea.acucar_cristal": "Açúcar cristal (CEPEA)",
-                "imea.algodao_pluma": "Algodão pluma MT", "bcb.focus_cambio_ano": "Focus: dólar fim do ano",
-                "bcb.focus_cambio_prox": "Focus: dólar fim do próx. ano", "b3.etanol": "Etanol",
-                "b3.di_futuro": "DI futuro"}
+# nomes sem a fonte (pedido do Bruno, 09/12: nada de "CEPEA"/"IMEA" escrito no relatório)
+ROTULO_CURTO = {"cepea.soja_paranagua": "Soja Paranaguá", "imea.soja_sorriso": "Soja Sorriso (MT)",
+                "imea.paridade_soja_mt": "Paridade exportação MT", "cepea.premio_paranagua": "Prêmio soja Paranaguá",
+                "cepea.milho_campinas": "Milho Campinas (SP)", "imea.milho_sorriso": "Milho Sorriso (MT)",
+                "imea.algodao_pluma": "Algodão pluma MT", "cepea.acucar_cristal": "Açúcar cristal (SP)",
+                "dolar_fechamento.usd_brl_17h": "Dólar", "b3.etanol": "Etanol", "b3.di_futuro": "DI futuro"}
 RESUMO_MAX = 170  # caracteres do resumo de cada notícia (cartão compacto; relatório cabe em 1 página)
 _ICONES = {"noticias": "📰", "hidrologia": "🌊", "clima": "🌦️", "portos": "⚓", "exportacao": "🚢",
            "combustiveis": "⛽", "fretes": "🚚", "safra_brasil": "🌱", "safra_eua_argentina": "🌎", "fundos": "🏦", "fluxo_rodoviario": "🚛",
@@ -1320,7 +1320,7 @@ def _linha_cot(i: dict, e, dia) -> str:
     ref, nat = i.get("data_referencia"), i.get("natureza")
     nota = [f"{ref:%d/%m}"] if ref and ref != dia else []
     if nat and nat not in ("OBSERVADO", "INFORMADO"):
-        nota.append(nat.lower())
+        nota.append("calculado" if nat == "INFERIDO" else nat.lower())  # inferido = conta nossa sobre dado observado
     nota_h = f" <span class='ref'>{e(' · '.join(nota))}</span>" if nota else ""
     etq = f"<span class='etq'>{e(i['etiqueta'])}</span>" if i.get("etiqueta") else ""
     cls = " ".join(c for c in ("c2" if i["item"].endswith("_c2") else "", "sd" if i["valor"] is None else "") if c)

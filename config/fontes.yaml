@@ -1177,12 +1177,8 @@
           "cepea.acucar_cristal",
           "cepea.premio_paranagua",
           "dolar_fechamento.usd_brl_17h",
-          "bcb.ptax_venda",
           "brent.brent_c1",
-          "b3.etanol",
-          "b3.di_futuro",
-          "bcb.focus_cambio_ano",
-          "bcb.focus_cambio_prox"
+          "b3.etanol"
         ]
       },
       "noticias": {
