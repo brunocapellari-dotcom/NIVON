@@ -156,6 +156,14 @@ else
       H ana_telemetria "$ano-01-01" "$fim" || FALHARAM+=("ana_telemetria (histórico $ano)")
     done
   fi
+  # Progresso semanal de safra (Conab) desde 2021, para o gráfico de evolução do relatório Plantio e Colheita.
+  # Uma execução (ZIPs anuais 2021-2024 + páginas semanais desde 2025); só roda enquanto houver menos de 3 safras.
+  s="$(bq query -q --nouse_legacy_sql --format=csv "SELECT COUNT(DISTINCT data_referencia) FROM \`$T\` WHERE data_referencia >= '2021-01-01' AND JSON_VALUE(campos,'$.serie') = 'conab.progresso_safra' AND JSON_VALUE(campos,'$.entidade') = 'soja|semeadura|amostra_nacional'" | tr -d '\r' | grep -Eo '^[0-9]+$' | tail -n 1 || true)"
+  if (( ${s:-0} >= 60 )); then echo "Plantio e Colheita: histórico Conab presente ($s semanas de soja)"
+  else
+    echo "Plantio e Colheita: $s semanas de soja; carregando o progresso semanal desde 2021 (~10 min)"
+    H conab 2021-06-01 "$(date +%F)" || FALHARAM+=("conab (histórico do progresso)")
+  fi
   # Chuva e solo desde 1991 (reanálise ERA5, 21 polos), para a normal 1991-2020 do relatório de Clima.
   # Cinco anos por execução (~1 min por ano); só roda enquanto faltar parte do histórico.
   k="$(bq query -q --nouse_legacy_sql --format=csv "SELECT COUNT(*) FROM \`$T\` WHERE data_referencia BETWEEN '1991-01-01' AND '2020-12-31' AND JSON_VALUE(campos,'$.serie') = 'clima.acum_15d'" | tr -d '\r' | grep -Eo '^[0-9]+$' | tail -n 1 || true)"

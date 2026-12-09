@@ -174,6 +174,55 @@ def consultar_curvas_rios(projeto, dataset, d: date, estacoes: list[str], *, cli
     return out
 
 
+EVOLUCAO_DESDE = date(2021, 1, 1)  # início do histórico do progresso Conab carregado (conab.HISTORICO_MIN)
+
+
+def consultar_evolucao_safra(projeto, dataset, d: date, entidades: list[str], *, cliente=None, sdk=None) -> dict:
+    """{entidade: {safra: [(semana, %)]}} do total Conab (amostra_nacional), para o gráfico de evolução."""
+    if not entidades:
+        return {}
+    if sdk is None:
+        from google.cloud import bigquery as sdk
+    cliente = cliente or sdk.Client(project=projeto, location="southamerica-east1")
+    sql = (
+        "SELECT JSON_VALUE(campos, '$.entidade') AS entidade, JSON_VALUE(campos, '$.safra') AS safra, "
+        "data_referencia, valor "
+        f"FROM `{projeto}.{dataset}.nivon_observacoes` "
+        "WHERE data_referencia BETWEEN @desde AND @d AND JSON_VALUE(campos, '$.serie') = 'conab.progresso_safra' "
+        "AND JSON_VALUE(campos, '$.entidade') IN UNNEST(@ents) "
+        "QUALIFY ROW_NUMBER() OVER (PARTITION BY identidade ORDER BY data_coleta DESC) = 1")
+    P = sdk.ScalarQueryParameter
+    cfg = sdk.QueryJobConfig(query_parameters=[P("desde", "DATE", EVOLUCAO_DESDE), P("d", "DATE", d),
+                                               sdk.ArrayQueryParameter("ents", "STRING", sorted(entidades))],
+                             maximum_bytes_billed=LIMITE_BYTES)
+    out: dict[str, dict[str, list]] = {}
+    for r in cliente.query(sql, job_config=cfg).result():
+        if r["valor"] is None or not r["safra"]:
+            continue
+        out.setdefault(r["entidade"], {}).setdefault(r["safra"], []).append(
+            (r["data_referencia"], Decimal(str(r["valor"]))))
+    for por_safra in out.values():
+        for pts in por_safra.values():
+            pts.sort()
+    return out
+
+
+def anexar_evolucao(itens: list[dict], consultar) -> None:
+    """Histórico do total Conab nos itens amostra_nacional. Falha = mapas sem gráfico (nunca sem boletim)."""
+    alvo = {i["entidade"]: i for i in itens if i.get("item") == "conab.progresso_safra"
+            and str(i.get("entidade") or "").endswith("|amostra_nacional")}
+    if not alvo:
+        return
+    try:
+        dados = consultar(sorted(alvo))
+    except Exception as exc:
+        print(json.dumps({"aviso": "EVOLUCAO_SAFRA_INDISPONIVEL", "erro": type(exc).__name__}))
+        return
+    for ent, i in alvo.items():
+        if dados.get(ent):
+            i["evolucao"] = dados[ent]
+
+
 NORMAL_ANOS = (1991, 2020)  # normal climatológica padrão (OMM)
 NORMAL_MIN_ANOS = 10
 
@@ -1123,7 +1172,8 @@ _UFS = {"acre": "AC", "alagoas": "AL", "amapa": "AP", "amazonas": "AM", "bahia":
 _ROTULO_UF = {"SC": (300, 338), "PR": (222, 300), "SP": (270, 280), "GO": (243, 214), "PI": (326, 138),
               "MA": (286, 98), "TO": (262, 152), "MG": (300, 238), "RS": (206, 362), "MS": (192, 258),
               "BA": (328, 182), "DF": (290, 208), "RJ": (334, 288), "ES": (356, 254)}
-COR_ATUAL, COR_ANTERIOR = "#16804a", "#d9661a"
+COR_ATUAL, COR_ANTERIOR = "#17402a", "#a06d0c"   # paleta NIVON: verde do cabeçalho e dourado escuro
+COR_UF_COM, COR_UF_SEM = "#cfe3c2", "#ebe8df"     # estado acompanhado pela Conab / fora do levantamento
 
 
 def _safra_anterior(safra: str) -> str:
@@ -1140,7 +1190,7 @@ def _pct_txt(v) -> str:
 
 
 def mapa_progresso(valores: dict[str, tuple], brasil: tuple | None, rotulos: tuple[str, str, str]) -> str:
-    """SVG do Brasil por UF: atual (verde) e mesma semana da safra anterior (laranja). UF sem dado: escura.
+    """SVG do Brasil por UF: atual (verde) e mesma semana da safra anterior (dourado). UF sem dado: cinza claro.
 
     valores = {UF: (atual, ano_anterior)}; brasil = (atual, ano_anterior, média 5 anos) do total Conab;
     rotulos = (safra atual, safra anterior, operação)."""
@@ -1148,7 +1198,7 @@ def mapa_progresso(valores: dict[str, tuple], brasil: tuple | None, rotulos: tup
     t = _SVG_TXT
     p = [f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 {W} {H:.0f}' width='100%' role='img'>"]
     for uf, d in mapa_br.CONTORNO.items():
-        cor = "#dfe5ea" if uf in valores else "#1d3b4f"
+        cor = COR_UF_COM if uf in valores else COR_UF_SEM
         p.append(f"<path d='{d}' fill='{cor}' stroke='#ffffff' "
                  f"stroke-width='0.8'/>")
     for uf, (atual, ant) in valores.items():
@@ -1156,7 +1206,7 @@ def mapa_progresso(valores: dict[str, tuple], brasil: tuple | None, rotulos: tup
         dica = f"{uf}: {_pct_txt(atual)} ({rotulos[0]}) x {_pct_txt(ant)} ({rotulos[1]})"
         p.append(f"<g><title>{html.escape(dica)}</title>"
                  f"<text x='{x}' y='{y - 9}' text-anchor='middle' {t} font-size='9.5' font-weight='700' "
-                 f"fill='#1d2a3a'>{uf}</text>"
+                 f"fill='#17402a'>{uf}</text>"
                  f"<text x='{x}' y='{y + 1}' text-anchor='middle' {t} font-size='9' font-weight='700' "
                  f"fill='{COR_ATUAL}'>▸{_pct_txt(atual)}</text>"
                  f"<text x='{x}' y='{y + 10}' text-anchor='middle' {t} font-size='9' font-weight='700' "
@@ -1174,6 +1224,146 @@ def mapa_progresso(valores: dict[str, tuple], brasil: tuple | None, rotulos: tup
              f"Brasil: {_pct_txt(brasil[1]) if brasil else '—'}</text>"
              f"<text x='14' y='{ly + 66}' {t} font-size='9' fill='#5d6b62'>"
              f"Média 5 anos: {_pct_txt(brasil[2]) if brasil else '—'}</text>")
+    p.append("</svg>")
+    return "".join(p)
+
+
+EVOLUCAO_MIN_SAFRAS = 3   # faixa mín–máx e média só com pelo menos 3 safras anteriores
+EVOLUCAO_SAFRAS = 5       # até 5 safras anteriores na faixa (como a média 5 anos da Conab)
+COR_FAIXA, COR_MEDIA = "#d6e8cc", "#5d6b62"
+_MES_CURTO = "jan fev mar abr mai jun jul ago set out nov dez".split()
+
+
+def _ano_safra(safra: str) -> int | None:
+    m = re.fullmatch(r"(\d{4})(?:/\d{2})?", safra or "")
+    return int(m.group(1)) if m else None
+
+
+def _desloca(d: date, anos: int) -> date:
+    try:
+        return d.replace(year=d.year + anos)
+    except ValueError:  # 29/02
+        return d.replace(year=d.year + anos, day=28)
+
+
+def _interp(pts: list[tuple[date, float]], x: date) -> float | None:
+    """% na data x: linear entre semanas; antes da 1ª semana só se ela ainda estiver perto de zero; depois da
+    última, o último valor (operação encerrada)."""
+    if not pts:
+        return None
+    if x < pts[0][0]:
+        return 0.0 if pts[0][1] <= 5 and (pts[0][0] - x).days <= 21 else None
+    if x >= pts[-1][0]:
+        return pts[-1][1] if pts[-1][1] >= 99.5 or (x - pts[-1][0]).days <= 7 else None
+    for (d0, v0), (d1, v1) in zip(pts, pts[1:]):
+        if d0 <= x <= d1:
+            if (d1 - d0).days > 21:  # semanas faltando no histórico: não inventa o meio
+                return None
+            return v0 + (v1 - v0) * (x - d0).days / max((d1 - d0).days, 1)
+    return None
+
+
+def _limpa_safra(pts: list[tuple[date, float]]) -> list[tuple[date, float]]:
+    """Curva acumulada de uma safra (só sobe): descarta semana solta fora de ordem (valor bem acima da seguinte,
+    ou queda de mais de 5 pontos, como planilha que repete outra safra) e corta duas semanas depois dos 100%."""
+    pts = sorted(pts)
+    while len(pts) > 1 and pts[0][1] > pts[1][1] + 5:
+        pts = pts[1:]
+    out: list[tuple[date, float]] = []
+    for dt, v in pts:
+        if out and v < out[-1][1] - 5:
+            continue
+        out.append((dt, v))
+        if v >= 99.5 and sum(1 for _, x in out if x >= 99.5) >= 3:
+            break
+    return out
+
+
+def grafico_evolucao(evolucao: dict[str, list], safra: str, operacao: str) -> str:
+    """Linha do % acumulado do total Conab: safra atual, anterior e faixa mín–máx + média das safras anteriores
+    (alinhadas pelo calendário da safra atual). Vazio se faltar a safra atual ou histórico suficiente."""
+    ano = _ano_safra(safra)
+    atual = _limpa_safra([(dt, float(v)) for dt, v in evolucao.get(safra) or []])
+    if ano is None or len(atual) < 2:
+        return ""
+    anteriores = []
+    for s_ in sorted(evolucao, key=lambda k: _ano_safra(k) or 0, reverse=True):
+        a = _ano_safra(s_)
+        if a is None:
+            continue
+        pts = _limpa_safra([(_desloca(dt, ano - a), float(v)) for dt, v in evolucao[s_]])
+        if a is None or a >= ano or len(pts) < 4 or min(v for _, v in pts) > 50:
+            continue  # poucas semanas ou só o fim da safra: não descreve a curva
+        anteriores.append((s_, pts))
+        if len(anteriores) == EVOLUCAO_SAFRAS:
+            break
+    if len(anteriores) < EVOLUCAO_MIN_SAFRAS:
+        return ""
+    ini = min([atual[0][0]] + [p[0][0] for _, p in anteriores])
+    fim = max([atual[-1][0]] + [p[-1][0] for _, p in anteriores])
+    fim = min(fim, ini + timedelta(days=210), atual[-1][0] + timedelta(days=120))
+    grade = [ini + timedelta(days=7 * k) for k in range((fim - ini).days // 7 + 1)]
+    faixa = []
+    for x in grade:
+        vs = [v for _, p in anteriores if (v := _interp(p, x)) is not None]
+        if len(vs) >= EVOLUCAO_MIN_SAFRAS:
+            faixa.append((x, min(vs), max(vs), sum(vs) / len(vs)))
+    W, H, L, R, T, B = 400, 250, 34, 56, 10, 78
+    pw, ph, dias = W - L - R, H - T - B, max((grade[-1] - ini).days, 1)
+    X = lambda dt: L + pw * min(max((dt - ini).days, 0), dias) / dias  # noqa: E731
+    Y = lambda v: T + ph * (1 - max(0.0, min(v, 100.0)) / 100)  # noqa: E731
+    t = _SVG_TXT
+    p = [f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 {W} {H}' width='100%' role='img'>"]
+    for v in range(0, 101, 20):
+        p.append(f"<line x1='{L}' x2='{L + pw}' y1='{Y(v):.1f}' y2='{Y(v):.1f}' stroke='#e3e7e4' stroke-width='0.6'/>"
+                 f"<text x='{L - 4}' y='{Y(v) + 3:.1f}' text-anchor='end' {t} font-size='8' fill='#5d6b62'>{v}%</text>")
+    passo = max(2, -(-len(grade) // 9))  # no máximo ~9 rótulos de data
+    for k, x in enumerate(grade):
+        if k % passo == 0:
+            p.append(f"<text x='{X(x):.1f}' y='{T + ph + 12}' text-anchor='middle' {t} font-size='7.5' "
+                     f"fill='#5d6b62'>{x.day:02d}/{_MES_CURTO[x.month - 1]}</text>")
+    if faixa:
+        topo = " ".join(f"{X(x):.1f},{Y(mx):.1f}" for x, _, mx, _ in faixa)
+        base = " ".join(f"{X(x):.1f},{Y(mn):.1f}" for x, mn, _, _ in reversed(faixa))
+        p.append(f"<polygon points='{topo} {base}' fill='{COR_FAIXA}'/>")
+        media = " ".join(f"{X(x):.1f},{Y(md):.1f}" for x, _, _, md in faixa)
+        p.append(f"<polyline points='{media}' fill='none' stroke='{COR_MEDIA}' stroke-width='1.4' "
+                 f"stroke-dasharray='4 3'/>")
+    s_ant, pts_ant = anteriores[0]
+    for pts, cor, w in ((pts_ant, COR_ANTERIOR, 1.6), (atual, COR_ATUAL, 2.4)):
+        pts = [(dt, v) for dt, v in pts if ini <= dt <= grade[-1]]
+        if pts:
+            p.append(f"<polyline points='{' '.join(f'{X(dt):.1f},{Y(v):.1f}' for dt, v in pts)}' fill='none' "
+                     f"stroke='{cor}' stroke-width='{w}' stroke-linejoin='round'/>")
+    # valores no fim: safra atual na última semana e a anterior na mesma data
+    ult = atual[-1]
+    ant_mesma = _interp(pts_ant, ult[0])
+    rot = [(Y(ult[1]), _pct_txt(ult[1]), COR_ATUAL)]
+    if ant_mesma is not None:
+        rot.append((Y(ant_mesma), _pct_txt(ant_mesma), COR_ANTERIOR))
+    if len(rot) == 2 and abs(rot[0][0] - rot[1][0]) < 10:  # afasta rótulos colados
+        meio = (rot[0][0] + rot[1][0]) / 2
+        cima, baixo = sorted(rot, key=lambda r: r[0])
+        rot = [(meio - 5.5, cima[1], cima[2]), (meio + 5.5, baixo[1], baixo[2])]
+    xr = X(ult[0])
+    p.append(f"<line x1='{xr:.1f}' x2='{xr:.1f}' y1='{T}' y2='{T + ph}' stroke='#b8c2bb' stroke-width='0.6' "
+             f"stroke-dasharray='2 2'/>")
+    for y, txt, cor in rot:
+        p.append(f"<text x='{L + pw + 4}' y='{y + 3:.1f}' {t} font-size='8.5' font-weight='700' fill='{cor}'>"
+                 f"{html.escape(txt)}</text>")
+    n = len(anteriores)
+    ly = T + ph + 28
+    leg = [(f"<rect x='0' y='-7' width='14' height='8' fill='{COR_FAIXA}'/>", f"Mín–máx ({n} safras)"),
+           (f"<line x1='0' x2='14' y1='-3' y2='-3' stroke='{COR_MEDIA}' stroke-width='1.4' stroke-dasharray='4 3'/>",
+            f"Média ({n} safras)"),
+           (f"<line x1='0' x2='14' y1='-3' y2='-3' stroke='{COR_ANTERIOR}' stroke-width='1.8'/>", f"Safra {s_ant}"),
+           (f"<line x1='0' x2='14' y1='-3' y2='-3' stroke='{COR_ATUAL}' stroke-width='2.4'/>", f"Safra {safra}")]
+    for k, (marca, txt) in enumerate(leg):
+        gx, gy = L + (k % 2) * 165, ly + (k // 2) * 15
+        p.append(f"<g transform='translate({gx},{gy})'>{marca}<text x='19' y='0' {t} font-size='8.5' "
+                 f"fill='#1d2a3a'>{html.escape(txt)}</text></g>")
+    p.append(f"<text x='{L}' y='{H - 4}' {t} font-size='7.5' fill='#5d6b62'>"
+             f"{html.escape(operacao)} acumulada, % da área (total Conab). Safras anteriores no calendário da atual.</text>")
     p.append("</svg>")
     return "".join(p)
 
@@ -1211,11 +1401,21 @@ def _tabela_conab(lista: list[dict], e) -> str:
         titulo = f"{_OPERACAO.get(op, op)} comparativo — {_CULTURAS.get(cultura, cultura.title())}"
         quando = " · ".join(x for x in (f"Safra {safra} x {rotulos[1]}" if safra else "",
                                          f"semana até {ref:%d/%m/%Y}" if ref else "", "% da área") if x)
-        mapas.append(f"<figure class='mapa'><figcaption><b>{e(titulo)}</b><span>{e(quando)}</span>"
-                     f"</figcaption>{mapa_progresso(valores, brasil, rotulos)}</figure>")
+        fig = (f"<figure class='mapa'><figcaption><b>{e(titulo)}</b><span>{e(quando)}</span>"
+               f"</figcaption>{mapa_progresso(valores, brasil, rotulos)}</figure>")
+        graf = grafico_evolucao((br or {}).get("evolucao") or {}, safra, _OPERACAO.get(op, op)) if br else ""
+        if graf:
+            graf = (f"<figure class='mapa'><figcaption><b>{e('Evolução — ' + _CULTURAS.get(cultura, cultura.title()))}"
+                    f"</b><span>{e(_OPERACAO.get(op, op) + ' acumulada no Brasil, semana a semana')}</span>"
+                    f"</figcaption>{graf}</figure>")
+        mapas.append((fig, graf))
     out = []
-    for k in range(0, len(mapas), 2):  # dois mapas por linha (PDF: tabela de duas células)
-        par = mapas[k:k + 2]
+    com_graf = [m for m in mapas if m[1]]
+    sem_graf = [m[0] for m in mapas if not m[1]]
+    for fig, graf in com_graf:  # produto com histórico: mapa e gráfico lado a lado
+        out.append(f"<div class='mapas'><div class='mp'>{fig}</div><div class='mp'>{graf}</div></div>")
+    for k in range(0, len(sem_graf), 2):  # sem histórico suficiente: dois mapas por linha
+        par = sem_graf[k:k + 2]
         out.append("<div class='mapas'>" + "".join(f"<div class='mp'>{x}</div>" for x in par)
                    + ("<div class='mp'></div>" if len(par) == 1 else "") + "</div>")
     if omitidos:
@@ -1223,7 +1423,7 @@ def _tabela_conab(lista: list[dict], e) -> str:
                    + e(", ".join(omitidos)) + ".</p>")
     if not mapas:
         out.append("<p class='leg'>Sem progresso de safra Conab para soja, milho ou algodão.</p>")
-    return "".join(out) + ("<p class='leg'>Fonte: Conab, progresso de safra semanal. Estados em azul-escuro não são "
+    return "".join(out) + ("<p class='leg'>Fonte: Conab, progresso de safra semanal. Estados em cinza claro não são "
                            "acompanhados pela Conab para o produto.</p>")
 
 
@@ -1984,7 +2184,8 @@ def anexar_curvas(itens: list[dict], consultar) -> None:
 
 def main(argv=None, *, env=None, consultar=consultar_observacoes, ultimas=ultimas_execucoes_ok,
          gravar=gravar_gcs, registrar=registrar_saude, agora=lambda: datetime.now(timezone.utc), pdf=gerar_pdfs,
-         email=entrega_email.enviar, curvas=consultar_curvas_rios, normais=consultar_normais_clima):
+         email=entrega_email.enviar, curvas=consultar_curvas_rios, normais=consultar_normais_clima,
+         evolucao=consultar_evolucao_safra):
     env = os.environ if env is None else env
     p = argparse.ArgumentParser(description="NIVON boletim diário (Cloud Run Job)")
     p.add_argument("--data", type=date.fromisoformat, help="edição AAAA-MM-DD (padrão: hoje em Brasília)")
@@ -2027,6 +2228,7 @@ def main(argv=None, *, env=None, consultar=consultar_observacoes, ultimas=ultima
         itens = boletim.montar(d, obs, fontes_ok_hoje=frescas, dados=dados, modulos=modulos)
         anexar_curvas(itens, lambda est: curvas(projeto, dataset, d, est))
         anexar_normais(itens, lambda: normais(projeto, dataset, d))
+        anexar_evolucao(itens, lambda ents: evolucao(projeto, dataset, d, ents))
         com_valor = sum(1 for i in itens if i["valor"] is not None)
         rels = relatorios(itens)
         H = "text/html; charset=utf-8"

@@ -13,26 +13,38 @@ from __future__ import annotations
 import io
 import re
 import unicodedata
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from html.parser import HTMLParser
 from urllib.parse import urljoin
 
-from nivon.fontes.base import ErroFonte, Pedido, decimal, obs
+import zipfile
+
+from nivon.fontes.base import ErroFonte, Pedido, decimal, obs, periodo_historico
 
 NOME = "conab"
 DATASET = "CONAB_LEVANTAMENTO_PROGRESSO"
-HOSTS = frozenset({"www.gov.br"})
+HOSTS = frozenset({"www.gov.br", "arquivosportal.conab.gov.br"})
 SERIES = frozenset({"conab.progresso_safra", "conab.levantamento", "conab.area", "conab.produtividade"})
 SAFRAS = "https://www.gov.br/conab/pt-br/atuacao/informacoes-agropecuarias/safras/"
 IDX_LEV = SAFRAS + "safra-de-graos/boletim-da-safra-de-graos"
 IDX_PROG = SAFRAS + "progresso-de-safra"
+ARQ_PROG = IDX_PROG + "/acompanhamento-das-lavouras-2020-a-2024"  # semanas antigas em ZIP anual
+ZIP = ("application/zip", "application/octet-stream", "application/x-zip-compressed")
+HISTORICO_MIN = date(2020, 1, 1)   # primeiro ano com planilhas semanais publicadas
+PAGINAS_INDICE = range(0, 201, 20)  # paginação do índice (b_start:int), semanas desde 2025
+ZIP_MAX = 90_000_000                # ZIP anual (2024 ~55 MB)
+XLSX_MAX = 2_000_000                # cada planilha descompactada (~80 KB)
+RX_ZIP = re.compile(r"^https://arquivosportal\.conab\.gov\.br/api/public/dl/[\w-]+/progressodesafra/(20\d\d)\.zip$")
+RX_ZIP_XLSX = re.compile(r"(^|/)Plantio\w*Colheita[^/]*\.xlsx$", re.I)  # 2020-21: quase tudo em PDF (fica de fora)
 HTML = ("text/html",)
 XLSX = ("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/octet-stream")
 MESES = {m: i + 1 for i, m in enumerate("jan fev mar abr mai jun jul ago set out nov dez".split())}
 RX_LEV = re.compile(r"/(\d+)o-levantamento-safra-(\d{4})-(\d{2})/site_previsao_de_safra-por_produto-([a-z]{3})-(\d{4})\.xlsx$")
 RX_SEMANA = re.compile(r"/progresso-de-safra/acompanhamento-das-lavouras-(\d{2})-(\d{2})-a-(\d{2})-(\d{2})-(\d{2})/")
-RX_PC = re.compile(r"/plantio-e-colheita[^/]*\.xlsx$")
+# planilha da semana: link direto .xlsx (até 2025) ou item do portal (".../plantio-e-colheita-28-11-a-04-12",
+# com "/view" ou "/@@download/file"), que também entrega o XLSX
+RX_PC = re.compile(r"/plantio-e-colheita[^/]*?(?:\.xlsx)?(?:/view|/@@download/file)?$", re.I)
 # linha da planilha (normalizada) -> produto
 PRODUTOS = {"SOJA": "soja", "MILHO TOTAL": "milho", "MILHO 1A SAFRA": "milho_1", "MILHO 2A SAFRA": "milho_2",
             "ALGODAO EM PLUMA": "algodao_pluma", "ALGODAO - PLUMA": "algodao_pluma", "TRIGO": "trigo"}
@@ -68,6 +80,14 @@ def links(html: str, base: str) -> list[str]:
 
 
 def pedidos(agora: datetime, env=None) -> list[Pedido]:
+    """Diário: levantamento + semana mais recente do progresso. Carga histórica (NIVON_HISTORICO_DESDE):
+    só o progresso semanal do período, das páginas do índice (2025+) e dos ZIPs anuais (2020-2024)."""
+    hist = periodo_historico(env or {}, HISTORICO_MIN, agora.date())
+    if hist:
+        ctx = {"desde": hist[0].isoformat(), "ate": hist[1].isoformat()}
+        return ([Pedido("arquivo_progresso", ARQ_PROG, HTML, contexto={"tipo": "arquivo_prog", **ctx})]
+                + [Pedido(f"indice_progresso_{n}", IDX_PROG + (f"?b_start:int={n}" if n else ""), HTML,
+                          contexto={"tipo": "indice_prog_hist", **ctx}) for n in PAGINAS_INDICE])
     return [Pedido("indice_levantamento", IDX_LEV, HTML, contexto={"tipo": "indice_lev"}),
             Pedido("indice_progresso", IDX_PROG, HTML, contexto={"tipo": "indice_prog"})]
 
@@ -90,6 +110,35 @@ def escolher_levantamento(hrefs: list[str]) -> tuple[str, dict] | None:
     return None if melhor is None else (melhor[1], melhor[2])
 
 
+def _fim_semana(u: str) -> date | None:
+    m = RX_SEMANA.search(u + "/")
+    if not m or not _url_ok(u):
+        return None
+    try:
+        return date(2000 + int(m.group(5)), int(m.group(4)), int(m.group(3)))
+    except ValueError:
+        return None
+
+
+def semanas_no_periodo(hrefs: list[str], desde: date, ate: date) -> list[str]:
+    """Páginas semanais (uma por semana) cujo fim cai no período, em ordem cronológica."""
+    por_fim: dict[date, str] = {}
+    for u in hrefs:
+        fim = _fim_semana(u)
+        if fim and desde <= fim <= ate + timedelta(days=7):
+            por_fim.setdefault(fim, u.rstrip("/"))
+    return [por_fim[k] for k in sorted(por_fim)]
+
+
+def zips_no_periodo(hrefs: list[str], desde: date, ate: date) -> list[tuple[int, str]]:
+    out = {}
+    for u in hrefs:
+        m = RX_ZIP.match(u)
+        if m and desde.year <= int(m.group(1)) <= ate.year:
+            out.setdefault(int(m.group(1)), u)
+    return sorted(out.items())
+
+
 def escolher_semana(hrefs: list[str]) -> str | None:
     melhor = None
     for u in hrefs:
@@ -104,9 +153,17 @@ def escolher_semana(hrefs: list[str]) -> str | None:
 
 def seguintes(pedido: Pedido, raw: bytes, agora: datetime) -> list[Pedido]:
     t = pedido.contexto["tipo"]
-    if t not in ("indice_lev", "indice_prog", "semana"):
+    if t not in ("indice_lev", "indice_prog", "semana", "indice_prog_hist", "arquivo_prog"):
         return []
     hrefs = links(raw.decode("utf-8", errors="replace"), pedido.url)
+    if t in ("indice_prog_hist", "arquivo_prog"):
+        desde, ate = date.fromisoformat(pedido.contexto["desde"]), date.fromisoformat(pedido.contexto["ate"])
+        if t == "arquivo_prog":
+            return [Pedido(f"progresso_{ano}", u, ZIP, contexto={"tipo": "progresso_zip", "ano": ano,
+                                                                  "desde": desde.isoformat(), "ate": ate.isoformat()},
+                           max_bytes=ZIP_MAX) for ano, u in zips_no_periodo(hrefs, desde, ate)]
+        return [Pedido(f"semana_{u.rsplit('/', 1)[-1]}", u, HTML, contexto={"tipo": "semana"})
+                for u in semanas_no_periodo(hrefs, desde, ate)]
     if t == "indice_lev":
         e = escolher_levantamento(hrefs)
         if e is None:
@@ -117,7 +174,8 @@ def seguintes(pedido: Pedido, raw: bytes, agora: datetime) -> list[Pedido]:
         if u is None:
             raise ErroFonte("Conab: semana de progresso não encontrada no índice")
         return [Pedido("semana_progresso", u, HTML, contexto={"tipo": "semana"})]
-    xs = [u for u in hrefs if RX_PC.search(u) and _url_ok(u)]
+    xs = sorted({re.sub(r"/(view|@@download/file)$", "", u) for u in hrefs if RX_PC.search(u) and _url_ok(u)},
+                key=lambda u: (not u.lower().endswith(".xlsx"), u))
     if not xs:
         raise ErroFonte("Conab: planilha plantio-e-colheita não encontrada na página da semana")
     return [Pedido("progresso", xs[0], XLSX, contexto={"tipo": "progresso"})]
@@ -203,8 +261,8 @@ def ler_progresso(linhas: list[list], agora: datetime) -> list[dict]:
         if all(isinstance(c, (datetime, date)) for c in l) and len(l) == 3:
             semana = [c.date() if isinstance(c, datetime) else c for c in l]
             continue
-        if (cultura and operacao and semana and isinstance(p, str) and len(l) == 5
-                and all(isinstance(c, (int, float)) for c in l[1:])):
+        if (cultura and operacao and semana and isinstance(p, str) and len(l) in (4, 5)
+                and all(isinstance(c, (int, float)) for c in l[1:])):  # 4 colunas: planilhas até 2024 (sem média 5 anos)
             if semana[2] > hoje:
                 raise ErroFonte(f"Conab progresso: semana futura {semana[2]}")
             vals = [Decimal(str(c)) * 100 for c in l[1:]]
@@ -215,7 +273,7 @@ def ler_progresso(linhas: list[list], agora: datetime) -> list[dict]:
                             referencia=semana[2], valor=vals[2].quantize(Decimal("0.1")), unidade="%",
                             extra={"safra": safra, "semana_anterior": str(vals[1].quantize(Decimal("0.1"))),
                                    "mesma_semana_ano_anterior": str(vals[0].quantize(Decimal("0.1"))),
-                                   "media_5_anos": str(vals[3].quantize(Decimal("0.1"))),
+                                   "media_5_anos": str(vals[3].quantize(Decimal("0.1"))) if len(vals) > 3 else None,
                                    "abrangencia": p if uf == "amostra_nacional" else None,
                                    "data_coleta": agora.isoformat()}))
     if not regs:
@@ -230,4 +288,35 @@ def normalizar(pedido: Pedido, raw: bytes, agora: datetime) -> list[dict]:
     if t == "progresso":
         abas = _linhas_xlsx(raw)
         return ler_progresso(next(iter(abas.values())), agora)
+    if t == "progresso_zip":
+        c = pedido.contexto
+        return ler_zip_progresso(raw, agora, date.fromisoformat(c["desde"]), date.fromisoformat(c["ate"]))
     return []  # páginas-índice: só geram pedidos (seguintes)
+
+
+def ler_zip_progresso(raw: bytes, agora: datetime, desde: date, ate: date) -> list[dict]:
+    """ZIP anual da Conab: só as planilhas 'Plantio e Colheita' (outras entradas ignoradas, nunca extraídas
+    para disco). Uma semana repetida (arquivo '_1') fica com a última leitura; planilha ilegível conta como
+    falha e o ZIP inteiro falha se nenhuma semana for lida."""
+    try:
+        zf = zipfile.ZipFile(io.BytesIO(raw))
+    except zipfile.BadZipFile as exc:
+        raise ErroFonte("Conab: ZIP histórico inválido") from exc
+    por_id: dict[str, dict] = {}
+    falhas = 0
+    for info in sorted(zf.infolist(), key=lambda i: i.filename):
+        if info.is_dir() or not RX_ZIP_XLSX.search(info.filename):
+            continue
+        if info.file_size > XLSX_MAX:
+            raise ErroFonte(f"Conab: planilha grande demais no ZIP ({info.file_size} bytes)")
+        try:
+            regs = ler_progresso(next(iter(_linhas_xlsx(zf.read(info)).values())), agora)
+        except (ErroFonte, StopIteration, zipfile.BadZipFile, KeyError, ValueError):
+            falhas += 1
+            continue
+        for r in regs:
+            if desde.isoformat() <= r["referencia"] <= ate.isoformat():
+                por_id[r["identidade"]] = r
+    if not por_id:
+        raise ErroFonte(f"Conab: nenhuma semana lida do ZIP histórico ({falhas} planilhas ilegíveis)")
+    return list(por_id.values())

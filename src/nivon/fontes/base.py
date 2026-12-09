@@ -25,6 +25,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 USER_AGENT = "NIVON/0.1 (coletor de uso proprio; +https://github.com/brunocapellari-dotcom/NIVON)"
 MAX_BYTES = 20_000_000
+MAX_BYTES_HISTORICO = 100_000_000  # teto absoluto, mesmo com Pedido.max_bytes
 NATUREZAS = ("OBSERVADO", "INFORMADO", "ESTIMADO", "PROJETADO", "INFERIDO")
 
 
@@ -43,6 +44,7 @@ class Pedido:
     corpo: bytes | None = None
     cabecalhos: dict = field(default_factory=dict)
     contexto: dict = field(default_factory=dict)  # dados do adaptador (ex.: série, contrato)
+    max_bytes: int | None = None   # teto da resposta, se diferente de MAX_BYTES (ex.: arquivo histórico)
 
 
 class _Redirecionador(HTTPRedirectHandler):
@@ -63,6 +65,7 @@ def baixar(pedido: Pedido, hosts: frozenset[str], *, abridor=None, tentativas: i
     if p.scheme != "https" or p.hostname not in hosts or p.username or p.password:
         raise ErroFonte(f"URL fora da lista permitida: {p.hostname}")
     cliente = abridor or build_opener(_Redirecionador(hosts))
+    teto = min(pedido.max_bytes or MAX_BYTES, MAX_BYTES_HISTORICO)
     cab = {"User-Agent": USER_AGENT, "Accept": ", ".join(pedido.aceitar), **pedido.cabecalhos}
     ultimo = None
     for n in range(tentativas):
@@ -70,8 +73,8 @@ def baixar(pedido: Pedido, hosts: frozenset[str], *, abridor=None, tentativas: i
             req = Request(pedido.url, data=pedido.corpo, headers=cab, method=pedido.metodo)
             with cliente.open(req, timeout=40) as r:
                 mime = str(r.headers.get("Content-Type", "")).split(";", 1)[0].strip().lower()
-                raw = r.read(MAX_BYTES + 1)
-            if len(raw) > MAX_BYTES or not raw:
+                raw = r.read(teto + 1)
+            if len(raw) > teto or not raw:
                 raise ErroFonte("resposta vazia ou acima do limite")
             if pedido.aceitar and mime not in pedido.aceitar:
                 raise ErroFonte(f"MIME inesperado: {mime or 'ausente'}")

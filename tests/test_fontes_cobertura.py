@@ -320,6 +320,61 @@ class Conab(unittest.TestCase):
         with self.assertRaises(ErroFonte):
             conab.ler_progresso(linhas, AGORA)
 
+    def test_planilha_da_semana_em_link_do_portal(self):
+        # desde dez/2026 a página da semana aponta para o item do portal (".../plantio-e-colheita-.../view")
+        s = conab.SAFRAS + "progresso-de-safra/acompanhamento-das-lavouras-30-11-a-06-12-26"
+        html = (f"<a href='{s}/fenologia-das-lavouras-28-11-a-04-12/view'>f</a>"
+                f"<a href='{s}/plantio-e-colheita-28-11-a-04-12/view'>p</a>"
+                f"<a href='{s}/plantio-e-colheita-28-11-a-04-12/@@download/file'>d</a>").encode()
+        [p] = conab.seguintes(Pedido("s", s, conab.HTML, contexto={"tipo": "semana"}), html, AGORA)
+        self.assertEqual(p.url, s + "/plantio-e-colheita-28-11-a-04-12")
+        self.assertEqual(p.contexto["tipo"], "progresso")
+
+    def test_progresso_planilha_antiga_sem_media(self):
+        d = [datetime(2023, 11, 25), datetime(2024, 11, 17), datetime(2024, 11, 24)]
+        linhas = [["Soja - Safra 2024/25"], ["Semeadura"], ["Estado", "Semana até:"], ["2023", "2024"], d,
+                  ["12 estados", 0.75, 0.72, 0.774]]
+        a = por_id(conab.ler_progresso(linhas, AGORA))["conab.progresso_safra|soja|semeadura|amostra_nacional|2024-11-24"]
+        self.assertEqual((a["valor"], a["campos"]["media_5_anos"]), ("77.4", None))
+
+    def test_historico_paginas_e_zips(self):
+        env = {"NIVON_HISTORICO_DESDE": "2024-01-01", "NIVON_HISTORICO_ATE": "2026-11-30"}
+        ps = conab.pedidos(AGORA, env)
+        self.assertEqual(ps[0].contexto["tipo"], "arquivo_prog")
+        self.assertTrue(all(p.contexto["tipo"] == "indice_prog_hist" for p in ps[1:]))
+        arq = ("<a href='https://arquivosportal.conab.gov.br/api/public/dl/AB_1/progressodesafra/2023.zip'>a</a>"
+               "<a href='https://arquivosportal.conab.gov.br/api/public/dl/CD-2/progressodesafra/2024.zip'>b</a>"
+               "<a href='https://evil.example/progressodesafra/2024.zip'>c</a>").encode()
+        [z] = conab.seguintes(ps[0], arq, AGORA)
+        self.assertTrue(z.url.endswith("/2024.zip"))
+        self.assertEqual((z.contexto["tipo"], z.max_bytes), ("progresso_zip", conab.ZIP_MAX))
+        base = conab.SAFRAS + "progresso-de-safra/acompanhamento-das-lavouras-"
+        idx = "".join(f"<a href='{base}{w}'>x</a>" for w in ("23-11-a-29-11-26", "23-11-a-29-11-26",
+                                                               "28-12-a-03-01-23", "30-11-a-06-12-26")).encode()
+        sem = conab.seguintes(ps[1], idx, AGORA)
+        self.assertEqual([p.url[-16:] for p in sem], ["23-11-a-29-11-26", "30-11-a-06-12-26"])  # sem duplicata e só no período
+
+    def test_zip_historico_le_so_plantio_e_colheita(self):
+        import io as _io
+        import zipfile as _zip
+        import openpyxl
+        wb = openpyxl.Workbook()
+        for l in [["Soja - Safra 2024/25"], ["Semeadura"], ["Estado"], ["2023", "2024"],
+                  [datetime(2023, 11, 25), datetime(2024, 11, 17), datetime(2024, 11, 24)], ["12 estados", 0.75, 0.72, 0.774]]:
+            wb.active.append(l)
+        x = _io.BytesIO(); wb.save(x)
+        z = _io.BytesIO()
+        with _zip.ZipFile(z, "w") as f:
+            f.writestr("2024/25-11-2024/PlantioZeZColheitaZ18-11ZaZ24-11.xlsx", x.getvalue())
+            f.writestr("2024/25-11-2024/FenologiaZdasZLavouras.xlsx", b"nao lido")
+            f.writestr("2024/25-11-2024/Monitoramento.pdf", b"%PDF")
+        r = conab.ler_zip_progresso(z.getvalue(), AGORA, date(2024, 1, 1), date(2024, 12, 31))
+        self.assertEqual([i["valor"] for i in r], ["77.4"])
+        with self.assertRaises(ErroFonte):
+            conab.ler_zip_progresso(z.getvalue(), AGORA, date(2025, 1, 1), date(2025, 12, 31))
+        with self.assertRaises(ErroFonte):
+            conab.ler_zip_progresso(b"nao e zip", AGORA, date(2024, 1, 1), date(2024, 12, 31))
+
 
 CSV_ANTT = ("Mes_Ano;Ferrovia;Mercadoria_ANTT;Estacao_Origem;UF_Origem;Estacao_Destino;UF_Destino;TU;TKU\n"
             "10/2026;RMN;Soja;Rondonópolis;MT;Santos;SP;100.000;1\n"

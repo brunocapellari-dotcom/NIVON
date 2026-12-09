@@ -476,6 +476,34 @@ class Tabelas(unittest.TestCase):
         self.assertEqual(e._safra_anterior("2026"), "2025")
         self.assertEqual(e._safra_anterior("x"), "")
 
+    def test_grafico_evolucao_safra(self):
+        from datetime import timedelta as td
+
+        def curva(ano, ate=None):
+            ini = date(ano, 9, 15)
+            pts = [(ini + td(weeks=k), Decimal(min(100, 8 * k))) for k in range(16)]
+            return [p for p in pts if ate is None or p[0] <= ate]
+        ev = {f"{a}/{(a + 1) % 100:02d}": curva(a) for a in (2022, 2023, 2024, 2025)}
+        ev["2026/27"] = curva(2026, date(2026, 11, 27))
+        ev["2023/24"] = [(date(2023, 1, 6), Decimal("98.6"))] + ev["2023/24"]  # semana solta de outra safra
+        svg = e.grafico_evolucao(ev, "2026/27", "Plantio")
+        self.assertIn("Mín–máx (4 safras)", svg)
+        self.assertIn("Safra 2025/26", svg)
+        self.assertIn("80,0%", svg)  # rótulo da semana atual
+        self.assertNotIn("Jan", svg)
+        del ev["2022/23"], ev["2023/24"]
+        self.assertEqual(e.grafico_evolucao(ev, "2026/27", "Plantio"), "")  # menos de 3 safras anteriores
+        self.assertEqual(e._limpa_safra([(date(2023, 1, 6), 98.0), (date(2023, 9, 1), 1.0), (date(2023, 9, 8), 0.0),
+                                         (date(2023, 9, 15), 5.0)]),
+                         [(date(2023, 9, 1), 1.0), (date(2023, 9, 8), 0.0), (date(2023, 9, 15), 5.0)])
+
+    def test_anexar_evolucao_falha_sem_derrubar(self):
+        itens = [{"item": "conab.progresso_safra", "entidade": "soja|semeadura|amostra_nacional"}]
+        e.anexar_evolucao(itens, lambda ents: (_ for _ in ()).throw(RuntimeError("bq")))
+        self.assertNotIn("evolucao", itens[0])
+        e.anexar_evolucao(itens, lambda ents: {ents[0]: {"2026/27": []}})
+        self.assertEqual(itens[0]["evolucao"], {"2026/27": []})
+
     def test_argentina_so_quatro_culturas(self):
         obs = [o("argentina.progresso_ar", self.D, "48", "soja|siembra"),
                o("argentina.progresso_ar", self.D, "56", "milho|siembra"),
