@@ -17,7 +17,8 @@ Fontes oficiais (autoridade portuária) -> séries portos.*:
                                            tabela voltar, é lida pelos cabeçalhos (navio/carga/quantidade)
 Fonte de agência marítima (terceiro, uso interno) -> séries portos_agencia.*, nunca misturadas:
   Vila do Conde (complexo de Barcarena: berços públicos TGS da CDP e TUPs Hidrovias, Unitapajós,
-  TGPM, Mega Logística) e Santarém (Serveporto, line-up público). Linhas de Outeiro (Belém) que
+  TGPM, Mega Logística), Santarém e Itacoatiara (Serveporto, line-up público; Itacoatiara vem da página
+  de Manaus, só as linhas dos terminais de Itacoatiara, fluxo pelo produto). Linhas de Outeiro (Belém) que
   aparecem na página de Vila do Conde viram o porto "outeiro". OPERATION LOADING/DISCHARGE; vazio =
   fluxo inferido pelo produto (grãos/açúcar = exportação; fertilizante/diesel = importação).
   Não atracado = BERTHING ainda no futuro. Line-up sem nenhuma data nos últimos 30 dias é tratado
@@ -57,6 +58,9 @@ URLS = {
     "sao_francisco_do_sul": ("https://www.portosaofrancisco.com.br/public/uploads/pdfs/lineup.pdf", "oficial"),
     "vila_do_conde": ("https://serveporto.com.br/atuacao/vila-do-conde-pa/", "agencia"),
     "santarem": ("https://serveporto.com.br/atuacao/santarem-pa/", "agencia"),
+    # página "Manaus" da agência: só as linhas dos terminais de Itacoatiara (Hermasa/Amaggi); o resto é
+    # contêiner/combustível em Manaus, fora do boletim
+    "itacoatiara": ("https://serveporto.com.br/atuacao/manaus-am/", "agencia"),
 }
 HOSTS = frozenset({"www.portodesantos.com.br", "www.appaweb.appa.pr.gov.br", "www.portodoitaqui.com.br",
                    "serveporto.com.br", "www.portosaofrancisco.com.br"})
@@ -71,7 +75,7 @@ FRESCOR_DIAS = 30
 PRODUTOS = {"exportacao": ("soja", "milho", "farelo_soja", "ddgs", "acucar"), "importacao": ("fertilizantes", "diesel")}
 _FERT_SIGLAS = {"ureia", "map", "dap", "kcl", "npk", "nps", "tsp", "ssp", "superfosfato", "adubo", "adubos",
                 "urea", "mop", "gmop", "sam", "amsul", "fertilizer", "fertilizers", "potash"}
-_SOJA = {"soja", "soy", "soya", "soybean", "soybeans", "sojas"}
+_SOJA = {"soja", "soy", "soya", "soybean", "soybeans", "sojas", "sbs"}  # SBS = soybeans (agências)
 _MILHO = {"milho", "corn", "maize"}
 _FARELO = {"farelo", "meal"}
 SECOES_APPA = {"PROGRAMADOS", "AO LARGO", "ESPERADOS"}
@@ -182,7 +186,7 @@ def _navios_appa(html: str) -> list[dict]:
     return out
 
 
-def _navios_serveporto(html: str, agora: datetime) -> list[dict] | None:
+def _navios_serveporto(html: str, agora: datetime, porto: str = "") -> list[dict] | None:
     """None = line-up desatualizado (nenhuma data nos últimos FRESCOR_DIAS dias nem futura)."""
     exig = {"vessel", "cargo", "quantity", "arrival", "berthing"}
     regs = next((r for r in (registros(t, exig) for t in tabelas(html)) if r), None)
@@ -198,11 +202,14 @@ def _navios_serveporto(html: str, agora: datetime) -> list[dict] | None:
         return None
     out = []
     for r in regs:
-        c = classificar(r["cargo"], r.get("operation", ""))
+        terminal = r.get("port_berth", "")
+        if porto == "itacoatiara" and not chave(terminal).startswith("itacoatiara"):
+            continue
+        # Itacoatiara: a agência marca grão embarcado como DISCHARGE (descarga das barcaças); fluxo pelo produto
+        c = classificar(r["cargo"], "" if porto == "itacoatiara" else r.get("operation", ""))
         atracacao = _data(r["berthing"])
         if c is None or not r["vessel"] or (atracacao is not None and atracacao <= hoje):
             continue  # fora do boletim, ou já atracado
-        terminal = r.get("port_berth", "")
         out.append({"navio": r["vessel"], "fluxo": c[0], "mercadoria": r["cargo"], "terminal": terminal,
                     "porto": "outeiro" if chave(terminal).startswith("outeiro") else None,
                     "toneladas": _toneladas_br(r["quantity"]), "chegada": _data(r["arrival"]),
@@ -314,7 +321,7 @@ def normalizar(pedido: Pedido, raw: bytes, agora: datetime) -> list[dict]:
     elif porto == "sao_francisco_do_sul":
         navios = ler_texto_sfs(_texto_pdf(raw), agora)
     else:
-        navios = _navios_serveporto(html, agora)
+        navios = _navios_serveporto(html, agora, porto)
     agora_sp = agora.astimezone(SP)
     ref = agora_sp.date()
     disponivel = obs(fonte=fonte, serie=f"{fonte}.consulta_disponivel", entidade=porto, referencia=ref,

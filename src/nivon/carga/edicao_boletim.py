@@ -1193,7 +1193,8 @@ _PORTOS = (("paranagua", "Paranaguá"), ("santos", "Santos"))
 # Demais line-ups publicados, fora do Total (Paranaguá + Santos, como a planilha do Bruno).
 # Agência marítima = terceiro (portos_agencia.*): identificado no nome, nunca somado ao oficial.
 _PORTOS_OUTROS = (("sao_francisco_do_sul", "São Francisco do Sul"), ("vila_do_conde", "Vila do Conde (agência)"),
-                  ("santarem", "Santarém (agência)"))
+                  ("santarem", "Santarém (agência)"), ("itacoatiara", "Itacoatiara (agência)"),
+                  ("itaqui", "Itaqui"))
 _PORTOS_LINHAS = (("exportacao", "acucar", "Açúcar"), ("exportacao", "soja", "Soja"), ("exportacao", "milho", "Milho"),
                   ("exportacao", "farelo_soja", "Farelo de soja"), ("exportacao", "ddgs", "DDG"),
                   ("importacao", "fertilizantes", "Fertilizante"), ("importacao", "diesel", "Diesel"))

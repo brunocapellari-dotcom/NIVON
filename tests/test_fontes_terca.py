@@ -268,6 +268,17 @@ class Lineup(unittest.TestCase):
         self.assertEqual(r["portos_agencia.navios|vila_do_conde|exportacao|soja|2026-12-03"]["valor"], "0")
         self.assertEqual(r["portos_agencia.navios|outeiro|exportacao|soja|2026-12-03"]["valor"], "1")
 
+    def test_itacoatiara_so_terminais_de_itacoatiara_e_fluxo_pelo_produto(self):
+        raw = ("<html><table><tr><th>PORT / BERTH</th><th>VESSEL</th><th>CARGO</th><th>QUANTITY</th>"
+               "<th>OPERATION</th><th>ARRIVAL</th><th>BERTHING</th><th>SAILING</th></tr>"
+               "<tr><td>ITACOATIARA Hermasa Pier 1</td><td>A</td><td>SBS</td><td>54.600</td><td>DISCHARGE</td>"
+               "<td>01/12/2026</td><td>06/12/2026</td><td>09/12/2026</td></tr>"
+               "<tr><td>CHIBATAO EXTERNAL 02</td><td>B</td><td>MAIZE</td><td>9.000</td><td>DISCHARGE</td>"
+               "<td>01/12/2026</td><td>06/12/2026</td><td>09/12/2026</td></tr></table></html>").encode()
+        r = por_id(lineup_portos.normalizar(self.PS["itacoatiara"], raw, AGORA))
+        self.assertEqual(r["portos_agencia.tonelagem|itacoatiara|exportacao|soja|2026-12-03"]["valor"], "54600")
+        self.assertEqual(r["portos_agencia.navios|itacoatiara|exportacao|milho|2026-12-03"]["valor"], "0")
+
     def test_serveporto_desatualizado_nao_vira_fila_vazia(self):
         raw = serveporto([("Viola", "Corn", "45.000", "", "03/02/2017", "03/02/2017", "08/02/2017")])
         r = lineup_portos.normalizar(self.PS["vila_do_conde"], raw, AGORA)
