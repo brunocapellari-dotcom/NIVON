@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# Confere se tudo que os relatórios precisam já está no ar e no BigQuery. Só leitura.
+#   bash scripts/conferir.sh              -> lista OK / FALTA
+#   bash scripts/conferir.sh --completar  -> se faltar algo, dispara a rodada completa em segundo plano
+#                                            (ela pula o que já existe; queda do Cloud Shell não para)
+set -uo pipefail
+P=nivon-data
+T="$P.nivon_raw.nivon_observacoes"
+S="$P.nivon_core.saude_fontes"
+cd "$(dirname "$0")/.."
+export PYTHONWARNINGS=ignore
+FALTA=()
+
+n() {  # primeira linha numérica de uma consulta (vazio = 0)
+  bq query -q --nouse_legacy_sql --format=csv "$1" 2>/dev/null | tr -d '\r' | grep -Eo '^[0-9]+$' | tail -n 1 || true
+}
+item() {  # item NOME VALOR MINIMO TEXTO
+  local v="${2:-0}"
+  if (( v >= $3 )); then printf '  OK     %-34s %s\n' "$1" "$4 ($v)"
+  else printf '  FALTA  %-34s %s\n' "$1" "$4 ($v de $3)"; FALTA+=("$1"); fi
+}
+serie_dias() {  # serie desde [entidade]
+  local ent=""; [[ -n "${3:-}" ]] && ent=" AND JSON_VALUE(campos,'\$.entidade') = '$3'"
+  n "SELECT COUNT(DISTINCT data_referencia) FROM \`$T\` WHERE data_referencia >= '$2' AND JSON_VALUE(campos,'\$.serie') = '$1'$ent"
+}
+
+git pull -q --ff-only 2>/dev/null || true
+echo "Versão no GitHub: $(git rev-parse --short=12 HEAD)"
+if pgrep -f "rodada_cloud_shell.sh" >/dev/null; then echo "Rodada completa: AINDA RODANDO (log: ~/NIVON_relatorios/rodada_ultima.log)"; fi
+
+echo; echo "== No ar =="
+rev="$(bq query -q --nouse_legacy_sql --format=csv "SELECT revisao FROM \`$S\` WHERE inicio >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 3 DAY) AND revisao IS NOT NULL ORDER BY inicio DESC LIMIT 1" 2>/dev/null | tr -d '\r' | tail -n 1)"
+if [[ -n "$rev" && "$(git rev-parse HEAD)" == "$rev"* ]]; then echo "  OK     versão implantada                  $rev"
+else echo "  FALTA  versão implantada                  no ar: ${rev:-?} (GitHub: $(git rev-parse --short=12 HEAD))"; FALTA+=("implantação"); fi
+
+echo; echo "== Históricos =="
+item "Nível dos Rios (desde 2010)" "$(n "SELECT COUNT(*) FROM \`$T\` WHERE data_referencia >= '2010-01-01' AND JSON_VALUE(campos,'\$.serie') LIKE 'ana.cota_%'")" $((4 * 365 * 3)) "dias-estação"
+item "Plantio e Colheita (Conab 2021+)" "$(serie_dias conab.progresso_safra 2021-01-01 'soja|semeadura|amostra_nacional')" 60 "semanas de soja"
+item "B3 (últimos 90 dias)" "$(n "SELECT COUNT(DISTINCT data_referencia) FROM \`$T\` WHERE data_referencia >= DATE_SUB(CURRENT_DATE(), INTERVAL 90 DAY) AND JSON_VALUE(campos,'\$.serie') = 'b3.cafe_b3'")" 55 "pregões do café B3"
+item "Diesel por cidade (2023+)" "$(serie_dias anp.diesel_s10_cidade 2023-01-01 'MT|RONDONOPOLIS')" 150 "semanas em Rondonópolis"
+item "Queimadas INPE (2016+)" "$(serie_dias inpe.focos_ref 2016-01-01)" 3650 "dias"
+item "Chuva normal 1991-2020" "$(n "SELECT COUNT(*) FROM \`$T\` WHERE data_referencia BETWEEN '1991-01-01' AND '2020-12-31' AND JSON_VALUE(campos,'\$.serie') = 'clima.acum_15d'")" $((21 * 10957 * 98 / 100)) "dias-polo"
+item "Esmagamento ABIOVE" "$(serie_dias abiove.balanco_mensal 2007-01-01 'soja|processamento|ajustado')" 200 "meses"
+item "Armazéns IBGE" "$(serie_dias ibge.capacidade_armazenagem_t 2010-01-01 'MT|total')" 20 "semestres"
+
+echo; echo "== Coletas das últimas 24 h (última execução de cada fonte) =="
+bq query -q --nouse_legacy_sql --format=pretty \
+  "SELECT fonte, status, FORMAT_TIMESTAMP('%d/%m %H:%M', inicio, 'America/Sao_Paulo') AS quando FROM \`$S\` WHERE inicio >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 24 HOUR) QUALIFY ROW_NUMBER() OVER (PARTITION BY fonte ORDER BY inicio DESC) = 1 ORDER BY status DESC, fonte" 2>/dev/null \
+  || echo "  (consulta falhou)"
+falhas="$(n "SELECT COUNT(*) FROM (SELECT status FROM \`$S\` WHERE inicio >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 24 HOUR) QUALIFY ROW_NUMBER() OVER (PARTITION BY fonte ORDER BY inicio DESC) = 1) WHERE status != 'OK'")"
+(( ${falhas:-0} > 0 )) && echo "  ${falhas} fonte(s) com a última coleta em FALHA (acima). Isso a rodada não resolve sozinha: me mande o print."
+
+echo
+if ((${#FALTA[@]} == 0)); then echo "TUDO PRONTO"; exit 0; fi
+echo "FALTA: ${FALTA[*]}"
+if [[ " $* " == *" --completar "* ]]; then
+  if pgrep -f "rodada_cloud_shell.sh" >/dev/null; then echo "A rodada já está rodando; confira de novo quando ela terminar."; exit 0; fi
+  echo "Disparando a rodada completa em segundo plano (pula o que já existe)..."
+  exec bash scripts/rodada_cloud_shell.sh
+fi
+echo "Para completar: bash scripts/conferir.sh --completar"

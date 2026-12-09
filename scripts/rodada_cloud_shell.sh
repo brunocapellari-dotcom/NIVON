@@ -164,16 +164,16 @@ else
     echo "Plantio e Colheita: $s semanas de soja; carregando o progresso semanal desde 2021 (~10 min)"
     H conab_boletim 2021-06-01 "$(date +%F)" || FALHARAM+=("conab_boletim (histórico do progresso)")
   fi
-  # Ajustes B3 (milho, soja, café, etanol) de 2026, do arquivo diário Preços referenciais (~10 MB/dia).
-  # Um mês por execução (o coletor guarda as respostas em memória; ~4 min cada); só roda se faltar.
-  b="$(bq query -q --nouse_legacy_sql --format=csv "SELECT COUNT(DISTINCT data_referencia) FROM \`$T\` WHERE data_referencia >= '2026-01-01' AND JSON_VALUE(campos,'$.serie') = 'b3.cafe_b3'" | tr -d '\r' | grep -Eo '^[0-9]+$' | tail -n 1 || true)"
-  if (( ${b:-0} >= 220 )); then echo "B3: histórico de ajustes de 2026 presente ($b pregões)"
+  # Ajustes B3 (milho, soja, café, etanol) dos últimos 90 dias, do arquivo diário Preços referenciais
+  # (~10 MB/dia). Uma semana por execução: o download a partir da nuvem pode ser lento e o job tem teto
+  # de 50 min. Só roda se faltar.
+  b="$(bq query -q --nouse_legacy_sql --format=csv "SELECT COUNT(DISTINCT data_referencia) FROM \`$T\` WHERE data_referencia >= DATE_SUB(CURRENT_DATE(), INTERVAL 90 DAY) AND JSON_VALUE(campos,'$.serie') = 'b3.cafe_b3'" | tr -d '\r' | grep -Eo '^[0-9]+$' | tail -n 1 || true)"
+  if (( ${b:-0} >= 55 )); then echo "B3: ajustes dos últimos 90 dias presentes ($b pregões)"
   else
-    echo "B3: $b pregões em 2026; carregando os ajustes do ano (um mês por vez, ~4 min cada)"
-    for m in $(seq 1 12); do
-      ini="2026-$(printf %02d "$m")-01"; fim="$(date -d "$ini +1 month -1 day" +%F)"
-      [[ "$ini" > "$(date -d yesterday +%F)" ]] && break
-      [[ "$fim" > "$(date -d yesterday +%F)" ]] && fim="$(date -d yesterday +%F)"
+    echo "B3: $b pregões nos últimos 90 dias; carregando uma semana por vez (~3 min cada)"
+    ontem="$(date -d yesterday +%F)"
+    for k in $(seq 13 -1 0); do
+      ini="$(date -d "$ontem -$(( k * 7 + 6 )) days" +%F)"; fim="$(date -d "$ontem -$(( k * 7 )) days" +%F)"
       H b3 "$ini" "$fim" || FALHARAM+=("b3 (histórico $ini)")
     done
   fi

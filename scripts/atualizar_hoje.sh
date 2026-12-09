@@ -22,9 +22,11 @@ gcloud run jobs execute nivon-coletor --region="$R" --wait --format=none \
   --args=python,-m,nivon.carga.coletor,--forcar || echo "AVISO: alguma fonte falhou; o boletim sai com o que foi coletado"
 
 etapa "3/4 Históricos: ajustes B3 das últimas semanas e progresso semanal da Conab"
-gcloud run jobs execute nivon-coletor --region="$R" --wait --format=none \
-  "--update-env-vars=^@^NIVON_COLETOR_FONTES=b3@NIVON_HISTORICO_DESDE=$(date -d '30 days ago' +%F)@NIVON_HISTORICO_ATE=$(date -d yesterday +%F)" \
-  || echo "AVISO: histórico da B3 falhou; a variação da B3 volta com as coletas diárias"
+for k in 3 2 1 0; do  # uma semana por execução (download lento a partir da nuvem; teto do job 50 min)
+  gcloud run jobs execute nivon-coletor --region="$R" --wait --format=none \
+    "--update-env-vars=^@^NIVON_COLETOR_FONTES=b3@NIVON_HISTORICO_DESDE=$(date -d "$(( k * 7 + 7 )) days ago" +%F)@NIVON_HISTORICO_ATE=$(date -d "$(( k * 7 + 1 )) days ago" +%F)" \
+    || echo "AVISO: histórico da B3 falhou nesta semana; a variação volta com as coletas diárias"
+done
 s="$(bq query -q --nouse_legacy_sql --format=csv "SELECT COUNT(DISTINCT data_referencia) FROM \`$T\` WHERE data_referencia >= '2021-01-01' AND JSON_VALUE(campos,'$.serie') = 'conab.progresso_safra' AND JSON_VALUE(campos,'$.entidade') = 'soja|semeadura|amostra_nacional'" | tr -d '\r' | grep -Eo '^[0-9]+$' | tail -n 1 || true)"
 if (( ${s:-0} >= 60 )); then echo "presente ($s semanas de soja)"
 else
