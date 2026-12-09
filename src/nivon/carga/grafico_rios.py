@@ -99,7 +99,7 @@ def svg(serie: dict[date, Decimal], hoje: date, referencias: dict | None = None,
         valores += [v for k in ("minimo", "maximo") for v in est[k] if v is not None]
     valores += [v for k, _, _ in REFERENCIAS if (v := referencias.get(k)) is not None]
     lo, hi = min(valores), max(valores)
-    passo = next(p for p in (50, 100, 200, 250, 500, 1000) if (hi - lo) / p <= 8)
+    passo = next(p for p in (50, 100, 200, 250, 500, 1000) if (hi - lo) / p <= 10)  # até ~11 linhas: menos sobra no eixo
     lo, hi = (lo // passo) * passo, -(-hi // passo) * passo
     rotulos = [f"{r} {int(v)}" for k, r, _ in REFERENCIAS if (v := referencias.get(k)) is not None]
     # margem direita do tamanho do maior rótulo de cota (DejaVu 9,5: ~5,8 unidades por caractere)
