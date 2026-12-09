@@ -2,7 +2,7 @@
 # Atualização rápida pelo DONO no Cloud Shell (raiz do clone ~/NIVON), sem a rodada completa:
 #   1. implanta coletor + boletim com o código atual (scripts/deploy_coletor_job.sh);
 #   2. coleta já, ignorando o intervalo, as fontes que mudaram (Conab, CEPEA, B3, boletim IMEA);
-#   3. carrega o histórico semanal da Conab (gráfico do Plantio e Colheita), só se ainda faltar;
+#   3. carrega os ajustes B3 dos últimos 30 dias e o histórico semanal da Conab (só se ainda faltar);
 #   4. gera de novo a edição de hoje e reenvia o e-mail.
 # Variáveis da coleta valem só para a execução (--update-env-vars/--args do "jobs execute"); o job não muda.
 # Nada aqui concede IAM, cria bucket/dataset ou torna arquivo público.
@@ -21,7 +21,10 @@ gcloud run jobs execute nivon-coletor --region="$R" --wait --format=none \
   "--update-env-vars=^@^NIVON_COLETOR_FONTES=conab_boletim,cepea,b3,imea_boletim" \
   --args=python,-m,nivon.carga.coletor,--forcar || echo "AVISO: alguma fonte falhou; o boletim sai com o que foi coletado"
 
-etapa "3/4 Histórico semanal da Conab"
+etapa "3/4 Históricos: ajustes B3 das últimas semanas e progresso semanal da Conab"
+gcloud run jobs execute nivon-coletor --region="$R" --wait --format=none \
+  "--update-env-vars=^@^NIVON_COLETOR_FONTES=b3@NIVON_HISTORICO_DESDE=$(date -d '30 days ago' +%F)@NIVON_HISTORICO_ATE=$(date -d yesterday +%F)" \
+  || echo "AVISO: histórico da B3 falhou; a variação da B3 volta com as coletas diárias"
 s="$(bq query -q --nouse_legacy_sql --format=csv "SELECT COUNT(DISTINCT data_referencia) FROM \`$T\` WHERE data_referencia >= '2021-01-01' AND JSON_VALUE(campos,'$.serie') = 'conab.progresso_safra' AND JSON_VALUE(campos,'$.entidade') = 'soja|semeadura|amostra_nacional'" | tr -d '\r' | grep -Eo '^[0-9]+$' | tail -n 1 || true)"
 if (( ${s:-0} >= 60 )); then echo "presente ($s semanas de soja)"
 else

@@ -177,6 +177,33 @@ class B3(unittest.TestCase):
         self.assertEqual(b3.referencia(datetime(2026, 12, 7, 6, 16)), date(2026, 12, 4))
         self.assertEqual(b3.referencia(datetime(2026, 12, 5, 20, 16)), date(2026, 12, 4))  # sábado
 
+    def test_historico_precos_referenciais(self):
+        import io as _io
+        import zipfile as _zip
+        xml = ("<?xml version='1.0'?><Document xmlns='urn:bvmf.052.01.xsd'>"
+               + "".join(f"<PricRpt><TradDt><Dt>{d}</Dt></TradDt><SctyId><TckrSymb>{t}</TckrSymb></SctyId>"
+                         f"<FinInstrmAttrbts><OpnIntrst>5</OpnIntrst><AdjstdQt Ccy='USD'>{v}</AdjstdQt>"
+                         "</FinInstrmAttrbts></PricRpt>"
+                         for d, t, v in (("2026-12-07", "ICFZ26", "327.3"), ("2026-12-07", "ICFH27", "336.5"),
+                                         ("2026-12-07", "DI1F27", "99089.53"), ("2026-12-07", "ICFZ26C300", "1"),
+                                         ("2026-12-04", "CCMF27", "68"))) + "</Document>")
+        interno, externo = _io.BytesIO(), _io.BytesIO()
+        with _zip.ZipFile(interno, "w") as z:
+            z.writestr("BVBG.086.01_BV0001.xml", "<Document/>")  # versão antiga do dia
+            z.writestr("BVBG.086.01_BV0002.xml", xml)
+        with _zip.ZipFile(externo, "w") as z:
+            z.writestr("PR261207.zip", interno.getvalue())
+        p = Pedido("pr", b3.URL_PR, (), contexto={"tipo": "pr", "dia": "2026-12-07"})
+        regs = b3.normalizar(p, externo.getvalue(), AGORA)
+        self.assertEqual(sorted(r["campos"]["entidade"] for r in regs), ["ICFH27", "ICFZ26"])  # sem DI1/opção/outro dia
+        out = {r["campos"]["serie"]: r for r in b3.consolidar(regs, AGORA)}
+        self.assertEqual((out["b3.cafe_b3"]["campos"]["contrato"], out["b3.cafe_b3"]["referencia"]), ("ICFZ26", "2026-12-07"))
+        vazio = _io.BytesIO()
+        _zip.ZipFile(vazio, "w").close()
+        self.assertEqual(b3.normalizar(p, vazio.getvalue(), AGORA), [])  # feriado
+        ps = b3.pedidos(datetime(2026, 12, 9, 12), {"NIVON_HISTORICO_DESDE": "2026-12-04"})
+        self.assertEqual([x.chave for x in ps], ["pr_261204", "pr_261207", "pr_261208"])
+
     def test_status_nao_ok(self):
         with self.assertRaises(ErroFonte):
             b3.normalizar(Pedido("DI1", b3.URL, (), contexto={"ativo": "DI1"}),

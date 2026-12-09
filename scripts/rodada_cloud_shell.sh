@@ -164,6 +164,19 @@ else
     echo "Plantio e Colheita: $s semanas de soja; carregando o progresso semanal desde 2021 (~10 min)"
     H conab_boletim 2021-06-01 "$(date +%F)" || FALHARAM+=("conab_boletim (histórico do progresso)")
   fi
+  # Ajustes B3 (milho, soja, café, etanol) de 2026, do arquivo diário Preços referenciais (~10 MB/dia).
+  # Um mês por execução (o coletor guarda as respostas em memória; ~4 min cada); só roda se faltar.
+  b="$(bq query -q --nouse_legacy_sql --format=csv "SELECT COUNT(DISTINCT data_referencia) FROM \`$T\` WHERE data_referencia >= '2026-01-01' AND JSON_VALUE(campos,'$.serie') = 'b3.cafe_b3'" | tr -d '\r' | grep -Eo '^[0-9]+$' | tail -n 1 || true)"
+  if (( ${b:-0} >= 220 )); then echo "B3: histórico de ajustes de 2026 presente ($b pregões)"
+  else
+    echo "B3: $b pregões em 2026; carregando os ajustes do ano (um mês por vez, ~4 min cada)"
+    for m in $(seq 1 12); do
+      ini="2026-$(printf %02d "$m")-01"; fim="$(date -d "$ini +1 month -1 day" +%F)"
+      [[ "$ini" > "$(date -d yesterday +%F)" ]] && break
+      [[ "$fim" > "$(date -d yesterday +%F)" ]] && fim="$(date -d yesterday +%F)"
+      H b3 "$ini" "$fim" || FALHARAM+=("b3 (histórico $ini)")
+    done
+  fi
   # Chuva e solo desde 1991 (reanálise ERA5, 21 polos), para a normal 1991-2020 do relatório de Clima.
   # Cinco anos por execução (~1 min por ano); só roda enquanto faltar parte do histórico.
   k="$(bq query -q --nouse_legacy_sql --format=csv "SELECT COUNT(*) FROM \`$T\` WHERE data_referencia BETWEEN '1991-01-01' AND '2020-12-31' AND JSON_VALUE(campos,'$.serie') = 'clima.acum_15d'" | tr -d '\r' | grep -Eo '^[0-9]+$' | tail -n 1 || true)"
