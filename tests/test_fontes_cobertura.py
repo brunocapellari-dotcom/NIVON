@@ -209,6 +209,27 @@ class Cepea(unittest.TestCase):
             cepea.normalizar(self.P["trigo"], pagina_cepea("Preço Médio do Trigo CEPEA/ESALQ - Paraná",
                                                            [("02/12/2026", "13,50", "2,30")]), AGORA)
 
+    def test_cafe_e_etanol_por_palavras_chave(self):
+        dois = pagina_cepea("Indicador do Café Arábica CEPEA/ESALQ", [("02/12/2026", "2.150,00", "390,00")]) + \
+            pagina_cepea("Indicador do Café Robusta CEPEA/ESALQ", [("02/12/2026", "1.400,00", "250,00")])
+        r = {x["campos"]["serie"]: x for x in cepea.normalizar(self.P["cafe"], dois, AGORA)}
+        self.assertEqual(r["cepea.cafe_arabica"]["valor"], "2150.00")
+        self.assertIn("cepea.cafe_robusta", r)
+        et = cepea.normalizar(self.P["etanol"], pagina_cepea(
+            "Indicador Diário do Etanol Hidratado Combustível CEPEA/ESALQ - Paulínia",
+            [("02/12/2026", "2.900,00", "520,00")]), AGORA)
+        self.assertEqual((et[0]["campos"]["serie"], et[0]["unidade"]), ("cepea.etanol_hidratado", "R$/m³"))
+        # título não achado: falha visível com os títulos encontrados (para corrigir o adaptador)
+        with self.assertRaises(ErroFonte) as c:
+            cepea.normalizar(self.P["etanol"], pagina_cepea("Indicador Semanal Etanol Anidro",
+                                                            [("02/12/2026", "2.900,00", "520,00")]), AGORA)
+        self.assertIn("ETANOL ANIDRO", str(c.exception))
+        # duas tabelas casando = ambígua, nunca escolhe uma
+        amb = pagina_cepea("Indicador Diário Etanol Hidratado A", [("02/12/2026", "2.900,00", "520,00")]) + \
+            pagina_cepea("Indicador Diário Etanol Hidratado B", [("02/12/2026", "2.900,00", "520,00")])
+        with self.assertRaisesRegex(ErroFonte, "ambígua"):
+            cepea.normalizar(self.P["etanol"], amb, AGORA)
+
 
 def imea_fake():
     inds = {"soja": [{"Id": "1", "Nome": "Preço soja disponível compra"},

@@ -93,7 +93,7 @@ _FONTES_BOLETIM = {
     "anp": ("ANP diesel S10/S500 por UF (semanal)", 24),
     "usda": ("USDA Export Sales, WASDE (PSD) e Crop Progress", 24),
     "bcb": ("BCB PTAX venda (Olinda), meta Selic (SGS 432) e Focus (câmbio/Selic)", 6),
-    "cepea": ("CEPEA soja Paranaguá, milho ESALQ/B3, açúcar cristal SP e Santos, trigo PR, algodão e prêmio implícito", 24),
+    "cepea": ("CEPEA soja Paranaguá, milho ESALQ/B3, açúcar cristal SP e Santos, trigo PR, algodão, café, etanol hidratado e prêmio implícito", 24),
     "imea": ("IMEA preços Sorriso, pluma, paridade, comercialização e frete de grãos", 24),
     "imea_boletim": ("IMEA Boletim Semanal (PDF público): prêmio portuário Santos soja e milho, dia a dia", 24),
     "conab_boletim": ("Conab levantamento mensal (Brasil/MT) e progresso semanal por UF", 24),

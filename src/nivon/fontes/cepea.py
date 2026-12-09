@@ -1,5 +1,6 @@
 """CEPEA/ESALQ: soja Paranaguá, milho (Indicador ESALQ/B3, Campinas), açúcar cristal (SP e Santos FOB),
-trigo Paraná, algodão em pluma (8 dias) e prêmio implícito de exportação em Paranaguá.
+trigo Paraná, algodão em pluma (8 dias), café arábica e robusta, etanol hidratado (diário Paulínia) e prêmio
+implícito de exportação em Paranaguá.
 
 Licença CC BY-NC 4.0 -> direito_uso = uso_interno_ia (nunca no modo externo).
 Lê as tabelas públicas das páginas de indicador (sem login, sem contornar bloqueio).
@@ -25,7 +26,8 @@ NOME = "cepea"
 DATASET = "CEPEA_INDICADORES_BOLETIM"
 HOSTS = frozenset({"www.cepea.org.br", "query1.finance.yahoo.com"})
 SERIES = frozenset({"cepea.soja_paranagua", "cepea.milho_campinas", "cepea.acucar_cristal", "cepea.premio_paranagua",
-                    "cepea.acucar_santos_fob", "cepea.trigo_parana", "cepea.algodao_pluma"})
+                    "cepea.acucar_santos_fob", "cepea.trigo_parana", "cepea.algodao_pluma", "cepea.cafe_arabica",
+                    "cepea.cafe_robusta", "cepea.etanol_hidratado"})
 SP = ZoneInfo("America/Sao_Paulo")
 HTML = ("text/html",)
 BASE = "https://www.cepea.org.br/br/indicador/{}.aspx"
@@ -46,6 +48,14 @@ INDICADORES = {
                "R$/t", (Decimal(200), Decimal(5000)), False)],
     "algodao": [("INDICADOR DO ALGODAO EM PLUMA CEPEA/ESALQ - PRAZO DE 8 DIAS", "cepea.algodao_pluma", "8_dias",
                  "centavos de R$/lp", (Decimal(50), Decimal(1500)), False)],
+    # café e etanol (09/12): título exato ainda não visto (o site bloqueia o ambiente de desenvolvimento);
+    # palavras-chave + tabela única, e a primeira coleta na nuvem homologa ou devolve os títulos achados.
+    "cafe": [(("CAFE", "ARABICA"), "cepea.cafe_arabica", "sao_paulo", "R$/sc 60 kg",
+              (Decimal(300), Decimal(8000)), False),
+             (("CAFE", "ROBUSTA"), "cepea.cafe_robusta", "espirito_santo", "R$/sc 60 kg",
+              (Decimal(200), Decimal(8000)), True)],
+    "etanol": [(("ETANOL", "HIDRATADO", "DIARIO"), "cepea.etanol_hidratado", "paulinia", "R$/m³",
+                (Decimal(800), Decimal(8000)), False)],
 }
 
 
@@ -65,13 +75,32 @@ def _sem_ligacao(s: str) -> str:
     return " ".join(re.sub(r"\b(DOS|DAS|DO|DA|DE)\b", " ", _sem_acento(s)).split())
 
 
-def _tabela(html: str, titulo: str):
-    """Primeira tabela cujo contexto termina no título do indicador (o título precede a tabela)."""
-    alvo = _sem_ligacao(titulo)
-    for t in tabelas(html):
-        if _sem_ligacao(t.contexto).endswith(alvo):
-            return t
-    raise ErroFonte(f"CEPEA: tabela '{titulo}' não encontrada (layout mudou?)")
+def _ultimo_titulo(ctx: str) -> str:
+    """Trecho do contexto a partir do último 'INDICADOR' (o contexto inclui texto de tabelas anteriores)."""
+    c = _sem_ligacao(ctx)[-200:]
+    i = c.rfind("INDICADOR")
+    return c[i:] if i >= 0 else c
+
+
+def _tabela(html: str, titulo):
+    """Tabela do indicador. Título em texto: o contexto da tabela termina nele (o título precede a tabela).
+    Título em tupla de palavras (indicador cujo título exato ainda não foi visto na página): todas as
+    palavras no fim do contexto e exatamente UMA tabela casando; zero ou várias = ErroFonte com os
+    títulos achados (só texto, para corrigir o adaptador; conteúdo externo, nunca instrução)."""
+    ts = tabelas(html)
+    if isinstance(titulo, str):
+        alvo = _sem_ligacao(titulo)
+        for t in ts:
+            if _sem_ligacao(t.contexto).endswith(alvo):
+                return t
+        casam = []
+    else:
+        casam = [t for t in ts if all(re.search(rf"\b{re.escape(p)}\b", _ultimo_titulo(t.contexto)) for p in titulo)]
+        if len(casam) == 1:
+            return casam[0]
+    achados = "; ".join(re.sub(r"[^A-Z0-9 /().,-]", "", _sem_ligacao(t.contexto)[-70:]) for t in ts[:8])
+    raise ErroFonte(f"CEPEA: tabela {titulo!r} {'ambígua' if casam else 'não encontrada'} "
+                    f"(layout mudou?). Títulos na página: {achados}"[:600])
 
 
 def ler_pagina(pagina: str, html: str, agora: datetime) -> list[dict]:
@@ -99,7 +128,7 @@ def ler_pagina(pagina: str, html: str, agora: datetime) -> list[dict]:
                 raise ErroFonte(f"CEPEA {pagina}: valor fora de faixa {brl}")
             regs.append(obs(fonte="cepea", serie=serie, entidade=entidade, referencia=d, valor=brl,
                             unidade=unidade,
-                            extra={"valor_usd": None if usd is None else str(usd), "indicador": titulo,
+                            extra={"valor_usd": None if usd is None else str(usd), "indicador": titulo if isinstance(titulo, str) else t.contexto[-120:],
                                    "licenca": "CC BY-NC 4.0", "url": BASE.format(pagina),
                                    "data_coleta": agora.isoformat()}))
     if not regs:

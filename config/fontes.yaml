@@ -401,6 +401,18 @@
         "dolar": {
           "unidade": "R$/US$",
           "rotulo": "Dólar CEPEA"
+        },
+        "cafe_arabica": {
+          "unidade": "R$/sc 60 kg",
+          "rotulo": "Café arábica (CEPEA)"
+        },
+        "cafe_robusta": {
+          "unidade": "R$/sc 60 kg",
+          "rotulo": "Café robusta (CEPEA)"
+        },
+        "etanol_hidratado": {
+          "unidade": "R$/m³",
+          "rotulo": "Etanol hidratado diário Paulínia (CEPEA)"
         }
       },
       "nota": "CC BY-NC 4.0: nunca no modo externo. Prêmio = INFERIDO: CEPEA Paranaguá em US$/sc convertido para US¢/bu menos CBOT ZS=F do mesmo dia (prêmio implícito do físico no porto, não cotação FOB). Histórico diário desde 04/01/2016 (açúcar Santos desde 2020) pelas planilhas 'consulta' do site, enviadas pelo Bruno em qualquer pasta do bucket privado (hoje gs://nivon-data-raw-2026/entrada/cepea/), reconhecidas pelo conteúdo (nivon.carga.historico_informado); mesma identidade do coletor diário. Prêmio Paranaguá histórico: reconstruído desde 2016 pelo mesmo cálculo (planilha soja Paranaguá + fechamento diário ZS=F do Yahoo), carga própria CEPEA_PREMIO_HISTORICO_INFERIDO. acucar_santos_fob, trigo_parana e algodao_pluma: coleta diária desde 09/12/2026 (Resumo de Mercado); soja_parana e dolar: só histórico para a IA (fora do boletim)."
@@ -1198,6 +1210,8 @@
           "cepea.trigo_parana",
           "cepea.algodao_pluma",
           "cepea.acucar_santos_fob",
+          "cepea.cafe_arabica",
+          "cepea.etanol_hidratado",
           "dolar_fechamento.usd_brl_17h",
           "brent.brent_c1",
           "b3.etanol",
