@@ -413,7 +413,7 @@ ROTULO_CURTO = {"cepea.soja_paranagua": "Soja Paranaguá", "imea.soja_sorriso": 
                 "imea.algodao_pluma": "Algodão pluma MT", "cepea.acucar_cristal": "Açúcar cristal (SP)",
                 "cepea.algodao_pluma": "Algodão nacional", "cepea.trigo_parana": "Trigo Paraná",
                 "cepea.acucar_santos_fob": "Açúcar export. Santos",
-                "cepea.cafe_arabica": "Café arábica", "cepea.etanol_hidratado": "Etanol hidratado (Paulínia)",
+                "cepea.cafe_arabica": "Café arábica", "cepea.etanol_hidratado": "Etanol hidratado (semanal SP)",
                 "imea.premio_santos_soja": "Prêmio soja Santos", "imea.premio_santos_milho": "Prêmio milho Santos",
                 "dolar_fechamento.usd_brl_17h": "Dólar", "b3.etanol": "Etanol", "b3.di_futuro": "DI futuro",
                 "b3.milho_b3": "Milho", "b3.soja_b3": "Soja", "b3.cafe_b3": "Café arábica"}

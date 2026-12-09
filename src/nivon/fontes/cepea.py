@@ -50,12 +50,14 @@ INDICADORES = {
                  "centavos de R$/lp", (Decimal(50), Decimal(1500)), False)],
     # café e etanol (09/12): título exato ainda não visto (o site bloqueia o ambiente de desenvolvimento);
     # palavras-chave + tabela única, e a primeira coleta na nuvem homologa ou devolve os títulos achados.
+    # Etanol: a página só traz o indicador SEMANAL do hidratado combustível (coleta de 09/12), em R$/litro;
+    # data = fim da semana.
     "cafe": [(("CAFE", "ARABICA"), "cepea.cafe_arabica", "sao_paulo", "R$/sc 60 kg",
               (Decimal(300), Decimal(8000)), False),
              (("CAFE", "ROBUSTA"), "cepea.cafe_robusta", "espirito_santo", "R$/sc 60 kg",
               (Decimal(200), Decimal(8000)), True)],
-    "etanol": [(("ETANOL", "HIDRATADO", "DIARIO"), "cepea.etanol_hidratado", "paulinia", "R$/m³",
-                (Decimal(800), Decimal(8000)), False)],
+    "etanol": [(("SEMANAL", "ETANOL", "HIDRATADO", "COMBUSTIVEL"), "cepea.etanol_hidratado", "sao_paulo", "R$/L",
+                (Decimal(1), Decimal(10)), False)],
 }
 
 
@@ -113,17 +115,21 @@ def ler_pagina(pagina: str, html: str, agora: datetime) -> list[dict]:
             if opcional:
                 continue
             raise
+        # colunas pelo nome: valor em R$ ("Valor R$" ou "Centavos R$/lp" no algodão) e, se houver, em US$
         cab = [_sem_acento(c) for c in t.linhas[0]]
-        if len(cab) < 5 or "VALOR R$" not in cab[1] or "VALOR US$" not in cab[4]:
+        i_brl = next((i for i, c in enumerate(cab) if i and "R$" in c and "US$" not in c), None)
+        i_usd = next((i for i, c in enumerate(cab) if i and "US$" in c), None)
+        if i_brl is None or (i_brl != 1 and "VALOR" not in cab[i_brl] and "CENTAVOS" not in cab[i_brl]):
             raise ErroFonte(f"CEPEA {pagina}: cabeçalho inesperado {t.linhas[0]}")
         for linha in t.linhas[1:]:
-            try:
-                d = datetime.strptime(linha[0].strip(), "%d/%m/%Y").date()
-            except ValueError:
+            datas = re.findall(r"\d{2}/\d{2}/\d{4}", linha[0] if linha else "")
+            if not datas or len(linha) <= max(i_brl, i_usd or 0):
                 continue
+            d = datetime.strptime(datas[-1], "%d/%m/%Y").date()  # semana "a a b": fim da semana
             if d > hoje:
                 raise ErroFonte(f"CEPEA {pagina}: data futura {d}")
-            brl, usd = decimal(linha[1], decimal_br=True), decimal(linha[4], decimal_br=True)
+            brl = decimal(linha[i_brl], decimal_br=True)
+            usd = decimal(linha[i_usd], decimal_br=True) if i_usd is not None else None
             if brl is not None and not lo <= brl <= hi:
                 raise ErroFonte(f"CEPEA {pagina}: valor fora de faixa {brl}")
             regs.append(obs(fonte="cepea", serie=serie, entidade=entidade, referencia=d, valor=brl,

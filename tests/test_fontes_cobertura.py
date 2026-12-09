@@ -209,6 +209,15 @@ class Cepea(unittest.TestCase):
             cepea.normalizar(self.P["trigo"], pagina_cepea("Preço Médio do Trigo CEPEA/ESALQ - Paraná",
                                                            [("02/12/2026", "13,50", "2,30")]), AGORA)
 
+    def test_algodao_centavos_sem_dolar_e_prazo(self):
+        html = ("<html><body><h3>Indicador do Algodão em Pluma CEPEA/ESALQ - Prazo de 8 dias</h3><table>"
+                "<tr><th></th><th>Centavos R$/lp</th><th>Var./Dia</th><th>Var./Mês</th><th>Prazo pgto. (dias)</th></tr>"
+                "<tr><td>02/12/2026</td><td>412,35</td><td>0,1%</td><td>-1,2%</td><td>8</td></tr>"
+                "</table></body></html>").encode()
+        [r] = cepea.normalizar(self.P["algodao"], html, AGORA)
+        self.assertEqual((r["campos"]["serie"], r["valor"], r["campos"]["valor_usd"]),
+                         ("cepea.algodao_pluma", "412.35", None))
+
     def test_cafe_e_etanol_por_palavras_chave(self):
         dois = pagina_cepea("Indicador do Café Arábica CEPEA/ESALQ", [("02/12/2026", "2.150,00", "390,00")]) + \
             pagina_cepea("Indicador do Café Robusta CEPEA/ESALQ", [("02/12/2026", "1.400,00", "250,00")])
@@ -216,17 +225,19 @@ class Cepea(unittest.TestCase):
         self.assertEqual(r["cepea.cafe_arabica"]["valor"], "2150.00")
         self.assertIn("cepea.cafe_robusta", r)
         et = cepea.normalizar(self.P["etanol"], pagina_cepea(
-            "Indicador Diário do Etanol Hidratado Combustível CEPEA/ESALQ - Paulínia",
-            [("02/12/2026", "2.900,00", "520,00")]), AGORA)
-        self.assertEqual((et[0]["campos"]["serie"], et[0]["unidade"]), ("cepea.etanol_hidratado", "R$/m³"))
+            "Indicador Semanal Etanol Hidratado Combustível CEPEA/ESALQ - Estado de São Paulo",
+            [("23/11/2026 a 27/11/2026", "2,9500", "0,5300")]), AGORA)
+        self.assertEqual((et[0]["campos"]["serie"], et[0]["unidade"], et[0]["valor"]),
+                         ("cepea.etanol_hidratado", "R$/L", "2.9500"))
+        self.assertTrue(et[0]["identidade"].endswith("|2026-11-27"))  # semana: vale o último dia
         # título não achado: falha visível com os títulos encontrados (para corrigir o adaptador)
         with self.assertRaises(ErroFonte) as c:
             cepea.normalizar(self.P["etanol"], pagina_cepea("Indicador Semanal Etanol Anidro",
                                                             [("02/12/2026", "2.900,00", "520,00")]), AGORA)
         self.assertIn("ETANOL ANIDRO", str(c.exception))
         # duas tabelas casando = ambígua, nunca escolhe uma
-        amb = pagina_cepea("Indicador Diário Etanol Hidratado A", [("02/12/2026", "2.900,00", "520,00")]) + \
-            pagina_cepea("Indicador Diário Etanol Hidratado B", [("02/12/2026", "2.900,00", "520,00")])
+        amb = pagina_cepea("Indicador Semanal Etanol Hidratado Combustível A", [("02/12/2026", "2,90", "0,52")]) + \
+            pagina_cepea("Indicador Semanal Etanol Hidratado Combustível B", [("02/12/2026", "2,90", "0,52")])
         with self.assertRaisesRegex(ErroFonte, "ambígua"):
             cepea.normalizar(self.P["etanol"], amb, AGORA)
 

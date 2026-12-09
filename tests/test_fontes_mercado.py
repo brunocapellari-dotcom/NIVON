@@ -80,6 +80,23 @@ class Base(unittest.TestCase):
         # 429 = limite de taxa: 4 tentativas com recuo longo (15, 30, 45 s) quando não há Retry-After
         self.assertEqual((len(ab.urls), esperas, c.exception.codigo), (4, [15, 30, 45], 429))
 
+    def test_download_cortado_vira_errofonte_com_motivo(self):
+        import http.client
+        url = "https://cotacao.b3.com.br/a"
+
+        class Cortado:
+            urls = []
+
+            def open(self, req, timeout=None):
+                self.urls.append(req.full_url)
+                raise http.client.IncompleteRead(b"parcial", 10_000_000)
+
+        ab, esperas = Cortado(), []
+        with self.assertRaises(ErroFonte) as c:
+            baixar(Pedido("x", url, ("application/zip",)), b3.HOSTS, abridor=ab, espera=esperas.append)
+        self.assertEqual(len(ab.urls), 4)  # repete como erro de rede
+        self.assertIn("IncompleteRead", str(c.exception))
+
     def test_obs_contrato(self):
         o = obs(fonte="b3", serie="b3.etanol", entidade="ETHF27", referencia=date(2026, 12, 2),
                 valor=None, unidade="R$/m³")

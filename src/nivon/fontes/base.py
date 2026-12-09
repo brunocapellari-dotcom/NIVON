@@ -13,7 +13,9 @@ Conteúdo baixado é UNTRUSTED_EXTERNAL: só vira dado depois de validado pelo p
 """
 from __future__ import annotations
 
+import http.client
 import re
+import ssl
 
 import time
 from dataclasses import dataclass, field
@@ -88,7 +90,8 @@ def baixar(pedido: Pedido, hosts: frozenset[str], *, abridor=None, tentativas: i
                 pedido_espera = str((exc.headers or {}).get("Retry-After", "")).strip()
                 espera(min(int(pedido_espera), 60) if pedido_espera.isdigit() else 15 * (n + 1))
                 continue
-        except (URLError, TimeoutError, ConnectionError) as exc:
+        except (URLError, TimeoutError, ConnectionError, http.client.HTTPException, ssl.SSLError) as exc:
+            # HTTPException: ex. IncompleteRead (arquivo grande cortado no meio)
             ultimo = type(exc).__name__
         if n + 1 < tentativas:
             espera(3 * (n + 1))
