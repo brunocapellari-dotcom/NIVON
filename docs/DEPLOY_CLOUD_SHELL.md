@@ -96,7 +96,7 @@ Uma execução `OK` **não** prova que o dado está fresco. O frescor de cada s�
 
 ## 5b. Ver o boletim
 
-O job grava no bucket privado (nada público) **um relatório por módulo do dia** (Mercado e notícias, Rios, Clima, Portos, Fretes, Safra...):
+O job grava no bucket privado (nada público) **um relatório por módulo do dia** (Resumo de Mercado, Nível dos Rios, Clima, Portos, Fretes, Safra...):
 - `gs://nivon-data-raw-2026/boletim/ultimo.html`: índice da edição mais recente, com o link de cada relatório;
 - `gs://nivon-data-raw-2026/boletim/<relatorio>.html` (ex.: `mercado.html`, `hidrologia.html`): a versão mais recente de cada relatório;
 - `gs://nivon-data-raw-2026/boletim/AAAA-MM-DD/<relatorio>.html`, o índice `AAAA-MM-DD.html` e o texto `AAAA-MM-DD.txt`: histórico.

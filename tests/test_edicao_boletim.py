@@ -1,5 +1,6 @@
 """Job nivon-boletim: data da edição, frescor das fontes, render seguro e fail-closed (sem nuvem)."""
 import unittest
+import html
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
@@ -115,10 +116,12 @@ class Gerar(unittest.TestCase):
         clima = arq["boletim/clima.html"][0]
         self.assertNotIn("Sinop", html)  # clima fica no relatório próprio
         self.assertIn("Todos os relatórios do dia", html)
-        self.assertIn("Soja jan/27<", html)  # contrato pelo vencimento; entidade única não polui o rótulo
-        self.assertIn("5,6782</span><span class='un'>R$ por US$", html)
-        self.assertIn("Cotações — fechamento 07/12", html)
-        self.assertIn("<span class='num'>1.060,75</span><span class='un'>¢/bu</span>", html)
+        self.assertIn("<td class='nm'>Soja · jan/27</td>", html)  # contrato pelo vencimento
+        self.assertIn("<td class='v'>5,6782</td><td class='u'>R$ por US$</td>", html)
+        self.assertIn("Cotações — fechamentos e referências de 07/12/2026", html)
+        self.assertIn("<td class='v'>1.060,75</td><td class='u'>¢/bu</td>", html)
+        self.assertIn("<title>Resumo de Mercado — 07/12/2026</title>", html)
+        self.assertIn("<div class='ntc'>", html)  # notícias em cartões
         self.assertIn("+1,00%", html)
         self.assertIn("Sorriso", clima)
         self.assertIn("Sinop", clima)
@@ -171,10 +174,28 @@ class Safra(unittest.TestCase):
         itens = boletim.montar(seg, obs, fontes_ok_hoje={"dolar_fechamento"}, modo="interno",
                                modulos=["resumo_mercado"])
         h = e.render_html(itens, seg, repeticao=False, gerado_em=AGORA, relatorio="Mercado", distribuicao=True)
-        self.assertIn("<section class='cartao vazio'><h3> Chicago — CBOT", h)  # emoji sai no PDF
-        self.assertIn("<section class='cartao ouro'><h3>", h)  # energia tem o dólar
+        self.assertIn("<table class='cot vazio'><tr class='gr'><th colspan='4'>Chicago — CBOT", h)
+        self.assertIn("<table class='cot'><tr class='gr'><th colspan='4'>Câmbio e energia", h)  # tem o dólar
+        self.assertIn("<div class='faixa'> Cotações", h)  # emoji sai no PDF
         self.assertIn("<tr class='sd'>", h)
-        self.assertIn("tr.sd,.cartao.vazio{display:none}", h)
+        self.assertIn("tr.sd,.cartao.vazio,table.cot.vazio{display:none}", h)
+
+    def test_resumo_de_mercado_rotulos_e_noticia(self):
+        seg = date(2026, 12, 7)
+        i = {"item": "b3.etanol", "rotulo": "Etanol B3", "detalhe": {"vencimento": "2026-12-30"}}
+        self.assertEqual(e._rotulo_cot(i), "Etanol · dez/26")
+        self.assertEqual(e._rotulo_cot({"item": "cbot.soja_c2", "rotulo": "Soja CBOT 2º",
+                                        "detalhe": {"vencimento": "2027-03"}}), "Soja · mar/27")
+        self.assertEqual(e._rotulo_cot({"item": "x.y", "rotulo": "Brent", "detalhe": {}}), "Brent")
+        longo = "palavra " * 60
+        self.assertLessEqual(len(e._curto(longo, e.RESUMO_MAX)), e.RESUMO_MAX + 1)
+        self.assertTrue(e._curto(longo, e.RESUMO_MAX).endswith("…"))
+        h = e._noticias([{"item": "noticias_agricolas.item", "data_referencia": seg, "etiqueta": None,
+                          "detalhe": {"titulo": "<b>T</b>", "link": "javascript:x", "resumo": "R",
+                                      "categoria": "milho", "veiculo": "V"}}], html.escape)
+        self.assertIn("<h4>&lt;b&gt;T&lt;/b&gt;</h4>", h)  # externo escapado; link inseguro descartado
+        self.assertNotIn("javascript", h)
+        self.assertIn("<small>V · 07/12</small>", h)
 
 
 class Distribuicao(unittest.TestCase):

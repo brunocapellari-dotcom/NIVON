@@ -40,7 +40,7 @@ PREFIXO = "boletim"
 URL_GCS = "https://storage.cloud.google.com"
 # Resumo de Mercado da especificação = cotações + notícias, num relatório só.
 RELATORIO_DO_MODULO = {"resumo_mercado": "mercado", "noticias": "mercado"}
-NOME_RELATORIO = {"mercado": "Mercado e notícias"}
+NOME_RELATORIO = {"mercado": "Resumo de Mercado"}
 _MODULOS = {
     "resumo_mercado": "Mercado", "noticias": "Notícias", "hidrologia": "Nível dos Rios", "clima": "Clima MT",
     "portos": "Portos (line-up)", "exportacao": "Exportação", "combustiveis": "Combustíveis",
@@ -175,18 +175,25 @@ _MESES = ("jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", 
 _SEMANA = ("Segunda-feira", "Terça-feira", "Quarta-feira", "Quinta-feira", "Sexta-feira", "Sábado", "Domingo")
 _MESES_LONGOS = ("janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro",
                  "outubro", "novembro", "dezembro")
-# Cartões do bloco de cotações (ordem de exibição); o que não estiver aqui cai em "Outros indicadores".
-CARTOES_MERCADO = (
-    ("Chicago — CBOT", "🌱", ("cbot.soja_c1", "cbot.soja_c2", "cbot.milho_c1", "cbot.milho_c2",
-                              "cbot.trigo_c1", "cbot.trigo_c2")),
-    ("Mercado físico", "🌾", ("cepea.soja_paranagua", "imea.soja_sorriso", "cepea.milho_campinas",
-                              "imea.milho_sorriso", "imea.algodao_pluma", "imea.paridade_soja_mt",
-                              "cepea.acucar_cristal", "cepea.premio_paranagua")),
-    ("Nova York — ICE", "🌐", ("ice.cafe_c1", "ice.cafe_c2", "ice.algodao_c1", "ice.algodao_c2",
-                               "ice.acucar_c1", "ice.acucar_c2")),
-    ("Energia e economia", "⚡", ("b3.etanol", "brent.brent_c1", "dolar_fechamento.usd_brl_17h",
-                                  "bcb.ptax_venda", "b3.di_futuro")),
+# Resumo de Mercado: duas colunas de grupos de cotações (ordem de exibição); série fora daqui cai em "Outros".
+COLUNAS_MERCADO = (
+    (("Chicago — CBOT", ("cbot.soja_c1", "cbot.soja_c2", "cbot.milho_c1", "cbot.milho_c2",
+                         "cbot.trigo_c1", "cbot.trigo_c2")),
+     ("Nova York — ICE", ("ice.cafe_c1", "ice.cafe_c2", "ice.algodao_c1", "ice.algodao_c2",
+                          "ice.acucar_c1", "ice.acucar_c2")),
+     ("B3", ("b3.etanol", "b3.di_futuro"))),
+    (("Mercado físico — Brasil", ("cepea.soja_paranagua", "imea.soja_sorriso", "imea.paridade_soja_mt",
+                                  "cepea.premio_paranagua", "cepea.milho_campinas", "imea.milho_sorriso",
+                                  "imea.algodao_pluma", "cepea.acucar_cristal")),
+     ("Câmbio e energia", ("dolar_fechamento.usd_brl_17h", "bcb.ptax_venda", "bcb.focus_cambio_ano",
+                           "bcb.focus_cambio_prox", "brent.brent_c1"))),
 )
+ROTULO_CURTO = {"cepea.premio_paranagua": "Prêmio Paranaguá (implícito)",
+                "cepea.milho_campinas": "Milho Campinas (CEPEA)", "cepea.acucar_cristal": "Açúcar cristal (CEPEA)",
+                "imea.algodao_pluma": "Algodão pluma MT", "bcb.focus_cambio_ano": "Focus: dólar fim do ano",
+                "bcb.focus_cambio_prox": "Focus: dólar fim do próx. ano", "b3.etanol": "Etanol",
+                "b3.di_futuro": "DI futuro"}
+RESUMO_MAX = 170  # caracteres do resumo de cada notícia (cartão compacto; relatório cabe em 1 página)
 _ICONES = {"noticias": "📰", "hidrologia": "🌊", "clima": "🌦️", "portos": "⚓", "exportacao": "🚢",
            "combustiveis": "⛽", "fretes": "🚚", "safra_brasil": "🌱", "safra_eua_argentina": "🌎", "fundos": "🏦", "fluxo_rodoviario": "🚛",
            "especial_mensal": "📊"}
@@ -207,7 +214,14 @@ h1{font-size:20pt}
 .grade.um>.cartao:nth-child(2n+1):not(:first-child){break-before:page}
 .rg{display:table;width:100%;table-layout:fixed}.rg-t,.rg-g{display:table-cell;vertical-align:top}.rg-t{width:37%}
 .rg-t table.tab{font-size:8pt}.rg-t table.tab td{padding:3px 4px}
-tr.sd,.cartao.vazio{display:none}
+tr.sd,.cartao.vazio,table.cot.vazio{display:none}
+.cols{display:table;width:100%;table-layout:fixed;border-spacing:0}.cols>.col{display:table-cell;vertical-align:top;width:50%}
+.cols>.col:first-child{padding-right:5px}.cols>.col+.col{padding-left:5px}
+table.cot{font-size:7.6pt;border:1px solid #e3e6dd;margin-bottom:5px}table.cot th{font-size:7pt;padding:3px 6px}
+table.cot td{padding:2px 6px}table.cot tr.c2 td{font-size:7pt}table.cot .bdg{font-size:7pt}table.cot td.u{font-size:6.5pt}
+.nts{display:block;column-count:2;column-gap:10px}.ntc{break-inside:avoid;margin-bottom:6px;border:1px solid #e3e6dd;border-left:3px solid #2f6b3d;padding:4px 7px}
+.ntc h4{font-size:8pt}.ntc .rs{font-size:7.2pt;line-height:1.25}.ntc small{font-size:6.5pt}.ntc .cat{font-size:5.8pt}
+table.cot .ref{font-size:6pt}.faixa{margin:12px 0 7px;padding:6px 12px}.credito{margin-top:4px}
 """
 # emoji/pictogramas: a fonte do PDF não os tem (sairiam como quadrados)
 _RX_EMOJI = re.compile("[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF\uFE0F\u200D]")
@@ -372,7 +386,21 @@ footer{color:#7b867d;font-size:.78rem;margin:18px 2px}
 @media(max-width:480px){.pg{padding:8px}table.tab{font-size:.74rem}table.tab td{padding:4px 3px}}
 """ + grafico_rios.CSS + (".grade.um{grid-template-columns:1fr}.rg{display:flex;flex-wrap:wrap;align-items:flex-start;gap:4px}"
         ".rg-t{flex:0 0 37%;min-width:230px}.rg-g{flex:1 1 58%;min-width:300px;padding:0 8px 4px 0}"
-        ".credito{color:#9aa59e;font-size:.68rem;text-align:right;margin:14px 2px 0}")
+        ".credito{color:#9aa59e;font-size:.68rem;text-align:right;margin:14px 2px 0}"
+        # Resumo de Mercado: grupos de cotações em 2 colunas + notícias em cartões
+        ".cols{display:grid;grid-template-columns:1fr;gap:10px}@media(min-width:640px){.cols{grid-template-columns:1fr 1fr}}"
+        "table.cot{background:#fff;margin-bottom:8px;border-radius:6px;overflow:hidden;font-size:.84rem}"
+        "table.cot th{background:#17402a;color:#fff;text-align:left;text-transform:uppercase;font-size:.74rem;"
+        "letter-spacing:.4px;padding:5px 8px;border-left:4px solid #c9a227}"
+        "table.cot td{padding:4px 8px}table.cot td.nm{font-weight:600;width:auto}table.cot td.u{color:#7b867d;"
+        "font-size:.72rem;white-space:nowrap;padding-left:2px}table.cot td.v{font-weight:800;color:#17402a}"
+        "table.cot tr.c2 td{font-size:.8rem}table.cot tr.c2 td.nm{font-weight:400}table.cot tr.c2 td.v{font-weight:600}"
+        "table.cot .bdg{background:none;padding:0;font-size:.8rem}table.cot tr:nth-child(even) td{background:#fafbf6}"
+        ".nts{display:grid;grid-template-columns:1fr;gap:8px}@media(min-width:640px){.nts{grid-template-columns:1fr 1fr}}"
+        ".ntc{background:#fff;border-radius:6px;border-left:4px solid #2f6b3d;padding:7px 10px}"
+        ".ntc h4{margin:3px 0 2px;font-size:.9rem;line-height:1.25}.ntc h4 a{color:#17402a;text-decoration:none}"
+        ".ntc small{display:block;color:#7b867d;font-size:.72rem}.ntc .rs{font-size:.8rem;margin:2px 0}"
+        "table.cot .ref{font-size:.68rem;font-weight:400}")
 
 
 def _seta(i: dict) -> str:
@@ -1278,6 +1306,87 @@ def render_indice(rels: list[tuple[str, str, list[dict]]], d: date, *, bucket: s
     return "\n".join(partes)
 
 
+def _rotulo_cot(i: dict) -> str:
+    """Nome curto · contrato (mmm/aa) quando a série tem vencimento (futuros CBOT/ICE/B3)."""
+    venc = str((i.get("detalhe") or {}).get("vencimento") or "")[:7]
+    nome = ROTULO_CURTO.get(i["item"]) or (i["rotulo"].split(" ")[0] if i["item"].endswith(("_c1", "_c2"))
+                                           else i["rotulo"])
+    if len(venc) == 7 and venc[4] == "-" and venc[5:].isdigit():
+        return f"{nome} · {_MESES[int(venc[5:]) - 1]}/{venc[2:4]}"
+    return nome
+
+
+def _linha_cot(i: dict, e, dia) -> str:
+    ref, nat = i.get("data_referencia"), i.get("natureza")
+    nota = [f"{ref:%d/%m}"] if ref and ref != dia else []
+    if nat and nat not in ("OBSERVADO", "INFORMADO"):
+        nota.append(nat.lower())
+    nota_h = f" <span class='ref'>{e(' · '.join(nota))}</span>" if nota else ""
+    etq = f"<span class='etq'>{e(i['etiqueta'])}</span>" if i.get("etiqueta") else ""
+    cls = " ".join(c for c in ("c2" if i["item"].endswith("_c2") else "", "sd" if i["valor"] is None else "") if c)
+    num, un = _partes(i["valor"], i.get("unidade"))
+    return (f"<tr{f' class={chr(39)}{cls}{chr(39)}' if cls else ''}><td class='nm'>{e(_rotulo_cot(i))}{nota_h}{etq}</td>"
+            f"<td class='v'>{e(num)}</td><td class='u'>{e(un)}</td><td class='p'>{_seta(i)}</td></tr>")
+
+
+def _cotacoes(mercado: list[dict], e) -> str:
+    """Bloco de cotações do Resumo de Mercado: duas colunas de grupos compactos (nome · contrato | valor |
+    unidade | variação); data entre parênteses só quando a referência difere do fechamento do dia."""
+    refs = [i["data_referencia"] for i in mercado if i["item"].startswith("cbot.") and i["data_referencia"]]
+    dia = max(refs) if refs else max((i["data_referencia"] for i in mercado if i["data_referencia"]), default=None)
+    usados: set[int] = set()
+    colunas = []
+    for grupos in COLUNAS_MERCADO:
+        blocos = []
+        for nome, series in grupos:
+            sel = [i for s in series for i in mercado if i["item"] == s]
+            usados.update(id(i) for i in sel)
+            blocos.append((nome, sel))
+        colunas.append(blocos)
+    resto = [i for i in mercado if id(i) not in usados]
+    colunas[-1].append(("Outros", resto))
+    html_cols = []
+    for blocos in colunas:
+        corpo = ""
+        for nome, sel in blocos:
+            if not sel:
+                continue
+            vazio = all(i["valor"] is None for i in sel)
+            corpo += (f"<table class='cot{' vazio' if vazio else ''}'><tr class='gr'><th colspan='4'>{e(nome)}</th></tr>"
+                      + "".join(_linha_cot(i, e, dia) for i in sel) + "</table>")
+        html_cols.append(f"<div class='col'>{corpo}</div>")
+    quando = f" de {dia:%d/%m/%Y}" if dia else ""
+    return (f"<div class='faixa'>📈 Cotações — fechamentos e referências{quando}</div>"
+            f"<div class='cols'>{''.join(html_cols)}</div>")
+
+
+def _curto(txt: str, n: int) -> str:
+    txt = " ".join(str(txt).split())
+    return txt if len(txt) <= n else txt[:n].rsplit(" ", 1)[0].rstrip(",;:.") + "…"
+
+
+def _noticias(noticias: list[dict], e) -> str:
+    """Notícias em cartões de duas colunas: categoria, título (link), resumo curto, veículo e data."""
+    cards = []
+    for i in noticias:
+        det = i.get("detalhe") or {}
+        if not det.get("titulo"):
+            continue
+        link = _link_seguro(det.get("link"))
+        t = e(det["titulo"])
+        t = f"<a href='{e(link, quote=True)}' rel='noopener noreferrer'>{t}</a>" if link else t
+        cat = str(det.get("categoria") or "").replace("-", " ").strip()
+        tag = f"<span class='cat'>{e(cat)}</span>" if cat else ""
+        etq = f"<span class='etq'>{e(i['etiqueta'])}</span>" if i.get("etiqueta") else ""
+        resumo = f"<p class='rs'>{e(_curto(det['resumo'], RESUMO_MAX))}</p>" if det.get("resumo") else ""
+        ref = i.get("data_referencia")
+        rod = " · ".join(x for x in (str(det.get("veiculo") or ""), f"{ref:%d/%m}" if ref else "") if x)
+        cards.append(f"<div class='ntc'>{tag}{etq}<h4>{t}</h4>{resumo}<small>{e(rod)}</small></div>")
+    corpo = "".join(cards) or "<div class='ntc'><small>Sem manchetes coletadas.</small></div>"
+    return f"<div class='faixa'>📰 Notícias em destaque</div><div class='nts'>{corpo}</div>"
+
+
+
 def render_html(itens: list[dict], d: date, *, repeticao: bool, gerado_em: datetime,
                 relatorio: str | None = None, indice_url: str | None = None, teste: bool = False,
                 distribuicao: bool = False, credito: str = "") -> str:
@@ -1313,35 +1422,10 @@ def render_html(itens: list[dict], d: date, *, repeticao: bool, gerado_em: datet
 
     mercado = por_modulo.pop("resumo_mercado", [])
     if mercado:
-        refs = [i["data_referencia"] for i in mercado if i["item"].startswith("cbot.") and i["data_referencia"]]
-        fech = f" — fechamento {max(refs):%d/%m}" if refs else ""
-        partes.append(f"<div class='faixa'>📈 Cotações{fech}</div><div class='grade'>")
-        usados = set()
-        for n, (nome, icone, series) in enumerate(CARTOES_MERCADO):
-            sel = [i for s in series for i in mercado if i["item"] == s]
-            usados.update(id(i) for i in sel)
-            partes.append(_cartao(nome, icone, sel, e, ouro=(n == 3)))
-        resto = [i for i in mercado if id(i) not in usados]
-        partes.append(_cartao("Outros indicadores", "📌", resto, e))
-        partes.append("</div>")
-
+        partes.append(_cotacoes(mercado, e))
     noticias = por_modulo.pop("noticias", [])
     if noticias:
-        partes.append("<div class='faixa'>📰 Notícias relevantes</div><section class='cartao'><ul class='nt-lista'>")
-        for i in noticias:
-            det = i.get("detalhe") or {}
-            if not det.get("titulo"):
-                partes.append("<li><small>Sem manchetes coletadas.</small></li>")
-                continue
-            link = _link_seguro(det.get("link"))
-            t = e(det["titulo"])
-            t = f"<a href='{e(link, quote=True)}' rel='noopener noreferrer'>{t}</a>" if link else t
-            etq = f"<span class='etq'>{e(i['etiqueta'])}</span>" if i.get("etiqueta") else ""
-            resumo = f"<p class='rs'>{e(det['resumo'])}</p>" if det.get("resumo") else ""
-            cat = str(det.get("categoria") or "").replace("-", " ").strip()
-            tag = f"<span class='cat'>{e(cat)}</span>" if cat else ""
-            partes.append(f"<li>{tag}{t}{etq}{resumo}<small>{e(str(det.get('veiculo') or ''))}</small></li>")
-        partes.append("</ul></section>")
+        partes.append(_noticias(noticias, e))
 
     for modulo, lista in por_modulo.items():
         nome = _MODULOS.get(modulo, modulo)
