@@ -183,7 +183,7 @@ COLUNAS_MERCADO = (
                           "ice.acucar_c1", "ice.acucar_c2")),
      ("B3", ("b3.milho_b3", "b3.soja_b3", "b3.cafe_b3", "b3.etanol"))),
     (("Mercado físico — Brasil", ("cepea.soja_paranagua", "imea.soja_sorriso", "imea.paridade_soja_mt",
-                                  "cepea.premio_paranagua", "imea.premio_santos_soja", "cepea.milho_campinas",
+                                  "imea.premio_santos_soja", "cepea.milho_campinas",
                                   "imea.milho_sorriso", "imea.premio_santos_milho",
                                   "imea.algodao_pluma", "cepea.algodao_pluma", "cepea.trigo_parana",
                                   "cepea.acucar_cristal", "cepea.acucar_santos_fob", "cepea.cafe_arabica",
