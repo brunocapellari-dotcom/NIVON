@@ -42,7 +42,7 @@ URL_GCS = "https://storage.cloud.google.com"
 RELATORIO_DO_MODULO = {"resumo_mercado": "mercado", "noticias": "mercado"}
 NOME_RELATORIO = {"mercado": "Resumo de Mercado"}
 _MODULOS = {
-    "resumo_mercado": "Mercado", "noticias": "Notícias", "hidrologia": "Nível dos Rios", "clima": "Clima MT",
+    "resumo_mercado": "Mercado", "noticias": "Notícias", "hidrologia": "Nível dos Rios", "clima": "Clima",
     "portos": "Portos (line-up)", "exportacao": "Exportação", "combustiveis": "Combustíveis",
     "fretes": "Fretes", "safra_brasil": "Safra Brasil", "safra_eua_argentina": "Safra EUA e Argentina",
     "fundos": "Fundos (CFTC)", "fluxo_rodoviario": "Fluxo rodoviário (MDF-e)",
@@ -101,6 +101,7 @@ def consultar_observacoes(projeto, dataset, d: date, series: list[str], longas: 
         "JSON_VALUE(campos, '$.mesma_semana_ano_anterior') AS mesma_semana_ano_anterior, "
         "TO_JSON_STRING(JSON_QUERY(campos, '$.por_produto')) AS por_produto, "
         "TO_JSON_STRING(JSON_QUERY(campos, '$.principais')) AS principais, "
+        "TO_JSON_STRING(JSON_QUERY(campos, '$.diaria')) AS diaria, "
         "JSON_VALUE(campos, '$.produto') AS produto, "
         "JSON_VALUE(campos, '$.abrangencia') AS abrangencia "
         f"FROM `{projeto}.{dataset}.nivon_observacoes` "
@@ -121,9 +122,10 @@ def consultar_observacoes(projeto, dataset, d: date, series: list[str], longas: 
         campos = {k: r[k] for k in ("titulo", "link", "veiculo", "posicao", "contrato", "vencimento", "resumo", "categoria",
                                       "relevancia", "posicao_home", "rio", "hora_leitura",
                                       "estado_referencia", "nome", "uf", "navios_chegados", "semana_anterior",
-                                      "mesma_semana_ano_anterior", "por_produto", "principais", "produto", "abrangencia")
+                                      "mesma_semana_ano_anterior", "por_produto", "principais", "produto", "abrangencia",
+                                      "diaria")
                   if r[k] is not None and r[k] != "null"}
-        for k in ("por_produto", "principais"):
+        for k in ("por_produto", "principais", "diaria"):
             if isinstance(campos.get(k), str):
                 campos[k] = json.loads(campos[k])
         out.append({"serie": r["serie"], "entidade": r["entidade"], "data_referencia": r["data_referencia"],
@@ -169,6 +171,85 @@ def consultar_curvas_rios(projeto, dataset, d: date, estacoes: list[str], *, cli
             if cotas:  # boletim mais recente que trouxe as cotas de referência
                 ref_dia[est], out[est]["referencias"] = r["data_referencia"], cotas
     return out
+
+
+NORMAL_ANOS = (1991, 2020)  # normal climatológica padrão (OMM)
+NORMAL_MIN_ANOS = 10
+
+
+def _datas_normal(d: date) -> dict[date, tuple[int, str]]:
+    """Datas do acumulado de 15 dias nos anos da normal: no mesmo dia (últimos 15 dias) e 15 dias à frente
+    (janela da previsão: o acumulado do dia d+15 cobre d..d+14). 29/02 fora dos bissextos fica de fora."""
+    out = {}
+    for ano in range(NORMAL_ANOS[0], NORMAL_ANOS[1] + 1):
+        try:
+            dia = d.replace(year=ano)
+        except ValueError:
+            continue
+        out[dia] = (ano, "passado")
+        out[dia + timedelta(days=15)] = (ano, "futuro")
+    return out
+
+
+def normais_clima(linhas, d: date) -> dict:
+    """{cidade: {"passado": mm, "futuro": mm, "anos": (primeiro, último, n)}} pela média dos anos da normal.
+
+    `linhas` = (entidade, data_referencia, valor) do `clima.acum_15d` histórico (reanálise ERA5). Janela com
+    menos de NORMAL_MIN_ANOS anos fica sem normal (nunca média de poucos anos apresentada como normal)."""
+    datas = _datas_normal(d)
+    acc: dict[str, dict[str, dict[int, float]]] = {}
+    for ent, dia, v in linhas:
+        if v is None or dia not in datas:
+            continue
+        ano, janela = datas[dia]
+        acc.setdefault(ent, {}).setdefault(janela, {})[ano] = float(v)
+    out = {}
+    for ent, js in acc.items():
+        r = {}
+        for janela, por_ano in js.items():
+            if len(por_ano) >= NORMAL_MIN_ANOS:
+                r[janela] = sum(por_ano.values()) / len(por_ano)
+                r[f"anos_{janela}"] = (min(por_ano), max(por_ano), len(por_ano))
+        if r:
+            out[ent] = r
+    return out
+
+
+def consultar_normais_clima(projeto, dataset, d: date, *, cliente=None, sdk=None) -> dict:
+    """Normal de chuva (15 dias passados e 15 à frente) por cidade, a partir do histórico em BigQuery."""
+    if sdk is None:
+        from google.cloud import bigquery as sdk
+    cliente = cliente or sdk.Client(project=projeto, location="southamerica-east1")
+    datas = sorted(_datas_normal(d))
+    sql = (
+        "SELECT JSON_VALUE(campos, '$.entidade') AS entidade, data_referencia, valor "
+        f"FROM `{projeto}.{dataset}.nivon_observacoes` "
+        "WHERE data_referencia BETWEEN @ini AND @fim AND data_referencia IN UNNEST(@datas) "
+        "AND JSON_VALUE(campos, '$.serie') = 'clima.acum_15d' "
+        "QUALIFY ROW_NUMBER() OVER (PARTITION BY identidade ORDER BY data_coleta DESC) = 1")
+    P = sdk.ScalarQueryParameter
+    cfg = sdk.QueryJobConfig(query_parameters=[P("ini", "DATE", datas[0]), P("fim", "DATE", datas[-1]),
+                                               sdk.ArrayQueryParameter("datas", "DATE", datas)],
+                             maximum_bytes_billed=LIMITE_BYTES)
+    return normais_clima(((r["entidade"], r["data_referencia"], r["valor"])
+                          for r in cliente.query(sql, job_config=cfg).result()), d)
+
+
+def anexar_normais(itens: list[dict], consultar) -> None:
+    """Normal climatológica nas cidades do Clima MT. Falha = relatório sem comparação (nunca sem boletim)."""
+    alvo = [i for i in itens if i["item"] in ("clima.acum_15d", "clima.previsao_15d") and i.get("entidade")]
+    if not alvo:
+        return
+    try:
+        normais = consultar()
+    except Exception as exc:
+        print(json.dumps({"aviso": "NORMAIS_CLIMA_INDISPONIVEIS", "erro": type(exc).__name__}))
+        return
+    for i in alvo:
+        n = normais.get(i["entidade"]) or {}
+        janela = "passado" if i["item"] == "clima.acum_15d" else "futuro"
+        if janela in n:
+            i["normal"] = {"mm": n[janela], "anos": n[f"anos_{janela}"]}
 
 
 _MESES = ("jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez")
@@ -229,6 +310,9 @@ table.cot td{padding:2px 4px}table.cot tr.c2 td{font-size:7pt}table.cot .bdg{fon
 .nts{display:block;column-count:2;column-gap:10px}.ntc{break-inside:avoid;margin-bottom:6px;border:1px solid #e3e6dd;border-left:3px solid #2f6b3d;padding:4px 7px}
 .ntc h4{font-size:8pt}.ntc .rs{font-size:7.2pt;line-height:1.25}.ntc small{font-size:6.5pt}.ntc .cat{font-size:5.8pt}
 table.cot .ref{font-size:6pt}table.cot td.nm{white-space:nowrap}.faixa{margin:10px 0 6px;padding:5px 12px}.credito{margin-top:4px}
+table.clima,table.cal{font-size:7.4pt}table.clima td,table.cal td{padding:2px 3px}table.cal td.dc{font-size:6.8pt}
+h4.sub{font-size:9pt;margin:8px 0 3px;break-after:avoid}.enso,.alertas li,.alertas p{font-size:8pt}.leg{font-size:6.6pt}
+.graf,table.cal,table.clima{break-inside:avoid}
 """
 # emoji/pictogramas: a fonte do PDF não os tem (sairiam como quadrados)
 _RX_EMOJI = re.compile("[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF\uFE0F\u200D]")
@@ -391,6 +475,20 @@ table.tab tr:nth-child(even) td{background:#fafbf6}table.tab td.v{font-weight:60
 .aviso{background:#fdecea;padding:10px;border-radius:8px;margin-top:12px}
 footer{color:#7b867d;font-size:.78rem;margin:18px 2px}
 @media(max-width:480px){.pg{padding:8px}table.tab{font-size:.74rem}table.tab td{padding:4px 3px}}
+.enso{background:#fff6e0;border-left:4px solid #c27a1a;padding:7px 12px;margin:6px 0 8px;font-size:.9rem;color:#4a3a12;border-radius:4px}
+.alertas{background:#fff;border:1px solid #f0d9a8;border-radius:6px;padding:6px 12px;margin-bottom:8px}
+.alertas h4{margin:2px 0 4px;color:#8a5a00;font-size:.95rem}.alertas ul{margin:0;padding-left:18px}.alertas li{margin:2px 0;font-size:.85rem}
+.alertas p{margin:2px 0;font-size:.85rem}h4.sub{margin:12px 0 5px;color:#17402a;font-size:.95rem}
+table.clima,table.cal{width:100%;border-collapse:collapse;background:#fff;font-size:.8rem}
+table.clima td,table.cal td{padding:3px 5px;border-bottom:1px solid #eef0ea}table.clima td.v{text-align:right}
+table.clima tr.c2 td,table.cal tr.c2 td{background:#eef3ea;color:#17402a;font-weight:700;font-size:.72rem;vertical-align:bottom}
+table.clima tr.c2 td.g{text-align:center;border-bottom:1px solid #cfdac9}
+tr.rgc td{background:#17402a;color:#fff;font-weight:800;font-size:.72rem;text-transform:uppercase;letter-spacing:.4px;padding:2px 6px}
+table.cal td.dc{text-align:center;width:5.2%;font-size:.72rem;padding:3px 1px;border-left:1px solid #f1f3ee}
+table.cal tr.c2 td.dc{font-weight:600}table.cal tr.c2 td.fs{background:#e0e7dc}table.cal td.v{text-align:right;font-weight:700}
+td.nm{white-space:nowrap}.nrm{font-weight:700}.nrm.ab{color:#b03a2e}.nrm.ac{color:#1f5fa8}
+.leg{color:#5d6b62;font-size:.72rem;margin:4px 2px}.lg{display:inline-block;min-width:18px;text-align:center;border-radius:3px;padding:0 3px;margin:0 1px}
+.graf{background:#fff;border:1px solid #e3e6dd;border-radius:6px;padding:4px}
 """ + grafico_rios.CSS + (".grade.um{grid-template-columns:1fr}.rg{display:flex;flex-wrap:wrap;align-items:flex-start;gap:4px}"
         ".rg-t{flex:0 0 37%;min-width:230px}.rg-g{flex:1 1 58%;min-width:300px;padding:0 8px 4px 0}"
         ".credito{color:#9aa59e;font-size:.68rem;text-align:right;margin:14px 2px 0}"
@@ -544,9 +642,26 @@ def _nome(i: dict) -> str:
     return str(det.get("nome") or str(i.get("entidade") or "").replace("_", " ").title())
 
 
-_CLIMA_COLUNAS = (("clima.chuva_hoje", "Previsão hoje (mm)"), ("temperatura", "Temp. hoje (°C)"),
-                  ("clima.acum_7d", "Acum. 7 dias (mm)"), ("clima.acum_15d", "Acum. 15 dias (mm)"),
-                  ("clima.chuva_7d", "Previsão 7 dias (mm)"), ("clima.umidade_solo", "Umidade do solo"))
+# Clima MT: cidades por macrorregião (divisão do IMEA), na ordem de exibição
+REGIOES_MT = (("Médio-Norte", ("sorriso", "sinop", "lucas_do_rio_verde", "nova_mutum", "diamantino")),
+              ("Oeste", ("sapezal", "campo_novo_do_parecis")),
+              ("Nordeste", ("querencia",)),
+              ("Sudeste", ("primavera_do_leste", "rondonopolis")))
+REGIOES_OUTRAS = (("MATOPIBA", ("luis_eduardo_magalhaes", "balsas", "urucui", "campos_lindos")),
+                  ("GO e MS", ("rio_verde", "dourados")),
+                  ("PR e RS", ("cascavel", "cruz_alta")),
+                  ("Argentina", ("pergamino_ar", "marcos_juarez_ar", "pehuajo_ar")))
+COR_PASSADO, COR_PREVISAO = "#9db7d5", "#2a68ad"  # chuva estimada (passado) x prevista
+_SVG_TXT = "font-family='DejaVu Sans, Arial, sans-serif'"
+SECO_MM = 1.0            # dia "sem chuva": menos de 1 mm previsto
+SECO_DIAS = 7            # alerta: 7 dias seguidos ou mais sem chuva na previsão
+SOLO_SECO = 20.0         # alerta: umidade do solo abaixo de 20% do volume
+CHUVA_FORTE = 50.0       # alerta: 50 mm ou mais previstos em um dia
+ABAIXO_NORMAL = 50.0     # alerta: previsão de 15 dias abaixo de 50% do normal
+# chuva diária (mm) -> tom de azul do calendário (escala sequencial, um só matiz); texto branco nos escuros
+_TONS_CHUVA = ((1, "#e6f0fa", "#1d3b5c"), (5, "#c6dcf2", "#1d3b5c"), (10, "#94bde6", "#13314f"),
+               (20, "#5794d0", "#fff"), (35, "#2a68ad", "#fff"), (50, "#123f75", "#fff"))
+_DIA_SEMANA = ("seg", "ter", "qua", "qui", "sex", "sáb", "dom")
 
 
 _ESTACOES_ONI = ("DJF", "JFM", "FMA", "MAM", "AMJ", "MJJ", "JJA", "JAS", "ASO", "SON", "OND", "NDJ")
@@ -568,35 +683,304 @@ def _linha_enso(i: dict | None) -> str:
             f"{_ESTACOES_ONI[ref.month - 1]} {ref.year}. ")
 
 
+def _tom_chuva(mm: float | None) -> tuple[str, str] | None:
+    if mm is None or mm < SECO_MM:
+        return None
+    tom = None
+    for limite, fundo, texto in _TONS_CHUVA:
+        if mm >= limite:
+            tom = (fundo, texto)
+    return tom
+
+
+def _diaria(i: dict | None) -> list[tuple[date, float | None]]:
+    out = []
+    for par in ((i or {}).get("detalhe") or {}).get("diaria") or []:
+        try:
+            out.append((date.fromisoformat(str(par[0])), None if par[1] is None else float(par[1])))
+        except (TypeError, ValueError, IndexError):
+            continue
+    return out
+
+
+def _seca_mais_longa(diaria: list[tuple[date, float | None]]) -> tuple[int, date | None, date | None]:
+    """Maior sequência de dias previstos sem chuva (< SECO_MM); dia sem previsão interrompe a sequência."""
+    melhor, ini, atual, comeco = (0, None, None), None, 0, None
+    for dia, mm in diaria:
+        if mm is not None and mm < SECO_MM:
+            atual, comeco = atual + 1, comeco or dia
+            if atual > melhor[0]:
+                melhor = (atual, comeco, dia)
+        else:
+            atual, comeco = 0, None
+    return melhor
+
+
+def _pct_normal(i: dict | None) -> float | None:
+    n = (i or {}).get("normal") or {}
+    if not i or i.get("valor") is None or not n.get("mm"):
+        return None
+    return float(i["valor"]) / n["mm"] * 100
+
+
+def _cel_normal(pct: float | None) -> str:
+    if pct is None:
+        return "—"
+    cls = " ab" if pct < 80 else " ac" if pct > 120 else ""
+    return f"<span class='nrm{cls}'>{_num_br(Decimal(str(round(pct))), 0)}%</span>"
+
+
+def _caixa_enso(i: dict | None) -> str:
+    txt = _linha_enso(i)
+    return f"<div class='enso'>🌊 {txt.strip()}</div>" if txt else ""
+
+
+def _alertas_clima(cidades: dict, v, e) -> str:
+    """Alertas simples por regra fixa (sem modelo): seca prevista, solo seco, chuva forte, chuva abaixo do normal."""
+    seca, solo, forte, abaixo = [], [], [], []
+    for c, nome in cidades.items():
+        diaria = _diaria(v("clima.previsao_15d", c, item=True))
+        n, ini, fim = _seca_mais_longa(diaria)
+        if n >= SECO_DIAS:
+            seca.append(f"{e(nome)} ({n} dias, {ini:%d/%m}–{fim:%d/%m})")
+        u = v("clima.umidade_solo", c)
+        if u is not None and float(u) < SOLO_SECO:
+            solo.append(f"{e(nome)} ({_num_br(_d(u), 0)}%)")
+        dias_fortes = [(dia, mm) for dia, mm in diaria if mm is not None and mm >= CHUVA_FORTE]
+        if dias_fortes:
+            dia, mm = max(dias_fortes, key=lambda x: x[1])
+            forte.append(f"{e(nome)} ({_num_br(Decimal(str(round(mm))), 0)} mm em {dia:%d/%m})")
+        pct = _pct_normal(v("clima.previsao_15d", c, item=True))
+        if pct is not None and pct < ABAIXO_NORMAL:
+            abaixo.append(f"{e(nome)} ({_num_br(Decimal(str(round(pct))), 0)}% do normal)")
+    linhas = [(f"☀️ <b>{SECO_DIAS} dias ou mais seguidos sem chuva previstos:</b> ", seca),
+              (f"🟫 <b>Solo seco (abaixo de {_num_br(Decimal(str(SOLO_SECO)), 0)}%):</b> ", solo),
+              (f"⛈️ <b>Chuva forte prevista ({_num_br(Decimal(str(CHUVA_FORTE)), 0)} mm ou mais em um dia):</b> ", forte),
+              ("📉 <b>Chuva prevista para 15 dias bem abaixo do normal:</b> ", abaixo)]
+    itens = "".join(f"<li>{t}{', '.join(l)}</li>" for t, l in linhas if l)
+    corpo = f"<ul>{itens}</ul>" if itens else "<p>✅ Nenhum alerta para os próximos 15 dias nos polos acompanhados.</p>"
+    return f"<div class='alertas'><h4>⚠️ Alertas</h4>{corpo}</div>"
+
+
+def _calendario_chuva(cidades: dict, v, e, regioes=REGIOES_MT, titulo: str = "Mato Grosso") -> str:
+    """Chuva prevista dia a dia (hoje + 14) por cidade, agrupada por região: células em tons de azul."""
+    diarias = {c: dict(_diaria(v("clima.previsao_15d", c, item=True))) for c in cidades}
+    dias = sorted({d for x in diarias.values() for d in x})
+    if not dias:
+        return ""
+    cab = "".join(f"<td class='dc{' fs' if d.weekday() >= 5 else ''}'>{_DIA_SEMANA[d.weekday()]}<br>{d:%d}</td>"
+                  for d in dias)
+    linhas = [f"<tr class='c2'><td>Cidade</td>{cab}<td class='v'>Total</td></tr>"]
+    for regiao, membros in regioes:
+        presentes = [c for c in membros if c in cidades]
+        if not presentes:
+            continue
+        linhas.append(f"<tr class='rgc'><td colspan='{len(dias) + 2}'>{e(regiao)}</td></tr>")
+        for c in presentes:
+            cels = []
+            for d in dias:
+                mm = diarias[c].get(d)
+                tom = _tom_chuva(mm)
+                txt = "" if mm is None or mm < SECO_MM else _num_br(Decimal(str(round(mm))), 0)
+                estilo = f" style='background:{tom[0]};color:{tom[1]}'" if tom else ""
+                dica = "" if mm is None else f" title='{d:%d/%m}: {_num_br(Decimal(str(round(mm, 1))), 1)} mm'"
+                cels.append(f"<td class='dc'{estilo}{dica}>{txt}</td>")
+            tot = v("clima.previsao_15d", c)
+            linhas.append(f"<tr><td class='nm'>{e(cidades[c])}</td>{''.join(cels)}"
+                          f"<td class='v'>{_cel(tot, 0)}</td></tr>")
+    leg = "".join(f"<span class='lg' style='background:{f};color:{t}'>{'≥' if n == 50 else ''}{n}</span>"
+                  for n, f, t in _TONS_CHUVA)
+    return (f"<h4 class='sub'>🌧️ {e(titulo)}: chuva prevista dia a dia (mm) — {dias[0]:%d/%m} a {dias[-1]:%d/%m}</h4>"
+            f"<table class='cal'>{''.join(linhas)}</table>"
+            f"<p class='leg'>Escala (mm/dia): {leg} · em branco: menos de 1 mm · fim de semana em destaque</p>")
+
+
+def _media(vals) -> float | None:
+    vals = [x for x in vals if x is not None]
+    return sum(vals) / len(vals) if vals else None
+
+
+def _grafico_regioes(regioes: list[tuple[str, list[str]]], v) -> str:
+    """Barras horizontais por região: chuva dos últimos 15 dias e prevista para 15 dias, em % do normal
+    (linha em 100%). Sem normal carregada: mesmas barras em mm. Média simples das cidades da região."""
+    linhas, modo_pct = [], True
+    for nome, membros in regioes:
+        pp = [_pct_normal(v("clima.acum_15d", c, item=True)) for c in membros]
+        pf = [_pct_normal(v("clima.previsao_15d", c, item=True)) for c in membros]
+        linhas.append((nome, _media(pp), _media(pf),
+                       _media(float(x) if x is not None else None for x in (v("clima.acum_15d", c) for c in membros)),
+                       _media(float(x) if x is not None else None for x in (v("clima.previsao_15d", c) for c in membros))))
+    if all(p is None and f is None for _, p, f, _, _ in linhas):
+        modo_pct = False
+        linhas = [(n, a, b, a, b) for n, _, _, a, b in linhas]
+    linhas = [x for x in linhas if x[1] is not None or x[2] is not None]
+    if not linhas:
+        return ""
+    W, esq, dir_, barra, gap = 720, 120, 60, 11, 10
+    H = 30 + len(linhas) * (2 * barra + gap) + 22
+    teto = max([100.0] * modo_pct + [x for _, a, b, _, _ in linhas for x in (a, b) if x is not None])
+    teto = max(10.0, teto * 1.08)
+    esc = (W - esq - dir_) / teto
+    partes = [f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 {W} {H}' width='100%' role='img'>"]
+    y = 26
+    for nome, a, b, mm_a, mm_b in linhas:
+        partes.append(f"<text x='{esq - 8}' y='{y + barra + 4}' text-anchor='end' {_SVG_TXT} font-size='11' "
+                      f"fill='#1f2a24'>{html.escape(nome)}</text>")
+        for val, mm, cor, quem in ((a, mm_a, COR_PASSADO, "últimos 15 dias"), (b, mm_b, COR_PREVISAO, "próximos 15 dias")):
+            if val is not None:
+                w = max(2.0, val * esc)
+                rot = (f"{_num_br(Decimal(str(round(val))), 0)}%" if modo_pct else f"{_num_br(Decimal(str(round(val))), 0)} mm")
+                dica = f"{nome}, {quem}: {rot}" + (f" ({_num_br(Decimal(str(round(mm))), 0)} mm)" if modo_pct and mm is not None else "")
+                partes.append(f"<rect x='{esq}' y='{y}' width='{w:.1f}' height='{barra}' rx='2' fill='{cor}'>"
+                              f"<title>{html.escape(dica)}</title></rect>"
+                              f"<text x='{esq + w + 4:.1f}' y='{y + barra - 2}' {_SVG_TXT} font-size='9.5' "
+                              f"fill='#33413a'>{rot}</text>")
+            y += barra
+        y += gap
+    if modo_pct:
+        x100 = esq + 100 * esc
+        partes.append(f"<line x1='{x100:.1f}' y1='20' x2='{x100:.1f}' y2='{y - gap + 2}' stroke='#5d6b62' "
+                      f"stroke-dasharray='4 3' stroke-width='1'/><text x='{x100:.1f}' y='15' text-anchor='middle' "
+                      f"{_SVG_TXT} font-size='9.5' fill='#5d6b62'>normal (100%)</text>")
+    ly = H - 8
+    partes.append(f"<rect x='{esq}' y='{ly - 9}' width='12' height='10' rx='2' fill='{COR_PASSADO}'/>"
+                  f"<text x='{esq + 16}' y='{ly}' {_SVG_TXT} font-size='10' fill='#33413a'>Últimos 15 dias (estimativa)</text>"
+                  f"<rect x='{esq + 200}' y='{ly - 9}' width='12' height='10' rx='2' fill='{COR_PREVISAO}'/>"
+                  f"<text x='{esq + 216}' y='{ly}' {_SVG_TXT} font-size='10' fill='#33413a'>Próximos 15 dias (previsão)</text>")
+    partes.append("</svg>")
+    titulo = "% do normal" if modo_pct else "mm (média histórica ainda não carregada)"
+    return f"<h4 class='sub'>📊 Chuva por região — {titulo}</h4><div class='graf'>{''.join(partes)}</div>"
+
+
+def _grafico_dia_a_dia(cidades: list[str], v, titulo: str) -> str:
+    """Barras diárias: 15 dias passados (estimativa) e 15 à frente (previsão), média das cidades; linha tracejada
+    = média diária normal de cada janela (normal de 15 dias / 15)."""
+    passado: dict[date, list[float]] = {}
+    futuro: dict[date, list[float]] = {}
+    for c in cidades:
+        for d, mm in _diaria(v("clima.acum_15d", c, item=True)):
+            if mm is not None:
+                passado.setdefault(d, []).append(mm)
+        for d, mm in _diaria(v("clima.previsao_15d", c, item=True)):
+            if mm is not None:
+                futuro.setdefault(d, []).append(mm)
+    dias = [(d, sum(x) / len(x), False) for d, x in sorted(passado.items())] + \
+           [(d, sum(x) / len(x), True) for d, x in sorted(futuro.items()) if d not in passado]
+    if not futuro:
+        return ""
+    n_p = _media([(v("clima.acum_15d", c, item=True) or {}).get("normal", {}).get("mm") for c in cidades])
+    n_f = _media([(v("clima.previsao_15d", c, item=True) or {}).get("normal", {}).get("mm") for c in cidades])
+    W, H, esq, base, topo = 720, 190, 34, 160, 14
+    teto = max([1.0] + [mm for _, mm, _ in dias] + [x / 15 for x in (n_p, n_f) if x]) * 1.15
+    passo = (W - esq - 6) / len(dias)
+    esc = (base - topo) / teto
+    p = [f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 {W} {H}' width='100%' role='img'>"]
+    for k in range(0, int(teto) + 1, max(1, int(teto / 4) or 1)):
+        y = base - k * esc
+        p.append(f"<line x1='{esq}' y1='{y:.1f}' x2='{W - 6}' y2='{y:.1f}' stroke='#e3e6dd' stroke-width='1'/>"
+                 f"<text x='{esq - 4}' y='{y + 3:.1f}' text-anchor='end' {_SVG_TXT} font-size='9' fill='#5d6b62'>{k}</text>")
+    hoje_x = None
+    for n, (d, mm, prev) in enumerate(dias):
+        x = esq + n * passo
+        if prev and hoje_x is None:
+            hoje_x = x
+        h = max(0.0, mm * esc)
+        p.append(f"<rect x='{x + 1.5:.1f}' y='{base - h:.1f}' width='{passo - 3:.1f}' height='{h:.1f}' rx='2' "
+                 f"fill='{COR_PREVISAO if prev else COR_PASSADO}'><title>{d:%d/%m}: "
+                 f"{_num_br(Decimal(str(round(mm, 1))), 1)} mm</title></rect>")
+        if n % 2 == 0:
+            p.append(f"<text x='{x + passo / 2:.1f}' y='{base + 12}' text-anchor='middle' {_SVG_TXT} font-size='8.5' "
+                     f"fill='#5d6b62'>{d:%d/%m}</text>")
+    for normal, ini, fim in ((n_p, 0, hoje_x), (n_f, hoje_x, None)):
+        if normal and ini is not None:
+            y = base - normal / 15 * esc
+            x0, x1 = (esq if ini == 0 else ini), (fim if fim is not None else W - 6)
+            p.append(f"<line x1='{x0:.1f}' y1='{y:.1f}' x2='{x1:.1f}' y2='{y:.1f}' stroke='#33413a' "
+                     f"stroke-dasharray='5 3' stroke-width='1.5'/>")
+    if hoje_x is not None:
+        p.append(f"<line x1='{hoje_x:.1f}' y1='{topo - 4}' x2='{hoje_x:.1f}' y2='{base}' stroke='#c27a1a' stroke-width='1.5'/>"
+                 f"<text x='{hoje_x + 4:.1f}' y='{topo + 4}' {_SVG_TXT} font-size='9.5' fill='#c27a1a'>hoje</text>")
+    ly = H - 6
+    leg = (f"<rect x='{esq}' y='{ly - 9}' width='12' height='10' rx='2' fill='{COR_PASSADO}'/>"
+           f"<text x='{esq + 16}' y='{ly}' {_SVG_TXT} font-size='10' fill='#33413a'>Estimativa (passado)</text>"
+           f"<rect x='{esq + 150}' y='{ly - 9}' width='12' height='10' rx='2' fill='{COR_PREVISAO}'/>"
+           f"<text x='{esq + 166}' y='{ly}' {_SVG_TXT} font-size='10' fill='#33413a'>Previsão</text>")
+    if n_p or n_f:
+        leg += (f"<line x1='{esq + 250}' y1='{ly - 4}' x2='{esq + 272}' y2='{ly - 4}' stroke='#33413a' "
+                f"stroke-dasharray='5 3' stroke-width='1.5'/><text x='{esq + 278}' y='{ly}' {_SVG_TXT} font-size='10' "
+                f"fill='#33413a'>Média diária normal</text>")
+    p.append(leg + "</svg>")
+    return f"<h4 class='sub'>📈 {html.escape(titulo)} (mm/dia)</h4><div class='graf'>{''.join(p)}</div>"
+
+
+def _tabela_regioes(titulo: str, regioes: list[tuple[str, list[str]]], cidades: dict, v, e, *, hoje=False) -> str:
+    """Tabela por região: hoje (chuva e temperatura), chuva passada e prevista com % do normal, solo."""
+    cols = 10 if hoje else 8
+    cab = (("<tr class='c2'><td rowspan='2'>Cidade</td><td colspan='2' class='g'>Hoje</td>" if hoje else
+            "<tr class='c2'><td rowspan='2'>Cidade</td>")
+           + "<td colspan='3' class='g'>Últimos dias (mm)</td><td colspan='3' class='g'>Próximos dias (mm)</td>"
+             "<td rowspan='2' class='v'>Solo</td></tr><tr class='c2'>"
+           + ("<td class='v'>Chuva</td><td class='v'>Mín–máx</td>" if hoje else "")
+           + "<td class='v'>7 d</td><td class='v'>15 d</td><td class='v'>% normal</td>"
+             "<td class='v'>7 d</td><td class='v'>15 d</td><td class='v'>% normal</td></tr>")
+    linhas = []
+    for regiao, membros in regioes:
+        if not membros:
+            continue
+        linhas.append(f"<tr class='rgc'><td colspan='{cols}'>{e(regiao)}</td></tr>")
+        for c in membros:
+            mn, mx = v("clima.temp_min_hoje", c), v("clima.temp_max_hoje", c)
+            temp = "—" if mn is None and mx is None else f"{_cel(mn, 0)}–{_cel(mx, 0)}°"
+            u = v("clima.umidade_solo", c)
+            solo = _cel(u, 0, "%")
+            if u is not None and float(u) < SOLO_SECO:
+                solo = f"<span class='nrm ab'>{solo}</span>"
+            cels = ([_cel(v("clima.chuva_hoje", c), 0), temp] if hoje else []) + [
+                _cel(v("clima.acum_7d", c), 0), _cel(v("clima.acum_15d", c), 0),
+                _cel_normal(_pct_normal(v("clima.acum_15d", c, item=True))),
+                _cel(v("clima.chuva_7d", c), 0), _cel(v("clima.previsao_15d", c), 0),
+                _cel_normal(_pct_normal(v("clima.previsao_15d", c, item=True))), solo]
+            linhas.append(f"<tr><td class='nm'>{e(cidades[c])}</td>"
+                          + "".join(f"<td class='v'>{x}</td>" for x in cels) + "</tr>")
+    if not linhas:
+        return ""
+    return f"<h4 class='sub'>{titulo}</h4><table class='clima'>{cab}{''.join(linhas)}</table>"
+
+
 def _tabela_clima(lista: list[dict], e) -> str:
     enso = next((i for i in lista if i["item"] == "enso.oni"), None)
     lista = [i for i in lista if i["item"] != "enso.oni"]
     por = {(i["item"], i["entidade"]): i for i in lista}
-    cidades = list(dict.fromkeys(i["entidade"] for i in lista if i["entidade"] is not None))
+    nomes = {i["entidade"]: _nome(i) for i in lista if i["entidade"] is not None}
 
-    def v(serie, c):
-        return (por.get((serie, c)) or {}).get("valor")
+    def v(serie, c, item=False):
+        i = por.get((serie, c))
+        return i if item else (i or {}).get("valor")
 
-    linhas = []
-    for c in cidades:
-        nome = next(_nome(i) for i in lista if i["entidade"] == c)
-        cels = []
-        for serie, _ in _CLIMA_COLUNAS:
-            if serie == "temperatura":
-                mn, mx = v("clima.temp_min_hoje", c), v("clima.temp_max_hoje", c)
-                cels.append("—" if mn is None and mx is None else f"{_cel(mn)}–{_cel(mx)}")
-            else:
-                cels.append(_cel(v(serie, c), 0, "%" if serie == "clima.umidade_solo" else ""))
-        linhas.append(f"<tr><td>{e(nome)}</td>" + "".join(f"<td class='v'>{x}</td>" for x in cels) + "</tr>")
-    if not linhas:
-        linhas.append("<tr><td>sem dado</td></tr>")
+    conhecidas = {c for _, m in REGIOES_MT + REGIOES_OUTRAS for c in m}
+    mt = [(r, [c for c in m if c in nomes]) for r, m in REGIOES_MT]
+    outras = [(r, [c for c in m if c in nomes]) for r, m in REGIOES_OUTRAS]
+    resto = [c for c in nomes if c not in conhecidas]
+    if resto:
+        outras.append(("Outras", resto))
+    mt, outras = [x for x in mt if x[1]], [x for x in outras if x[1]]
+    cidades_mt = [c for _, m in mt for c in m]
     ref = max((i["data_referencia"] for i in lista if i["data_referencia"]), default=None)
-    quando = f" — {ref:%d/%m}" if ref else ""
-    return _secao(f"Clima nos polos de MT{quando}", "🌦️", ["Cidade"] + [c for _, c in _CLIMA_COLUNAS],
-                  linhas, _linha_enso(enso) + "Previsão hoje, temperatura hoje (mínima–máxima) e previsão 7 dias (hoje + 6): previsão "
-                  "Open-Meteo. Acumulado 7 e 15 dias: chuva até ontem, estimativa de modelo, não pluviômetro. "
-                  "Umidade do solo: % do volume de água na camada de 9 a 27 cm."
-                  + (" ENSO: El Niño/La Niña pela anomalia de TSM no Pacífico (≥ +0,5 °C / ≤ −0,5 °C)." if enso else ""))
+    quando = f" — previsão emitida em {ref:%d/%m}" if ref else ""
+    anos = next((i["normal"]["anos"] for i in lista if i.get("normal")), None)
+    normal = (f"% normal: comparado à média de {anos[0]}–{anos[1]} ({anos[2]} anos) para as mesmas datas; "
+              "<span class='nrm ab'>vermelho</span> abaixo de 80%, <span class='nrm ac'>azul</span> acima de 120%. "
+              if anos else "% normal: média histórica ainda não carregada. ")
+    corpo = (_caixa_enso(enso) + _alertas_clima({c: nomes[c] for _, m in mt + outras for c in m}, v, e)
+             + _grafico_regioes(mt + outras, v)
+             + _tabela_regioes(f"📍 Mato Grosso{quando}", mt, nomes, v, e)
+             + _grafico_dia_a_dia(cidades_mt, v, "Mato Grosso: chuva dia a dia, média dos polos")
+             + _calendario_chuva({c: nomes[c] for c in cidades_mt}, v, e, REGIOES_MT, "Mato Grosso")
+             + _tabela_regioes("🌎 Outras regiões produtoras", outras, nomes, v, e)
+             + _calendario_chuva({c: nomes[c] for _, m in outras for c in m}, v, e, outras, "Outras regiões")
+             + f"<p class='leg'>Chuva dos últimos dias e umidade do solo (camada de 9 a 27 cm): estimativa de modelo, "
+               f"não pluviômetro. Previsão: Open-Meteo. {normal}</p>")
+    return corpo if nomes or enso else "<p>sem dado</p>"
 
 
 _PORTOS = (("paranagua", "Paranaguá"), ("santos", "Santos"))
@@ -1525,7 +1909,7 @@ def anexar_curvas(itens: list[dict], consultar) -> None:
 
 def main(argv=None, *, env=None, consultar=consultar_observacoes, ultimas=ultimas_execucoes_ok,
          gravar=gravar_gcs, registrar=registrar_saude, agora=lambda: datetime.now(timezone.utc), pdf=gerar_pdfs,
-         email=entrega_email.enviar, curvas=consultar_curvas_rios):
+         email=entrega_email.enviar, curvas=consultar_curvas_rios, normais=consultar_normais_clima):
     env = os.environ if env is None else env
     p = argparse.ArgumentParser(description="NIVON boletim diário (Cloud Run Job)")
     p.add_argument("--data", type=date.fromisoformat, help="edição AAAA-MM-DD (padrão: hoje em Brasília)")
@@ -1567,6 +1951,7 @@ def main(argv=None, *, env=None, consultar=consultar_observacoes, ultimas=ultima
             frescas = set()
         itens = boletim.montar(d, obs, fontes_ok_hoje=frescas, dados=dados, modulos=modulos)
         anexar_curvas(itens, lambda est: curvas(projeto, dataset, d, est))
+        anexar_normais(itens, lambda: normais(projeto, dataset, d))
         com_valor = sum(1 for i in itens if i["valor"] is not None)
         rels = relatorios(itens)
         H = "text/html; charset=utf-8"

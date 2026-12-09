@@ -1,5 +1,5 @@
-"""Clima nos polos produtores de MT: previsão de hoje (chuva, máxima e mínima), chuva acumulada (7 e 15
-dias), próximos 7 dias e umidade do solo.
+"""Clima nos polos produtores de MT e em outras regiões (MATOPIBA, GO, MS, PR, RS e Argentina): previsão de hoje (chuva, máxima e mínima), chuva acumulada (7 e 15
+dias), próximos 7 e 15 dias (com a chuva prevista dia a dia) e umidade do solo.
 
 Fonte: Open-Meteo Forecast API (sem chave), uma chamada com todos os municípios, com
 `past_days` para o acumulado. Acumulado passado e umidade do solo são estimativa de modelo
@@ -21,7 +21,7 @@ NOME = "clima"
 DATASET = "CLIMA_PREVISAO_MT"
 HOSTS = frozenset({"api.open-meteo.com", "archive-api.open-meteo.com"})
 SERIES = frozenset({"clima.chuva_hoje", "clima.temp_max_hoje", "clima.temp_min_hoje", "clima.acum_7d",
-                    "clima.acum_15d", "clima.chuva_7d", "clima.umidade_solo"})
+                    "clima.acum_15d", "clima.chuva_7d", "clima.previsao_15d", "clima.umidade_solo"})
 TEMPERATURAS = (("temperature_2m_max", "clima.temp_max_hoje"), ("temperature_2m_min", "clima.temp_min_hoje"))
 SP = ZoneInfo("America/Sao_Paulo")
 # município -> (lat, lon) da sede (IBGE)
@@ -30,14 +30,26 @@ MUNICIPIOS = {
     "nova_mutum": (-13.8374, -56.0743), "sapezal": (-13.5422, -58.8146), "campo_novo_do_parecis": (-13.6587, -57.8907),
     "primavera_do_leste": (-15.5439, -54.2811), "rondonopolis": (-16.4673, -54.6372),
     "querencia": (-12.6093, -52.1821), "diamantino": (-14.4037, -56.4466),
+    # outras regiões produtoras (sede do município; Argentina: cidade-polo da zona núcleo)
+    "rio_verde": (-17.7923, -50.9192), "dourados": (-22.2231, -54.8118), "cascavel": (-24.9555, -53.4552),
+    "cruz_alta": (-28.6386, -53.6063), "luis_eduardo_magalhaes": (-12.0956, -45.7866),
+    "balsas": (-7.5325, -46.0356), "urucui": (-7.2294, -44.5561), "campos_lindos": (-7.9897, -46.8645),
+    "pergamino_ar": (-33.8899, -60.5736), "marcos_juarez_ar": (-32.6973, -62.1063),
+    "pehuajo_ar": (-35.8108, -61.8968),
 }
 # nome de exibição (com acento e espaço); a chave técnica fica na entidade
 NOMES = {"sorriso": "Sorriso", "sinop": "Sinop", "lucas_do_rio_verde": "Lucas do Rio Verde",
          "nova_mutum": "Nova Mutum", "sapezal": "Sapezal", "campo_novo_do_parecis": "Campo Novo do Parecis",
          "primavera_do_leste": "Primavera do Leste", "rondonopolis": "Rondonópolis",
-         "querencia": "Querência", "diamantino": "Diamantino"}
+         "querencia": "Querência", "diamantino": "Diamantino",
+         "rio_verde": "Rio Verde (GO)", "dourados": "Dourados (MS)", "cascavel": "Cascavel (PR)",
+         "cruz_alta": "Cruz Alta (RS)", "luis_eduardo_magalhaes": "Luís Eduardo Magalhães (BA)",
+         "balsas": "Balsas (MA)", "urucui": "Uruçuí (PI)", "campos_lindos": "Campos Lindos (TO)",
+         "pergamino_ar": "Pergamino (BA, Arg.)", "marcos_juarez_ar": "Marcos Juárez (Cór., Arg.)",
+         "pehuajo_ar": "Pehuajó (BA, Arg.)"}
 PASSADO = 15
 FUTURO = 7
+FUTURO_LONGO = 15  # previsão dia a dia (hoje + 14) para o gráfico e o alerta de dias secos
 SOLO = "soil_moisture_9_to_27cm"  # m³/m³, camada de raiz
 # Carga histórica (treino da IA): Open-Meteo Historical Weather (reanálise ERA5/ERA5-Land), um
 # pedido por ano com todos os municípios. Camada de solo da reanálise é 7 a 28 cm (registrada no
@@ -45,9 +57,9 @@ SOLO = "soil_moisture_9_to_27cm"  # m³/m³, camada de raiz
 ARQUIVO = "https://archive-api.open-meteo.com/v1/archive"
 SOLO_ARQUIVO = "soil_moisture_7_to_28cm"
 HORA_BOLETIM = "06:00"  # umidade do dia = leitura das 06h (hora do boletim)
-HISTORICO_MIN = date(2015, 1, 1)
+HISTORICO_MIN = date(1991, 1, 1)  # normal climatológica 1991-2020 (padrão OMM)
 ATRASO_ARQUIVO = 6
-PAUSA_S = 61  # carga histórica: 1 ano x 10 locais pesa ~260 chamadas no limite por minuto da Open-Meteo
+PAUSA_S = 61  # carga histórica: 1 ano x 21 locais pesa ~550 chamadas no limite (600/min) da Open-Meteo
 
 
 def pedidos(agora: datetime, env=None) -> list[Pedido]:
@@ -70,7 +82,7 @@ def pedidos(agora: datetime, env=None) -> list[Pedido]:
         return out
     diario = ",".join(["precipitation_sum"] + [c for c, _ in TEMPERATURAS])
     q = urlencode({"latitude": lats, "longitude": lons, "daily": diario, "hourly": SOLO,
-                   "past_days": PASSADO, "forecast_days": FUTURO + 1, "timezone": "America/Sao_Paulo"})
+                   "past_days": PASSADO, "forecast_days": FUTURO_LONGO + 1, "timezone": "America/Sao_Paulo"})
     return [Pedido("previsao_mt", f"https://api.open-meteo.com/v1/forecast?{q}", ("application/json",))]
 
 
@@ -166,10 +178,12 @@ def normalizar(pedido: Pedido, raw: bytes, agora: datetime) -> list[dict]:
 
         for n in (7, 15):
             janela = passado[-n:]
+            extra = {**base, "janela_dias": n, "inicio": janela[0][0] if janela else None,
+                     "fim": janela[-1][0] if janela else None}
+            if n == PASSADO:  # dia a dia do passado recente, para o gráfico passado x previsão
+                extra["diaria"] = [[dia, None if v is None else float(v)] for dia, v in janela]
             regs.append(obs(fonte="clima", serie=f"clima.acum_{n}d", entidade=nome, referencia=emissao,
-                            valor=soma(janela, n), unidade="mm", natureza="ESTIMADO",
-                            extra={**base, "janela_dias": n, "inicio": janela[0][0] if janela else None,
-                                   "fim": janela[-1][0] if janela else None}))
+                            valor=soma(janela, n), unidade="mm", natureza="ESTIMADO", extra=extra))
         hoje_v = futuro[0][1] if futuro and futuro[0][0] == hoje else None
         regs.append(obs(fonte="clima", serie="clima.chuva_hoje", entidade=nome, referencia=emissao,
                         valor=hoje_v, unidade="mm", natureza="PROJETADO", extra={**base, "dia": hoje}))
@@ -181,6 +195,12 @@ def normalizar(pedido: Pedido, raw: bytes, agora: datetime) -> list[dict]:
                         valor=soma(janela, FUTURO), unidade="mm", natureza="PROJETADO",
                         extra={**base, "horizonte_dias": FUTURO, "inicio": janela[0][0] if janela else None,
                                "fim": janela[-1][0] if janela else None}))
+        longa = futuro[:FUTURO_LONGO]
+        regs.append(obs(fonte="clima", serie="clima.previsao_15d", entidade=nome, referencia=emissao,
+                        valor=soma(longa, FUTURO_LONGO), unidade="mm", natureza="PROJETADO",
+                        extra={**base, "horizonte_dias": FUTURO_LONGO,
+                               "inicio": longa[0][0] if longa else None, "fim": longa[-1][0] if longa else None,
+                               "diaria": [[dia, None if v is None else float(v)] for dia, v in longa]}))
         h = loc.get("hourly") or {}
         horas, solo = h.get("time") or [], h.get(SOLO) or []
         if len(horas) != len(solo):

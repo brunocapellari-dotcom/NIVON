@@ -106,7 +106,8 @@ class Relatorios(unittest.TestCase):
         html = self.montar(obs, "clima")
         self.assertIn("ENSO (NOAA): El Niño muito forte</b>, anomalia ONI +2,73 °C no trimestre SON 2026", html)
         self.assertNotIn("<td>Nino34</td>", html)
-        self.assertIn("<td>Sorriso</td>", html)
+        self.assertIn("<td class='nm'>Sorriso</td>", html)
+        self.assertIn("<div class='enso'>", html)  # caixa própria: não some no PDF (notas saem da distribuição)
 
     def test_fundos_liquido_e_variacao_da_semana(self):
         obs = []

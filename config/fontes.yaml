@@ -518,14 +518,14 @@
       }
     },
     "clima": {
-      "nome": "Open-Meteo (previsão, 10 municípios de MT)",
+      "nome": "Open-Meteo (previsão, 10 polos de MT e 11 de outras regiões)",
       "direito_uso": "aberto_oficial",
       "situacao": "ativa",
       "coletor": [
         "clima"
       ],
       "intervalo_h": 12,
-      "backfill_desde": "2015-01-01",
+      "backfill_desde": "1991-01-01",
       "segredos": [],
       "series": {
         "chuva_hoje": {
@@ -547,6 +547,10 @@
         "acum_15d": {
           "unidade": "mm",
           "rotulo": "Acumulado 15 dias (mm)"
+        },
+        "previsao_15d": {
+          "unidade": "mm",
+          "rotulo": "Previsão 15 dias (mm)"
         },
         "chuva_7d": {
           "unidade": "mm",
@@ -1248,12 +1252,10 @@
           "qui"
         ],
         "itens": [
-          "clima.chuva_hoje",
-          "clima.temp_max_hoje",
-          "clima.temp_min_hoje",
           "clima.acum_7d",
           "clima.acum_15d",
           "clima.chuva_7d",
+          "clima.previsao_15d",
           "clima.umidade_solo",
           "enso.oni"
         ]

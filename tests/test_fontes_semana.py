@@ -114,6 +114,21 @@ class Clima(unittest.TestCase):
         with self.assertRaises(ErroFonte):
             clima.normalizar(self.P, json.dumps(resposta_clima(passado + futuro, solo=1.5)).encode(), AGORA)
 
+    def test_previsao_15_dias_dia_a_dia(self):
+        self.assertIn("forecast_days=16", self.P.url)
+        futuro = list(range(16))                        # hoje (03/12) + 15
+        r = por_id(clima.normalizar(self.P, json.dumps(resposta_clima([0] * 15 + futuro)).encode(), AGORA))
+        p = r["clima.previsao_15d|sorriso|2026-12-03"]
+        self.assertEqual(p["valor"], str(sum(range(15))))  # 03/12 a 17/12
+        self.assertEqual(p["natureza"], "PROJETADO")
+        self.assertEqual(p["campos"]["diaria"][0], ["2026-12-03", 0.0])
+        self.assertEqual(p["campos"]["diaria"][-1], ["2026-12-17", 14.0])
+        self.assertEqual(len(p["campos"]["diaria"]), 15)
+        # previsão curta (só 7 dias na resposta): total sem valor, dias que vieram preservados
+        r = por_id(clima.normalizar(self.P, json.dumps(resposta_clima([0] * 15 + [1] * 7)).encode(), AGORA))
+        self.assertIsNone(r["clima.previsao_15d|sorriso|2026-12-03"]["valor"])
+        self.assertEqual(len(r["clima.previsao_15d|sorriso|2026-12-03"]["campos"]["diaria"]), 7)
+
     def test_temperatura_implausivel_ou_sem_unidade_recusa(self):
         dados = resposta_clima([1] * 23)
         dados[0]["daily"]["temperature_2m_max"][15] = 61

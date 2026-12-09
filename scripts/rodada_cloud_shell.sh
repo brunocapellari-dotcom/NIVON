@@ -156,6 +156,17 @@ else
       H ana_telemetria "$ano-01-01" "$fim" || FALHARAM+=("ana_telemetria (histórico $ano)")
     done
   fi
+  # Chuva e solo desde 1991 (reanálise ERA5, 21 polos), para a normal 1991-2020 do relatório de Clima.
+  # Cinco anos por execução (~1 min por ano); só roda enquanto faltar parte do histórico.
+  k="$(bq query -q --nouse_legacy_sql --format=csv "SELECT COUNT(*) FROM \`$T\` WHERE data_referencia BETWEEN '1991-01-01' AND '2020-12-31' AND JSON_VALUE(campos,'$.serie') = 'clima.acum_15d'" | tr -d '\r' | grep -Eo '^[0-9]+$' | tail -n 1 || true)"
+  if (( ${k:-0} >= 21 * 10957 * 98 / 100 )); then echo "Clima: histórico 1991-2020 presente ($k dias-polo)"
+  else
+    echo "Clima: $k dias-polo; carregando 1991 a nov/2026 (cinco anos por vez, ~6 min cada)"
+    for ini in 1991 1996 2001 2006 2011 2016 2021; do
+      fim="$((ini + 4))-12-31"; (( ini == 2021 )) && fim="2026-11-30"
+      H clima "$ini-01-01" "$fim" || FALHARAM+=("clima (histórico $ini)")
+    done
+  fi
 fi
 
 etapa "6/7 Relatórios (todos os módulos, HTML + PDF)"

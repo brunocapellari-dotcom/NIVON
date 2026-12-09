@@ -367,18 +367,43 @@ class Tabelas(unittest.TestCase):
                                modo="interno", modulos=[modulo])
         return e.render_html(itens, self.D, repeticao=False, gerado_em=AGORA)
 
-    def test_clima_uma_linha_por_cidade_com_nome_bonito(self):
+    def test_clima_por_regiao_com_normal_e_alertas(self):
+        diaria = [[(self.D + timedelta(days=k)).isoformat(), 0.0 if k < 9 else 60.0] for k in range(15)]
         obs = [o(f"clima.{s}", self.D, v, "campo_novo_do_parecis", nome="Campo Novo do Parecis")
-               for s, v in (("chuva_hoje", "4.2"), ("temp_min_hoje", "21.4"), ("temp_max_hoje", "33.1"),
-                            ("acum_7d", "36.4"), ("acum_15d", "75"), ("chuva_7d", "46"), ("umidade_solo", "34.2"))]
-        html = self.montar(obs, "clima")
-        # colunas da planilha: hoje, temperatura hoje, acumulados 7/15, previsão 7 dias, umidade do solo
-        self.assertIn("<td>Cidade</td><td class='v'>Previsão hoje (mm)</td><td class='v'>Temp. hoje (°C)</td>"
-                      "<td class='v'>Acum. 7 dias (mm)</td><td class='v'>Acum. 15 dias (mm)</td>"
-                      "<td class='v'>Previsão 7 dias (mm)</td><td class='v'>Umidade do solo</td>", html)
-        self.assertIn("<tr><td>Campo Novo do Parecis</td><td class='v'>4</td><td class='v'>21–33</td>"
-                      "<td class='v'>36</td><td class='v'>75</td><td class='v'>46</td><td class='v'>34%</td></tr>", html)
+               for s, v in (("acum_7d", "36.4"), ("acum_15d", "75"), ("chuva_7d", "46"), ("umidade_solo", "14.2"))]
+        obs.append(o("clima.previsao_15d", self.D, "360", "campo_novo_do_parecis", nome="Campo Novo do Parecis",
+                     diaria=diaria))
+        obs.append(o("clima.acum_15d", self.D, "20", "pergamino_ar", nome="Pergamino (BA, Arg.)"))
+        from nivon.terminal import boletim
+        itens = boletim.montar(self.D, obs, fontes_ok_hoje={"clima"}, modo="interno", modulos=["clima"])
+        linhas = [("campo_novo_do_parecis", self.D.replace(year=a), 150.0) for a in range(1991, 2001)]
+        e.anexar_normais(itens, lambda: e.normais_clima(linhas, self.D))
+        html = e.render_html(itens, self.D, repeticao=False, gerado_em=AGORA)
+        # MT por macrorregião; outras regiões em tabela separada; sem colunas "de hoje"
+        self.assertIn("<tr class='rgc'><td colspan='8'>Oeste</td></tr><tr><td class='nm'>Campo Novo do Parecis</td>"
+                      "<td class='v'>36</td><td class='v'>75</td><td class='v'><span class='nrm ab'>50%</span></td>"
+                      "<td class='v'>46</td><td class='v'>360</td><td class='v'>—</td>"
+                      "<td class='v'><span class='nrm ab'>14%</span></td></tr>", html)
+        self.assertIn("<tr class='rgc'><td colspan='8'>Argentina</td></tr>", html)
+        self.assertIn("1991–2000 (10 anos)", html)
+        self.assertNotIn("Mín–máx", html)
+        # alertas: 9 dias secos (07/12 a 15/12), solo abaixo de 20%, chuva forte de 60 mm
+        self.assertIn("Campo Novo do Parecis (9 dias, 07/12–15/12)", html)
+        self.assertIn("Campo Novo do Parecis (14%)", html)
+        self.assertIn("Campo Novo do Parecis (60 mm em 16/12)", html)
+        self.assertIn("<table class='cal'>", html)
         self.assertNotIn("campo_novo", html)
+
+    def test_normal_exige_dez_anos_e_ignora_o_ano_atual(self):
+        d = date(2026, 12, 7)
+        poucos = [("sorriso", d.replace(year=a), 100.0) for a in range(1991, 2000)]  # 9 anos
+        self.assertEqual(e.normais_clima(poucos, d), {})
+        fora = [("sorriso", d, 999.0)] + [("sorriso", d.replace(year=a) + timedelta(days=15), 30.0)
+                                          for a in range(1991, 2021)]
+        n = e.normais_clima(fora, d)["sorriso"]
+        self.assertEqual(n["futuro"], 30.0)
+        self.assertEqual(n["anos_futuro"], (1991, 2020, 30))
+        self.assertNotIn("passado", n)
 
     def test_portos_paranagua_santos_e_total_ponderado(self):
         obs = []
