@@ -100,7 +100,7 @@ def envelope(nome: str, agora: datetime, respostas: list[dict]) -> bytes:
 def coletar(mod, *, agora: datetime, env=None, abridor=None, espera=None) -> dict:
     """Baixa e normaliza todos os pedidos. Não toca a nuvem."""
     env = os.environ if env is None else env
-    respostas, registros, falhas, blocos = [], [], {}, []
+    respostas, registros, falhas, blocos, vistos = [], [], {}, [], set()
     pedidos = mod.pedidos(agora, env)
     if not pedidos:
         raise ErroFonte("adaptador sem pedidos para hoje")
@@ -115,16 +115,26 @@ def coletar(mod, *, agora: datetime, env=None, abridor=None, espera=None) -> dic
         primeiro = False
         try:
             raw, mime = baixar(p, mod.HOSTS, abridor=abridor, **extra)
-            resp = {"chave": p.chave, "url": url_publica(p.url), "mime": mime,
-                    "sha256": hashlib.sha256(raw).hexdigest(),
-                    "base64": base64.b64encode(raw).decode()}
             novos_regs = mod.normalizar(p, raw, agora)
+            if getattr(mod, "DEDUPLICAR", False):  # mesma observação em mais de um arquivo: vale a 1ª leitura
+                novos_regs = [r for r in novos_regs if r["identidade"] not in vistos and not vistos.add(r["identidade"])]
+            # Adaptador pode guardar só as entradas usadas de um arquivo enorme (bytes originais de cada
+            # entrada); o sha256 do arquivo baixado inteiro fica na resposta para a linhagem.
+            guardado = mod.reduzir_raw(p, raw) if hasattr(mod, "reduzir_raw") else raw
+            resp = {"chave": p.chave, "url": url_publica(p.url), "mime": mime,
+                    "sha256": hashlib.sha256(guardado).hexdigest(),
+                    "base64": base64.b64encode(guardado).decode()}
+            if guardado is not raw:
+                resp.update(sha256_original=hashlib.sha256(raw).hexdigest(), bytes_original=len(raw),
+                            reduzido="só as entradas lidas pelo adaptador")
+            del guardado
             respostas.append(resp)
             registros.extend(novos_regs)
             blocos.append((resp, novos_regs))
             # Página-índice -> arquivo da edição atual (link muda a cada publicação).
             # Os novos pedidos passam pelo mesmo `baixar` (HTTPS e HOSTS do adaptador).
             novos = list(mod.seguintes(p, raw, agora)) if hasattr(mod, "seguintes") else []
+            del raw
             if total + len(novos) > MAX_PEDIDOS:
                 raise ErroFonte(f"pedidos derivados acima do limite ({MAX_PEDIDOS})")
             fila.extend(novos)

@@ -102,8 +102,19 @@ def ler_precos_referenciais(raw: bytes, dia: date, agora: datetime) -> list[dict
         raise ErroFonte(f"B3 PR {dia}: XML ausente ou grande demais")
     regs = []
     with zi.open(xmls[-1]) as fh:
-        for _, el in ET.iterparse(fh, events=("end",)):
-            if el.tag.rsplit("}", 1)[-1] != "PricRpt":
+        pilha = []  # ancestrais: cada PricRpt lido é removido do pai (sem isso a árvore inteira fica em memória)
+        for ev, el in ET.iterparse(fh, events=("start", "end")):
+            if ev == "start":
+                pilha.append(el)
+                continue
+            pilha.pop()
+            nome_tag = el.tag.rsplit("}", 1)[-1]
+            if nome_tag == "BizGrp":  # um envelope por instrumento: descarta depois de lido
+                el.clear()
+                if pilha:
+                    pilha[-1].remove(el)
+                continue
+            if nome_tag != "PricRpt":
                 continue
             tk = (el.findtext(".//{*}TckrSymb") or "").strip()
             m = RX_FUT.match(tk)
@@ -120,7 +131,6 @@ def ler_precos_referenciais(raw: bytes, dia: date, agora: datetime) -> list[dict
                                        "data_referencia_inferida": False, "preco": "ajuste do pregão",
                                        "origem": "B3 Preços referenciais (BVBG.086)",
                                        "data_coleta": agora.isoformat()}))
-            el.clear()
     if not regs:
         raise ErroFonte(f"B3 PR {dia}: nenhum futuro com ajuste")
     return regs

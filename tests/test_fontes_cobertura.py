@@ -374,6 +374,45 @@ class Conab(unittest.TestCase):
             conab.ler_zip_progresso(z.getvalue(), AGORA, date(2025, 1, 1), date(2025, 12, 31))
         with self.assertRaises(ErroFonte):
             conab.ler_zip_progresso(b"nao e zip", AGORA, date(2024, 1, 1), date(2024, 12, 31))
+        # RAW guardado: só a planilha de plantio, com o nome e os bytes originais
+        p = Pedido("progresso_2024", "https://x/2024.zip", ("application/zip",), contexto={"tipo": "progresso_zip"})
+        red = _zip.ZipFile(_io.BytesIO(conab.reduzir_raw(p, z.getvalue())))
+        self.assertEqual(red.namelist(), ["2024/25-11-2024/PlantioZeZColheitaZ18-11ZaZ24-11.xlsx"])
+        self.assertEqual(red.read(red.namelist()[0]), x.getvalue())
+
+    def test_zip_2021_fica_de_fora_e_semana_repetida_vale_uma_vez(self):
+        hrefs = [f"https://arquivosportal.conab.gov.br/api/public/dl/A/progressodesafra/{a}.zip" for a in (2021, 2022)]
+        self.assertEqual([a for a, _ in conab.zips_no_periodo(hrefs, date(2021, 6, 1), date(2022, 12, 31))], [2022])
+
+        class Resp:
+            headers = {"Content-Type": "text/html"}
+
+            def read(self, n):
+                return b"x"
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+        class Abridor:
+            def open(self, req, timeout):
+                return Resp()
+
+        class Mod:
+            HOSTS = frozenset({"x.example"})
+            DEDUPLICAR = True
+
+            @staticmethod
+            def pedidos(agora, env):
+                return [Pedido(f"p{i}", f"https://x.example/{i}", ("text/html",)) for i in range(2)]
+
+            @staticmethod
+            def normalizar(p, raw, agora):
+                return [{"identidade": "a|1"}, {"identidade": f"b|{p.chave}"}]
+        c = ex.coletar(Mod, agora=AGORA, env={}, abridor=Abridor())
+        self.assertEqual(sorted(r["identidade"] for r in c["registros"]), ["a|1", "b|p0", "b|p1"])
 
 
 CSV_ANTT = ("Mes_Ano;Ferrovia;Mercadoria_ANTT;Estacao_Origem;UF_Origem;Estacao_Destino;UF_Destino;TU;TKU\n"

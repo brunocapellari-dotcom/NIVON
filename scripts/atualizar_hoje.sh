@@ -34,6 +34,10 @@ else
     || echo "AVISO: histórico da Conab falhou; o Plantio e Colheita sai só com os mapas"
 fi
 
+etapa "Falhas parciais desta atualização (para diagnóstico; nenhum segredo é registrado nos logs)"
+gcloud logging read "resource.type=\"cloud_run_job\" AND resource.labels.job_name=\"nivon-coletor\" AND jsonPayload.falhas:*" \
+  --project="$P" --freshness=1h --limit=10 --format="value(jsonPayload.fonte,jsonPayload.status,jsonPayload.falhas)" || true
+
 etapa "4/4 Gerando a edição de hoje (o e-mail chega de novo)"
 gcloud run jobs execute nivon-boletim --region="$R" --wait --format=none
 echo "PRONTO"

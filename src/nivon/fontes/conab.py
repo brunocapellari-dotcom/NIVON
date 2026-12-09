@@ -36,6 +36,8 @@ PAGINAS_INDICE = range(0, 201, 20)  # paginação do índice (b_start:int), sema
 ZIP_MAX = 90_000_000                # ZIP anual (2024 ~55 MB)
 XLSX_MAX = 2_000_000                # cada planilha descompactada (~80 KB)
 RX_ZIP = re.compile(r"^https://arquivosportal\.conab\.gov\.br/api/public/dl/[\w-]+/progressodesafra/(20\d\d)\.zip$")
+DEDUPLICAR = True  # mesma semana em mais de um arquivo (ZIP anual, página da semana, '_1'): vale a 1ª leitura
+ZIP_PRIMEIRO_ANO = 2022  # 2020-21: ZIPs quase só com PDF (nenhuma planilha legível)
 RX_ZIP_XLSX = re.compile(r"(^|/)Plantio\w*Colheita[^/]*\.xlsx$", re.I)  # 2020-21: quase tudo em PDF (fica de fora)
 HTML = ("text/html",)
 XLSX = ("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/octet-stream")
@@ -134,7 +136,7 @@ def zips_no_periodo(hrefs: list[str], desde: date, ate: date) -> list[tuple[int,
     out = {}
     for u in hrefs:
         m = RX_ZIP.match(u)
-        if m and desde.year <= int(m.group(1)) <= ate.year:
+        if m and max(desde.year, ZIP_PRIMEIRO_ANO) <= int(m.group(1)) <= ate.year:
             out.setdefault(int(m.group(1)), u)
     return sorted(out.items())
 
@@ -162,7 +164,7 @@ def seguintes(pedido: Pedido, raw: bytes, agora: datetime) -> list[Pedido]:
             return [Pedido(f"progresso_{ano}", u, ZIP, contexto={"tipo": "progresso_zip", "ano": ano,
                                                                   "desde": desde.isoformat(), "ate": ate.isoformat()},
                            max_bytes=ZIP_MAX) for ano, u in zips_no_periodo(hrefs, desde, ate)]
-        return [Pedido(f"semana_{u.rsplit('/', 1)[-1]}", u, HTML, contexto={"tipo": "semana"})
+        return [Pedido(f"semana_{u.rsplit('/', 1)[-1]}", u, HTML, contexto={"tipo": "semana", "hist": True})
                 for u in semanas_no_periodo(hrefs, desde, ate)]
     if t == "indice_lev":
         e = escolher_levantamento(hrefs)
@@ -178,7 +180,9 @@ def seguintes(pedido: Pedido, raw: bytes, agora: datetime) -> list[Pedido]:
                 key=lambda u: (not u.lower().endswith(".xlsx"), u))
     if not xs:
         raise ErroFonte("Conab: planilha plantio-e-colheita não encontrada na página da semana")
-    return [Pedido("progresso", xs[0], XLSX, contexto={"tipo": "progresso"})]
+    nome = xs[0].rstrip("/").rsplit("/", 1)[-1]
+    return [Pedido("progresso" if t == "semana" and not pedido.contexto.get("hist") else f"progresso_{nome}",
+                   xs[0], XLSX, contexto={"tipo": "progresso"})]
 
 
 def _linhas_xlsx(raw: bytes) -> dict[str, list[list]]:
@@ -186,7 +190,10 @@ def _linhas_xlsx(raw: bytes) -> dict[str, list[list]]:
         import openpyxl
     except ImportError as exc:  # extra [excel]
         raise ErroFonte("openpyxl ausente (instalar extra excel)") from exc
-    wb = openpyxl.load_workbook(io.BytesIO(raw), read_only=True, data_only=True)
+    try:
+        wb = openpyxl.load_workbook(io.BytesIO(raw), read_only=True, data_only=True)
+    except (TypeError, KeyError, ValueError, zipfile.BadZipFile) as exc:  # estilo/estrutura corrompidos
+        raise ErroFonte(f"planilha ilegível ({type(exc).__name__})") from exc
     return {ws.title: [[c for c in r if c is not None] for r in ws.iter_rows(values_only=True)]
             for ws in wb.worksheets}
 
@@ -292,6 +299,20 @@ def normalizar(pedido: Pedido, raw: bytes, agora: datetime) -> list[dict]:
         c = pedido.contexto
         return ler_zip_progresso(raw, agora, date.fromisoformat(c["desde"]), date.fromisoformat(c["ate"]))
     return []  # páginas-índice: só geram pedidos (seguintes)
+
+
+def reduzir_raw(pedido: Pedido, raw: bytes) -> bytes:
+    """ZIP anual (até ~55 MB, quase tudo PDF): o RAW guardado leva só as planilhas 'Plantio e Colheita',
+    com nomes e bytes originais (o teto do RAW é 25 MB). O sha256 do ZIP inteiro fica na resposta."""
+    if pedido.contexto.get("tipo") != "progresso_zip":
+        return raw
+    zf = zipfile.ZipFile(io.BytesIO(raw))
+    saida = io.BytesIO()
+    with zipfile.ZipFile(saida, "w", zipfile.ZIP_DEFLATED) as z:
+        for info in sorted(zf.infolist(), key=lambda i: i.filename):
+            if not info.is_dir() and RX_ZIP_XLSX.search(info.filename) and info.file_size <= XLSX_MAX:
+                z.writestr(info.filename, zf.read(info))
+    return saida.getvalue()
 
 
 def ler_zip_progresso(raw: bytes, agora: datetime, desde: date, ate: date) -> list[dict]:
