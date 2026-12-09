@@ -441,17 +441,20 @@ class Tabelas(unittest.TestCase):
     def test_portos_restantes_e_sem_line_up_publico(self):
         obs = [o("portos.navios", self.D, 3, "sao_francisco_do_sul|exportacao|soja"),
                o("portos.tonelagem", self.D, 180000, "sao_francisco_do_sul|exportacao|soja"),
-               o("portos_agencia.navios", self.D, 4, "santarem|exportacao|milho"),
-               o("portos_agencia.tonelagem", self.D, 240000, "santarem|exportacao|milho"),
+               o("portos.navios", self.D, 4, "santarem|exportacao|milho"),
+               o("portos.tonelagem", self.D, 240000, "santarem|exportacao|milho"),
+               o("portos_agencia.navios", self.D, 2, "vila_do_conde|exportacao|milho"),
+               o("portos_agencia.tonelagem", self.D, 120000, "vila_do_conde|exportacao|milho"),
                o("anec.embarque_semanal", date(2026, 11, 30), 310000, "soja|itacoatiara"),
                o("anec.embarque_semanal", date(2026, 11, 30), 55000, "milho|itacoatiara")]
         for k in range(12):  # PortWatch: 1 graneleiro por dia em Itacoatiara até 27/11
             obs.append(o("portwatch.escalas_granel", date(2026, 11, 27) - timedelta(days=k), 1, "itacoatiara"))
         html = self.montar(obs, "portos")
-        # SFS (oficial) e Santarém (agência, identificada) só com as linhas que têm navio
+        # SFS e Santarém (oficiais) e Vila do Conde (agência, identificada) só com as linhas que têm navio
         self.assertIn("<tr><td rowspan='1'><b>São Francisco do Sul</b></td><td rowspan='1'>Exportação</td>"
                       "<td>Soja</td><td class='v'>3</td><td class='v'>180.000</td>", html)
-        self.assertIn("<b>Santarém (agência)</b>", html)
+        self.assertIn("<b>Santarém</b>", html)  # oficial (CDP)
+        self.assertIn("<b>Vila do Conde (agência)</b>", html)
         sem = html[html.index("Portos sem line-up público"):]
         # Itacoatiara: ANEC 310 mil t de soja e 55 de milho; 7 navios em 7 dias, 12 em 30
         self.assertIn("terminal privado (Hermasa/Amaggi)</small></td><td class='v'>310</td>"

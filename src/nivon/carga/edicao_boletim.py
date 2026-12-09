@@ -1193,7 +1193,7 @@ _PORTOS = (("paranagua", "Paranaguá"), ("santos", "Santos"))
 # Demais line-ups publicados, fora do Total (Paranaguá + Santos, como a planilha do Bruno).
 # Agência marítima = terceiro (portos_agencia.*): identificado no nome, nunca somado ao oficial.
 _PORTOS_OUTROS = (("sao_francisco_do_sul", "São Francisco do Sul"), ("vila_do_conde", "Vila do Conde (agência)"),
-                  ("santarem", "Santarém (agência)"), ("itacoatiara", "Itacoatiara (agência)"),
+                  ("santarem", "Santarém"), ("itacoatiara", "Itacoatiara (agência)"),
                   ("itaqui", "Itaqui"))
 _PORTOS_LINHAS = (("exportacao", "acucar", "Açúcar"), ("exportacao", "soja", "Soja"), ("exportacao", "milho", "Milho"),
                   ("exportacao", "farelo_soja", "Farelo de soja"), ("exportacao", "ddgs", "DDG"),
@@ -1202,7 +1202,6 @@ _LINEUP = ("portos.navios", "portos.tonelagem", "portos.espera_media",
            "portos_agencia.navios", "portos_agencia.tonelagem", "portos_agencia.espera_media")
 # Portos sem line-up público: (nome, porto ANEC, porto PortWatch, observação)
 _SEM_LINEUP = (("Itacoatiara (AM)", "itacoatiara", "itacoatiara", "terminal privado (Hermasa/Amaggi)"),
-               ("Santarém (PA)", "santarem", "santarem", "line-up só por agência"),
                ("Itaqui (MA)", "sao_luis_itaqui", "itaqui_sao_luis", "consulta da EMAP suspensa"),
                ("Barcarena / Vila do Conde (PA)", "barcarena", "vila_do_conde_belem", "line-up só por agência"),
                ("Vitória / Tubarão (ES)", "vitoria", "tubarao_vitoria", "terminal privado (Vale)"))
@@ -1210,7 +1209,7 @@ _SEM_LINEUP = (("Itacoatiara (AM)", "itacoatiara", "itacoatiara", "terminal priv
 
 def _tabela_portos(lista: list[dict], e) -> str:
     """Line-up: tabela como a planilha do Bruno (Paranaguá, Santos e Total), depois os demais line-ups
-    publicados (São Francisco do Sul; Vila do Conde e Santarém por agência) e, por fim, os portos sem
+    publicados (São Francisco do Sul e Santarém oficiais; Vila do Conde e Itacoatiara por agência) e, por fim, os portos sem
     line-up público com o que existe no lugar: programação da ANEC e navios atracados (PortWatch)."""
     fila = [i for i in lista if i["item"] in _LINEUP]
     por = {(i["item"].split(".")[-1], i["entidade"]): i for i in fila}
@@ -1266,8 +1265,9 @@ def _tabela_portos(lista: list[dict], e) -> str:
     return (_secao(f"Line-up dos portos{quando}", "⚓",
                    ["Porto", "Tipo", "Produto", "QTD. Navios", "Tons previstas", "Espera média (dias)"], corpo,
                    "Fila de navios não atracados no line-up publicado de cada porto. Total = Paranaguá + Santos; "
-                   "espera média do Total ponderada pelos navios já chegados. Vila do Conde e Santarém vêm do "
-                   "site de uma agência marítima (terceiro), fora do Total.", texto=3)
+                   "espera média do Total ponderada pelos navios já chegados. Santarém = line-up oficial da CDP "
+                   "(navios acima de 10 mil t; barcaças fora). Vila do Conde e Itacoatiara vêm do site de uma "
+                   "agência marítima (terceiro), fora do Total.", texto=3)
             + _sem_lineup(lista, e))
 
 

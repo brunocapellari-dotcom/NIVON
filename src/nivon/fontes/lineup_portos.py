@@ -37,6 +37,7 @@ Sem fonte utilizável em 2026-12 (não contornadas):
 """
 from __future__ import annotations
 
+import html as html_mod
 import io
 import re
 from datetime import datetime, timedelta
@@ -57,13 +58,15 @@ URLS = {
     "itaqui": ("https://www.portodoitaqui.com.br/porto-agora/navios/esperados", "oficial"),
     "sao_francisco_do_sul": ("https://www.portosaofrancisco.com.br/public/uploads/pdfs/lineup.pdf", "oficial"),
     "vila_do_conde": ("https://serveporto.com.br/atuacao/vila-do-conde-pa/", "agencia"),
-    "santarem": ("https://serveporto.com.br/atuacao/santarem-pa/", "agencia"),
+    # line-up oficial da CDP (sistema cdpport, unidade Santarém = 6): inclui o terminal da Cargill
+    "santarem": ("https://cdpport.cdp.com.br/cdpport/pesquisa.aspx?WCI=relLineUp_008&Mv=Link&sqlCodDominio=6",
+                 "oficial"),
     # página "Manaus" da agência: só as linhas dos terminais de Itacoatiara (Hermasa/Amaggi); o resto é
     # contêiner/combustível em Manaus, fora do boletim
     "itacoatiara": ("https://serveporto.com.br/atuacao/manaus-am/", "agencia"),
 }
 HOSTS = frozenset({"www.portodesantos.com.br", "www.appaweb.appa.pr.gov.br", "www.portodoitaqui.com.br",
-                   "serveporto.com.br", "www.portosaofrancisco.com.br"})
+                   "serveporto.com.br", "www.portosaofrancisco.com.br", "cdpport.cdp.com.br"})
 SERIES = frozenset({f"{f}.{s}" for f in ("portos", "portos_agencia")
                     for s in ("consulta_disponivel", "navios", "tonelagem", "espera_media")})
 MIME = {"sao_francisco_do_sul": ("application/pdf",)}
@@ -217,6 +220,67 @@ def _navios_serveporto(html: str, agora: datetime, porto: str = "") -> list[dict
     return out
 
 
+CDP_NAVIO_MIN_T = Decimal(10000)  # abaixo disso é barcaça/comboio fluvial (2-3 mil t), não navio da fila
+CDP_ATRASO_MAX_DIAS = 3  # "Confirmado" com ETA mais antiga que isso e sem chegada = programação velha
+_CDP_FORA = {"atracado", "desatracado", "cancelado", "concluido", "finalizado"}
+
+
+def _celulas(linha: str) -> list[str]:
+    return [re.sub(r"\s+", " ", html_mod.unescape(re.sub(r"<[^>]+>", "", c))).strip()
+            for c in re.findall(r"<td[^>]*>(.*?)</td>", linha, flags=re.S | re.I)]
+
+
+def _navios_cdp(texto: str, agora: datetime) -> list[dict]:
+    """Relatório LINE-UP do cdpport (CDP). HTML com tabelas não fechadas: lido por berço e linha.
+
+    Linha de 12 células = programação (navio, agente, ETA, chegada, atracação, desatracação, status,
+    mercadoria, quantidade, cliente, operador); linha de 4 = mais uma mercadoria do mesmo navio.
+    Fila = não atracado: "Fundeado" (já chegou) ou programado com ETA recente/futura; barcaças fluviais
+    (carga total < CDP_NAVIO_MIN_T) ficam fora."""
+    if "RELAT" not in texto.upper() or "LINE" not in texto.upper():
+        raise ErroFonte("CDP: relatório de line-up não encontrado")
+    hoje = agora.astimezone(SP).replace(hour=0, minute=0, second=0, microsecond=0)
+    blocos = re.split(r"<th[^>]*colspan=.?12[^>]*>", texto, flags=re.I)[1:]
+    if not blocos and "berços cadastrados" not in texto:
+        raise ErroFonte("CDP: nenhum berço no relatório (layout mudou?)")
+    navios: list[dict] = []
+    for bloco in blocos:
+        berco = re.sub(r"\s+", " ", html_mod.unescape(re.sub(r"<[^>]+>", " ", bloco.split("</th>", 1)[0])))
+        berco = berco.split("-LOA", 1)[0].replace("BERÇO", "").strip()
+        atual = None
+        for linha in re.split(r"<tr[^>]*>", bloco, flags=re.I)[1:]:  # HTML do CDP nem sempre fecha </tr>
+            c = _celulas(linha)
+            if len(c) == 12 and c[1]:
+                atual = {"navio": c[1], "eta": _data(c[3]), "chegada": _data(c[4]), "saida": _data(c[6]),
+                         "status": chave(c[7]),
+                         "terminal": berco, "cargas": []}
+                navios.append(atual)
+                carga = (c[8], c[9])
+            elif len(c) == 4 and atual is not None:
+                carga = (c[0], c[1])
+            else:
+                continue
+            if carga[0] or carga[1]:
+                tons = _toneladas_br(carga[1]) if carga[1] else None
+                atual["cargas"].append((carga[0], tons.quantize(Decimal(1)) if tons is not None else None))
+    out = []
+    for n in navios:
+        total = sum(t for _, t in n["cargas"] if t is not None)
+        if n["status"] in _CDP_FORA or total < CDP_NAVIO_MIN_T:
+            continue
+        ref = max((d for d in (n["eta"], n["saida"]) if d is not None), default=None)
+        if n["status"] != "fundeado" and n["chegada"] is None and (
+                ref is None or ref < hoje - timedelta(days=CDP_ATRASO_MAX_DIAS)):
+            continue  # programação antiga (ETA e saída prevista vencidas) que ficou no sistema
+        for merc, tons in n["cargas"]:
+            c = classificar(merc)
+            if c is None:
+                continue
+            out.append({"navio": n["navio"], "fluxo": c[0], "mercadoria": merc, "terminal": n["terminal"],
+                        "toneladas": tons, "chegada": n["chegada"], "situacao": n["status"] or "programado"})
+    return out
+
+
 def _navios_itaqui(html: str) -> list[dict] | None:
     """None = consulta suspensa pela EMAP. Tabela, quando voltar, é lida pelos cabeçalhos."""
     if AVISO_ITAQUI in chave(html).replace("_", " "):
@@ -320,6 +384,8 @@ def normalizar(pedido: Pedido, raw: bytes, agora: datetime) -> list[dict]:
         navios = _navios_itaqui(html)
     elif porto == "sao_francisco_do_sul":
         navios = ler_texto_sfs(_texto_pdf(raw), agora)
+    elif porto == "santarem":
+        navios = _navios_cdp(html, agora)
     else:
         navios = _navios_serveporto(html, agora, porto)
     agora_sp = agora.astimezone(SP)

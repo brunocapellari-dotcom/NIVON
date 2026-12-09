@@ -242,15 +242,42 @@ class Lineup(unittest.TestCase):
             ("Occitan", "NPS 03-30", "26.279", "DISCHARGE", "30/11/2026", "08/12/2026", "13/12/2026"),
             ("Boi", "LIVE CATTLE", "5.000 heads", "", "02/12/2026", "06/12/2026", "07/12/2026"),
         ])
-        r = por_id(lineup_portos.normalizar(self.PS["santarem"], raw, AGORA))
-        k = lambda serie, e: r[f"portos_agencia.{serie}|santarem|{e}|2026-12-03"]["valor"]
+        r = por_id(lineup_portos.normalizar(self.PS["vila_do_conde"], raw, AGORA))
+        k = lambda serie, e: r[f"portos_agencia.{serie}|vila_do_conde|{e}|2026-12-03"]["valor"]
         self.assertEqual(k("navios", "exportacao|milho"), "2")
         self.assertEqual(k("tonelagem", "exportacao|milho"), "65000")
         self.assertEqual(k("espera_media", "exportacao|milho"), "2.2")  # 01/12 00h -> 03/12 06h
         self.assertEqual(k("tonelagem", "importacao|fertilizantes"), "26279")
-        self.assertEqual(r["portos_agencia.consulta_disponivel|santarem|2026-12-03"]["valor"], "1")
+        self.assertEqual(r["portos_agencia.consulta_disponivel|vila_do_conde|2026-12-03"]["valor"], "1")
         self.assertFalse(any(i.startswith("portos.") for i in r))  # agência nunca vira série oficial
-        self.assertEqual(r["portos_agencia.navios|santarem|exportacao|milho|2026-12-03"]["campos"]["origem"], "agencia")
+        self.assertEqual(r["portos_agencia.navios|vila_do_conde|exportacao|milho|2026-12-03"]["campos"]["origem"], "agencia")
+
+    def test_cdp_santarem_navios_fila_sem_barcacas_nem_programacao_vencida(self):
+        def linha(prog, navio, eta, cheg, atr, sai, status, merc, qtd):
+            cel = [prog, navio, "AGENTE", eta, cheg, atr, sai, status, merc, qtd, "CLIENTE", "OPERADOR"]
+            return "<tr>" + "".join(f"<td>{c}</td>" for c in cel)
+        cont = lambda merc, qtd: f"<tr><td>{merc}</td><td>{qtd}</td><td></td><td>OP</td>"
+        raw = ("<html><p>RELATÓRIO DE LINE-UP</p><table>"
+               "<tr><th colspan='12'>BERÇO CARGIL - ARRENDADO (401) - EXTERNO -LOA 245m</th>"
+               + linha("1", "NAVIO MILHO", "01/12/2026 10:00", "02/12/2026 08:00", "", "", "Fundeado",
+                       "Milho.", "33.600,000")
+               + linha("2", "BARCAÇA", "03/12/2026 10:00", "", "", "", "Confirmado", "Soja", "2.500,000")
+               + linha("3", "VELHO", "01/10/2026 10:00", "", "", "", "Confirmado", "Soja", "60.000,000")
+               + linha("4", "JA ATRACADO", "28/11/2026 10:00", "29/11/2026 10:00", "30/11/2026", "", "Atracado",
+                       "Soja", "60.000,000")
+               + "<tr><th colspan='12'>BERÇO CDP - PÚBLICO (101) -LOA 200m</th>"
+               + linha("5", "ADUBO", "29/11/2026 10:00", "", "01/12/2026 10:00", "05/12/2026 19:00", "Confirmado",
+                       "Adubos (fertilizantes) fosfatados", "20.643,000")
+               + cont("Adubos (fertilizantes) potássicos", "5.636,000")
+               + "</html>").encode()
+        r = por_id(lineup_portos.normalizar(self.PS["santarem"], raw, AGORA))
+        k = lambda serie, e: r[f"portos.{serie}|santarem|{e}|2026-12-03"]["valor"]
+        self.assertEqual((k("navios", "exportacao|milho"), k("tonelagem", "exportacao|milho")), ("1", "33600"))
+        self.assertEqual(k("navios", "exportacao|soja"), "0")  # barcaça, vencido e atracado fora
+        self.assertEqual((k("navios", "importacao|fertilizantes"), k("tonelagem", "importacao|fertilizantes")),
+                         ("2", "26279"))  # 2 cargas do mesmo navio; saída prevista 05/12 ainda vale
+        self.assertFalse(any(i.startswith("portos_agencia.") for i in r))
+        self.assertEqual(r["portos.navios|santarem|exportacao|milho|2026-12-03"]["campos"]["origem"], "oficial")
 
     def test_vila_do_conde_terminais_e_outeiro_separado(self):
         raw = ("<html><table><tr><th>PORT / BERTH</th><th>VESSEL</th><th>CARGO</th><th>QUANTITY</th>"
