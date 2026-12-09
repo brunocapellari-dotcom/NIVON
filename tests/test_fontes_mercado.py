@@ -170,6 +170,13 @@ class B3(unittest.TestCase):
         self.assertEqual((out["b3.soja_b3"]["campos"]["contrato"], out["b3.soja_b3"]["valor"]), ("SJCF27", "27.877"))
         self.assertTrue({"b3.cafe_b3", "b3.soja_b3"} <= b3.SERIES)
 
+    def test_referencia_do_ajuste_pelo_horario(self):
+        # 20h15 já traz o ajuste do dia (09/12/2026); 14h15 e a madrugada, o do pregão anterior
+        self.assertEqual(b3.referencia(datetime(2026, 12, 8, 20, 16)), date(2026, 12, 8))
+        self.assertEqual(b3.referencia(datetime(2026, 12, 8, 14, 16)), date(2026, 12, 7))
+        self.assertEqual(b3.referencia(datetime(2026, 12, 7, 6, 16)), date(2026, 12, 4))
+        self.assertEqual(b3.referencia(datetime(2026, 12, 5, 20, 16)), date(2026, 12, 4))  # sábado
+
     def test_status_nao_ok(self):
         with self.assertRaises(ErroFonte):
             b3.normalizar(Pedido("DI1", b3.URL, (), contexto={"ativo": "DI1"}),

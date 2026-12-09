@@ -2,9 +2,11 @@
 
 Fonte: API pública de cotações do site da B3 (cotacao.b3.com.br, a mesma da página
 de cotações). Usa `prvsDayAdjstmntPric` (ajuste do último pregão), que é o preço
-oficial de referência. A data de referência é o último dia útil anterior ao carimbo
-`Msg.dtTm` da B3; feriado da B3 não é conhecido aqui, por isso a data fica marcada
-como `data_referencia_inferida`.
+oficial de referência. Depois do fechamento (carimbo `Msg.dtTm` a partir de HORA_AJUSTE, horário
+de Brasília) o campo já traz o ajuste do próprio dia: a referência é o dia do carimbo. Antes disso,
+é o último dia útil anterior. Feriado da B3 não é conhecido aqui, por isso a data fica marcada
+como `data_referencia_inferida`. (Coletas das 20h15 confirmam: o ajuste do dia já está no campo;
+às 14h15 ainda é o do pregão anterior.)
 direito_uso = uso_interno_ia.
 """
 from __future__ import annotations
@@ -32,6 +34,16 @@ def pedidos(agora: datetime, env=None) -> list[Pedido]:
     return [Pedido(a, URL.format(a=a), ("application/json",), contexto={"ativo": a}) for a in ATIVOS]
 
 
+HORA_AJUSTE = 18
+
+
+def referencia(carimbo: datetime) -> date:
+    """Pregão do ajuste em `prvsDayAdjstmntPric` para o carimbo da B3 (horário de Brasília)."""
+    if carimbo.hour >= HORA_AJUSTE and carimbo.weekday() < 5:
+        return carimbo.date()
+    return dia_util_anterior(carimbo.date())
+
+
 def dia_util_anterior(d: date) -> date:
     d -= timedelta(days=1)
     while d.weekday() >= 5:
@@ -44,7 +56,7 @@ def normalizar(pedido: Pedido, raw: bytes, agora: datetime) -> list[dict]:
     if (d.get("BizSts") or {}).get("cd") != "OK":
         raise ErroFonte("B3 respondeu sem status OK")
     carimbo = datetime.strptime(d["Msg"]["dtTm"], "%Y-%m-%d %H:%M:%S")
-    ref = dia_util_anterior(carimbo.date())
+    ref = referencia(carimbo)
     ativo = pedido.contexto["ativo"]
     nome, unidade = ATIVOS[ativo]
     regs = []

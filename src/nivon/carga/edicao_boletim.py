@@ -110,6 +110,10 @@ def consultar_observacoes(projeto, dataset, d: date, series: list[str], longas: 
         "AND data_referencia >= IF(JSON_VALUE(campos, '$.serie') IN UNNEST(@longas), "
         "DATE_SUB(@d, INTERVAL @janela_longa DAY), DATE_SUB(@d, INTERVAL @janela DAY)) "
         "AND JSON_VALUE(campos, '$.serie') IN UNNEST(@series) "
+        # B3 coletada à noite (até 09/12/2026) gravou o ajuste do dia com a data do pregão anterior
+        "AND NOT (JSON_VALUE(campos, '$.fonte') = 'b3' "
+        "AND SUBSTR(JSON_VALUE(campos, '$.carimbo_b3'), 12, 2) >= '18' "
+        "AND data_referencia < SAFE.PARSE_DATE('%Y-%m-%d', SUBSTR(JSON_VALUE(campos, '$.carimbo_b3'), 1, 10))) "
         "QUALIFY ROW_NUMBER() OVER (PARTITION BY identidade ORDER BY data_coleta DESC) = 1")
     P = sdk.ScalarQueryParameter
     cfg = sdk.QueryJobConfig(
@@ -340,6 +344,7 @@ _ICONES = {"noticias": "📰", "hidrologia": "🌊", "clima": "🌦️", "portos
 _PDF_CSS = """
 @page{size:A4;margin:14mm 11mm 15mm;
  @bottom-left{content:"%RODAPE%";font-family:'DejaVu Sans',sans-serif;font-size:7.5pt;color:#7b867d}
+ @bottom-center{content:"%CREDITO%";font-family:'DejaVu Sans',sans-serif;font-size:6.5pt;color:#9aa59e}
  @bottom-right{content:"Página " counter(page) " de " counter(pages);font-family:'DejaVu Sans',sans-serif;
   font-size:7.5pt;color:#7b867d}}
 body{background:#fff;font-family:'DejaVu Sans',sans-serif;font-size:9.5pt}
@@ -372,10 +377,16 @@ _RX_EMOJI = re.compile("[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF\uFE0F\u
 _RX_INTERNO = re.compile(r"<p class='(?:nota|aviso)[^']*'>.*?</p>", re.DOTALL)
 
 
-def _distribuicao(pagina: str, rodape: str) -> str:
-    css = _PDF_CSS.replace("%RODAPE%", re.sub(r'[^\w ·/,.-]', "", rodape))
+_RX_ETQ_ATUALIZADO = re.compile(r" ?<span class='etq'>Atualizado em \d{2}/\d{2}</span>")
+
+
+def _distribuicao(pagina: str, rodape: str, credito: str = "") -> str:
+    css = (_PDF_CSS.replace("%RODAPE%", re.sub(r'[^\w ·/,.-]', "", rodape))
+           .replace("%CREDITO%", re.sub(r'[^\w ·/,.-]', "", credito or "")))
     pagina = _RX_INTERNO.sub("", pagina).replace("</style>", css + "</style>", 1)
     pagina = pagina.replace("<span class='etq'>Reserva: ", "<span class='etq'>")  # jargão operacional
+    # "Atualizado em" é aviso operacional (fonte sem coleta nova na hora da geração); a data do dado já aparece
+    pagina = _RX_ETQ_ATUALIZADO.sub("", pagina)
     return _RX_EMOJI.sub("", pagina)
 
 
@@ -2132,12 +2143,12 @@ def render_html(itens: list[dict], d: date, *, repeticao: bool, gerado_em: datet
 
     if not itens:
         partes.append("<p class='aviso'>Nenhum item programado para esta data.</p>")
-    if credito:
-        partes.append(f"<p class='credito'>{e(credito)}</p>")
-    if distribuicao:
+    if distribuicao:  # PDF: crédito no rodapé da página (não empurra o relatório para outra página)
         partes.append("</div></body></html>")
         rodape = f"NIVON · {relatorio or 'Boletim'} · {gerado_em.astimezone(SP):%d/%m/%Y}"
-        return _distribuicao("\n".join(partes), rodape)
+        return _distribuicao("\n".join(partes), rodape, credito)
+    if credito:
+        partes.append(f"<p class='credito'>{e(credito)}</p>")
     partes.append(f"<footer>Variação contra a observação anterior da mesma série. “Atualizado em” = fonte sem "
                   f"coleta válida no intervalo; “Reserva” = fonte alternativa identificada. Gerado em "
                   f"{gerado_em.astimezone(SP):%d/%m/%Y %H:%M} (Brasília){_versao()}. Uso interno — não distribuir.</footer>")

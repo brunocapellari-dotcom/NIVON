@@ -330,7 +330,13 @@ class Credito(unittest.TestCase):
         self.assertEqual(len(e.credito({"NIVON_CREDITO": "x" * 200})), 80)
         html = e.render_html([], date(2026, 12, 4), repeticao=False, gerado_em=AGORA, relatorio="Rios",
                              distribuicao=True, credito="Criado por <b>Fulano</b>")
-        self.assertIn("<p class='credito'>Criado por &lt;b&gt;Fulano&lt;/b&gt;</p>", html)
+        # PDF: crédito no rodapé da página, só caracteres simples (nunca fecha a string CSS)
+        self.assertIn('@bottom-center{content:"Criado por bFulano/b"', html)
+        self.assertNotIn("class='credito'", html)
+        self.assertEqual(e._distribuicao("<style></style><b>Soja</b> <span class='etq'>Atualizado em 08/12</span>", "r"),
+                         "<style>" + e._PDF_CSS.replace("%RODAPE%", "r").replace("%CREDITO%", "") + "</style><b>Soja</b>")
+        web = e.render_html([], date(2026, 12, 4), repeticao=False, gerado_em=AGORA, credito="Criado por Fulano")
+        self.assertIn("<p class='credito'>Criado por Fulano</p>", web)
         self.assertNotIn("class='credito'", e.render_html([], date(2026, 12, 4), repeticao=False, gerado_em=AGORA))
 
     def test_deploy_monta_o_segredo_sem_iam_novo(self):
