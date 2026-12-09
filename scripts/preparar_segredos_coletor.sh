@@ -46,9 +46,15 @@ for nome in "${SEGREDOS[@]+"${SEGREDOS[@]}"}" "$@"; do
       [[ -n "$valor" ]] && echo "  Gmail: $valor"
     else
       if [[ -n "${SO:-}" ]]; then dica="obrigatório"; else dica="Enter vazio = manter atual"; fi
-      read -r -s -p "Valor de $nome ($dica): " valor <"$TTY"; echo
-      valor="$(printf '%s' "$valor" | tr -d '\r')"
+      read -r -s -p "Valor de $nome ($dica; cole e aperte Enter): " valor <"$TTY"; echo
+      # Colar no terminal pode trazer códigos invisíveis (ESC[200~ ... ESC[201~) e espaços: limpa antes de gravar.
+      valor="$(printf '%s' "$valor" | sed $'s/\e\\[20[01]~//g' | tr -d '\r\e')"
+      [[ "$nome" == *_KEY ]] && valor="$(printf '%s' "$valor" | tr -d ' \t')"
       [[ -n "$valor" ]] && echo "  recebido (${#valor} caracteres, não exibido)"
+    fi
+    if [[ "$nome" == AGROBR_USDA_API_KEY && -n "$valor" && ! "$valor" =~ ^[A-Za-z0-9]{40}$ ]]; then
+      echo "  A chave do api.data.gov tem 40 letras e números; chegaram ${#valor} caracteres. Cole de novo."
+      valor=""; continue
     fi
     if [[ "$nome" == NIVON_EMAIL_CONTA && -n "$valor" && ! "$valor" =~ ^[A-Za-z0-9._%+-]+@(gmail|googlemail)\.com$ ]]; then
       echo "  Isso não parece um Gmail (nome@gmail.com). Tente de novo."; valor=""; continue
