@@ -46,7 +46,14 @@ for nome in "${SEGREDOS[@]+"${SEGREDOS[@]}"}" "$@"; do
       [[ -n "$valor" ]] && echo "  Gmail: $valor"
     else
       if [[ -n "${SO:-}" ]]; then dica="obrigatório"; else dica="Enter vazio = manter atual"; fi
-      read -r -s -p "Valor de $nome ($dica; cole e aperte Enter): " valor <"$TTY"; echo
+      if [[ "$nome" == *_KEY ]]; then
+        # Chave de API: a colagem com texto escondido falha em alguns terminais (celular). Mostra ao colar e
+        # limpa a tela logo depois; `read` não grava no histórico do shell.
+        read -r -p "Cole a chave $nome e aperte Enter: " valor <"$TTY"
+        clear 2>/dev/null || printf '\033[2J\033[H'
+      else
+        read -r -s -p "Valor de $nome ($dica; cole e aperte Enter): " valor <"$TTY"; echo
+      fi
       # Colar no terminal pode trazer códigos invisíveis (ESC[200~ ... ESC[201~) e espaços: limpa antes de gravar.
       valor="$(printf '%s' "$valor" | sed $'s/\e\\[20[01]~//g' | tr -d '\r\e')"
       [[ "$nome" == *_KEY ]] && valor="$(printf '%s' "$valor" | tr -d ' \t')"
