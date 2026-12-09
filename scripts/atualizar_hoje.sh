@@ -18,7 +18,7 @@ bash scripts/deploy_coletor_job.sh
 
 etapa "2/4 Coletando Conab, CEPEA, B3 e boletim IMEA"
 gcloud run jobs execute nivon-coletor --region="$R" --wait --format=none \
-  "--update-env-vars=^@^NIVON_COLETOR_FONTES=conab,cepea,b3,imea_boletim" \
+  "--update-env-vars=^@^NIVON_COLETOR_FONTES=conab_boletim,cepea,b3,imea_boletim" \
   --args=python,-m,nivon.carga.coletor,--forcar || echo "AVISO: alguma fonte falhou; o boletim sai com o que foi coletado"
 
 etapa "3/4 Histórico semanal da Conab"
@@ -27,7 +27,7 @@ if (( ${s:-0} >= 60 )); then echo "presente ($s semanas de soja)"
 else
   echo "$s semanas de soja; carregando desde 2021 (~10 min)"
   gcloud run jobs execute nivon-coletor --region="$R" --wait --format=none \
-    "--update-env-vars=^@^NIVON_COLETOR_FONTES=conab@NIVON_HISTORICO_DESDE=2021-06-01@NIVON_HISTORICO_ATE=$(date +%F)" \
+    "--update-env-vars=^@^NIVON_COLETOR_FONTES=conab_boletim@NIVON_HISTORICO_DESDE=2021-06-01@NIVON_HISTORICO_ATE=$(date +%F)" \
     || echo "AVISO: histórico da Conab falhou; o Plantio e Colheita sai só com os mapas"
 fi
 

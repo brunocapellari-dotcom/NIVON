@@ -162,7 +162,7 @@ else
   if (( ${s:-0} >= 60 )); then echo "Plantio e Colheita: histórico Conab presente ($s semanas de soja)"
   else
     echo "Plantio e Colheita: $s semanas de soja; carregando o progresso semanal desde 2021 (~10 min)"
-    H conab 2021-06-01 "$(date +%F)" || FALHARAM+=("conab (histórico do progresso)")
+    H conab_boletim 2021-06-01 "$(date +%F)" || FALHARAM+=("conab_boletim (histórico do progresso)")
   fi
   # Chuva e solo desde 1991 (reanálise ERA5, 21 polos), para a normal 1991-2020 do relatório de Clima.
   # Cinco anos por execução (~1 min por ano); só roda enquanto faltar parte do histórico.
