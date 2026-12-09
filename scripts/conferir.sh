@@ -50,6 +50,20 @@ bq query -q --nouse_legacy_sql --format=pretty \
 falhas="$(n "SELECT COUNT(*) FROM (SELECT status FROM \`$S\` WHERE inicio >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 24 HOUR) QUALIFY ROW_NUMBER() OVER (PARTITION BY fonte ORDER BY inicio DESC) = 1) WHERE status != 'OK'")"
 (( ${falhas:-0} > 0 )) && echo "  ${falhas} fonte(s) com a última coleta em FALHA (acima). Isso a rodada não resolve sozinha: me mande o print."
 
+if (( ${falhas:-0} > 0 )); then
+  echo; echo "== Motivo das falhas (últimas 24 h; nenhum segredo vai para os logs) =="
+  bq query -q --nouse_legacy_sql --format=csv \
+    "SELECT fonte, execucao_id FROM \`$S\` WHERE inicio >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 24 HOUR) QUALIFY ROW_NUMBER() OVER (PARTITION BY fonte ORDER BY inicio DESC) = 1 AND status != 'OK'" 2>/dev/null \
+    | tr -d '\r' | tail -n +2 | while IFS=, read -r fonte exe; do
+      [[ -n "$exe" ]] || continue
+      echo "-- $fonte"
+      gcloud logging read "resource.type=\"cloud_run_job\" AND labels.\"run.googleapis.com/execution_name\"=\"$exe\" AND (severity>=ERROR OR jsonPayload.falhas:* OR jsonPayload.motivo:*)" \
+        --project="$P" --freshness=1d --limit=6 \
+        --format="value(jsonPayload.fonte,jsonPayload.falhas,jsonPayload.motivo,textPayload)" 2>/dev/null \
+        | grep -v '^[[:space:]]*$' | cut -c1-300 | tac | tail -n 6 || echo "   (sem log)"
+    done
+fi
+
 echo
 if ((${#FALTA[@]} == 0)); then echo "TUDO PRONTO"; exit 0; fi
 echo "FALTA: ${FALTA[*]}"
