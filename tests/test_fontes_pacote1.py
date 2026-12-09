@@ -96,7 +96,7 @@ class Relatorios(unittest.TestCase):
 
     def montar(self, obs, modulo):
         from nivon.terminal import boletim
-        itens = boletim.montar(self.D, obs, fontes_ok_hoje={"clima", "enso", "cftc", "secex", "conab"}, modo="interno",
+        itens = boletim.montar(self.D, obs, fontes_ok_hoje={"clima", "enso", "cftc", "secex", "conab", "abiove", "ibge_sidra"}, modo="interno",
                                modulos=[modulo])
         return e.render_html(itens, self.D, repeticao=False, gerado_em=AGORA)
 
@@ -126,6 +126,29 @@ class Relatorios(unittest.TestCase):
         self.assertIn("48.000,0 <span class='up vc'>+2,1%</span>", html)
         self.assertIn("3.600 <span class='up vc'>+2,9%</span>", html)
         self.assertIn("3.700 <span class='nt vc'>0,0%</span>", html)
+
+    def test_especial_esmagamento_abiove_sem_misturar_medidas(self):
+        obs = []
+        for m in range(1, 13):
+            obs.append(o("abiove.balanco_mensal", date(2025, m, 1), "4000000", "soja|processamento|ajustado"))
+        for m in range(1, 10):
+            obs.append(o("abiove.balanco_mensal", date(2026, m, 1), "4500000", "soja|processamento|reportado"))
+        html = self.montar(obs, "especial_mensal")
+        self.assertIn("ABIOVE — esmagamento de soja, Brasil (Set/26)", html)
+        self.assertIn("<tr><td>Soja processada (esmagamento)</td><td class='v'>4.500</td><td class='v'>4.000</td>"
+                      "<td class='v'>40.500</td><td class='v'>36.000</td></tr>", html)
+        self.assertIn("não calcula variação entre elas", html)
+
+    def test_especial_armazenagem_contra_producao(self):
+        obs = [o("ibge.capacidade_armazenagem_t", date(2026, 6, 30), "62000000", "MT|total"),
+               o("ibge.capacidade_armazenagem_t", date(2026, 6, 30), "1000", "5107925|total"),
+               o("conab.levantamento", date(2026, 11, 1), "50000.0", "soja|mt|2026/27"),
+               o("conab.levantamento", date(2026, 11, 1), "52000.0", "milho|mt|2026/27")]
+        html = self.montar(obs, "especial_mensal")
+        self.assertIn("Armazenagem × produção — safra 2026/27", html)
+        self.assertIn("<tr><td>Mato Grosso</td><td class='v'>62,0</td><td class='v'>102,0</td>"
+                      "<td class='v'>61%</td><td class='v'><span class='dn'>40,0</span></td></tr>", html)
+        self.assertNotIn("5107925", html)
 
     def test_fertilizantes_volume_e_preco_cif(self):
         set26, out26 = date(2026, 9, 1), date(2026, 10, 1)

@@ -1654,6 +1654,8 @@ def _tabela_portos_mensal(lista: list[dict]) -> list[str]:
 def _tabela_especial(lista: list[dict], e) -> str:
     out = []
     out.extend(_tabelas_conab_safra(lista, e))
+    out.extend(_tabela_esmagamento(lista))
+    out.extend(_tabela_armazenagem(lista))
     wasde = {(i["item"].removeprefix("usda.wasde_"), *str(i["entidade"]).split("|")[:2]): i
              for i in lista if i["item"].startswith("usda.wasde_") and i["entidade"]}
     for cult, nome in _WASDE_CULTURAS:
@@ -1688,7 +1690,8 @@ def _tabela_especial(lista: list[dict], e) -> str:
     if ferrovia:
         out.append(_tabela_ferrovia(ferrovia, e))
     out.extend(_tabela_portos_mensal(lista))
-    resto = [i for i in lista if not i["item"].startswith(("conab.levantamento", "conab.area",
+    resto = [i for i in lista if not i["item"].startswith(("conab.levantamento", "conab.area", "abiove.",
+                                                           "ibge.capacidade_armazenagem",
                                                            "conab.produtividade", "usda.wasde_",
                                                            "imea.comercializacao", "antt.tu_terminal",
                                                            "porto_santos.", "porto_paranagua."))]
@@ -1742,6 +1745,78 @@ def _tabelas_conab_safra(lista: list[dict], e) -> list[str]:
                               ["Cultura", "Área (mil ha)", "Produtividade (kg/ha)", "Produção (mil t)"], linhas,
                               "Levantamento mensal da Conab (estimativa). % = contra a safra anterior."))
     return out
+
+
+_ESMAGAMENTO = (("soja", "processamento", "Soja processada (esmagamento)"), ("farelo", "producao", "Farelo produzido"),
+                ("oleo", "producao", "Óleo produzido"))
+
+
+def _mil_t(v) -> str:
+    return "—" if v is None else _num_br(Decimal(str(v)) / 1000, 0)
+
+
+def _tabela_esmagamento(lista: list[dict]) -> list[str]:
+    """ABIOVE: mês mais recente e acumulado do ano (reportado, piso) ao lado do mesmo período do ano
+    anterior (ajustado, 100% da indústria). Medidas diferentes: sem % entre elas."""
+    por = {str(i["entidade"]): i for i in lista if i["item"] == "abiove.balanco_mensal" and i["entidade"]}
+    linhas, ref = [], None
+    for prod, ind, nome in _ESMAGAMENTO:
+        rep = por.get(f"{prod}|{ind}|reportado")
+        mensal = (rep or {}).get("mensal") or {}
+        mrep, maju = mensal.get(f"{prod}|{ind}|reportado") or {}, mensal.get(f"{prod}|{ind}|ajustado") or {}
+        r = (rep or {}).get("data_referencia")
+        if not r or r not in mrep:
+            continue
+        ref = r
+        ant = r.replace(year=r.year - 1)
+        meses = [date(r.year, m, 1) for m in range(1, r.month + 1)]
+        acum = sum(mrep[m] for m in meses) if all(m in mrep for m in meses) else None
+        meses_ant = [m.replace(year=r.year - 1) for m in meses]
+        acum_ant = sum(maju[m] for m in meses_ant) if all(m in maju for m in meses_ant) else None
+        linhas.append(f"<tr><td>{nome}</td><td class='v'>{_mil_t(mrep[r])}</td><td class='v'>{_mil_t(maju.get(ant))}</td>"
+                      f"<td class='v'>{_mil_t(acum)}</td><td class='v'>{_mil_t(acum_ant)}</td></tr>")
+    if not linhas:
+        return []
+    a, b = _mc(ref), _mc(ref.replace(year=ref.year - 1))
+    return [_secao(f"ABIOVE — esmagamento de soja, Brasil ({a})", "🏭",
+                   ["", a, b, f"Jan–{a}", f"Jan–{b}"], linhas,
+                   f"Mil t. {ref.year}: o que as empresas associadas informaram (cobertura parcial, piso). "
+                   f"{ref.year - 1}: balanço ajustado pela ABIOVE para 100% da indústria. Por serem medidas "
+                   "diferentes, a tabela não calcula variação entre elas.")]
+
+
+def _tabela_armazenagem(lista: list[dict]) -> list[str]:
+    """Capacidade útil de armazéns (IBGE) contra a produção estimada de soja + milho (Conab)."""
+    cap = {str(i["entidade"]): i for i in lista if i["item"] == "ibge.capacidade_armazenagem_t" and i["entidade"]
+           and i["valor"] is not None}
+    prod = {str(i["entidade"]): i for i in lista if i["item"] == "conab.levantamento" and i["entidade"]
+            and i["valor"] is not None}
+    safra = max((k.split("|")[2] for k in prod if k.count("|") >= 2), default="")
+    linhas, refs = [], set()
+    for uf, esc, nome in (("BR", "brasil", "Brasil"), ("MT", "mt", "Mato Grosso")):
+        c = cap.get(f"{uf}|total")
+        sj, mi = prod.get(f"soja|{esc}|{safra}"), prod.get(f"milho|{esc}|{safra}")
+        if not c or not sj or not mi:
+            continue
+        refs.add(c["data_referencia"])
+        cap_t = Decimal(str(c["valor"]))
+        prod_t = (Decimal(str(sj["valor"])) + Decimal(str(mi["valor"]))) * 1000  # Conab em mil t
+        pct = (cap_t / prod_t * 100) if prod_t else None
+        falta = prod_t - cap_t
+        cls = "dn" if falta > 0 else "up"
+        linhas.append(f"<tr><td>{nome}</td><td class='v'>{_num_br(cap_t / 1_000_000, 1)}</td>"
+                      f"<td class='v'>{_num_br(prod_t / 1_000_000, 1)}</td>"
+                      f"<td class='v'>{'—' if pct is None else _num_br(pct, 0) + '%'}</td>"
+                      f"<td class='v'><span class='{cls}'>{_num_br(falta / 1_000_000, 1)}</span></td></tr>")
+    if not linhas:
+        return []
+    r = max(refs)
+    return [_secao(f"Armazenagem × produção — safra {safra}", "🏚️",
+                   ["", "Capacidade (mi t)", "Soja + milho (mi t)", "Capacidade / produção", "Produção acima da capacidade (mi t)"],
+                   linhas,
+                   f"Capacidade útil de armazéns e silos do IBGE (Pesquisa de Estoques, {r:%m/%Y}). Produção "
+                   "estimada pela Conab no levantamento mais recente. Capacidade estática: o mesmo armazém "
+                   "recebe mais de uma safra no ano, e outros grãos também ocupam espaço.")]
 
 
 _EXP_PRODUTOS = (("soja", "Soja"), ("milho", "Milho"), ("farelo_soja", "Farelo de soja"),

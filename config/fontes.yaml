@@ -1163,7 +1163,8 @@
         "balanco_mensal": {
           "unidade": "t",
           "rotulo": "Balanço mensal da indústria de soja no Brasil: processamento (esmagamento), aquisição, exportação, consumo e estoques de grão, farelo e óleo",
-          "comparar_anos": 5
+          "comparar_anos": 5,
+          "serie_mensal": true
         }
       },
       "nota": "07/12/2026, decisão do Bruno: ABIOVE autorizou o uso dos dados e a leitura automática do painel. Leitura pela consulta pública do Power BI ('Publicar na Web'), como antt_mdfe. Anos fechados = medida ajustada (100% da indústria, ESTIMADO); ano corrente = reportado pelas associadas (cobertura parcial, INFORMADO). Nunca somar as duas medidas. Só Brasil (sem UF)."
@@ -1374,6 +1375,8 @@
         "conab.levantamento",
         "conab.area",
         "conab.produtividade",
+        "abiove.balanco_mensal",
+        "ibge.capacidade_armazenagem_t",
         "usda.wasde_*",
         "imea.comercializacao",
         "antt.tu_terminal",

@@ -140,6 +140,22 @@ def _comparacao_mensal(observacoes, serie, entidade, ref: date | None, anos: int
             "acumulado": acum, "acumulado_ano_anterior": acum_ant, "var_acumulado": _variacao(acum, acum_ant)}
 
 
+def _serie_mensal(observacoes, serie, entidade, ref: date | None) -> dict | None:
+    """{entidade: {mês: valor}} nos 25 meses até `ref`, da entidade e das irmãs (mesmo prefixo até o
+    último '|', ex.: medida reportada × ajustada da ABIOVE), versão mais recente de cada mês. As irmãs
+    entram aqui porque a que parou de ser publicada não vira item próprio (JANELA_ENTIDADE)."""
+    if ref is None or entidade is None:
+        return None
+    inicio = date(ref.year - 2, ref.month, 1)
+    prefixo = str(entidade).rsplit("|", 1)[0] + "|"
+    por: dict[str, dict[date, Decimal]] = {}
+    for o in sorted(_validas(observacoes, serie, ref), key=lambda o: o["data_referencia"], reverse=True):
+        ent = str(o.get("entidade"))
+        if (ent == str(entidade) or ent.startswith(prefixo)) and o["data_referencia"] >= inicio:
+            por.setdefault(ent, {}).setdefault(o["data_referencia"], _num(o["valor"]))
+    return por
+
+
 def _um_por_dia(lista: list[dict]) -> list[dict]:
     """Uma observação por data (a primeira da lista já ordenada), para histórico sem duplicata."""
     vistos, out = set(), []
@@ -272,6 +288,9 @@ def montar(d: date, observacoes: list[dict], *, fontes_ok_hoje: set[str], modo: 
                     # série mensal (Secex, ANEC): ano anterior, média de anos, mês anterior, acumulado
                     "comparacao": (_comparacao_mensal(observacoes, exibida, entidade, ref, meta["comparar_anos"])
                                    if meta.get("comparar_anos") else None),
+                    # série mensal completa (ABIOVE): {entidade: {mês: valor}} da entidade e das irmãs
+                    "mensal": (_serie_mensal(observacoes, exibida, entidade, ref) if meta.get("serie_mensal")
+                               else None),
                 })
     return itens
 
