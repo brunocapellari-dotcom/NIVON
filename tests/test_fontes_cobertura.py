@@ -303,6 +303,8 @@ class Conab(unittest.TestCase):
         r = por_id(conab.ler_levantamento(abas, {"levantamento": 2, "safra": "2026/27", "competencia": "2026-11-01"}, AGORA))
         self.assertEqual(r["conab.levantamento|soja|brasil|2026/27|2026-11-01"]["valor"], "3.0")
         self.assertEqual(r["conab.produtividade|soja|mt|2026/27|2026-11-01"]["valor"], "3100")
+        self.assertEqual(r["conab.produtividade|soja|mt|2026/27|2026-11-01"]["campos"]["safra_anterior_valor"], "3000")
+        self.assertEqual(r["conab.area|soja|brasil|2026/27|2026-11-01"]["campos"]["safra_anterior_valor"], "1.0")
         self.assertEqual(r["conab.levantamento|soja|mt|2026/27|2026-11-01"]["natureza"], "PROJETADO")
         del abas["MT"]
         with self.assertRaises(ErroFonte):

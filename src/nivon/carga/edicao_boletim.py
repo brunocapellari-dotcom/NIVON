@@ -45,7 +45,7 @@ _MODULOS = {
     "resumo_mercado": "Mercado", "noticias": "Notícias", "hidrologia": "Nível dos Rios", "clima": "Previsão do Tempo",
     "portos": "Line-up", "exportacao": "Exportação", "combustiveis": "Diesel",
     "fretes": "Fretes", "safra_brasil": "Plantio e Colheita", "safra_eua_argentina": "Safra EUA e Argentina",
-    "fundos": "Fundos (CFTC)", "fluxo_rodoviario": "Fluxo rodoviário (MDF-e)",
+    "fluxo_rodoviario": "Fluxo rodoviário (MDF-e)",
     "especial_mensal": "Especial mensal",
 }
 
@@ -419,7 +419,7 @@ ROTULO_CURTO = {"cepea.soja_paranagua": "Soja Paranaguá", "imea.soja_sorriso": 
                 "b3.milho_b3": "Milho", "b3.soja_b3": "Soja", "b3.cafe_b3": "Café arábica"}
 RESUMO_MAX = 150  # caracteres do resumo de cada notícia (cartão compacto; relatório cabe em 1 página)
 _ICONES = {"noticias": "📰", "hidrologia": "🌊", "clima": "🌦️", "portos": "⚓", "exportacao": "🚢",
-           "combustiveis": "⛽", "fretes": "🚚", "safra_brasil": "🌱", "safra_eua_argentina": "🌎", "fundos": "🏦", "fluxo_rodoviario": "🚛",
+           "combustiveis": "⛽", "fretes": "🚚", "safra_brasil": "🌱", "safra_eua_argentina": "🌎", "fluxo_rodoviario": "🚛",
            "especial_mensal": "📊"}
 
 
@@ -1653,21 +1653,7 @@ def _tabela_portos_mensal(lista: list[dict]) -> list[str]:
 
 def _tabela_especial(lista: list[dict], e) -> str:
     out = []
-    conab = {i["entidade"]: i for i in lista if i["item"] == "conab.levantamento" and i["entidade"]}
-    if conab:
-        safra = max((str(k).split("|")[2] for k in conab), default="")
-        linhas = []
-        for cult, nome in _CONAB_CULTURAS:
-            br, mt = conab.get(f"{cult}|brasil|{safra}"), conab.get(f"{cult}|mt|{safra}")
-            if not br and not mt:
-                continue
-            linhas.append(f"<tr><td>{nome}</td><td class='v'>{_mi((br or {}).get('valor'), 'mil t')}</td>"
-                          f"<td class='p'>{_seta(br) if br else ''}</td>"
-                          f"<td class='v'>{_mi((mt or {}).get('valor'), 'mil t')}</td></tr>")
-        ref = max((i["data_referencia"] for i in conab.values() if i["data_referencia"]), default=None)
-        out.append(_secao(e(f"Conab — produção estimada {safra} (mi t)") + (f" — {ref:%m/%Y}" if ref else ""), "🌾",
-                          ["Cultura", "Brasil", "vs lev. ant.", "MT"], linhas,
-                          "Levantamento mensal de safra da Conab (projeção)."))
+    out.extend(_tabelas_conab_safra(lista, e))
     wasde = {(i["item"].removeprefix("usda.wasde_"), *str(i["entidade"]).split("|")[:2]): i
              for i in lista if i["item"].startswith("usda.wasde_") and i["entidade"]}
     for cult, nome in _WASDE_CULTURAS:
@@ -1702,12 +1688,60 @@ def _tabela_especial(lista: list[dict], e) -> str:
     if ferrovia:
         out.append(_tabela_ferrovia(ferrovia, e))
     out.extend(_tabela_portos_mensal(lista))
-    resto = [i for i in lista if not i["item"].startswith(("conab.levantamento", "usda.wasde_",
+    resto = [i for i in lista if not i["item"].startswith(("conab.levantamento", "conab.area",
+                                                           "conab.produtividade", "usda.wasde_",
                                                            "imea.comercializacao", "antt.tu_terminal",
                                                            "porto_santos.", "porto_paranagua."))]
     if resto:
         out.append(_cartao("Outros", "📌", resto, e, por_entidade=True))
     return "".join(out)
+
+
+def _var_safra(i) -> str:
+    """Variação % contra a safra anterior (mesmo levantamento); vazio sem base."""
+    if not i or i.get("valor") is None:
+        return ""
+    ant = (i.get("detalhe") or i.get("campos") or {}).get("safra_anterior_valor")
+    try:
+        ant = float(ant)
+    except (TypeError, ValueError):
+        return ""
+    if ant == 0:
+        return ""
+    v = (float(i["valor"]) / ant - 1) * 100
+    cls = "up" if v > 0.05 else "dn" if v < -0.05 else "nt"
+    return f" <span class='{cls} vc'>{'+' if v > 0 else ''}{_num_br(Decimal(str(round(v, 1))), 1)}%</span>"
+
+
+def _tabelas_conab_safra(lista: list[dict], e) -> list[str]:
+    """Área, produtividade e produção da Conab (Brasil e MT), cada uma contra a safra anterior."""
+    por = {(i["item"], i["entidade"]): i for i in lista
+           if i["item"] in ("conab.levantamento", "conab.area", "conab.produtividade") and i["entidade"]}
+    if not por:
+        return []
+    safra = max((str(k[1]).split("|")[2] for k in por if str(k[1]).count("|") >= 2), default="")
+    ref = max((i["data_referencia"] for i in por.values() if i["data_referencia"]), default=None)
+    out = []
+    for escopo, rotulo in (("brasil", "Brasil"), ("mt", "Mato Grosso")):
+        linhas = []
+        for cult, nome in _CONAB_CULTURAS:
+            ent = f"{cult}|{escopo}|{safra}"
+            area, prod, total = (por.get((s, ent)) for s in ("conab.area", "conab.produtividade",
+                                                             "conab.levantamento"))
+            if not any(x and x.get("valor") is not None for x in (area, prod, total)):
+                continue
+            cel = []
+            for x, casas in ((area, 1), (prod, 0), (total, 1)):
+                if x and x.get("valor") is not None:
+                    cel.append(f"<td class='v'>{_num_br(Decimal(str(x['valor'])), casas)}{_var_safra(x)}</td>")
+                else:
+                    cel.append("<td class='v'>—</td>")
+            linhas.append(f"<tr><td>{nome}</td>{''.join(cel)}</tr>")
+        if linhas:
+            out.append(_secao(e(f"Conab — safra {safra}, {rotulo}") + (f" — {ref:%m/%Y}" if ref else ""), "🌾",
+                              ["Cultura", "Área (mil ha)", "Produtividade (kg/ha)", "Produção (mil t)"], linhas,
+                              "Levantamento mensal da Conab (estimativa). % = contra a safra anterior."))
+    return out
 
 
 _EXP_PRODUTOS = (("soja", "Soja"), ("milho", "Milho"), ("farelo_soja", "Farelo de soja"),
@@ -1939,34 +1973,6 @@ _FUNDOS = (("soja", "Soja CBOT"), ("farelo_soja", "Farelo CBOT"), ("oleo_soja", 
            ("acucar", "Açúcar ICE"), ("cafe", "Café ICE"))
 
 
-def _tabela_fundos(lista: list[dict], e) -> str:
-    """CFTC COT: posição dos fundos (managed money) por mercado, em contratos."""
-    por = {(i["item"], i["entidade"]): i for i in lista if i["valor"] is not None}
-    liq = [i for i in lista if i["item"] == "cftc.fundos_liquido" and i["valor"] is not None]
-    ref = max((i["data_referencia"] for i in liq), default=None)
-    linhas = []
-    for p, nome in _FUNDOS:
-        i = por.get(("cftc.fundos_liquido", p))
-        if not i or i["data_referencia"] != ref:
-            continue
-        v = _d(i["valor"])
-        ant = _d(i.get("valor_anterior"))
-        delta = None if ant is None else v - ant
-        cls = "up" if v > 0 else "dn" if v < 0 else "nt"
-        dcls = "" if delta is None else "up" if delta > 0 else "dn" if delta < 0 else "nt"
-        cels = [_cel(_d((por.get(("cftc.fundos_comprado", p)) or {}).get("valor")), 0),
-                _cel(_d((por.get(("cftc.fundos_vendido", p)) or {}).get("valor")), 0),
-                f"<span class='{cls}'>{'+' if v > 0 else ''}{_num_br(v, 0)}</span>",
-                "—" if delta is None else f"<span class='{dcls}'>{'+' if delta > 0 else ''}{_num_br(delta, 0)}</span>"]
-        linhas.append(f"<tr><td>{nome}</td>" + "".join(f"<td class='v'>{c}</td>" for c in cels) + "</tr>")
-    titulo = "Fundos nas bolsas dos EUA (CFTC)" + (f" — posição de {ref:%d/%m}" if ref else "")
-    return _secao(titulo, "🏦", ["Mercado", "Comprados", "Vendidos", "Líquido", "Var. semana"],
-                  linhas or ["<tr><td>sem dado</td></tr>"],
-                  "Contratos futuros dos fundos (managed money), relatório COT da CFTC: posição de terça, "
-                  "publicada na sexta. Líquido = comprados − vendidos; positivo = fundos apostando em alta. "
-                  "Var. semana = líquido contra o relatório anterior.")
-
-
 def _mil(v) -> str:
     return _num_br(_d(v) / 1000, 0)
 
@@ -2097,7 +2103,7 @@ def _tabela_fretes(lista: list[dict], e) -> str:
     return "".join(partes)
 
 
-TABELAS = {"clima": _tabela_clima, "fretes": _tabela_fretes, "fundos": _tabela_fundos, "fluxo_rodoviario": _tabela_fluxo, "portos": _tabela_portos, "safra_brasil": _tabela_conab,
+TABELAS = {"clima": _tabela_clima, "fretes": _tabela_fretes, "fluxo_rodoviario": _tabela_fluxo, "portos": _tabela_portos, "safra_brasil": _tabela_conab,
            "exportacao": _tabela_exportacao, "combustiveis": _tabela_combustiveis,
            "especial_mensal": _tabela_especial}
 

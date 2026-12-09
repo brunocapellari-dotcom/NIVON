@@ -203,15 +203,20 @@ def ler_levantamento(abas: dict[str, list[list]], info: dict, agora: datetime) -
     comum = {"levantamento": info["levantamento"], "safra": info["safra"], "competencia": info["competencia"],
              "data_coleta": agora.isoformat()}
 
-    def reg(serie, unidade, produto, uf, valor):
-        v = decimal(valor)
+    def num(valor, unidade):
+        v = decimal(valor) if not isinstance(valor, str) or valor.strip() else None
         if v is not None and v < 0:
-            raise ErroFonte(f"Conab {serie}: valor negativo")
+            raise ErroFonte("Conab: valor negativo")
         if v is not None:  # planilha traz ruído de ponto flutuante (148015.90000000002)
             v = v.quantize(Decimal("1") if unidade == "kg/ha" else Decimal("0.1"))
+        return v
+
+    def reg(serie, unidade, produto, uf, valor, anterior=None):
+        ant = num(anterior, unidade)  # coluna (a): safra anterior (estimativa final), para comparação
         return obs(fonte="conab", serie=serie, entidade=f"{produto}|{uf}|{info['safra']}",
-                   referencia=info["competencia"], valor=v, unidade=unidade, natureza="PROJETADO",
-                   extra={**comum, "produto": produto, "uf": uf})
+                   referencia=info["competencia"], valor=num(valor, unidade), unidade=unidade, natureza="PROJETADO",
+                   extra={**comum, "produto": produto, "uf": uf,
+                          "safra_anterior_valor": None if ant is None else str(ant)})
 
     for aba, (serie, unidade) in ABAS_BRASIL.items():
         linhas = abas.get(aba)
@@ -224,7 +229,7 @@ def ler_levantamento(abas: dict[str, list[list]], info: dict, agora: datetime) -
                 if produto in achados:
                     continue  # culturas de inverno repetem o bloco; 1ª ocorrência é a do produto
                 achados.add(produto)
-                regs.append(reg(serie, unidade, produto, "brasil", l[3]))  # coluna (c) = mês atual
+                regs.append(reg(serie, unidade, produto, "brasil", l[3], l[1]))  # (c) = mês atual; (a) = safra anterior
         if not {"soja", "milho"} <= achados:
             raise ErroFonte(f"Conab {aba}: soja/milho não encontrados (layout mudou?)")
     mt = abas.get("MT")
@@ -238,9 +243,9 @@ def ler_levantamento(abas: dict[str, list[list]], info: dict, agora: datetime) -
                 continue
             achados.add(produto)
             # colunas: área (a)(b) var | produtividade (c)(d) var | produção (e)(f) var -> safra atual = b, d, f
-            regs.append(reg("conab.area", "mil ha", produto, "mt", l[2]))
-            regs.append(reg("conab.produtividade", "kg/ha", produto, "mt", l[5]))
-            regs.append(reg("conab.levantamento", "mil t", produto, "mt", l[8]))
+            regs.append(reg("conab.area", "mil ha", produto, "mt", l[2], l[1]))
+            regs.append(reg("conab.produtividade", "kg/ha", produto, "mt", l[5], l[4]))
+            regs.append(reg("conab.levantamento", "mil t", produto, "mt", l[8], l[7]))
     if not {"soja", "milho"} <= achados:
         raise ErroFonte("Conab MT: soja/milho não encontrados (layout mudou?)")
     return regs

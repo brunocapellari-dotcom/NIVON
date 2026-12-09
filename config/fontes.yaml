@@ -1357,16 +1357,6 @@
           "argentina.progresso_ar"
         ]
       },
-      "fundos": {
-        "dias": [
-          "seg"
-        ],
-        "itens": [
-          "cftc.fundos_liquido",
-          "cftc.fundos_comprado",
-          "cftc.fundos_vendido"
-        ]
-      },
       "fluxo_rodoviario": {
         "dias": [
           "especial_mensal"
@@ -1382,6 +1372,8 @@
       "regra": "dia 15 ou 1º dia útil após o levantamento Conab, o que vier depois",
       "itens": [
         "conab.levantamento",
+        "conab.area",
+        "conab.produtividade",
         "usda.wasde_*",
         "imea.comercializacao",
         "antt.tu_terminal",

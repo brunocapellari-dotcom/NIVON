@@ -96,7 +96,7 @@ class Relatorios(unittest.TestCase):
 
     def montar(self, obs, modulo):
         from nivon.terminal import boletim
-        itens = boletim.montar(self.D, obs, fontes_ok_hoje={"clima", "enso", "cftc", "secex"}, modo="interno",
+        itens = boletim.montar(self.D, obs, fontes_ok_hoje={"clima", "enso", "cftc", "secex", "conab"}, modo="interno",
                                modulos=[modulo])
         return e.render_html(itens, self.D, repeticao=False, gerado_em=AGORA)
 
@@ -109,19 +109,23 @@ class Relatorios(unittest.TestCase):
         self.assertIn("<td class='nm'>Sorriso</td>", html)
         self.assertIn("<div class='enso'>", html)  # caixa própria: não some no PDF (notas saem da distribuição)
 
-    def test_fundos_liquido_e_variacao_da_semana(self):
-        obs = []
-        for d, comp, vend in ((date(2026, 11, 17), "150000", "60000"), (date(2026, 11, 24), "169684", "41994")):
-            obs += [o("cftc.fundos_comprado", d, comp, "soja", nome="Soja CBOT"),
-                    o("cftc.fundos_vendido", d, vend, "soja", nome="Soja CBOT"),
-                    o("cftc.fundos_liquido", d, str(int(comp) - int(vend)), "soja", nome="Soja CBOT")]
-        obs.append(o("cftc.fundos_liquido", date(2026, 11, 24), "-72837", "milho", nome="Milho CBOT"))
-        html = self.montar(obs, "fundos")
-        self.assertIn("posição de 24/11", html)
-        self.assertIn("<tr><td>Soja CBOT</td><td class='v'>169.684</td><td class='v'>41.994</td>"
-                      "<td class='v'><span class='up'>+127.690</span></td>"
-                      "<td class='v'><span class='up'>+37.690</span></td></tr>", html)
-        self.assertIn("<span class='dn'>-72.837</span>", html)
+    def test_fundos_nao_e_mais_relatorio(self):
+        from nivon.nucleo import config
+        self.assertNotIn("fundos", config.carregar()["boletim"]["modulos"])
+        self.assertNotIn("fundos", e._MODULOS)
+
+    def test_especial_area_produtividade_contra_safra_anterior(self):
+        ref = date(2026, 11, 1)
+        obs = [o("conab.area", ref, "48000.0", "soja|brasil|2026/27", safra_anterior_valor="47000.0"),
+               o("conab.produtividade", ref, "3600", "soja|brasil|2026/27", safra_anterior_valor="3500"),
+               o("conab.levantamento", ref, "172800.0", "soja|brasil|2026/27", safra_anterior_valor="164500.0"),
+               o("conab.produtividade", ref, "3700", "soja|mt|2026/27", safra_anterior_valor="3700")]
+        html = self.montar(obs, "especial_mensal")
+        self.assertIn("Conab — safra 2026/27, Brasil", html)
+        self.assertIn("Conab — safra 2026/27, Mato Grosso", html)
+        self.assertIn("48.000,0 <span class='up vc'>+2,1%</span>", html)
+        self.assertIn("3.600 <span class='up vc'>+2,9%</span>", html)
+        self.assertIn("3.700 <span class='nt vc'>0,0%</span>", html)
 
     def test_fertilizantes_volume_e_preco_cif(self):
         set26, out26 = date(2026, 9, 1), date(2026, 10, 1)
