@@ -43,7 +43,7 @@ RELATORIO_DO_MODULO = {"resumo_mercado": "mercado", "noticias": "mercado"}
 NOME_RELATORIO = {"mercado": "Resumo de Mercado"}
 _MODULOS = {
     "resumo_mercado": "Mercado", "noticias": "Notícias", "hidrologia": "Nível dos Rios", "clima": "Clima",
-    "portos": "Portos (line-up)", "exportacao": "Exportação", "combustiveis": "Combustíveis",
+    "portos": "Line-up", "exportacao": "Exportação", "combustiveis": "Diesel",
     "fretes": "Fretes", "safra_brasil": "Plantio e Colheita", "safra_eua_argentina": "Safra EUA e Argentina",
     "fundos": "Fundos (CFTC)", "fluxo_rodoviario": "Fluxo rodoviário (MDF-e)",
     "especial_mensal": "Especial mensal",
@@ -303,6 +303,10 @@ def _datas_normal(d: date) -> dict[date, tuple[int, str]]:
             continue
         out[dia] = (ano, "passado")
         out[dia + timedelta(days=15)] = (ano, "futuro")
+    try:  # mesmo dia do ano passado (comparação em mm e do solo)
+        out[d.replace(year=d.year - 1)] = (d.year - 1, "ano_anterior")
+    except ValueError:
+        pass
     return out
 
 
@@ -313,16 +317,23 @@ def normais_clima(linhas, d: date) -> dict:
     menos de NORMAL_MIN_ANOS anos fica sem normal (nunca média de poucos anos apresentada como normal)."""
     datas = _datas_normal(d)
     acc: dict[str, dict[str, dict[int, float]]] = {}
-    for ent, dia, v in linhas:
+    for linha in linhas:  # (entidade, dia, valor) de clima.acum_15d ou (serie, entidade, dia, valor)
+        serie, ent, dia, v = linha if len(linha) == 4 else ("clima.acum_15d", *linha)
         if v is None or dia not in datas:
             continue
         ano, janela = datas[dia]
+        if serie == "clima.umidade_solo":
+            if janela == "futuro":
+                continue
+            janela = "solo" if janela == "passado" else "solo_ano_anterior"
         acc.setdefault(ent, {}).setdefault(janela, {})[ano] = float(v)
     out = {}
     for ent, js in acc.items():
         r = {}
         for janela, por_ano in js.items():
-            if len(por_ano) >= NORMAL_MIN_ANOS:
+            if janela in ("ano_anterior", "solo_ano_anterior"):
+                r[janela] = next(iter(por_ano.values()))
+            elif len(por_ano) >= NORMAL_MIN_ANOS:
                 r[janela] = sum(por_ano.values()) / len(por_ano)
                 r[f"anos_{janela}"] = (min(por_ano), max(por_ano), len(por_ano))
         if r:
@@ -337,22 +348,24 @@ def consultar_normais_clima(projeto, dataset, d: date, *, cliente=None, sdk=None
     cliente = cliente or sdk.Client(project=projeto, location="southamerica-east1")
     datas = sorted(_datas_normal(d))
     sql = (
-        "SELECT JSON_VALUE(campos, '$.entidade') AS entidade, data_referencia, valor "
+        "SELECT JSON_VALUE(campos, '$.serie') AS serie, JSON_VALUE(campos, '$.entidade') AS entidade, "
+        "data_referencia, valor "
         f"FROM `{projeto}.{dataset}.nivon_observacoes` "
         "WHERE data_referencia BETWEEN @ini AND @fim AND data_referencia IN UNNEST(@datas) "
-        "AND JSON_VALUE(campos, '$.serie') = 'clima.acum_15d' "
+        "AND JSON_VALUE(campos, '$.serie') IN ('clima.acum_15d', 'clima.umidade_solo') "
         "QUALIFY ROW_NUMBER() OVER (PARTITION BY identidade ORDER BY data_coleta DESC) = 1")
     P = sdk.ScalarQueryParameter
     cfg = sdk.QueryJobConfig(query_parameters=[P("ini", "DATE", datas[0]), P("fim", "DATE", datas[-1]),
                                                sdk.ArrayQueryParameter("datas", "DATE", datas)],
                              maximum_bytes_billed=LIMITE_BYTES)
-    return normais_clima(((r["entidade"], r["data_referencia"], r["valor"])
+    return normais_clima(((r["serie"], r["entidade"], r["data_referencia"], r["valor"])
                           for r in cliente.query(sql, job_config=cfg).result()), d)
 
 
 def anexar_normais(itens: list[dict], consultar) -> None:
     """Normal climatológica nas cidades do Clima MT. Falha = relatório sem comparação (nunca sem boletim)."""
-    alvo = [i for i in itens if i["item"] in ("clima.acum_15d", "clima.previsao_15d") and i.get("entidade")]
+    alvo = [i for i in itens if i["item"] in ("clima.acum_15d", "clima.previsao_15d", "clima.umidade_solo")
+            and i.get("entidade")]
     if not alvo:
         return
     try:
@@ -362,9 +375,17 @@ def anexar_normais(itens: list[dict], consultar) -> None:
         return
     for i in alvo:
         n = normais.get(i["entidade"]) or {}
+        if i["item"] == "clima.umidade_solo":
+            if "solo" in n:
+                i["normal"] = {"mm": n["solo"], "anos": n["anos_solo"]}
+            if "solo_ano_anterior" in n:
+                i["ano_anterior"] = n["solo_ano_anterior"]
+            continue
         janela = "passado" if i["item"] == "clima.acum_15d" else "futuro"
         if janela in n:
             i["normal"] = {"mm": n[janela], "anos": n[f"anos_{janela}"]}
+        if janela == "passado" and "ano_anterior" in n:
+            i["ano_anterior"] = n["ano_anterior"]
 
 
 _MESES = ("jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez")
@@ -1042,14 +1063,15 @@ def _grafico_dia_a_dia(cidades: list[str], v, titulo: str) -> str:
 
 def _tabela_regioes(titulo: str, regioes: list[tuple[str, list[str]]], cidades: dict, v, e, *, hoje=False) -> str:
     """Tabela por região: hoje (chuva e temperatura), chuva passada e prevista com % do normal, solo."""
-    cols = 10 if hoje else 8
+    cols = 13 if hoje else 11
     cab = (("<tr class='c2'><td rowspan='2'>Cidade</td><td colspan='2' class='g'>Hoje</td>" if hoje else
             "<tr class='c2'><td rowspan='2'>Cidade</td>")
-           + "<td colspan='3' class='g'>Últimos dias (mm)</td><td colspan='3' class='g'>Próximos dias (mm)</td>"
-             "<td rowspan='2' class='v'>Solo</td></tr><tr class='c2'>"
+           + "<td colspan='4' class='g'>Últimos dias (mm)</td><td colspan='3' class='g'>Próximos dias (mm)</td>"
+             "<td colspan='3' class='g'>Umidade do solo</td></tr><tr class='c2'>"
            + ("<td class='v'>Chuva</td><td class='v'>Mín–máx</td>" if hoje else "")
-           + "<td class='v'>7 d</td><td class='v'>15 d</td><td class='v'>% normal</td>"
-             "<td class='v'>7 d</td><td class='v'>15 d</td><td class='v'>% normal</td></tr>")
+           + "<td class='v'>7 d</td><td class='v'>15 d</td><td class='v'>15 d ano pass.</td><td class='v'>% normal</td>"
+             "<td class='v'>7 d</td><td class='v'>15 d</td><td class='v'>% normal</td>"
+             "<td class='v'>Atual</td><td class='v'>Ano pass.</td><td class='v'>Normal</td></tr>")
     linhas = []
     for regiao, membros in regioes:
         if not membros:
@@ -1062,11 +1084,15 @@ def _tabela_regioes(titulo: str, regioes: list[tuple[str, list[str]]], cidades: 
             solo = _cel(u, 0, "%")
             if u is not None and float(u) < SOLO_SECO:
                 solo = f"<span class='nrm ab'>{solo}</span>"
+            iu = v("clima.umidade_solo", c, item=True) or {}
+            iac = v("clima.acum_15d", c, item=True) or {}
+            ant = lambda x, suf="": "—" if x is None else _num_br(Decimal(round(x)), 0) + suf  # noqa: E731
             cels = ([_cel(v("clima.chuva_hoje", c), 0), temp] if hoje else []) + [
-                _cel(v("clima.acum_7d", c), 0), _cel(v("clima.acum_15d", c), 0),
+                _cel(v("clima.acum_7d", c), 0), _cel(v("clima.acum_15d", c), 0), ant(iac.get("ano_anterior")),
                 _cel_normal(_pct_normal(v("clima.acum_15d", c, item=True))),
                 _cel(v("clima.chuva_7d", c), 0), _cel(v("clima.previsao_15d", c), 0),
-                _cel_normal(_pct_normal(v("clima.previsao_15d", c, item=True))), solo]
+                _cel_normal(_pct_normal(v("clima.previsao_15d", c, item=True))), solo,
+                ant(iu.get("ano_anterior"), "%"), ant((iu.get("normal") or {}).get("mm"), "%")]
             linhas.append(f"<tr><td class='nm'>{e(cidades[c])}</td>"
                           + "".join(f"<td class='v'>{x}</td>" for x in cels) + "</tr>")
     if not linhas:
@@ -1148,6 +1174,7 @@ def _tabela_clima(lista: list[dict], e) -> str:
     anos = next((i["normal"]["anos"] for i in lista if i.get("normal")), None)
     normal = (f"% normal: comparado à média de {anos[0]}–{anos[1]} ({anos[2]} anos) para as mesmas datas; "
               "<span class='nrm ab'>vermelho</span> abaixo de 80%, <span class='nrm ac'>azul</span> acima de 120%. "
+              "Ano pass.: mesma data do ano anterior (reanálise ERA5). Solo normal: média do mesmo dia na normal. "
               if anos else "% normal: média histórica ainda não carregada. ")
     corpo = (_caixa_enso(enso) + _alertas_clima({c: nomes[c] for _, m in mt + outras for c in m}, v, e)
              + _grafico_regioes(mt + outras, v)

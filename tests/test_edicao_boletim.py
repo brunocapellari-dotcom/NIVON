@@ -383,14 +383,19 @@ class Tabelas(unittest.TestCase):
         from nivon.terminal import boletim
         itens = boletim.montar(self.D, obs, fontes_ok_hoje={"clima"}, modo="interno", modulos=["clima"])
         linhas = [("campo_novo_do_parecis", self.D.replace(year=a), 150.0) for a in range(1991, 2001)]
+        linhas += [("clima.umidade_solo", "campo_novo_do_parecis", self.D.replace(year=a), 30.0) for a in range(1991, 2001)]
+        linhas += [("clima.acum_15d", "campo_novo_do_parecis", self.D.replace(year=self.D.year - 1), 88.4),
+                   ("clima.umidade_solo", "campo_novo_do_parecis", self.D.replace(year=self.D.year - 1), 25.0)]
         e.anexar_normais(itens, lambda: e.normais_clima(linhas, self.D))
         html = e.render_html(itens, self.D, repeticao=False, gerado_em=AGORA)
         # MT por macrorregião; outras regiões em tabela separada; sem colunas "de hoje"
-        self.assertIn("<tr class='rgc'><td colspan='8'>Oeste</td></tr><tr><td class='nm'>Campo Novo do Parecis</td>"
-                      "<td class='v'>36</td><td class='v'>75</td><td class='v'><span class='nrm ab'>50%</span></td>"
+        self.assertIn("<tr class='rgc'><td colspan='11'>Oeste</td></tr><tr><td class='nm'>Campo Novo do Parecis</td>"
+                      "<td class='v'>36</td><td class='v'>75</td><td class='v'>88</td>"
+                      "<td class='v'><span class='nrm ab'>50%</span></td>"
                       "<td class='v'>46</td><td class='v'>360</td><td class='v'>—</td>"
-                      "<td class='v'><span class='nrm ab'>14%</span></td></tr>", html)
-        self.assertIn("<tr class='rgc'><td colspan='8'>Argentina</td></tr>", html)
+                      "<td class='v'><span class='nrm ab'>14%</span></td><td class='v'>25%</td>"
+                      "<td class='v'>30%</td></tr>", html)
+        self.assertIn("<tr class='rgc'><td colspan='11'>Argentina</td></tr>", html)
         self.assertIn("1991–2000 (10 anos)", html)
         self.assertNotIn("Mín–máx", html)
         # alertas: 9 dias secos (07/12 a 15/12), solo abaixo de 20%, chuva forte de 60 mm
