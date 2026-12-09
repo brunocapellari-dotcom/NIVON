@@ -102,6 +102,7 @@ _FONTES_BOLETIM = {
     "brent_eia": ("EIA Brent spot (FRED DCOILBRENTEU): reserva do Brent BZ=F", 24),
     "antt_mdfe": ("ANTT painel MDF-e: chegadas rodoviárias nos terminais/portos e saídas de MT por produto", 24),
     "enso": ("NOAA CPC ONI: anomalia trimestral do Niño 3.4 (El Niño/La Niña)", 24),
+    "inpe_queimadas": ("INPE Queimadas: focos diários por UF do satélite de referência (AQUA_M-T)", 24),
     "cftc": ("CFTC COT desagregado: posição dos fundos (managed money) por mercado", 24),
     "anec": ("ANEC Shipment Flow: embarques semanais por porto e mensais por produto", 24),
     "noticias_agricolas": ("Notícias Agrícolas: itens da página inicial com nota de relevância", 1),

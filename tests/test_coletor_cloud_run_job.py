@@ -30,7 +30,7 @@ class Runner:
         return subprocess.CompletedProcess(cmd, 0)
 
 
-BOLETIM = ("mercado", "b3", "noticias", "clima", "portos", "secex", "anp", "usda", "bcb", "cepea", "imea", "imea_boletim", "conab_boletim", "antt_boletim", "argentina", "brent_eia", "enso", "cftc", "antt_mdfe", "anec", "noticias_agricolas", "ana_telemetria", "porto_santos", "porto_paranagua", "conab_dados", "conab_logistico", "anp_biocombustiveis", "ibge_sidra", "abiove", "portwatch")
+BOLETIM = ("mercado", "b3", "noticias", "clima", "portos", "secex", "anp", "usda", "bcb", "cepea", "imea", "imea_boletim", "conab_boletim", "antt_boletim", "argentina", "brent_eia", "enso", "inpe_queimadas", "cftc", "antt_mdfe", "anec", "noticias_agricolas", "ana_telemetria", "porto_santos", "porto_paranagua", "conab_dados", "conab_logistico", "anp_biocombustiveis", "ibge_sidra", "abiove", "portwatch")
 
 
 class Fontes(unittest.TestCase):
@@ -211,7 +211,7 @@ class Vencimento(unittest.TestCase):
                           "conab": timedelta(hours=24), "antt_ferrovia": timedelta(days=7),
                           "ana_telemetria": timedelta(hours=6), "bcb": timedelta(hours=6),
                           "conab_boletim": timedelta(hours=24), "antt_boletim": timedelta(days=7),
-                          "argentina": timedelta(hours=24), "brent_eia": timedelta(hours=24), "enso": timedelta(hours=24), "cftc": timedelta(hours=24), "antt_mdfe": timedelta(hours=24), "fretes_informados": timedelta(hours=24), "historico_informado": timedelta(hours=24), "anec": timedelta(hours=24), "noticias_agricolas": timedelta(hours=1),
+                          "argentina": timedelta(hours=24), "brent_eia": timedelta(hours=24), "enso": timedelta(hours=24), "inpe_queimadas": timedelta(hours=24), "cftc": timedelta(hours=24), "antt_mdfe": timedelta(hours=24), "fretes_informados": timedelta(hours=24), "historico_informado": timedelta(hours=24), "anec": timedelta(hours=24), "noticias_agricolas": timedelta(hours=1),
                           "porto_santos": timedelta(hours=24), "porto_paranagua": timedelta(hours=24),
                           "conab_dados": timedelta(hours=168), "conab_logistico": timedelta(hours=24),
                           "anp_biocombustiveis": timedelta(hours=168), "ibge_sidra": timedelta(hours=24),

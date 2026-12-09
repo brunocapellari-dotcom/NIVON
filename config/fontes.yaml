@@ -191,6 +191,24 @@
       },
       "nota": "Domínio público (governo dos EUA). Média móvel de 3 meses da anomalia de TSM no Niño 3.4; >= +0,5 El Niño, <= -0,5 La Niña. Últimas estações são revisadas pela NOAA."
     },
+    "inpe": {
+      "nome": "INPE Programa Queimadas (focos do satélite de referência)",
+      "direito_uso": "aberto_oficial",
+      "situacao": "ativa",
+      "coletor": [
+        "inpe_queimadas"
+      ],
+      "intervalo_h": 24,
+      "backfill_desde": "2003-01-01",
+      "segredos": [],
+      "series": {
+        "focos_ref": {
+          "unidade": "focos",
+          "rotulo": "Focos de queimada (satélite de referência AQUA_M-T)"
+        }
+      },
+      "nota": "Dado aberto do INPE. Só o satélite de referência, o único comparável entre anos; os demais satélites detectam mais focos e não entram na série."
+    },
     "cftc": {
       "nome": "CFTC Commitments of Traders (desagregado, só futuros)",
       "direito_uso": "aberto_oficial",
@@ -1257,6 +1275,7 @@
           "clima.chuva_7d",
           "clima.previsao_15d",
           "clima.umidade_solo",
+          "inpe.focos_ref",
           "enso.oni"
         ]
       },

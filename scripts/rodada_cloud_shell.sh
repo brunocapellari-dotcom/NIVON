@@ -177,6 +177,22 @@ else
       H b3 "$ini" "$fim" || FALHARAM+=("b3 (histórico $ini)")
     done
   fi
+  # Focos de queimada (INPE, satélite de referência) desde 2016: base da média de 10 anos do relatório de Clima.
+  # Anos fechados em blocos (arquivo anual por ano); o ano corrente em duas metades (um arquivo por dia).
+  q="$(bq query -q --nouse_legacy_sql --format=csv "SELECT COUNT(DISTINCT data_referencia) FROM \`$T\` WHERE data_referencia >= '2016-01-01' AND JSON_VALUE(campos,'$.serie') = 'inpe.focos_ref'" | tr -d '\r' | grep -Eo '^[0-9]+$' | tail -n 1 || true)"
+  if (( ${q:-0} >= 3650 )); then echo "Queimadas: histórico presente ($q dias)"
+  else
+    echo "Queimadas: $q dias; carregando o histórico desde 2016 (~5 min)"
+    a="$(date +%Y)"; ontem="$(date -d yesterday +%F)"
+    H inpe_queimadas 2016-01-01 2020-12-31 || FALHARAM+=("inpe_queimadas (2016-2020)")
+    H inpe_queimadas 2021-01-01 "$((a - 1))-12-31" || FALHARAM+=("inpe_queimadas (2021-$((a - 1)))")
+    if [[ "$ontem" > "$a-06-30" ]]; then
+      H inpe_queimadas "$a-01-01" "$a-06-30" || FALHARAM+=("inpe_queimadas ($a 1º semestre)")
+      H inpe_queimadas "$a-07-01" "$ontem" || FALHARAM+=("inpe_queimadas ($a 2º semestre)")
+    else
+      H inpe_queimadas "$a-01-01" "$ontem" || FALHARAM+=("inpe_queimadas ($a)")
+    fi
+  fi
   # Chuva e solo desde 1991 (reanálise ERA5, 21 polos), para a normal 1991-2020 do relatório de Clima.
   # Cinco anos por execução (~1 min por ano); só roda enquanto faltar parte do histórico.
   k="$(bq query -q --nouse_legacy_sql --format=csv "SELECT COUNT(*) FROM \`$T\` WHERE data_referencia BETWEEN '1991-01-01' AND '2020-12-31' AND JSON_VALUE(campos,'$.serie') = 'clima.acum_15d'" | tr -d '\r' | grep -Eo '^[0-9]+$' | tail -n 1 || true)"

@@ -227,6 +227,67 @@ def anexar_evolucao(itens: list[dict], consultar) -> None:
             i["evolucao"] = dados[ent]
 
 
+FOGO_ANOS = 10  # média de focos: os 10 anos anteriores, mesmas datas
+
+
+def consultar_queimadas(projeto, dataset, d: date, *, cliente=None, sdk=None) -> list[dict]:
+    """Focos do satélite de referência por UF e ano: últimos 7 dias e acumulado no ano até o último dia com
+    dado do ano corrente, e as mesmas datas nos FOGO_ANOS anos anteriores (agregado no BigQuery)."""
+    if sdk is None:
+        from google.cloud import bigquery as sdk
+    cliente = cliente or sdk.Client(project=projeto, location="southamerica-east1")
+    sql = (
+        "WITH b AS (SELECT JSON_VALUE(campos, '$.entidade') AS uf, data_referencia AS dr, "
+        "CAST(valor AS FLOAT64) AS v "
+        f"FROM `{projeto}.{dataset}.nivon_observacoes` "
+        "WHERE data_referencia BETWEEN @ini AND @d AND JSON_VALUE(campos, '$.serie') = 'inpe.focos_ref' "
+        "QUALIFY ROW_NUMBER() OVER (PARTITION BY identidade ORDER BY data_coleta DESC) = 1), "
+        "f AS (SELECT MAX(dr) AS fim FROM b WHERE EXTRACT(YEAR FROM dr) = EXTRACT(YEAR FROM @d)), "
+        "y AS (SELECT b.*, f.fim, DATE_ADD(DATE(EXTRACT(YEAR FROM dr), 1, 1), "
+        "INTERVAL EXTRACT(DAYOFYEAR FROM f.fim) - 1 DAY) AS fy FROM b CROSS JOIN f WHERE f.fim IS NOT NULL) "
+        "SELECT uf, EXTRACT(YEAR FROM dr) AS ano, ANY_VALUE(fim) AS fim, "
+        "SUM(IF(dr BETWEEN DATE_SUB(fy, INTERVAL 6 DAY) AND fy, v, 0)) AS s7, "
+        "COUNTIF(dr BETWEEN DATE_SUB(fy, INTERVAL 6 DAY) AND fy) AS n7, "
+        "SUM(IF(dr <= fy, v, 0)) AS sano, COUNTIF(dr <= fy) AS nano FROM y GROUP BY uf, ano")
+    P = sdk.ScalarQueryParameter
+    cfg = sdk.QueryJobConfig(query_parameters=[P("ini", "DATE", date(d.year - FOGO_ANOS, 1, 1)), P("d", "DATE", d)],
+                             maximum_bytes_billed=LIMITE_BYTES)
+    return [dict(r.items()) for r in cliente.query(sql, job_config=cfg).result()]
+
+
+def queimadas(linhas: list[dict], ano: int) -> dict:
+    """{uf: {ult7, media7, anos7, ano, media_ano, anos_ano}, "_fim": data}: média só de anos com a janela completa."""
+    fim = next((r["fim"] for r in linhas if r.get("fim")), None)
+    if fim is None:
+        return {}
+    doy = fim.timetuple().tm_yday
+    out: dict = {"_fim": fim}
+    for uf in {r["uf"] for r in linhas}:
+        rs = {int(r["ano"]): r for r in linhas if r["uf"] == uf}
+        cur = rs.get(ano)
+        if not cur or cur["n7"] < 7:
+            continue
+        p7 = [r["s7"] for a, r in rs.items() if a < ano and r["n7"] == 7]
+        pa = [r["sano"] for a, r in rs.items() if a < ano and r["nano"] >= doy - 1]
+        out[uf] = {"ult7": cur["s7"], "ano": cur["sano"],
+                   "media7": sum(p7) / len(p7) if p7 else None, "anos7": len(p7),
+                   "media_ano": sum(pa) / len(pa) if pa else None, "anos_ano": len(pa)}
+    return out
+
+
+def anexar_queimadas(itens: list[dict], consultar, ano: int) -> None:
+    alvo = [i for i in itens if i.get("item") == "inpe.focos_ref"]
+    if not alvo:
+        return
+    try:
+        dados = queimadas(consultar(), ano)
+    except Exception as exc:
+        print(json.dumps({"aviso": "QUEIMADAS_INDISPONIVEIS", "erro": type(exc).__name__}))
+        return
+    for i in alvo:
+        i["queimadas"] = dados
+
+
 NORMAL_ANOS = (1991, 2020)  # normal climatológica padrão (OMM)
 NORMAL_MIN_ANOS = 10
 
@@ -549,7 +610,7 @@ table.clima tr.c2 td.g{text-align:center;border-bottom:1px solid #cfdac9}
 tr.rgc td{background:#17402a;color:#fff;font-weight:800;font-size:.72rem;text-transform:uppercase;letter-spacing:.4px;padding:2px 6px}
 table.cal td.dc{text-align:center;width:5.2%;font-size:.72rem;padding:3px 1px;border-left:1px solid #f1f3ee}
 table.cal tr.c2 td.dc{font-weight:600}table.cal tr.c2 td.fs{background:#e0e7dc}table.cal td.v{text-align:right;font-weight:700}
-td.nm{white-space:nowrap}.nrm{font-weight:700}.nrm.ab{color:#b03a2e}.nrm.ac{color:#1f5fa8}
+td.nm{white-space:nowrap}.nrm{font-weight:700}.nrm.ab{color:#b03a2e}.nrm.ac{color:#1f5fa8}.nrm.fa{color:#b03a2e}.nrm.fb{color:#2e7d32}table.clima tr.br td{font-weight:800;border-top:1.5px solid #17402a}
 .leg{color:#5d6b62;font-size:.72rem;margin:4px 2px}.lg{display:inline-block;min-width:18px;text-align:center;border-radius:3px;padding:0 3px;margin:0 1px}
 .graf{background:#fff;border:1px solid #e3e6dd;border-radius:6px;padding:4px}
 .mapas{display:grid;grid-template-columns:1fr;gap:10px}@media(min-width:640px){.mapas{grid-template-columns:1fr 1fr}}
@@ -1013,9 +1074,60 @@ def _tabela_regioes(titulo: str, regioes: list[tuple[str, list[str]]], cidades: 
     return f"<h4 class='sub'>{titulo}</h4><table class='clima'>{cab}{''.join(linhas)}</table>"
 
 
+GRUPOS_FOGO = (("Mato Grosso", ("MT",)), ("MATOPIBA", ("MA", "TO", "PI", "BA")), ("Goiás e MS", ("GO", "MS")),
+               ("Pará e Rondônia", ("PA", "RO")), ("PR e RS", ("PR", "RS")), ("Brasil", None))
+
+
+def _cel_fogo(atual: float, media: float | None) -> str:
+    """% da média de focos: acima de 120% em vermelho (mais fogo que o normal), abaixo de 80% em verde."""
+    if media is None or media <= 0:
+        return "—"
+    pct = 100 * atual / media
+    cls = " fa" if pct > 120 else " fb" if pct < 80 else ""
+    return f"<span class='nrm{cls}'>{_num_br(Decimal(round(pct)), 0)}%</span>"
+
+
+def _secao_queimadas(fogo: list[dict], e) -> str:
+    dados = next((i.get("queimadas") for i in fogo if i.get("queimadas")), None)
+    if not dados:
+        return ""
+    fim = dados["_fim"]
+    ufs = [u for u in dados if u != "_fim"]
+    linhas = []
+    for nome, membros in GRUPOS_FOGO:
+        ms = [u for u in (membros or ufs) if u in dados]
+        if not ms or (membros and len(ms) < len(membros)):
+            continue
+        soma = lambda k: sum(dados[u][k] for u in ms)  # noqa: E731
+        m7 = None if any(dados[u]["media7"] is None for u in ms) else soma("media7")
+        ma = None if any(dados[u]["media_ano"] is None for u in ms) else soma("media_ano")
+        cls = " class='br'" if membros is None else ""
+        linhas.append(f"<tr{cls}><td class='nm'>{e(nome)}</td>"
+                      f"<td class='v'>{_num_br(Decimal(round(soma('ult7'))), 0)}</td>"
+                      f"<td class='v'>{'—' if m7 is None else _num_br(Decimal(round(m7)), 0)}</td>"
+                      f"<td class='v'>{_cel_fogo(soma('ult7'), m7)}</td>"
+                      f"<td class='v'>{_num_br(Decimal(round(soma('ano'))), 0)}</td>"
+                      f"<td class='v'>{'—' if ma is None else _num_br(Decimal(round(ma)), 0)}</td>"
+                      f"<td class='v'>{_cel_fogo(soma('ano'), ma)}</td></tr>")
+    if not linhas:
+        return ""
+    anos = max((dados[u]["anos7"] for u in ufs), default=0)
+    ini7 = fim - timedelta(days=6)
+    cab = ("<tr class='c2'><td rowspan='2'>Região</td>"
+           f"<td colspan='3' class='g'>Últimos 7 dias ({ini7:%d/%m}–{fim:%d/%m})</td>"
+           f"<td colspan='3' class='g'>No ano até {fim:%d/%m}</td></tr><tr class='c2'>"
+           "<td class='v'>Focos</td><td class='v'>Média</td><td class='v'>% média</td>"
+           "<td class='v'>Focos</td><td class='v'>Média</td><td class='v'>% média</td></tr>")
+    return (f"<h4 class='sub'>🔥 Queimadas — focos de calor</h4><table class='clima'>{cab}{''.join(linhas)}</table>"
+            f"<p class='leg'>INPE, satélite de referência (AQUA_M-T), o usado para comparar anos. Média: mesmas datas "
+            f"nos {anos} anos anteriores. <span class='nrm fa'>Vermelho</span>: acima de 120% da média; "
+            f"<span class='nrm fb'>verde</span>: abaixo de 80%.</p>")
+
+
 def _tabela_clima(lista: list[dict], e) -> str:
     enso = next((i for i in lista if i["item"] == "enso.oni"), None)
-    lista = [i for i in lista if i["item"] != "enso.oni"]
+    fogo = [i for i in lista if i["item"] == "inpe.focos_ref"]
+    lista = [i for i in lista if i["item"] not in ("enso.oni", "inpe.focos_ref")]
     por = {(i["item"], i["entidade"]): i for i in lista}
     nomes = {i["entidade"]: _nome(i) for i in lista if i["entidade"] is not None}
 
@@ -1045,8 +1157,9 @@ def _tabela_clima(lista: list[dict], e) -> str:
              + _tabela_regioes("🌎 Outras regiões produtoras", outras, nomes, v, e)
              + _calendario_chuva({c: nomes[c] for _, m in outras for c in m}, v, e, outras, "Outras regiões")
              + f"<p class='leg'>Chuva dos últimos dias e umidade do solo (camada de 9 a 27 cm): estimativa de modelo, "
-               f"não pluviômetro. Previsão: Open-Meteo. {normal}</p>")
-    return corpo if nomes or enso else "<p>sem dado</p>"
+               f"não pluviômetro. Previsão: Open-Meteo. {normal}</p>"
+             + _secao_queimadas(fogo, e))
+    return corpo if nomes or enso or fogo else "<p>sem dado</p>"
 
 
 _PORTOS = (("paranagua", "Paranaguá"), ("santos", "Santos"))
@@ -2196,7 +2309,7 @@ def anexar_curvas(itens: list[dict], consultar) -> None:
 def main(argv=None, *, env=None, consultar=consultar_observacoes, ultimas=ultimas_execucoes_ok,
          gravar=gravar_gcs, registrar=registrar_saude, agora=lambda: datetime.now(timezone.utc), pdf=gerar_pdfs,
          email=entrega_email.enviar, curvas=consultar_curvas_rios, normais=consultar_normais_clima,
-         evolucao=consultar_evolucao_safra):
+         evolucao=consultar_evolucao_safra, fogo=consultar_queimadas):
     env = os.environ if env is None else env
     p = argparse.ArgumentParser(description="NIVON boletim diário (Cloud Run Job)")
     p.add_argument("--data", type=date.fromisoformat, help="edição AAAA-MM-DD (padrão: hoje em Brasília)")
@@ -2240,6 +2353,7 @@ def main(argv=None, *, env=None, consultar=consultar_observacoes, ultimas=ultima
         anexar_curvas(itens, lambda est: curvas(projeto, dataset, d, est))
         anexar_normais(itens, lambda: normais(projeto, dataset, d))
         anexar_evolucao(itens, lambda ents: evolucao(projeto, dataset, d, ents))
+        anexar_queimadas(itens, lambda: fogo(projeto, dataset, d), d.year)
         com_valor = sum(1 for i in itens if i["valor"] is not None)
         rels = relatorios(itens)
         H = "text/html; charset=utf-8"

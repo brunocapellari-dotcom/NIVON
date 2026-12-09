@@ -42,6 +42,7 @@ ADAPTADORES = {
     "argentina": "nivon.fontes.argentina",
     "brent_eia": "nivon.fontes.brent_eia",
     "enso": "nivon.fontes.enso_noaa",
+    "inpe_queimadas": "nivon.fontes.inpe_queimadas",
     "antt_mdfe": "nivon.fontes.antt_mdfe",
     "cftc": "nivon.fontes.cftc_cot",
     "anec": "nivon.fontes.anec",
