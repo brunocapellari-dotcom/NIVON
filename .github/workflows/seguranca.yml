@@ -45,7 +45,7 @@ jobs:
           python-version: '3.11'
       - name: pip-audit nas dependencias da imagem do coletor
         run: |
-          python -m venv /tmp/aud
+          python -m venv --upgrade-deps /tmp/aud
           /tmp/aud/bin/pip install --quiet '.[gcp,excel,pdf,relatorio]' 'pip-audit==2.10.1'
           /tmp/aud/bin/pip-audit --skip-editable --progress-spinner off
 
