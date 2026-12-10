@@ -1,12 +1,12 @@
-"""USDA (ESR, PSD, NASS), clima Open-Meteo e remoção de chave da URL (dados artificiais)."""
+"""USDA (ESR, PSD, Crop Progress/ESMIS), clima Open-Meteo e remoção de chave da URL (dados artificiais)."""
 import json
 import unittest
 from datetime import datetime, timezone
 
-from nivon.carga.executar_fonte import ADAPTADORES, coletar, origem_carga, url_publica
+from nivon.carga.executar_fonte import ADAPTADORES, coletar, origem_carga
 from nivon.fontes import bcb, usda
 from nivon.fontes import clima_open_meteo as clima
-from nivon.fontes.base import ErroFonte
+from nivon.fontes.base import ErroFonte, Pedido
 
 AGORA = datetime(2026, 12, 3, 9, 0, tzinfo=timezone.utc)
 
@@ -17,21 +17,21 @@ def por_id(regs):
 
 class Usda(unittest.TestCase):
     def test_pedidos_anos_safra_e_chaves(self):
-        ps = {p.chave: p for p in usda.pedidos(AGORA, {"AGROBR_USDA_API_KEY": "k" * 40, "NIVON_NASS_API_KEY": "n"})}
+        ps = {p.chave: p for p in usda.pedidos(AGORA, {"AGROBR_USDA_API_KEY": "k" * 40})}
         self.assertIn("esr_soja_2027", ps)            # safra 2026/27 começa em setembro
         self.assertIn("esr_trigo_2027", ps)           # trigo começa em junho
         self.assertIn("psd_soja_BR_2026", ps)
         self.assertIn("psd_soja_BR_2025", ps)
         self.assertEqual(ps["esr_soja_2027"].cabecalhos, {"X-Api-Key": "k" * 40})
         self.assertNotIn("k" * 40, ps["esr_soja_2027"].url)
-        self.assertNotIn("key=", url_publica(ps["nass_soja_progress"].url))
+        self.assertIn("crop_progress_edicoes", ps)
         sem = {p.chave: p for p in usda.pedidos(AGORA, {})}
         # sem chave válida: DEMO_KEY pública, só safra corrente de EUA/BR/AR/mundo (< 30 pedidos/h)
         self.assertEqual(sem["esr_soja_2027"].cabecalhos, {"X-Api-Key": "DEMO_KEY"})
         self.assertIn("psd_soja_BR_2026", sem)
         self.assertNotIn("psd_soja_BR_2025", sem)
         self.assertNotIn("psd_soja_CH_2026", sem)
-        self.assertNotIn("nass_soja_progress", sem)  # QuickStats sem chave pública
+        self.assertIn("crop_progress_edicoes", sem)  # Crop Progress pelo ESMIS: não precisa de chave
         self.assertLess(sum(1 for x in sem.values() if "api.fas.usda.gov" in x.url), 30)
 
     def test_esr_soma_destinos_e_publicacao_so_na_ultima_semana(self):
@@ -64,16 +64,48 @@ class Usda(unittest.TestCase):
         antigo = usda.normalizar(p["psd_soja_BR_2025"], json.dumps([item]).encode(), AGORA)
         self.assertEqual(antigo[0]["natureza"], "ESTIMADO")
 
-    def test_nass_estagio_e_faixa(self):
-        p = {p.chave: p for p in usda.pedidos(AGORA, {"NIVON_NASS_API_KEY": "n"})}["nass_soja_progress"]
-        d = {"data": [{"short_desc": "SOYBEANS - PROGRESS, MEASURED IN PCT HARVESTED", "week_ending": "2026-11-22",
-                       "Value": "95", "load_time": "2026-11-23 16:00:00", "reference_period_desc": "WEEK #47"}]}
-        r = usda.normalizar(p, json.dumps(d).encode(), AGORA)
-        self.assertEqual((r[0]["identidade"], r[0]["valor"], r[0]["publicacao"]),
-                         ("usda.crop_progress|soja|harvested|2026-11-22", "95", "2026-11-23"))
-        d["data"][0]["Value"] = "150"
-        with self.assertRaises(ErroFonte):
-            usda.normalizar(p, json.dumps(d).encode(), AGORA)
+    def test_crop_progress_esmis_linha_nacional_e_condicao(self):
+        import io
+        import zipfile
+        lista = {"results": [
+            {"release_datetime": "2026-11-23T12:00:00+0000",
+             "files": ["https://esmis.nal.usda.gov/sites/default/release-files/2/prog4726.zip"]},
+            {"release_datetime": "2026-11-30T12:00:00+0000",
+             "files": ["https://esmis.nal.usda.gov/sites/default/release-files/3/prog4826.pdf",
+                       "https://esmis.nal.usda.gov/sites/default/release-files/3/prog4826.zip"]},
+            {"release_datetime": "2026-12-01T12:00:00+0000", "files": ["https://evil.example/prog9.zip"]}]}
+        p = {p.chave: p for p in usda.pedidos(AGORA, {})}["crop_progress_edicoes"]
+        self.assertEqual(usda.normalizar(p, json.dumps(lista).encode(), AGORA), [])
+        [z] = usda.seguintes(p, json.dumps(lista).encode(), AGORA)
+        self.assertTrue(z.url.endswith("/3/prog4826.zip"))  # edição mais recente, só host do USDA
+        linhas = [
+            '6,"t","Crop Progress: Released November 23, 2026, by NASS."',
+            '6,"t","Soybeans Harvested \x96 Selected States"',
+            '6,"h","","Week ending","Week ending","Week ending",""',
+            '6,"h","State","November 22,","November 15,","November 22,","2021-2025"',
+            '6,"h","","2025","2026","2026","Average"',
+            '6,"d","Iowa",99,90,95,98',
+            '6,"d","18 States",97,91,95,96',
+            '67,"t","Winter Wheat Condition - Selected States: Week Ending November 22, 2026"',
+            '67,"h","State","Very poor","Poor","Fair","Good","Excellent"',
+            '67,"d","18 States",3,-,32,46,11',
+            '68,"t","Sorghum Harvested \x96 Selected States"',
+            '68,"h","State","November 22,","November 15,","November 22,","2021-2025"',
+            '68,"h","","2025","2026","2026","Average"',
+            '68,"d","6 States",94,86,91,98']
+        csv_txt = "\n".join(linhas)
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as zf:
+            zf.writestr("prog_all_tables.csv", csv_txt.encode("latin-1"))
+        r = por_id(usda.normalizar(z, buf.getvalue(), AGORA))
+        soja = r["usda.crop_progress|soja|harvested|2026-11-22"]
+        self.assertEqual((soja["valor"], soja["publicacao"], soja["campos"]["semana_anterior"],
+                          soja["campos"]["mesma_semana_ano_anterior"]), ("95", "2026-11-30", "91", "97"))
+        self.assertEqual(r["usda.crop_condition|trigo_inverno|poor|2026-11-22"]["valor"], "0")  # "-" = zero
+        self.assertEqual(r["usda.crop_condition|trigo_inverno|good|2026-11-22"]["valor"], "46")
+        self.assertFalse(any("sorghum" in k or "|iowa" in k for k in r))  # só culturas do boletim, só nacional
+        with self.assertRaises(ErroFonte):  # faixa
+            usda.ler_crop_progress(csv_txt.replace(",97,91,95,96", ",97,91,150,96"), None, AGORA)
 
 
 def resposta_clima(chuva, solo=0.315):
@@ -170,10 +202,11 @@ class ChaveNuncaNoRaw(unittest.TestCase):
 
         class Mod:
             HOSTS = usda.HOSTS
-            pedidos = staticmethod(lambda agora, env: [p for p in usda.pedidos(agora, env) if p.chave.startswith("nass")][:1])
+            pedidos = staticmethod(lambda agora, env: [Pedido("x", f"{usda.ESMIS_LISTA}&key={env['K']}", usda.JSON,
+                                                              contexto={"tipo": "esmis_lista"})])
             normalizar = staticmethod(usda.normalizar)
 
-        c = coletar(Mod, agora=AGORA, env={"NIVON_NASS_API_KEY": "SEGREDO123"}, abridor=Abridor())
+        c = coletar(Mod, agora=AGORA, env={"K": "SEGREDO123"}, abridor=Abridor())
         self.assertNotIn("SEGREDO123", json.dumps(c["respostas"]))
 
     def test_rodovias_fora_e_argentina_pelo_magyp(self):

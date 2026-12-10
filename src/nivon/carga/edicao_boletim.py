@@ -674,7 +674,15 @@ def _seta(i: dict) -> str:
 _TRADUZ = {"siembra": "plantio", "cosecha": "colheita", "algodao": "algodão", "girassol": "girassol",
            "farelo_soja": "farelo de soja", "oleo_soja": "óleo de soja", "feijao": "feijão",
            "acucar": "açúcar", "cafe": "café", "ddgs": "DDGS",
-           "cevada": "cevada", "amendoim": "amendoim", "aveia": "aveia", "centeio": "centeio"}
+           "cevada": "cevada", "amendoim": "amendoim", "aveia": "aveia", "centeio": "centeio",
+           # Crop Progress (USDA): estágios e condição
+           "trigo_inverno": "trigo de inverno", "trigo_primavera": "trigo de primavera",
+           "planted": "plantado", "emerged": "emergido", "harvested": "colhido", "silking": "embonecamento",
+           "dough": "grão pastoso", "dented": "grão dentado", "mature": "maduro", "blooming": "florescimento",
+           "setting_pods": "formação de vagens", "dropping_leaves": "queda de folhas", "squaring": "botões florais",
+           "setting_bolls": "formação de maçãs", "bolls_opening": "abertura de maçãs", "headed": "espigado",
+           "jointed": "alongamento", "coloring": "maturação",
+           "very_poor": "muito ruim", "poor": "ruim", "fair": "regular", "good": "bom", "excellent": "excelente"}
 # Módulo com mais de uma fonte/país: cada cartão diz de onde é o dado.
 PAIS_FONTE = {"usda": ("🇺🇸", "Estados Unidos (USDA)"), "argentina": ("🇦🇷", "Argentina (MAGyP)")}
 _TEMPORADA_NASS = range(4, 12)  # Crop Progress semanal: abril a novembro

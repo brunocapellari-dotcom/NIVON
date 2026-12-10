@@ -11,7 +11,7 @@ set -euo pipefail
 P=nivon-data
 SA="nivon-coletor-de-dados@$P.iam.gserviceaccount.com"
 # Mesmos nomes dos secrets do GitHub (workflow acessos-privados.yml).
-SEGREDOS=(NIVON_ANA_IDENTIFICADOR NIVON_ANA_SENHA AGROBR_USDA_API_KEY NIVON_NASS_API_KEY)
+SEGREDOS=(NIVON_ANA_IDENTIFICADOR NIVON_ANA_SENHA AGROBR_USDA_API_KEY)
 SO=""
 # Terminal para as perguntas: /dev/tty (Cloud Shell, Linux); no Git Bash do Windows pode não abrir -> stdin.
 TTY=/dev/tty

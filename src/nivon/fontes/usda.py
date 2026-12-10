@@ -4,33 +4,39 @@ Chaves vêm do Secret Manager como variáveis de ambiente, nunca do repositório
   AGROBR_USDA_API_KEY  chave api.data.gov -> cabeçalho X-Api-Key (ESR e PSD). Sem chave (o deploy
                        só monta a chave que a API aceitou), usa DEMO_KEY, a chave pública do
                        api.data.gov (limite ~30 pedidos/h por IP): pede só o essencial.
-  NIVON_NASS_API_KEY   chave QuickStats -> só aceita parâmetro `key` na URL; o executor
-                       remove `key` da URL antes de gravar RAW/origem.
-Sem chave, o pedido é feito sem ela e falha (401/403): a ausência aparece em saude_fontes.
+Crop Progress NÃO usa chave: vem do arquivo público do USDA (ESMIS, publicação "CropProg"), o mesmo
+relatório semanal do NASS em CSV dentro do ZIP de cada edição (antes: QuickStats, que exigia chave).
 
 Export Sales: soma de todos os destinos por semana (t). WASDE/PSD: oferta e demanda por
 país (mil t), ESTIMADO para safras encerradas e PROJETADO para a safra corrente.
-Crop Progress: % nacional por estágio e condição das lavouras (OBSERVADO, pesquisa NASS).
+Crop Progress: % nacional ("N States") por estágio e condição das lavouras (OBSERVADO, pesquisa NASS),
+da edição mais recente; a própria edição traz semana anterior, mesmo período do ano anterior e média 5 anos.
 """
 from __future__ import annotations
 
+import csv
+import io
 import json
+import re
+import zipfile
 from datetime import date, datetime
 from decimal import Decimal
-from urllib.parse import urlencode
 
 from nivon.fontes.base import ErroFonte, Pedido, decimal, obs, periodo_historico
 
 NOME = "usda"
 DATASET = "USDA_ESR_PSD_CROP_PROGRESS"
-HOSTS = frozenset({"api.fas.usda.gov", "quickstats.nass.usda.gov"})
+HOSTS = frozenset({"api.fas.usda.gov", "esmis.nal.usda.gov"})
 SERIES = frozenset({"usda.export_sales", "usda.embarques_semana", "usda.compromissos_safra", "usda.vendas_pendentes",
                     "usda.vendas_proxima_safra", "usda.crop_progress", "usda.crop_condition",
                     *(f"usda.wasde_{a}" for a in ("area_colhida", "producao", "importacao", "exportacao", "esmagamento",
                                                   "consumo_domestico", "estoque_final", "produtividade"))})
 FAS = "https://api.fas.usda.gov/api"
-NASS = "https://quickstats.nass.usda.gov/api/api_GET/"
+ESMIS_LISTA = "https://esmis.nal.usda.gov/api/v1/release/findByIdentifier/CropProg?latest=true"
+RX_ESMIS_ZIP = re.compile(r"^https://esmis\.nal\.usda\.gov/sites/default/release-files/\d+/prog\d+\.zip$")
 JSON = ("application/json",)
+ZIP = ("application/zip", "application/x-zip-compressed", "application/octet-stream")
+ZIP_MAX = 2_000_000
 
 # código ESR -> (produto, mês de início do ano-safra; ano-safra ESR = ano em que termina)
 ESR = {801: ("soja", 9), 401: ("milho", 9), 901: ("farelo_soja", 10), 902: ("oleo_soja", 10),
@@ -44,7 +50,12 @@ PSD_ATRIBUTOS = {4: "area_colhida", 28: "producao", 57: "importacao", 88: "expor
 PSD_UNIDADES = {4: "mil ha", 8: "mil t", 26: "t/ha"}
 DEMO_KEY = "DEMO_KEY"  # chave pública do api.data.gov, sem cadastro
 PSD_PAISES_DEMO = ("US", "BR", "AR", "world")  # 6 ESR + 20 PSD < 30 pedidos/h
-NASS_PRODUTOS = {"SOYBEANS": "soja", "CORN": "milho", "WHEAT": "trigo"}
+# título da tabela (começo) -> produto; trigo separado por classe (inverno/primavera nunca somados)
+CP_PRODUTOS = (("Winter Wheat", "trigo_inverno"), ("Spring Wheat", "trigo_primavera"), ("Soybeans", "soja"),
+               ("Corn", "milho"), ("Cotton", "algodao"))
+CP_CONDICAO = ("very_poor", "poor", "fair", "good", "excellent")
+MESES_EN = {m: i for i, m in enumerate(("january", "february", "march", "april", "may", "june", "july", "august",
+                                         "september", "october", "november", "december"), 1)}
 HISTORICO_MIN = date(2000, 1, 1)
 PAUSA_S = 1
 
@@ -106,16 +117,7 @@ def pedidos(agora: datetime, env=None) -> list[Pedido]:
                 out.append(Pedido(f"psd_{prod}_{pais}_{ano}", url, JSON, cabecalhos=fas,
                                   contexto={"tipo": "psd", "produto": prod, "pais": PSD_PAISES[pais],
                                             "ano_safra": ano, "corrente": ano == anos[1]}))
-    if not env.get("NIVON_NASS_API_KEY"):
-        return out  # QuickStats não tem chave pública: sem chave válida, Crop Progress fica de fora
-    ano_cp = agora.year if agora.month >= 4 else agora.year - 1
-    for com, prod in NASS_PRODUTOS.items():
-        for cat in ("PROGRESS", "CONDITION"):
-            q = urlencode({"key": env.get("NIVON_NASS_API_KEY", ""), "source_desc": "SURVEY",
-                           "sector_desc": "CROPS", "commodity_desc": com, "statisticcat_desc": cat,
-                           "agg_level_desc": "NATIONAL", "year": ano_cp, "format": "JSON"})
-            out.append(Pedido(f"nass_{prod}_{cat.lower()}", f"{NASS}?{q}", JSON,
-                              contexto={"tipo": "nass", "produto": prod, "categoria": cat.lower()}))
+    out.append(Pedido("crop_progress_edicoes", ESMIS_LISTA, JSON, contexto={"tipo": "esmis_lista"}))
     return out
 
 
@@ -164,26 +166,105 @@ def _psd(p: Pedido, dados, agora) -> list[dict]:
     return regs
 
 
-def _nass(p: Pedido, dados, agora) -> list[dict]:
-    regs = []
-    for x in dados.get("data", []):
-        desc = x.get("short_desc", "")
-        if "MEASURED IN PCT" not in desc or not x.get("week_ending"):
+def seguintes(pedido: Pedido, raw: bytes, agora: datetime) -> list[Pedido]:
+    """Lista de edições do Crop Progress (ESMIS) -> ZIP da edição mais recente."""
+    if pedido.contexto.get("tipo") != "esmis_lista":
+        return []
+    eds = [(r.get("release_datetime") or "", f) for r in (json.loads(raw).get("results") or [])
+           for f in (r.get("files") or []) if RX_ESMIS_ZIP.match(str(f))]
+    if not eds:
+        raise ErroFonte("ESMIS: nenhuma edição do Crop Progress com ZIP na lista")
+    quando, url = max(eds)
+    return [Pedido("crop_progress_zip", url, ZIP, max_bytes=ZIP_MAX,
+                   contexto={"tipo": "esmis_zip", "publicacao": quando[:10]})]
+
+
+def _data_en(texto: str) -> date | None:
+    m = re.search(r"([A-Za-z]+) (\d{1,2}),? (\d{4})", texto)
+    if not m or m.group(1).lower() not in MESES_EN:
+        return None
+    return date(int(m.group(3)), MESES_EN[m.group(1).lower()], int(m.group(2)))
+
+
+def _pct(c: str) -> Decimal | None:
+    c = (c or "").strip()
+    if c == "-":
+        return Decimal(0)  # "-" = zero, pela nota do próprio relatório
+    if c in ("", "(NA)", "(D)", "(X)"):
+        return None
+    v = decimal(c, decimal_br=False)
+    if v is not None and not Decimal(0) <= v <= Decimal(100):
+        raise ErroFonte(f"Crop Progress: percentual fora de 0..100: {v}")
+    return v
+
+
+def ler_crop_progress(csv_txt: str, publicacao: str | None, agora: datetime) -> list[dict]:
+    """prog_all_tables.csv: tabelas por id; linhas t(título)/h(cabeçalho)/u(unidade)/d(dados).
+    Progresso: colunas = ano anterior, semana anterior, semana atual, média 5 anos (a semana atual vale).
+    Condição: muito ruim..excelente da semana do título. Só a linha nacional ("N States")."""
+    tabelas: dict[str, dict] = {}
+    for r in csv.reader(io.StringIO(csv_txt)):
+        if len(r) < 3:
             continue
-        estagio = desc.split("MEASURED IN PCT", 1)[1].strip().lower().replace(" ", "_")
-        valor = decimal(x.get("Value"), decimal_br=False) if x.get("Value", "").strip() not in ("(D)", "(NA)") else None
-        if valor is not None and not Decimal(0) <= valor <= Decimal(100):
-            raise ErroFonte(f"NASS: percentual fora de 0..100: {valor}")
-        regs.append(obs(fonte="usda", serie=f"usda.crop_{p.contexto['categoria']}",
-                        entidade=f"{p.contexto['produto']}|{estagio}", referencia=x["week_ending"][:10],
-                        valor=valor, unidade="%", publicacao=(x.get("load_time") or "")[:10] or None,
-                        extra={"semana": x.get("reference_period_desc"), "data_coleta": agora.isoformat()}))
+        t = tabelas.setdefault(r[0], {"titulos": [], "h": [], "d": []})
+        {"t": t["titulos"], "h": t["h"], "d": t["d"]}.get(r[1], []).append(r[2:])
+    regs = []
+    for t in tabelas.values():
+        titulo = next((x[0] for x in t["titulos"] if x and not x[0].startswith(("Crop Progress:", "["))), "")
+        titulo = titulo.replace("\x96", "-").replace("\u2013", "-")
+        prod = next((p for nome, p in CP_PRODUTOS if titulo.startswith(nome + " ")), None)
+        nac = next((x for x in t["d"] if re.fullmatch(r"\d+ States", (x[0] if x else "").strip())), None)
+        if prod is None or nac is None:
+            continue
+        resto = titulo[len(next(n for n, p in CP_PRODUTOS if p == prod)):].split(" - ", 1)[0].strip()
+        if resto.lower().startswith("condition"):
+            semana = _data_en(titulo)
+            if semana is None or len(nac) < 6:
+                raise ErroFonte(f"Crop Progress: condição sem semana ou colunas ({titulo})")
+            pares = [(CP_CONDICAO[i], _pct(nac[i + 1])) for i in range(5)]
+            serie, extra_ant = "usda.crop_condition", {}
+        else:
+            estagio = re.sub(r"[^a-z]+", "_", resto.lower()).strip("_")
+            cab = next((h for h in t["h"] if h and h[0].strip() == "State"), None)
+            anos = t["h"][t["h"].index(cab) + 1] if cab and t["h"].index(cab) + 1 < len(t["h"]) else None
+            semana = _data_en(f"{cab[3]} {anos[3]}") if cab and anos and len(cab) > 3 and len(anos) > 3 else None
+            if not estagio or semana is None or len(nac) < 5:
+                raise ErroFonte(f"Crop Progress: tabela sem semana ou colunas ({titulo})")
+            pares = [(estagio, _pct(nac[3]))]
+            extra_ant = {"semana_anterior": nac[2].strip() or None, "mesma_semana_ano_anterior": nac[1].strip() or None,
+                         "media_5_anos": nac[4].strip() or None}
+            serie = "usda.crop_progress"
+        if semana > agora.date():
+            raise ErroFonte(f"Crop Progress: semana futura {semana}")
+        for nome, v in pares:
+            regs.append(obs(fonte="usda", serie=serie, entidade=f"{prod}|{nome}", referencia=semana,
+                            valor=v, unidade="%", publicacao=publicacao or None,
+                            extra={**extra_ant, "abrangencia": nac[0].strip(), "origem": "USDA NASS Crop Progress (ESMIS)",
+                                   "data_coleta": agora.isoformat()}))
+    if not regs:
+        raise ErroFonte("Crop Progress: nenhuma tabela de soja/milho/algodão/trigo reconhecida (layout mudou?)")
     return regs
 
 
+def _crop_progress_zip(pedido: Pedido, raw: bytes, agora: datetime) -> list[dict]:
+    try:
+        z = zipfile.ZipFile(io.BytesIO(raw))
+        info = z.getinfo("prog_all_tables.csv")
+        if info.file_size > ZIP_MAX * 10:
+            raise ErroFonte("Crop Progress: CSV grande demais")
+        txt = z.read(info).decode("latin-1")
+    except (zipfile.BadZipFile, KeyError) as exc:
+        raise ErroFonte("Crop Progress: ZIP sem prog_all_tables.csv") from exc
+    return ler_crop_progress(txt, pedido.contexto.get("publicacao"), agora)
+
+
 def normalizar(pedido: Pedido, raw: bytes, agora: datetime) -> list[dict]:
-    dados = json.loads(raw)
     tipo = pedido.contexto["tipo"]
+    if tipo == "esmis_zip":
+        return _crop_progress_zip(pedido, raw, agora)
+    dados = json.loads(raw)
+    if tipo == "esmis_lista":
+        return []  # índice: o ZIP vem em seguintes()
     if tipo == "esr_datas":
         return [obs(fonte="usda", serie="usda.esr_divulgacao", entidade=f"{x['commodityCode']}|{x['marketYear']}",
                     referencia=x["releaseTimeStamp"][:10], valor=None, unidade=None,
@@ -191,7 +272,7 @@ def normalizar(pedido: Pedido, raw: bytes, agora: datetime) -> list[dict]:
                 for x in dados if int(x["commodityCode"]) in ESR]
     if not isinstance(dados, (list, dict)):
         raise ErroFonte("USDA: JSON inesperado")
-    return {"esr": _esr, "psd": _psd, "nass": _nass}[tipo](pedido, dados, agora)
+    return {"esr": _esr, "psd": _psd}[tipo](pedido, dados, agora)
 
 
 def consolidar(registros: list[dict], agora: datetime) -> list[dict]:

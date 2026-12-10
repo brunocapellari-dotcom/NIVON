@@ -866,8 +866,7 @@
       "intervalo_h": 24,
       "backfill_desde": "2015-01-01",
       "segredos": [
-        "agrobr-usda-api-key",
-        "nivon-nass-api-key"
+        "agrobr-usda-api-key"
       ],
       "series": {
         "crop_progress": {
@@ -931,7 +930,7 @@
           "rotulo": "WASDE produtividade"
         }
       },
-      "nota": "ESR e PSD com chave api.data.gov (agrobr-usda-api-key); Crop Progress com chave NASS QuickStats (nivon-nass-api-key)."
+      "nota": "ESR e PSD com chave api.data.gov (agrobr-usda-api-key). Crop Progress sem chave desde 10/12/2026: ZIP semanal do NASS no arquivo público ESMIS (esmis.nal.usda.gov, publicação CropProg), linha nacional; trigo separado em inverno/primavera."
     },
     "argentina": {
       "nome": "MAGyP Estimaciones Agrícolas (Informe Semanal oficial)",

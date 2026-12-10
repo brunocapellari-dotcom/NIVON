@@ -31,16 +31,16 @@ bq show --format=none "$P:nivon_core.saude_fontes" || { echo TABELA_SAUDE_AUSENT
 chave() { gcloud secrets versions access latest --secret="$1" --project="$P" 2>/dev/null; }
 testa_usda() { chave agrobr-usda-api-key | sed 's/^/X-Api-Key: /' | curl -s -m 30 -o /dev/null \
   -w '%{http_code}' -H @- https://api.fas.usda.gov/api/esr/commodities; }
-testa_nass() { printf 'url = "https://quickstats.nass.usda.gov/api/get_counts/?key=%s&commodity_desc=CORN&year=2025&agg_level_desc=NATIONAL"\n' \
-  "$(chave nivon-nass-api-key)" | curl -s -m 30 -o /dev/null -w '%{http_code}' -K -; }
+# Crop Progress saiu do QuickStats (chave NASS) para o ESMIS público em 10/12/2026: a chave NASS não é
+# mais montada (--set-secrets abaixo substitui a lista inteira, então ela sai do job).
 SEGREDOS=()
 RECUSADOS=()
-for par in AGROBR_USDA_API_KEY=agrobr-usda-api-key NIVON_NASS_API_KEY=nivon-nass-api-key; do
+for par in AGROBR_USDA_API_KEY=agrobr-usda-api-key; do
   if [[ "$(gcloud secrets versions describe latest --secret="${par#*=}" --project="$P" --format='value(state)' 2>/dev/null)" != ENABLED ]]; then
     echo "AVISO: segredo ${par#*=} sem versão habilitada; não montado"; continue
   fi
   # Teste nunca derruba o deploy (set -e): sem resposta (rede/timeout) = não verificada, monta assim mesmo.
-  if [[ "$par" == AGROBR* ]]; then codigo="$(testa_usda || true)"; else codigo="$(testa_nass || true)"; fi
+  codigo="$(testa_usda || true)"
   codigo="${codigo:-000}"
   if [[ "$codigo" == 200 ]]; then SEGREDOS+=("${par}:latest"); echo "CHAVE_OK ${par#*=}"
   elif [[ "$codigo" == 000 ]]; then SEGREDOS+=("${par}:latest"); echo "AVISO: ${par#*=} não verificada (sem resposta da API); montada"
