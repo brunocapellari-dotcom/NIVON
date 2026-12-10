@@ -80,6 +80,38 @@ class Base(unittest.TestCase):
         # 429 = limite de taxa: 4 tentativas com recuo longo (15, 30, 45 s) quando não há Retry-After
         self.assertEqual((len(ab.urls), esperas, c.exception.codigo), (4, [15, 30, 45], 429))
 
+    def test_429_com_espera_longa_falha_na_hora(self):
+        url = "https://cotacao.b3.com.br/a"
+
+        class Cota:
+            urls = []
+
+            def open(self, req, timeout=None):
+                self.urls.append(req.full_url)
+                raise HTTPError(req.full_url, 429, "erro", {"Retry-After": "29745"}, io.BytesIO())
+
+        ab, esperas = Cota(), []
+        with self.assertRaises(ErroFonte) as c:
+            baixar(Pedido("x", url, ("application/json",)), b3.HOSTS, abridor=ab, espera=esperas.append)
+        self.assertEqual((len(ab.urls), esperas, c.exception.codigo), (1, [], 429))
+        self.assertIn("cota do provedor esgotada (liberada em ~8.3 h)", str(c.exception))
+
+    def test_gzip_nao_pedido_e_descompactado_com_teto(self):
+        import gzip
+        url = "https://cotacao.b3.com.br/a"
+        corpo = b'{"ok": 1}'
+        raw, _ = baixar(Pedido("x", url, ("application/json",)), b3.HOSTS,
+                        abridor=Abridor({url: Resp(gzip.compress(corpo), "application/json")}))
+        self.assertEqual(raw, corpo)
+        bomba = gzip.compress(b"0" * 5_000_000)  # 5 MB descompactados num pedido com teto de 1 MB
+        with self.assertRaises(ErroFonte):
+            baixar(Pedido("x", url, ("application/json",), max_bytes=1_000_000), b3.HOSTS,
+                   abridor=Abridor({url: Resp(bomba, "application/json")}))
+        zipado = gzip.compress(corpo)  # arquivo compactado pedido como tal fica como veio
+        raw, _ = baixar(Pedido("x", url, ("application/gzip",)), b3.HOSTS,
+                        abridor=Abridor({url: Resp(zipado, "application/gzip")}))
+        self.assertEqual(raw, zipado)
+
     def test_download_cortado_vira_errofonte_com_motivo(self):
         import http.client
         url = "https://cotacao.b3.com.br/a"

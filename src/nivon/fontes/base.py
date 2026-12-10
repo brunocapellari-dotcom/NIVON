@@ -18,6 +18,7 @@ import re
 import ssl
 
 import time
+import zlib
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
@@ -78,6 +79,7 @@ def baixar(pedido: Pedido, hosts: frozenset[str], *, abridor=None, tentativas: i
                 raw = r.read(teto + 1)
             if len(raw) > teto or not raw:
                 raise ErroFonte("resposta vazia ou acima do limite")
+            raw = _descompactar(raw, mime, teto)
             if pedido.aceitar and mime not in pedido.aceitar:
                 raise ErroFonte(f"MIME inesperado: {mime or 'ausente'}")
             return raw, mime
@@ -86,9 +88,14 @@ def baixar(pedido: Pedido, hosts: frozenset[str], *, abridor=None, tentativas: i
             if exc.code not in (429, 500, 502, 503, 504):
                 break
             if exc.code == 429 and n + 1 < tentativas:
-                # limite de taxa: respeita Retry-After (teto 60 s) ou recua mais que nos 5xx
+                # limite de taxa: respeita Retry-After ou recua mais que nos 5xx; espera longa (cota diária
+                # ou por hora do provedor esgotada) não se resolve repetindo agora: falha já, com o motivo
                 pedido_espera = str((exc.headers or {}).get("Retry-After", "")).strip()
-                espera(min(int(pedido_espera), 60) if pedido_espera.isdigit() else 15 * (n + 1))
+                if pedido_espera.isdigit() and int(pedido_espera) > 60:
+                    h = int(pedido_espera) / 3600
+                    raise ErroFonte(f"falha ao baixar {pedido.chave}: HTTP 429, cota do provedor esgotada "
+                                    f"(liberada em ~{h:.1f} h)", codigo=429) from exc
+                espera(int(pedido_espera) if pedido_espera.isdigit() else 15 * (n + 1))
                 continue
         except (URLError, TimeoutError, ConnectionError, http.client.HTTPException, ssl.SSLError) as exc:
             # HTTPException: ex. IncompleteRead (arquivo grande cortado no meio)
@@ -98,6 +105,24 @@ def baixar(pedido: Pedido, hosts: frozenset[str], *, abridor=None, tentativas: i
     codigo = ultimo if isinstance(ultimo, int) else None
     rotulo = f"HTTP {ultimo}" if codigo else ultimo
     raise ErroFonte(f"falha ao baixar {pedido.chave}: {rotulo}", codigo=codigo)
+
+
+_COMPACTADOS = frozenset({"application/gzip", "application/x-gzip", "application/octet-stream", "application/zip"})
+
+
+def _descompactar(raw: bytes, mime: str, teto: int) -> bytes:
+    """Corpo em gzip sem ter sido pedido (ex.: feed RSS do Globo Rural, sem Content-Encoding):
+    descompacta com o mesmo teto de tamanho. Arquivo compactado pedido como tal fica como veio."""
+    if not raw.startswith(b"\x1f\x8b") or mime in _COMPACTADOS:
+        return raw
+    d = zlib.decompressobj(16 + zlib.MAX_WBITS)
+    try:
+        out = d.decompress(raw, teto + 1)
+    except zlib.error as exc:
+        raise ErroFonte("resposta gzip corrompida") from exc
+    if len(out) > teto or d.unconsumed_tail or not out:
+        raise ErroFonte("resposta vazia ou acima do limite")
+    return out
 
 
 def decimal(texto, *, decimal_br: bool = False) -> Decimal | None:

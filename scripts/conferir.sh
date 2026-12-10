@@ -63,11 +63,13 @@ if (( ${falhas:-0} > 0 )); then
     | tr -d '\r' | tail -n +2 | while IFS=, read -r fonte exe; do
       [[ -n "$exe" ]] || continue
       echo "-- $fonte"
-      # 1) falhas por pedido que o coletor registrou para esta fonte; 2) a mensagem final de exceção
+      # 1) falhas por pedido que o coletor registrou para esta fonte; 2) só a linha da exceção (o motivo),
+      # não o caminho do traceback
       { gcloud logging read "resource.type=\"cloud_run_job\" AND labels.\"run.googleapis.com/execution_name\"=\"$exe\" AND jsonPayload.fonte=\"$fonte\"" \
           --project="$P" --freshness=1d --limit=2 --format="value(jsonPayload.status,jsonPayload.falhas)" 2>/dev/null
         gcloud logging read "resource.type=\"cloud_run_job\" AND labels.\"run.googleapis.com/execution_name\"=\"$exe\" AND textPayload=~\"(Error|Exception|Erro[A-Za-z]*|Killed|Memory)\"" \
-          --project="$P" --freshness=1d --limit=4 --format="value(textPayload)" 2>/dev/null | grep -v "^Traceback"
+          --project="$P" --freshness=1d --limit=10 --format="value(textPayload)" 2>/dev/null \
+          | grep -E '^[A-Za-z_][A-Za-z0-9_.]*(Error|Exception|Erro[A-Za-z]*)(: |$)|Killed|Memory' | sort -u
       } | grep -v '^[[:space:]]*$' | cut -c1-300 | head -n 6
     done
 fi
