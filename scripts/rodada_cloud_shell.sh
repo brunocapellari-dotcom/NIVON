@@ -235,20 +235,32 @@ else
     fi
   fi
   # Chuva e solo desde 1991 (reanálise ERA5), para a normal 1991-2020 do relatório de Clima.
-  # Por bloco de 5 anos, só as cidades sem o bloco completo (cidade nova ou bloco que falhou não recarrega
-  # o resto). A Open-Meteo tem cota por hora e por dia: bloco recusado por cota falha na hora com o motivo
+  # Por ano, só as cidades sem o ano completo; anos seguidos com as mesmas cidades vão juntos até
+  # 25 cidade-anos e 13 cidades por execução (~25 MB no staging: acima disso o MERGE passa do teto).
+  # A Open-Meteo tem cota por hora e por dia: execução recusada por cota falha na hora com o motivo
   # e entra na próxima rodada (pode levar 2 dias para fechar tudo).
   todas="$(PYTHONPATH=src python3 -c 'from nivon.fontes.clima_open_meteo import MUNICIPIOS; print(" ".join(MUNICIPIOS))')"
-  blocos="$(bq query -q --nouse_legacy_sql --format=csv --max_rows=1000 "SELECT JSON_VALUE(campos,'$.entidade') AS e, b FROM (SELECT campos, data_referencia, 1991 + 5 * DIV(EXTRACT(YEAR FROM data_referencia) - 1991, 5) AS b FROM \`$T\` WHERE data_referencia BETWEEN '1991-01-01' AND '2026-11-30' AND JSON_VALUE(campos,'$.serie') = 'clima.acum_15d') GROUP BY e, b HAVING COUNT(DISTINCT data_referencia) >= 0.98 * (DATE_DIFF(LEAST(DATE(b + 4, 12, 31), DATE '2026-11-30'), DATE(b, 1, 1), DAY) + 1)" | tr -d '\r' | tail -n +2 || true)"
-  pendentes=0
-  for ini in 1991 1996 2001 2006 2011 2016 2021; do
-    fim="$((ini + 4))-12-31"; (( ini == 2021 )) && fim="2026-11-30"
-    faltam=(); for c in $todas; do grep -qx "$c,$ini" <<<"$blocos" || faltam+=("$c"); done
-    (( ${#faltam[@]} == 0 )) && continue
+  completos="$(bq query -q --nouse_legacy_sql --format=csv --max_rows=5000 "SELECT JSON_VALUE(campos,'$.entidade') AS e, EXTRACT(YEAR FROM data_referencia) AS a FROM \`$T\` WHERE data_referencia BETWEEN '1991-01-01' AND '2026-11-30' AND JSON_VALUE(campos,'$.serie') = 'clima.acum_15d' GROUP BY e, a HAVING COUNT(DISTINCT data_referencia) >= 0.98 * (DATE_DIFF(LEAST(DATE(a, 12, 31), DATE '2026-11-30'), DATE(a, 1, 1), DAY) + 1)" | tr -d '\r' | tail -n +2 || true)"
+  pendentes=0; grupo=""; g_ini=""; g_fim=""; g_anos=0
+  carregar_grupo() {
+    [[ -n "$grupo" ]] || return 0
+    local cs=($grupo) k parte
+    for (( k = 0; k < ${#cs[@]}; k += 13 )); do  # ano com muitas cidades: até 13 por execução
+      parte="${cs[*]:k:13}"
+      echo "Clima $g_ini-${g_fim%%-*}: carregando $(wc -w <<<"$parte") cidade(s): $parte"
+      H clima "$g_ini-01-01" "$g_fim" "NIVON_CLIMA_MUNICIPIOS=${parte// /,}" || FALHARAM+=("clima (histórico $g_ini)")
+    done
+  }
+  for ano in $(seq 1991 2026); do
+    fim="$ano-12-31"; (( ano == 2026 )) && fim="2026-11-30"
+    faltam=""; for c in $todas; do grep -qx "$c,$ano" <<<"$completos" || faltam+="${faltam:+ }$c"; done
+    if [[ -z "$faltam" ]]; then carregar_grupo; grupo=""; continue; fi
     pendentes=1
-    echo "Clima $ini-${fim%%-*}: carregando ${#faltam[@]} cidade(s): ${faltam[*]}"
-    H clima "$ini-01-01" "$fim" "NIVON_CLIMA_MUNICIPIOS=$(IFS=,; echo "${faltam[*]}")" || FALHARAM+=("clima (histórico $ini)")
+    n=$(wc -w <<<"$faltam")
+    if [[ "$faltam" == "$grupo" ]] && (( n * (g_anos + 1) <= 25 )); then g_fim="$fim"; g_anos=$((g_anos + 1))
+    else carregar_grupo; grupo="$faltam"; g_ini="$ano"; g_fim="$fim"; g_anos=1; fi
   done
+  carregar_grupo
   (( pendentes )) || echo "Clima: histórico 1991-2026 completo nas $(wc -w <<<"$todas") cidades"
 fi
 
