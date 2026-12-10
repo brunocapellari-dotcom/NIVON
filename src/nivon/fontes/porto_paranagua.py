@@ -38,6 +38,9 @@ RX_ARQ = re.compile(r'<a title="([^"]{1,120})" href="(https://www\.documentador\
 # fail-closed). O formato de 3 colunas (mês, acumulado do ano e do ano anterior) de set/2016 a out/2020
 # é lido por RX_LINHA_3; 2020-2026 conferido em 78 PDFs reais (08/12/2026, só out/2022 recusado).
 HISTORICO_MIN = date(2017, 1, 1)
+# PDF publicado sem o bloco RESUMO POR MERCADORIA (conferido em 08/12/2026): ausência conhecida, não
+# é baixado na carga histórica (sem isso toda carga que passa por out/2022 sai com falha).
+SEM_RESUMO = frozenset({"2022-10-01"})
 MESES_DIARIO = 2
 PDF_MIME = ("application/pdf", "application/octet-stream", "application/x-download",
             "application/force-download", "binary/octet-stream")
@@ -143,7 +146,7 @@ def seguintes(pedido: Pedido, raw: bytes, agora: datetime) -> list[Pedido]:
                 continue  # 2012 ainda tem .xls; o PDF do mesmo mês cobre
             arqs.append((mes_do_nome(nome, c["ano"]), nome, html.unescape(url)))
         if "desde" in c:
-            escolha = [a for a in arqs if a[0] is None or c["desde"] <= a[0] <= c["ate"]]
+            escolha = [a for a in arqs if a[0] is None or (c["desde"] <= a[0] <= c["ate"] and a[0] not in SEM_RESUMO)]
         else:
             escolha = sorted((a for a in arqs if a[0]), key=lambda a: a[0])[-MESES_DIARIO:]
         return [Pedido(f"estatistica_{ref[:7] if ref else _slug(nome)}", url, PDF_MIME,

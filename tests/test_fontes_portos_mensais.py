@@ -172,6 +172,11 @@ class Paranagua(unittest.TestCase):
         pdfs = pr.seguintes(anos[0], arquivos("Outubro25.pdf", "Novembro25.pdf", "MovimentacaoMai2025.pdf",
                                               "estatisticas_2025_dez.pdf"), AGORA)
         self.assertEqual([x.contexto["referencia"] for x in pdfs], ["2025-11-01", None, "2025-12-01"])
+        # out/2022 sem o bloco RESUMO POR MERCADORIA: ausência conhecida, fora da carga histórica
+        h22 = pr.pedidos(AGORA, {"NIVON_HISTORICO_DESDE": "2022-09-01", "NIVON_HISTORICO_ATE": "2022-11-30"})[0]
+        pdfs = pr.seguintes(pr.seguintes(h22, PASTAS.replace(b"2025", b"2022"), AGORA)[0],
+                            arquivos("Setembro22.pdf", "Outubro22.pdf", "Novembro22.pdf"), AGORA)
+        self.assertEqual([x.contexto["referencia"] for x in pdfs], ["2022-09-01", "2022-11-01"])
 
     def test_le_resumo_com_sentido_e_totais(self):
         r = por_ent(pr.ler(CAB, resumo(), referencia="2026-03-01", agora=AGORA))
