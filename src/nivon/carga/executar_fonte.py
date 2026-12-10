@@ -21,7 +21,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-from nivon.carga import cadeia_observacoes
+from nivon.carga import cadeia_observacoes, contrato_observacoes
 from nivon.fontes.base import ErroFonte, baixar
 
 ADAPTADORES = {
@@ -149,6 +149,15 @@ def coletar(mod, *, agora: datetime, env=None, abridor=None, espera=None) -> dic
     if hasattr(mod, "consolidar"):
         registros = mod.consolidar(registros, agora)
         blocos = None  # registros cruzam respostas: uma carga só
+    # Contrato de qualidade (pandera) antes de gravar qualquer coisa: registro inválido não entra,
+    # os demais seguem e a fonte sai PARCIAL com o motivo.
+    ruins, motivos = contrato_observacoes.validar(registros, coletado_em=agora)
+    if ruins:
+        fora = {id(registros[i]) for i in ruins}
+        registros = [r for r in registros if id(r) not in fora]
+        if blocos is not None:
+            blocos = [(resp, [r for r in regs if id(r) not in fora]) for resp, regs in blocos]
+        falhas["contrato"] = (f"{len(ruins)} registro(s) barrado(s): " + "; ".join(motivos))[:300]
     return {"respostas": respostas, "registros": registros, "falhas": falhas,
             "pedidos": total, "blocos": blocos}
 

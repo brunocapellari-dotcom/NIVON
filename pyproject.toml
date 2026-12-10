@@ -17,6 +17,8 @@ excel = ["openpyxl>=3.1,<4", "xlrd==2.0.1"]
 pdf = ["pypdf==6.21.4", "pdfplumber>=0.11,<1"]
 # PDF de distribuição do boletim (job nivon-boletim); precisa de Pango na imagem.
 relatorio = ["weasyprint==70.0"]
+# Contrato de qualidade dos registros (nivon.carga.contrato_observacoes), aplicado pelo coletor.
+qualidade = ["pandas>=2.2,<4", "pandera==0.36.0"]
 # Bibliotecas opcionais de aquisicao de dados; NAO sao instaladas no terminal M1.
 # Instalar somente nos coletores que precisam delas: pip install -e '.[fontes]'
 fontes = [

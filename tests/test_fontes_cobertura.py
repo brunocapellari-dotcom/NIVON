@@ -9,7 +9,7 @@ from datetime import date, datetime, timezone
 from nivon.carga import executar_fonte as ex
 from nivon.carga.registro_fontes import FONTES
 from nivon.fontes import antt_ferrovia, argentina, bcb, brent_eia, cepea, conab, imea
-from nivon.fontes.base import ErroFonte, Pedido
+from nivon.fontes.base import ErroFonte, Pedido, obs
 from nivon.nucleo import config
 
 AGORA = datetime(2026, 12, 3, 12, 0, tzinfo=timezone.utc)
@@ -446,9 +446,11 @@ class Conab(unittest.TestCase):
 
             @staticmethod
             def normalizar(p, raw, agora):
-                return [{"identidade": "a|1"}, {"identidade": f"b|{p.chave}"}]
+                return [obs(fonte="t", serie="a", entidade="1", referencia="2026-12-01", valor=1, unidade="t"),
+                        obs(fonte="t", serie="b", entidade=p.chave, referencia="2026-12-01", valor=2, unidade="t")]
         c = ex.coletar(Mod, agora=AGORA, env={}, abridor=Abridor())
-        self.assertEqual(sorted(r["identidade"] for r in c["registros"]), ["a|1", "b|p0", "b|p1"])
+        self.assertEqual(sorted(r["identidade"] for r in c["registros"]),
+                         ["a|1|2026-12-01", "b|p0|2026-12-01", "b|p1|2026-12-01"])
 
 
 CSV_ANTT = ("Mes_Ano;Ferrovia;Mercadoria_ANTT;Estacao_Origem;UF_Origem;Estacao_Destino;UF_Destino;TU;TKU\n"
