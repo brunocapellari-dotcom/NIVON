@@ -315,21 +315,65 @@ class Lineup(unittest.TestCase):
         with self.assertRaises(ErroFonte):
             lineup_portos.normalizar(self.PS["santarem"], b"<html>nada</html>", AGORA)
 
-    def test_itaqui_suspenso_e_retorno_da_tabela(self):
-        aviso = "<html><p>A consulta de navios voltará em breve.</p></html>".encode()
-        r = lineup_portos.normalizar(self.PS["itaqui"], aviso, AGORA)
-        self.assertEqual([(x["identidade"], x["valor"]) for x in r],
-                         [("portos.consulta_disponivel|itaqui|2026-12-03", "0")])
-        tabela = ("<table><tr><th>Berço</th><th>Navio</th><th>Carga</th><th>Quantidade</th><th>ETA</th></tr>"
-                  "<tr><td>103</td><td>N1</td><td>SOJA</td><td>66.000</td><td>01/12/2026 06:00</td></tr>"
-                  "<tr><td>106</td><td>N2</td><td>FERTILIZANTES</td><td>30.000</td><td>02/12/2026 06:00</td></tr>"
-                  "</table>").encode()
-        r = por_id(lineup_portos.normalizar(self.PS["itaqui"], tabela, AGORA))
-        self.assertEqual(r["portos.tonelagem|itaqui|exportacao|soja|2026-12-03"]["valor"], "66000")
-        self.assertEqual(r["portos.navios|itaqui|importacao|fertilizantes|2026-12-03"]["valor"], "1")
-        self.assertEqual(r["portos.consulta_disponivel|itaqui|2026-12-03"]["valor"], "1")
+    def test_serveporto_digitacao_de_data_e_carga_mista(self):
+        raw = serveporto([
+            ("Mel Grace", "Fertilizer", "32.650", "DISCHARGE", "10/12/2026", "03/01/2026", "07/01/2027"),
+            ("Aurelia", "Corn", "35.000", "LOADING", "01/12/2026", "30/11/2026", "08/12/2026"),
+            ("Sun Vil II", "Corn", "42.000", "LOADING", "02/12/0206", "05/12/2026", "08/12/2026"),
+            ("Horizon", "Gasoline / Diesel", "43.000", "DISCHARGE", "05/12/2026", "08/12/2026", "10/12/2026"),
+            ("Nord", "Diesel", "25.000", "DISCHARGE", "06/12/2026", "08/12/2026", "10/12/2026"),
+        ])
+        r = por_id(lineup_portos.normalizar(self.PS["vila_do_conde"], raw, AGORA))
+        k = lambda serie, e: r[f"portos_agencia.{serie}|vila_do_conde|{e}|2026-12-03"]["valor"]
+        # atracação antes da chegada: fica só se a chegada for futura (Mel Grace); Aurelia sai
+        self.assertEqual(k("navios", "importacao|fertilizantes"), "1")
+        # ano 0206 não vira data: navio na fila, sem espera calculada
+        self.assertEqual((k("navios", "exportacao|milho"), k("espera_media", "exportacao|milho")), ("1", None))
+        # gasolina/diesel conta o navio, não a tonelagem
+        self.assertEqual((k("navios", "importacao|diesel"), k("tonelagem", "importacao|diesel")), ("2", "25000"))
+
+    ITAQUI = """Programação - LINE UP
+02/12/2026
+Status IMO Vessel Beam DWT Arrival Draft Sailing Draft ETA / NOR ETB ETS Cargo * Agente Agency Operador
+ATRACADO 9000001 NAVIO CAIS 196,00 32,26 58.802 7,00 13,00 1/12/26 22:00 2/12 4/12 C MILHO 58.000 AG TEGRAM X
+FUNDEADO 9000002 GRAO UM * 229,95 32,26 80.455 7,30 13,65 30/11/26 18:00 5/12 7/12 C SOJA 70.543 AG TEGRAM Y
+BERÇO 100 Loa: FUNDEADO 9000003 SEM OPERACAO 199,90 32,26 63.500 7,20 12,00 1/12/26 6:00 8/12 9/12 MILHO 59.764 AG T
+ESPERADO 9000004 ADUBO 190,00 32,00 50.779 12,00 10,50 6/12/26 12:00 6/12 9/12 D FERTILIZANTES / UREIA 20.500 Z C
+FUNDEADO 9000001 NAVIO CAIS 2° ATRACAÇÃO 196,00 32,26 58.802 7,00 13,00 1/12/26 22:00 9/12 11/12 C MILHO 9.000 AG T
+ESPERADO 9000005 MISTO 199,53 32,25 43.550 10,98 8,00 21/12/26 10:00 21/12 26/12 D DIESEL /GASOLINA 40.340 N T
+ESPERADO 9000006 CELULOSE 201,80 32,26 63.690 9,00 12,50 12/12/26 8:00 20/12 25/12 C CELULOSE 58.000 W G5
+ESPERADO MN MANUTENÇÃO - - - 9,00 10,00 14/12/26 0:00 14/12 19/12 MANUTENÇÃO 60.000 TEGRAM
+"""
+
+    def test_itaqui_mapa_de_atracacao_pdf(self):
+        ns = {n["navio"]: n for n in lineup_portos.ler_texto_itaqui(self.ITAQUI, AGORA)}
+        self.assertEqual(set(ns), {"GRAO UM", "SEM OPERACAO", "ADUBO", "MISTO"})  # atracado/2ª atracação fora
+        self.assertEqual((ns["GRAO UM"]["fluxo"], ns["GRAO UM"]["toneladas"]), ("exportacao", Decimal("70543")))
+        self.assertEqual(ns["GRAO UM"]["chegada"].day, 30)              # NOR do fundeado = chegada
+        self.assertEqual(ns["SEM OPERACAO"]["fluxo"], "exportacao")     # operação vazia: pelo produto
+        self.assertIsNone(ns["ADUBO"]["chegada"])                        # ETA de esperado não é chegada
+        self.assertEqual(ns["ADUBO"]["fluxo"], "importacao")
+        velho = self.ITAQUI.replace("02/12/2026", "20/11/2026")
+        self.assertIsNone(lineup_portos.ler_texto_itaqui(velho, AGORA))
         with self.assertRaises(ErroFonte):
-            lineup_portos.normalizar(self.PS["itaqui"], b"<html>layout novo</html>", AGORA)
+            lineup_portos.ler_texto_itaqui("Programação - LINE UP\n02/12/2026\nsem navios", AGORA)
+        with self.assertRaises(ErroFonte):
+            lineup_portos.ler_texto_itaqui("outro documento", AGORA)
+
+    def test_itaqui_pagina_inicial_leva_ao_pdf(self):
+        p = self.PS["itaqui"]
+        self.assertEqual(lineup_portos.normalizar(p, b"<html></html>", AGORA), [])
+        home = ('<a href="/_files/arquivos/tabua.pdf">Tábua de Maré</a>'
+                '<a class="x" href="/_files/arquivos/Ab12_x.pdf" target="_blank"> <span>Mapa de Atracação</span></a>')
+        (seg,) = lineup_portos.seguintes(p, home.encode(), AGORA)
+        self.assertEqual(seg.url, "https://www.portodoitaqui.com.br/_files/arquivos/Ab12_x.pdf")
+        self.assertEqual(seg.aceitar, ("application/pdf",))
+        self.assertEqual(lineup_portos.seguintes(seg, b"%PDF", AGORA), [])
+        self.assertEqual(lineup_portos.seguintes(self.PS["santos"], b"", AGORA), [])
+        with self.assertRaises(ErroFonte):
+            lineup_portos.seguintes(p, b'<a href="/_files/arquivos/tabua.pdf">Tabua</a>', AGORA)
+        with self.assertRaises(ErroFonte):  # link para fora do porto não é seguido
+            lineup_portos.seguintes(p, b'<a href="https://outro.site/x.pdf">Mapa de Atracacao</a>', AGORA)
 
     SFS = """Programação de Navios
 Atualizado dia 03 - 12 - 2026 - 05:30

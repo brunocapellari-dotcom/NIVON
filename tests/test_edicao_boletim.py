@@ -436,12 +436,15 @@ class Tabelas(unittest.TestCase):
     def test_portos_paranagua_santos_e_total_ponderado(self):
         obs = []
         for porto, n, t, esp, cheg in (("paranagua", 2, 100, "10", 2), ("santos", 1, 50, "40", 1),
-                                       ("itaqui", 9, 999, "1", 9)):
+                                       ("itaqui", 9, 999, "1", 9), ("rio_grande", 4, 777, "2", 4)):
             ent = f"{porto}|exportacao|soja"
             obs += [o("portos.navios", self.D, n, ent, navios_chegados=cheg), o("portos.tonelagem", self.D, t, ent),
                     o("portos.espera_media", self.D, esp, ent, navios_chegados=cheg)]
         html = self.montar(obs, "portos")
-        self.assertNotIn("999", html)  # recorte do line-up: Itaqui (consulta suspensa) fica fora da tabela
+        self.assertNotIn("777", html)  # recorte do line-up: porto fora da lista do catálogo não entra
+        # Itaqui (EMAP oficial) aparece no bloco dos demais portos, fora do Total
+        self.assertIn("<b>Itaqui</b></td><td rowspan='1'>Exportação</td><td>Soja</td><td class='v'>9</td>"
+                      "<td class='v'>999</td>", html)
         # tabela única da planilha: Porto | Tipo | Produto | QTD. Navios | Tons previstas | Espera média
         self.assertIn("<td>Porto</td><td>Tipo</td><td>Produto</td><td class='v'>QTD. Navios</td>"
                       "<td class='v'>Tons previstas</td><td class='v'>Espera média (dias)</td>", html)

@@ -627,7 +627,9 @@
           "entidades": [
             "paranagua|",
             "santos|",
-            "sao_francisco_do_sul|"
+            "sao_francisco_do_sul|",
+            "santarem|",
+            "itaqui|"
           ]
         },
         "tonelagem": {
@@ -636,7 +638,9 @@
           "entidades": [
             "paranagua|",
             "santos|",
-            "sao_francisco_do_sul|"
+            "sao_francisco_do_sul|",
+            "santarem|",
+            "itaqui|"
           ]
         },
         "espera_media": {
@@ -645,7 +649,9 @@
           "entidades": [
             "paranagua|",
             "santos|",
-            "sao_francisco_do_sul|"
+            "sao_francisco_do_sul|",
+            "santarem|",
+            "itaqui|"
           ]
         },
         "consulta_disponivel": {
@@ -653,7 +659,7 @@
           "rotulo": "Consulta oficial de line-up disponível"
         }
       },
-      "nota": "Entidade = porto|fluxo|produto. Exportação: soja, milho, farelo de soja, DDG/DDGS (farelo de milho) e açúcar. Importação: fertilizantes e diesel. Oficiais: Santos (SPA), Paranaguá (APPA), São Francisco do Sul (APSFS, PDF de programação) e Itaqui (EMAP, consulta suspensa em 2026-12: monitorada por consulta_disponivel). Rio Grande: Portoweb só responde em HTTP sem TLS; CDP oficial fora do ar. Não contornados.",
+      "nota": "Entidade = porto|fluxo|produto. Exportação: soja, milho, farelo de soja, DDG/DDGS (farelo de milho) e açúcar. Importação: fertilizantes e diesel. Oficiais: Santos (SPA), Paranaguá (APPA), São Francisco do Sul (APSFS, PDF de programação), Santarém (CDP, relatório LINE-UP do cdpport) e Itaqui (EMAP, PDF Mapa de Atracação ligado na página inicial). Rio Grande: Portoweb só responde em HTTP sem TLS; Vila do Conde oficial sem consulta pública (segue por agência). Agregadores com bloqueio anti-robô ou termos restritivos (DadoAgro, Seachios) não usados. Não contornados.",
       "produtos": {
         "exportacao": [
           "soja",

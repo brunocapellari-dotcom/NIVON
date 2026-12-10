@@ -1454,14 +1454,13 @@ _LINEUP = ("portos.navios", "portos.tonelagem", "portos.espera_media",
            "portos_agencia.navios", "portos_agencia.tonelagem", "portos_agencia.espera_media")
 # Portos sem line-up público: (nome, porto ANEC, porto PortWatch, observação)
 _SEM_LINEUP = (("Itacoatiara (AM)", "itacoatiara", "itacoatiara", "terminal privado (Hermasa/Amaggi)"),
-               ("Itaqui (MA)", "sao_luis_itaqui", "itaqui_sao_luis", "consulta da EMAP suspensa"),
                ("Barcarena / Vila do Conde (PA)", "barcarena", "vila_do_conde_belem", "line-up só por agência"),
                ("Vitória / Tubarão (ES)", "vitoria", "tubarao_vitoria", "terminal privado (Vale)"))
 
 
 def _tabela_portos(lista: list[dict], e) -> str:
     """Line-up: tabela como a planilha do Bruno (Paranaguá, Santos e Total), depois os demais line-ups
-    publicados (São Francisco do Sul e Santarém oficiais; Vila do Conde e Itacoatiara por agência) e, por fim, os portos sem
+    publicados (São Francisco do Sul, Santarém e Itaqui oficiais; Vila do Conde e Itacoatiara por agência) e, por fim, os portos sem
     line-up público com o que existe no lugar: programação da ANEC e navios atracados (PortWatch)."""
     fila = [i for i in lista if i["item"] in _LINEUP]
     por = {(i["item"].split(".")[-1], i["entidade"]): i for i in fila}
@@ -1518,7 +1517,7 @@ def _tabela_portos(lista: list[dict], e) -> str:
                    ["Porto", "Tipo", "Produto", "QTD. Navios", "Tons previstas", "Espera média (dias)"], corpo,
                    "Fila de navios não atracados no line-up publicado de cada porto. Total = Paranaguá + Santos; "
                    "espera média do Total ponderada pelos navios já chegados. Santarém = line-up oficial da CDP "
-                   "(navios acima de 10 mil t; barcaças fora). Vila do Conde e Itacoatiara vêm do site de uma "
+                   "(navios acima de 10 mil t; barcaças fora). Itaqui = Mapa de Atracação oficial da EMAP (PDF). Vila do Conde e Itacoatiara vêm do site de uma "
                    "agência marítima (terceiro), fora do Total.", texto=3)
             + _sem_lineup(lista, e))
 

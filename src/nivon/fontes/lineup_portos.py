@@ -12,17 +12,22 @@ Fontes oficiais (autoridade portuária) -> séries portos.*:
                                            Internamente, Fundeados na Barra e Anunciados; Movimentação
                                            CARGA/DESCARGA; atracados e desatracados ficam fora. PDF com
                                            "Atualizado dia" há mais de 7 dias = desatualizado.
-  Itaqui (EMAP, "navios esperados")     -> monitorada: enquanto a EMAP mantiver o aviso de consulta
-                                           suspensa, grava portos.consulta_disponivel = 0; quando a
-                                           tabela voltar, é lida pelos cabeçalhos (navio/carga/quantidade)
+  Itaqui (EMAP, PDF "Mapa de Atracação") -> link "Mapa de Atracação" da página inicial do porto (o nome
+                                           do arquivo muda a cada edição). Fila = FUNDEADO e ESPERADO;
+                                           Operação C = exportação, D = importação (vazia = pelo produto);
+                                           ETA/NOR vale como chegada só para FUNDEADO; navio com outra
+                                           linha ATRACADO sai da fila. PDF com data de mais de
+                                           ITAQUI_FRESCOR_DIAS dias = desatualizado.
 Fonte de agência marítima (terceiro, uso interno) -> séries portos_agencia.*, nunca misturadas:
   Vila do Conde (complexo de Barcarena: berços públicos TGS da CDP e TUPs Hidrovias, Unitapajós,
   TGPM, Mega Logística), Santarém e Itacoatiara (Serveporto, line-up público; Itacoatiara vem da página
-  de Manaus, só as linhas dos terminais de Itacoatiara, fluxo pelo produto). Linhas de Outeiro (Belém) que
+  de Manaus, só as linhas dos terminais de Itacoatiara, fluxo pelo produto). Data de atracação anterior à
+  chegada é erro de digitação da agência: o navio só fica na fila se a chegada ainda for futura. Linhas de Outeiro (Belém) que
   aparecem na página de Vila do Conde viram o porto "outeiro". OPERATION LOADING/DISCHARGE; vazio =
   fluxo inferido pelo produto (grãos/açúcar = exportação; fertilizante/diesel = importação).
   Não atracado = BERTHING ainda no futuro. Line-up sem nenhuma data nos últimos 30 dias é tratado
   como desatualizado (consulta_disponivel = 0), nunca como fila vazia.
+Carga mista gasolina/diesel conta o navio, mas não a tonelagem (o diesel não é separável).
 Diesel só conta na importação (embarque de diesel em Santos é cabotagem/redistribuição).
 Por porto, fluxo e produto: nº de navios, toneladas previstas e espera média (dias desde a
 chegada à barra, só navios que já chegaram). Agregados calculados aqui -> INFERIDO.
@@ -32,6 +37,11 @@ Sem fonte utilizável em 2026-12 (não contornadas):
   CDP oficial (Vila do Conde/Santarém)  site em página temporária; consulta pública do SCAP aponta para
                                         IP em HTTP sem TLS (fora da política de transporte)
   Itaqui por agência                    Serveporto São Luís parada em 2017; APEM só lista atracados sem carga
+  Vila do Conde oficial                 cdpport (relLineUp_008) só abre Santarém, Belém, Miramar e Outeiro;
+                                        o resto do sistema exige login; portal novo cdp.com.br sem dados
+  Agregadores                           DadoAgro (Cloudflare anti-robô: só com autorização), Seachios (termos
+                                        proíbem extração), Intersec (sem carga/tonelagem), PORT2040 (lista fixa
+                                        no código da página, não é dado)
   Rio Grande (Portos RS)                Portoweb rebaixa todo acesso HTTPS para HTTP (301), inclusive o
                                         usuário público; terminais e praticagem sem line-up público
 """
@@ -55,7 +65,8 @@ URLS = {
     "santos": ("https://www.portodesantos.com.br/informacoes-operacionais/operacoes-portuarias/"
                "navegacao-e-movimento-de-navios/navios-esperados-carga/", "oficial"),
     "paranagua": ("https://www.appaweb.appa.pr.gov.br/appaweb/pesquisa.aspx?WCI=relLineUpRetroativo", "oficial"),
-    "itaqui": ("https://www.portodoitaqui.com.br/porto-agora/navios/esperados", "oficial"),
+    # página inicial: o link "Mapa de Atracação" aponta para o PDF da edição atual
+    "itaqui": ("https://www.portodoitaqui.com.br/home", "oficial"),
     "sao_francisco_do_sul": ("https://www.portosaofrancisco.com.br/public/uploads/pdfs/lineup.pdf", "oficial"),
     "vila_do_conde": ("https://serveporto.com.br/atuacao/vila-do-conde-pa/", "agencia"),
     # line-up oficial da CDP (sistema cdpport, unidade Santarém = 6): inclui o terminal da Cargill
@@ -72,8 +83,9 @@ SERIES = frozenset({f"{f}.{s}" for f in ("portos", "portos_agencia")
 MIME = {"sao_francisco_do_sul": ("application/pdf",)}
 SFS_FRESCOR_DIAS = 7
 SFS_PAGINAS_MAX = 20
+ITAQUI_FRESCOR_DIAS = 3
+ITAQUI_BASE = "https://www.portodoitaqui.com.br"
 SERIE = {"oficial": "portos", "agencia": "portos_agencia"}
-AVISO_ITAQUI = "consulta de navios voltara em breve"
 FRESCOR_DIAS = 30
 PRODUTOS = {"exportacao": ("soja", "milho", "farelo_soja", "ddgs", "acucar"), "importacao": ("fertilizantes", "diesel")}
 _FERT_SIGLAS = {"ureia", "map", "dap", "kcl", "npk", "nps", "tsp", "ssp", "superfosfato", "adubo", "adubos",
@@ -87,8 +99,27 @@ ESPERA_MAX_DIAS = 90  # chegada mais antiga que isso é registro esquecido na p�
 
 
 def pedidos(agora: datetime, env=None) -> list[Pedido]:
-    return [Pedido(p, u, MIME.get(p, ("text/html",)), contexto={"porto": p, "origem": o})
+    return [Pedido(p, u, MIME.get(p, ("text/html",)),
+                   contexto={"porto": p, "origem": o, **({"indice": True} if p == "itaqui" else {})})
             for p, (u, o) in URLS.items()]
+
+
+def seguintes(pedido: Pedido, raw: bytes, agora: datetime) -> list[Pedido]:
+    """Itaqui: página inicial -> PDF do "Mapa de Atracação" (só arquivo em /_files/arquivos/ do próprio porto)."""
+    if not pedido.contexto.get("indice"):
+        return []
+    html = raw.decode("utf-8", errors="replace")
+    for href, texto in re.findall(r'<a[^>]*href="([^"]+)"[^>]*>(.*?)</a>', html, flags=re.DOTALL | re.IGNORECASE):
+        if chave(html_mod.unescape(re.sub(r"<[^>]+>", " ", texto))) != "mapa_de_atracacao":
+            continue
+        href = html_mod.unescape(href.strip())
+        if href.startswith(ITAQUI_BASE + "/"):
+            href = href[len(ITAQUI_BASE):]
+        if not re.fullmatch(r"/_files/arquivos/[A-Za-z0-9_.%-]+\.pdf", href):
+            raise ErroFonte(f"Itaqui: link do Mapa de Atracação fora do padrão ({href[:80]!r})")
+        return [Pedido("itaqui_mapa", ITAQUI_BASE + href, ("application/pdf",),
+                       contexto={"porto": "itaqui", "origem": "oficial"})]
+    raise ErroFonte("Itaqui: link do Mapa de Atracação não encontrado na página inicial")
 
 
 def produto(mercadoria: str, fluxo: str) -> str | None:
@@ -129,11 +160,12 @@ def classificar(mercadoria: str, operacao: str = "") -> tuple[str, str] | None:
 
 def _data(texto: str) -> datetime | None:
     t = (texto or "").strip()
-    for fmt in ("%d/%m/%Y %H:%M:%S", "%d/%m/%Y %H:%M", "%d/%m/%Y"):
+    for fmt in ("%d/%m/%Y %H:%M:%S", "%d/%m/%Y %H:%M", "%d/%m/%Y", "%d/%m/%y %H:%M"):
         try:
-            return datetime.strptime(t, fmt).replace(tzinfo=SP)
+            d = datetime.strptime(t, fmt).replace(tzinfo=SP)
         except ValueError:
             continue
+        return d if d.year >= 2000 else None  # ano digitado errado (ex.: 0206) não vira data
     return None
 
 
@@ -210,12 +242,17 @@ def _navios_serveporto(html: str, agora: datetime, porto: str = "") -> list[dict
             continue
         # Itacoatiara: a agência marca grão embarcado como DISCHARGE (descarga das barcaças); fluxo pelo produto
         c = classificar(r["cargo"], "" if porto == "itacoatiara" else r.get("operation", ""))
-        atracacao = _data(r["berthing"])
+        atracacao, chegada = _data(r["berthing"]), _data(r["arrival"])
+        if atracacao is not None and chegada is not None and atracacao < chegada:
+            # atracação antes da chegada = digitação errada; só a chegada futura garante que não atracou
+            if chegada <= hoje:
+                continue
+            atracacao = None
         if c is None or not r["vessel"] or (atracacao is not None and atracacao <= hoje):
             continue  # fora do boletim, ou já atracado
         out.append({"navio": r["vessel"], "fluxo": c[0], "mercadoria": r["cargo"], "terminal": terminal,
                     "porto": "outeiro" if chave(terminal).startswith("outeiro") else None,
-                    "toneladas": _toneladas_br(r["quantity"]), "chegada": _data(r["arrival"]),
+                    "toneladas": _toneladas_br(r["quantity"]), "chegada": chegada,
                     "situacao": "esperado" if not r.get("operation") else chave(r["operation"])})
     return out
 
@@ -281,28 +318,43 @@ def _navios_cdp(texto: str, agora: datetime) -> list[dict]:
     return out
 
 
-def _navios_itaqui(html: str) -> list[dict] | None:
-    """None = consulta suspensa pela EMAP. Tabela, quando voltar, é lida pelos cabeçalhos."""
-    if AVISO_ITAQUI in chave(html).replace("_", " "):
+_ITAQUI_LINHA = re.compile(
+    r"(?P<status>ATRACADO|FUNDEADO|ESPERADO)\s+(?P<imo>\d{7})\s+(?P<navio>.+?)\s+[\d,. -]+?"
+    r"(?P<eta>\d{1,2}/\d{1,2}/\d{2} \d{1,2}:\d{2})\s+\d{1,2}/\d{1,2}\s+\d{1,2}/\d{1,2}\s+"
+    r"(?:(?P<op>[CD])\s+)?(?P<produto>[^\d]+?)\s+(?P<t>\d{1,3}(?:\.\d{3})+|\d+)(?:\s|$)")
+
+
+def ler_texto_itaqui(texto: str, agora: datetime) -> list[dict] | None:
+    """Texto do PDF "Programação - LINE UP" da EMAP -> navios na fila. None = PDF desatualizado."""
+    m = re.search(r"Programa\w+ - LINE UP\s+(\d{2})/(\d{2})/(\d{4})", texto)
+    if not m:
+        raise ErroFonte("Itaqui: cabeçalho 'Programação - LINE UP' com data ausente no PDF")
+    d, mes, a = map(int, m.groups())
+    if datetime(a, mes, d, tzinfo=SP).date() < (agora.astimezone(SP) - timedelta(days=ITAQUI_FRESCOR_DIAS)).date():
         return None
-    alias = {"embarcacao": "navio", "vessel": "navio", "mercadoria": "carga", "produto": "carga",
-             "cargo": "carga", "qtd": "quantidade", "quantity": "quantidade", "peso": "quantidade",
-             "eta": "chegada", "arrival": "chegada", "previsao_de_chegada": "chegada",
-             "operacao": "operacao", "operation": "operacao"}
-    exig = {"navio", "carga", "quantidade"}
-    for t in tabelas(html):
-        regs = registros(t, exig, alias=lambda k: alias.get(k, k))
-        if not regs:
+    linhas, atracados = [], set()
+    for bruta in texto.splitlines():
+        r = _ITAQUI_LINHA.search(" ".join(bruta.split()))
+        if r:
+            linhas.append(r)
+            if r["status"] == "ATRACADO":
+                atracados.add(r["imo"])
+    if not linhas:
+        raise ErroFonte("Itaqui: nenhuma linha de navio reconhecida no PDF (layout mudou?)")
+    out, vistos = [], set()
+    for r in linhas:
+        if r["status"] == "ATRACADO" or r["imo"] in atracados:
+            continue  # atracado, ou 2ª atracação de navio que já está no cais
+        merc = r["produto"].strip(" /")
+        c = classificar(merc, {"C": "loading", "D": "discharge"}.get(r["op"] or "", ""))
+        if c is None or (r["imo"], c) in vistos:
             continue
-        out = []
-        for r in regs:
-            c = classificar(r["carga"], r.get("operacao", ""))
-            if c and r["navio"]:
-                out.append({"navio": r["navio"], "fluxo": c[0], "mercadoria": r["carga"],
-                            "toneladas": _toneladas_br(r["quantidade"]), "chegada": _data(r.get("chegada", "")),
-                            "situacao": "esperado"})
-        return out
-    raise ErroFonte("Itaqui: sem aviso de suspensão e sem tabela de navios (layout mudou)")
+        vistos.add((r["imo"], c))
+        navio = re.sub(r"\s*[*¹²⚓].*$", "", r["navio"]).strip()
+        out.append({"navio": navio, "fluxo": c[0], "mercadoria": merc, "toneladas": _toneladas_br(r["t"]),
+                    "chegada": _data(r["eta"]) if r["status"] == "FUNDEADO" else None,
+                    "situacao": r["status"].lower()})
+    return out
 
 
 _SFS_SECOES = (("desatracados", "fora"), ("atracados", "fora"), ("fundeados internamente", "fundeado_interno"),
@@ -380,8 +432,10 @@ def normalizar(pedido: Pedido, raw: bytes, agora: datetime) -> list[dict]:
         navios = _navios_santos(html)
     elif porto == "paranagua":
         navios = _navios_appa(html)
+    elif porto == "itaqui" and pedido.contexto.get("indice"):
+        return []  # página inicial: só leva ao PDF (seguintes)
     elif porto == "itaqui":
-        navios = _navios_itaqui(html)
+        navios = ler_texto_itaqui(_texto_pdf(raw), agora)
     elif porto == "sao_francisco_do_sul":
         navios = ler_texto_sfs(_texto_pdf(raw), agora)
     elif porto == "santarem":
@@ -393,9 +447,7 @@ def normalizar(pedido: Pedido, raw: bytes, agora: datetime) -> list[dict]:
     disponivel = obs(fonte=fonte, serie=f"{fonte}.consulta_disponivel", entidade=porto, referencia=ref,
                      valor=0 if navios is None else 1, unidade="0/1",
                      extra={"porto": porto, "url": pedido.url, "data_coleta": agora.isoformat(),
-                            "motivo": None if navios is not None else
-                            ("consulta suspensa pela autoridade portuária" if porto == "itaqui"
-                             else "line-up desatualizado")})
+                            "motivo": None if navios is not None else "line-up desatualizado"})
     if navios is None:
         return [disponivel]  # ausência registrada; nunca vira fila vazia
     portos = [porto] + sorted({n["porto"] for n in navios if n.get("porto")} - {porto})
@@ -407,7 +459,9 @@ def normalizar(pedido: Pedido, raw: bytes, agora: datetime) -> list[dict]:
             grupos[(n.get("porto") or porto, n["fluxo"], p)].append(n)
     regs = [disponivel]
     for (porto_n, fluxo, prod), ns in grupos.items():
-        tons = [n["toneladas"] for n in ns if n["toneladas"] is not None]
+        # carga mista gasolina/diesel: o navio conta, a tonelagem não (diesel não separável)
+        tons = [n["toneladas"] for n in ns if n["toneladas"] is not None
+                and not (prod == "diesel" and set(chave(n["mercadoria"]).split("_")) & {"gasolina", "gasoline"})]
         esperas = [Decimal((agora_sp - n["chegada"]).total_seconds()) / 86400
                    for n in ns if n["chegada"] and n["chegada"] <= agora_sp]
         esperas = [e for e in esperas if e <= ESPERA_MAX_DIAS]
