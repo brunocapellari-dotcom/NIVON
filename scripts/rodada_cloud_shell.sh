@@ -20,8 +20,19 @@ T="$P.nivon_raw.nivon_observacoes"
 export PYTHONWARNINGS=ignore
 etapa() { printf '\n=== %s ===\n' "$*"; }
 
+# O Cloud Shell perde o login (e desliga a máquina) quando a aba fica parada: em vez de seguir
+# falhando passo a passo, a rodada para com o aviso. Rodar de novo retoma (pula o que já existe).
+logado() { gcloud auth print-access-token >/dev/null 2>&1; }
+exige_login() {
+  logado && return 0
+  echo; echo "LOGIN_PERDIDO: o Cloud Shell ficou sem login no meio da rodada (aba parada ou tela apagada)."
+  echo "Abra o Cloud Shell de novo e rode o mesmo comando: a rodada continua de onde parou."
+  exit 4
+}
+
 # Executa o coletor para uma fonte (e período histórico opcional); na falha mostra o motivo do log.
 H() {
+  exige_login
   echo "-> $1${2:+ ($2 a $3)}"
   gcloud run jobs execute nivon-coletor --region="$R" --wait --format=none \
     "--update-env-vars=^@^NIVON_COLETOR_FONTES=$1${2:+@NIVON_HISTORICO_DESDE=$2@NIVON_HISTORICO_ATE=$3}${4:+@$4}" || {
@@ -50,6 +61,7 @@ primeiro_mes() {
 }
 
 etapa "1/7 Versão"
+exige_login
 [[ "$(gcloud config get-value project 2>/dev/null)" == "$P" ]] || { echo "PROJETO_ATIVO_NAO_E_$P"; exit 3; }
 git rev-parse --short=12 HEAD
 # E-mail dos PDFs: sem os dois segredos o boletim sai só no bucket. Pede aqui, uma vez (valor sem eco).
@@ -71,14 +83,16 @@ elif [[ -z "${NIVON_RODADA_FUNDO:-}" ]]; then
   versao_ok nivon-credito || echo "Crédito NÃO cadastrado: os relatórios saem sem a linha de crédito"
 fi
 
-# Daqui em diante roda em segundo plano: celular com a tela apagada ou conexão do Cloud Shell caindo
-# não interrompem mais a rodada. A tela só acompanha o log; o status fica em scripts/status_rodada.sh.
+# Daqui em diante roda em segundo plano: queda rápida da conexão não interrompe a rodada. Mas o
+# Cloud Shell desliga a máquina e perde o login depois de um tempo com a aba parada: a aba precisa
+# ficar aberta até o fim (se cair, a rodada para com LOGIN_PERDIDO e rodar de novo retoma).
 if [[ -z "${NIVON_RODADA_FUNDO:-}" ]]; then
   LOG="$HOME/NIVON_relatorios/rodada_$(TZ=America/Sao_Paulo date +%F_%H%M).log"
   mkdir -p "$(dirname "$LOG")"
   ln -sfn "$LOG" "$HOME/NIVON_relatorios/rodada_ultima.log"
   NIVON_RODADA_FUNDO=1 setsid nohup bash "$0" "$@" >"$LOG" 2>&1 </dev/null &
-  echo "Rodada continua em segundo plano (pode fechar o Cloud Shell ou apagar a tela)."
+  echo "Rodada em segundo plano. Deixe esta aba do Cloud Shell aberta até o fim (a máquina desliga"
+  echo "se a aba ficar parada); se cair, rode o mesmo comando de novo: ela continua de onde parou."
   echo "Log: $LOG"
   echo "Para ver depois: cd ~/NIVON && bash scripts/status_rodada.sh"
   echo "Acompanhando ao vivo (Ctrl+C só para de mostrar, a rodada continua):"
@@ -239,6 +253,7 @@ else
 fi
 
 etapa "6/7 Relatórios (todos os módulos, HTML + PDF)"
+exige_login
 gcloud run jobs execute nivon-boletim --region="$R" --wait --format=none \
   --args=-m,nivon.carga.edicao_boletim,--todos-modulos
 # Resultado da entrega por e-mail (linha JSON final do job; nunca contém a senha).
