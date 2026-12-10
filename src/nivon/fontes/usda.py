@@ -267,7 +267,7 @@ def normalizar(pedido: Pedido, raw: bytes, agora: datetime) -> list[dict]:
         return []  # índice: o ZIP vem em seguintes()
     if tipo == "esr_datas":
         return [obs(fonte="usda", serie="usda.esr_divulgacao", entidade=f"{x['commodityCode']}|{x['marketYear']}",
-                    referencia=x["releaseTimeStamp"][:10], valor=None, unidade=None,
+                    referencia=x["releaseTimeStamp"][:10], valor=None, unidade="evento",
                     publicacao=x["releaseTimeStamp"][:10], extra={"data_coleta": agora.isoformat()})
                 for x in dados if int(x["commodityCode"]) in ESR]
     if not isinstance(dados, (list, dict)):

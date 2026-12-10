@@ -113,7 +113,7 @@ def normalizar(pedido: Pedido, raw: bytes, agora: datetime) -> list[dict]:
     if pedido.contexto["tipo"] == "atualizacao":
         u = d["data"]
         return [obs(fonte="secex", serie="secex.atualizacao", entidade="comexstat",
-                    referencia=f"{int(u['year']):04d}-{int(u['monthNumber']):02d}", valor=None, unidade=None,
+                    referencia=f"{int(u['year']):04d}-{int(u['monthNumber']):02d}", valor=None, unidade="evento",
                     publicacao=u["updated"], extra={"data_coleta": agora.isoformat()})]
     if pedido.contexto["tipo"] == "importacao_fert":
         return _importacao(d["data"]["list"], agora)

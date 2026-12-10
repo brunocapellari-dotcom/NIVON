@@ -44,6 +44,9 @@ class Secex(unittest.TestCase):
         md = r["secex.media_diaria_embarque|farelo_soja|2026-10-01"]
         self.assertEqual((md["valor"], md["natureza"], md["campos"]["dias_uteis"]), ("90.9", "INFERIDO", 22))
         self.assertEqual(md["publicacao"], "2026-11-06")
+        # o marcador de atualização também passa no contrato de qualidade (unidade não vazia)
+        from nivon.carga import contrato_observacoes
+        self.assertEqual(contrato_observacoes.validar(att, coletado_em=AGORA), ([], []))
 
     def test_importacao_de_fertilizantes_volume_e_preco_cif(self):
         ps = [p for p in comexstat.pedidos(AGORA) if p.contexto["tipo"] == "importacao_fert"]

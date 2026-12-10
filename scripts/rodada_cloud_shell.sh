@@ -241,14 +241,25 @@ else
   # e entra na próxima rodada (pode levar 2 dias para fechar tudo).
   todas="$(PYTHONPATH=src python3 -c 'from nivon.fontes.clima_open_meteo import MUNICIPIOS; print(" ".join(MUNICIPIOS))')"
   completos="$(bq query -q --nouse_legacy_sql --format=csv --max_rows=5000 "SELECT JSON_VALUE(campos,'$.entidade') AS e, EXTRACT(YEAR FROM data_referencia) AS a FROM \`$T\` WHERE data_referencia BETWEEN '1991-01-01' AND '2026-11-30' AND JSON_VALUE(campos,'$.serie') = 'clima.acum_15d' GROUP BY e, a HAVING COUNT(DISTINCT data_referencia) >= 0.98 * (DATE_DIFF(LEAST(DATE(a, 12, 31), DATE '2026-11-30'), DATE(a, 1, 1), DAY) + 1)" | tr -d '\r' | tail -n +2 || true)"
-  pendentes=0; grupo=""; g_ini=""; g_fim=""; g_anos=0
+  # Orçamento por rodada (~75 cidade-anos cabe na cota horária); na 1ª falha o resto do histórico
+  # fica para a próxima rodada em vez de gastar a cota em tentativas que falhariam do mesmo jeito.
+  pendentes=0; grupo=""; g_ini=""; g_fim=""; g_anos=0; clima_orcamento=75; clima_parou=""
   carregar_grupo() {
-    [[ -n "$grupo" ]] || return 0
-    local cs=($grupo) k parte
+    [[ -n "$grupo" && -z "$clima_parou" ]] || return 0
+    local cs=($grupo) k parte n
     for (( k = 0; k < ${#cs[@]}; k += 13 )); do  # ano com muitas cidades: até 13 por execução
-      parte="${cs[*]:k:13}"
+      parte="${cs[*]:k:13}"; n=$(( $(wc -w <<<"$parte") * g_anos ))
+      if (( n > clima_orcamento )); then
+        clima_parou="orçamento"; echo "Clima: limite desta rodada atingido; o restante (a partir de $g_ini) entra na próxima rodada"
+        return 0
+      fi
       echo "Clima $g_ini-${g_fim%%-*}: carregando $(wc -w <<<"$parte") cidade(s): $parte"
-      H clima "$g_ini-01-01" "$g_fim" "NIVON_CLIMA_MUNICIPIOS=${parte// /,}" || FALHARAM+=("clima (histórico $g_ini)")
+      if H clima "$g_ini-01-01" "$g_fim" "NIVON_CLIMA_MUNICIPIOS=${parte// /,}"; then
+        clima_orcamento=$(( clima_orcamento - n ))
+      else
+        clima_parou="falha"; FALHARAM+=("clima (histórico a partir de $g_ini; o resto fica para a próxima rodada)")
+        return 0
+      fi
     done
   }
   for ano in $(seq 1991 2026); do
