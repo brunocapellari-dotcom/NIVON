@@ -34,6 +34,8 @@ MUNICIPIOS = {
     "rio_verde": (-17.7923, -50.9192), "dourados": (-22.2231, -54.8118), "cascavel": (-24.9555, -53.4552),
     "cruz_alta": (-28.6386, -53.6063), "luis_eduardo_magalhaes": (-12.0956, -45.7866),
     "balsas": (-7.5325, -46.0356), "urucui": (-7.2294, -44.5561), "campos_lindos": (-7.9897, -46.8645),
+    "santarem": (-2.4431, -54.7083), "miritituba": (-4.2889, -55.9633), "uberlandia": (-18.9186, -48.2772),
+    "ribeirao_preto": (-21.1775, -47.8103), "chapeco": (-27.1004, -52.6152),
     "pergamino_ar": (-33.8899, -60.5736), "marcos_juarez_ar": (-32.6973, -62.1063),
     "pehuajo_ar": (-35.8108, -61.8968),
 }
@@ -44,6 +46,8 @@ NOMES = {"sorriso": "Sorriso", "sinop": "Sinop", "lucas_do_rio_verde": "Lucas do
          "querencia": "Querência", "diamantino": "Diamantino",
          "rio_verde": "Rio Verde (GO)", "dourados": "Dourados (MS)", "cascavel": "Cascavel (PR)",
          "cruz_alta": "Cruz Alta (RS)", "luis_eduardo_magalhaes": "Luís Eduardo Magalhães (BA)",
+         "santarem": "Santarém (PA)", "miritituba": "Miritituba (Itaituba, PA)",
+         "uberlandia": "Uberlândia (MG)", "ribeirao_preto": "Ribeirão Preto (SP)", "chapeco": "Chapecó (SC)",
          "balsas": "Balsas (MA)", "urucui": "Uruçuí (PI)", "campos_lindos": "Campos Lindos (TO)",
          "pergamino_ar": "Pergamino (BA, Arg.)", "marcos_juarez_ar": "Marcos Juárez (Cór., Arg.)",
          "pehuajo_ar": "Pehuajó (BA, Arg.)"}
@@ -60,13 +64,24 @@ HORA_BOLETIM = "06:00"  # umidade do dia = leitura das 06h (hora do boletim)
 HISTORICO_MIN = date(1991, 1, 1)  # normal climatológica 1991-2020 (padrão OMM)
 ATRASO_ARQUIVO = 6
 PAUSA_S = 61  # carga histórica: 1 ano x 21 locais pesa ~550 chamadas no limite (600/min) da Open-Meteo
+LOTE_ARQUIVO = 20  # locais por pedido da carga histórica (abaixo do limite por minuto)
+
+
+def _so_alguns(env) -> list[str]:
+    """Carga histórica de municípios novos: NIVON_CLIMA_MUNICIPIOS=a,b (vazio = todos)."""
+    txt = str((env or {}).get("NIVON_CLIMA_MUNICIPIOS") or "").strip()
+    if not txt:
+        return list(MUNICIPIOS)
+    nomes = [x.strip() for x in txt.split(",") if x.strip()]
+    if fora := [x for x in nomes if x not in MUNICIPIOS]:
+        raise ErroFonte(f"NIVON_CLIMA_MUNICIPIOS com município desconhecido: {', '.join(fora)}")
+    return nomes
 
 
 def pedidos(agora: datetime, env=None) -> list[Pedido]:
-    lats = ",".join(str(v[0]) for v in MUNICIPIOS.values())
-    lons = ",".join(str(v[1]) for v in MUNICIPIOS.values())
     hoje = agora.astimezone(SP).date()
     hist = periodo_historico(env, HISTORICO_MIN, hoje)
+    nomes = _so_alguns(env) if hist else list(MUNICIPIOS)
     if hist:
         fim_max = hoje - timedelta(days=ATRASO_ARQUIVO)
         out = []
@@ -74,12 +89,20 @@ def pedidos(agora: datetime, env=None) -> list[Pedido]:
             ini, fim = max(hist[0], date(ano, 1, 1)), min(hist[1], fim_max, date(ano, 12, 31))
             if ini > fim:
                 continue
-            q = urlencode({"latitude": lats, "longitude": lons, "daily": "precipitation_sum",
-                           "hourly": SOLO_ARQUIVO, "start_date": (ini - timedelta(days=PASSADO)).isoformat(),
-                           "end_date": fim.isoformat(), "timezone": "America/Sao_Paulo"})
-            out.append(Pedido(f"arquivo_{ano}", f"{ARQUIVO}?{q}", ("application/json",),
-                              contexto={"tipo": "arquivo", "inicio": ini.isoformat(), "fim": fim.isoformat()}))
+            for k in range(0, len(nomes), LOTE_ARQUIVO):  # lote menor que o limite por minuto
+                parte = nomes[k:k + LOTE_ARQUIVO]
+                q = urlencode({"latitude": ",".join(str(MUNICIPIOS[x][0]) for x in parte),
+                               "longitude": ",".join(str(MUNICIPIOS[x][1]) for x in parte),
+                               "daily": "precipitation_sum", "hourly": SOLO_ARQUIVO,
+                               "start_date": (ini - timedelta(days=PASSADO)).isoformat(),
+                               "end_date": fim.isoformat(), "timezone": "America/Sao_Paulo"})
+                chave = f"arquivo_{ano}" if len(nomes) <= LOTE_ARQUIVO else f"arquivo_{ano}_{k // LOTE_ARQUIVO}"
+                out.append(Pedido(chave, f"{ARQUIVO}?{q}", ("application/json",),
+                                  contexto={"tipo": "arquivo", "inicio": ini.isoformat(), "fim": fim.isoformat(),
+                                            "municipios": parte}))
         return out
+    lats = ",".join(str(MUNICIPIOS[n][0]) for n in nomes)
+    lons = ",".join(str(MUNICIPIOS[n][1]) for n in nomes)
     diario = ",".join(["precipitation_sum"] + [c for c, _ in TEMPERATURAS])
     q = urlencode({"latitude": lats, "longitude": lons, "daily": diario, "hourly": SOLO,
                    "past_days": PASSADO, "forecast_days": FUTURO_LONGO + 1, "timezone": "America/Sao_Paulo"})
@@ -126,7 +149,7 @@ def _normalizar_arquivo(pedido: Pedido, dados: list, agora: datetime) -> list[di
     """Um registro por município e dia do período, como se coletado às 06h daquele dia."""
     ini, fim = date.fromisoformat(pedido.contexto["inicio"]), date.fromisoformat(pedido.contexto["fim"])
     regs = []
-    for nome, loc in zip(MUNICIPIOS, dados):
+    for nome, loc in zip(pedido.contexto.get("municipios") or MUNICIPIOS, dados):
         chuva = dict(_chuva_diaria(loc, nome))
         h = loc.get("hourly") or {}
         horas, solo = h.get("time") or [], h.get(SOLO_ARQUIVO) or []
@@ -159,8 +182,9 @@ def normalizar(pedido: Pedido, raw: bytes, agora: datetime) -> list[dict]:
     dados = json.loads(raw)
     if isinstance(dados, dict):
         dados = [dados]
-    if len(dados) != len(MUNICIPIOS):
-        raise ErroFonte(f"Open-Meteo: {len(dados)} locais para {len(MUNICIPIOS)} municípios")
+    esperados = (pedido.contexto or {}).get("municipios") or list(MUNICIPIOS)
+    if len(dados) != len(esperados):
+        raise ErroFonte(f"Open-Meteo: {len(dados)} locais para {len(esperados)} municípios")
     if (pedido.contexto or {}).get("tipo") == "arquivo":
         return _normalizar_arquivo(pedido, dados, agora)
     agora_sp = agora.astimezone(SP)

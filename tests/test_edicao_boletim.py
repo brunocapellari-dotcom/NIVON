@@ -380,7 +380,8 @@ class Tabelas(unittest.TestCase):
                for s, v in (("acum_7d", "36.4"), ("acum_15d", "75"), ("chuva_7d", "46"), ("umidade_solo", "14.2"))]
         obs.append(o("clima.previsao_15d", self.D, "360", "campo_novo_do_parecis", nome="Campo Novo do Parecis",
                      diaria=diaria))
-        obs.append(o("clima.acum_15d", self.D, "20", "pergamino_ar", nome="Pergamino (BA, Arg.)"))
+        obs.append(o("clima.acum_15d", self.D, "20", "chapeco", nome="Chapecó (SC)"))
+        obs.append(o("clima.acum_15d", self.D, "20", "pergamino_ar", nome="Pergamino (BA, Arg.)"))  # vai p/ sexta
         from nivon.terminal import boletim
         itens = boletim.montar(self.D, obs, fontes_ok_hoje={"clima"}, modo="interno", modulos=["clima"])
         linhas = [("campo_novo_do_parecis", self.D.replace(year=a), 150.0) for a in range(1991, 2021)]
@@ -399,7 +400,8 @@ class Tabelas(unittest.TestCase):
                       "<td class='v gs'>46</td><td class='v'>360</td><td class='v'>—</td><td class='v'>—</td>"
                       "<td class='v gs'><span class='nrm ab'>14%</span></td><td class='v'>25%</td>"
                       "<td class='v'>30%</td></tr>", html)
-        self.assertIn("<tr class='rgc'><td colspan='13'>Argentina</td></tr>", html)
+        self.assertIn("<tr class='rgc'><td colspan='13'>PR, SC e RS</td></tr>", html)
+        self.assertNotIn("Pergamino", html)  # clima da Argentina fica no relatório de sexta
         self.assertIn("1991–2020 (30 anos)", html)
         self.assertIn("<td class='v'>Em 2025</td>", html)
         # mapa: cada cidade colorida pelo % do normal, nome curto e valor ao lado; sem normal, sem mapa
@@ -639,6 +641,7 @@ class MapasGrade(unittest.TestCase):
         self.assertIn("<td class='nm'>Sorriso</td><td class='v'><span class='chip' style='background:#5a9acb'>"
                       "</span>78</td>", html_)  # 78 mm -> faixa 75–100
         self.assertNotIn("Brasil</td>", html_)  # a grade não vira linha de cidade
+        self.assertNotIn("chuva prevista dia a dia", html_)  # calendários saíram (pedido de 10/12)
         _, pdf = e.gerar_pdfs([("clima", html_)])
         self.assertTrue(pdf.startswith(b"%PDF"))
 

@@ -809,10 +809,13 @@ REGIOES_MT = (("Médio-Norte", ("sorriso", "sinop", "lucas_do_rio_verde", "nova_
               ("Oeste", ("sapezal", "campo_novo_do_parecis")),
               ("Nordeste", ("querencia",)),
               ("Sudeste", ("primavera_do_leste", "rondonopolis")))
-REGIOES_OUTRAS = (("MATOPIBA", ("luis_eduardo_magalhaes", "balsas", "urucui", "campos_lindos")),
+REGIOES_OUTRAS = (("Norte (PA)", ("santarem", "miritituba")),
+                  ("MATOPIBA", ("luis_eduardo_magalhaes", "balsas", "urucui", "campos_lindos")),
                   ("GO e MS", ("rio_verde", "dourados")),
-                  ("PR e RS", ("cascavel", "cruz_alta")),
-                  ("Argentina", ("pergamino_ar", "marcos_juarez_ar", "pehuajo_ar")))
+                  ("MG e SP", ("uberlandia", "ribeirao_preto")),
+                  ("PR, SC e RS", ("cascavel", "chapeco", "cruz_alta")))
+# clima da Argentina (e EUA) vai no relatório de sexta (Safra EUA/Argentina), não na Previsão do Tempo
+_FORA_DO_CLIMA = ("pergamino_ar", "marcos_juarez_ar", "pehuajo_ar")
 COR_PASSADO, COR_PREVISAO = "#9db7d5", "#2a68ad"  # chuva estimada (passado) x prevista
 _SVG_TXT = "font-family='DejaVu Sans, Arial, sans-serif'"
 SECO_MM = 1.0            # dia "sem chuva": menos de 1 mm previsto
@@ -967,7 +970,7 @@ CLASSES_NORMAL = ((50, "#b2182b", "abaixo de 50%"), (80, "#ef8a62", "50 a 80%"),
                   (150, "#67a9cf", "120 a 150%"), (None, "#2166ac", "150% ou mais"))
 # caixa de cada mapa (lon oeste, lon leste, lat norte, lat sul)
 _CAIXA_MT = (-61.0, -50.6, -9.6, -17.6)
-_CAIXA_OUTRAS = (-64.5, -38.5, -5.0, -37.0)
+_CAIXA_OUTRAS = (-60.0, -40.0, -1.0, -31.0)
 # nome curto no mapa e lado do rótulo (d = direita, padrão; e = esquerda; a = acima; b = abaixo), para não colar
 _ROTULO_MAPA = {"sorriso": ("Sorriso", "e"), "sinop": ("Sinop", "d"), "lucas_do_rio_verde": ("Lucas", "d"),
                 "nova_mutum": ("Nova Mutum", "d"), "diamantino": ("Diamantino", "d"), "sapezal": ("Sapezal", "a"),
@@ -977,7 +980,9 @@ _ROTULO_MAPA = {"sorriso": ("Sorriso", "e"), "sinop": ("Sinop", "d"), "lucas_do_
                 "cruz_alta": ("Cruz Alta", "d"), "luis_eduardo_magalhaes": ("L. E. Magalhães", "e"),
                 "balsas": ("Balsas", "b"), "urucui": ("Uruçuí", "d"), "campos_lindos": ("C. Lindos", "e"),
                 "pergamino_ar": ("Pergamino", "d"), "marcos_juarez_ar": ("M. Juárez", "d"),
-                "pehuajo_ar": ("Pehuajó", "d")}
+                "pehuajo_ar": ("Pehuajó", "d"), "santarem": ("Santarém", "d"), "miritituba": ("Miritituba", "d"),
+                "uberlandia": ("Uberlândia", "d"), "ribeirao_preto": ("Ribeirão Preto", "d"),
+                "chapeco": ("Chapecó", "e")}
 
 
 def _cor_normal(pct: float | None) -> str | None:
@@ -1115,7 +1120,7 @@ def _blocos_grade(lista: list[dict], regioes, nomes: dict, v, e, ano_ant: int | 
     if not out:
         return ""
     return ("<p class='nclima'>Mapas: grade de 1° da Open-Meteo interpolada dentro do Brasil (pontos pretos = cidades "
-            "da tabela). Temperatura das cidades lida no mapa; Argentina fora do mapa.</p>" + "".join(out))
+            "da tabela). Temperatura das cidades lida no mapa.</p>" + "".join(out))
 
 
 def _grafico_regioes(regioes: list[tuple[str, list[str]]], v) -> str:
@@ -1330,6 +1335,7 @@ def _tabela_clima(lista: list[dict], e) -> str:
     grades = [i for i in lista if i["item"].startswith("clima.grade_")]
     lista = [i for i in lista if i["item"] not in ("enso.oni", "inpe.focos_ref") and i not in grades]
     por = {(i["item"], i["entidade"]): i for i in lista}
+    lista = [i for i in lista if i["entidade"] not in _FORA_DO_CLIMA]
     nomes = {i["entidade"]: _nome(i) for i in lista if i["entidade"] is not None}
 
     def v(serie, c, item=False):
@@ -1358,8 +1364,7 @@ def _tabela_clima(lista: list[dict], e) -> str:
     if brasil:  # mapas do Brasil em cores + tabela das cidades ao lado (substituem as tabelas por região)
         nota_br = normal.replace("aos mesmos 15 dias da coluna ao lado", "aos mesmos 15 dias")
         meio = (brasil + f"<p class='nclima'>{nota_br}</p>"
-                + _grafico_dia_a_dia(cidades_mt, v, "Mato Grosso: chuva dia a dia, média dos polos")
-                + _calendario_chuva({c: nomes[c] for c in cidades_mt}, v, e, REGIOES_MT, "Mato Grosso"))
+                + _grafico_dia_a_dia(cidades_mt, v, "Mato Grosso: chuva dia a dia, média dos polos"))
     else:
         meio = ((_grafico_regioes(mt + outras, v) if not anos else "")
                 + _mapas_normal("Mato Grosso", cidades_mt, v, anos, _CAIXA_MT, ("MT",))
@@ -1368,10 +1373,10 @@ def _tabela_clima(lista: list[dict], e) -> str:
                 + _calendario_chuva({c: nomes[c] for c in cidades_mt}, v, e, REGIOES_MT, "Mato Grosso")
                 + _mapas_normal("Outras regiões", [c for _, m in outras for c in m], v, anos, _CAIXA_OUTRAS)
                 + _tabela_regioes("🌎 Outras regiões produtoras", outras, nomes, v, e, ano_ant=ano_ant,
-                                  nota=normal))
+                                  nota=normal)
+                + _calendario_chuva({c: nomes[c] for _, m in outras for c in m}, v, e, outras, "Outras regiões"))
     corpo = (_caixa_enso(enso) + _alertas_clima({c: nomes[c] for _, m in mt + outras for c in m}, v, e)
              + meio
-             + _calendario_chuva({c: nomes[c] for _, m in outras for c in m}, v, e, outras, "Outras regiões")
              + f"<p class='leg'>Chuva dos últimos dias e umidade do solo (camada de 9 a 27 cm): estimativa de modelo, "
                "não pluviômetro. Previsão: Open-Meteo.</p>"
              + _secao_queimadas(fogo, e))

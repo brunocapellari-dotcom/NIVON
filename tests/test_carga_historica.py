@@ -64,19 +64,22 @@ def resposta_arquivo(ini: date, fim: date, chuva_dia=1.0, solo=0.25):
 class Clima(unittest.TestCase):
     def test_pedidos_por_ano_com_aquecimento_de_15_dias_e_atraso(self):
         ps = clima.pedidos(AGORA, {"NIVON_HISTORICO_DESDE": "2025-06-01"})
-        self.assertEqual([p.chave for p in ps], ["arquivo_2025", "arquivo_2026"])
+        self.assertEqual([p.chave for p in ps], ["arquivo_2025_0", "arquivo_2025_1", "arquivo_2026_0", "arquivo_2026_1"])
+        # lotes de até 20 locais (limite por minuto da Open-Meteo), cobrindo todos os municípios uma vez por ano
+        self.assertEqual(ps[0].contexto["municipios"] + ps[1].contexto["municipios"], list(clima.MUNICIPIOS))
         q = parse_qs(urlsplit(ps[0].url).query)
         self.assertEqual(q["start_date"], ["2025-05-17"])  # 15 dias antes: acumulado do 1º dia completo
         self.assertEqual(urlsplit(ps[0].url).hostname, "archive-api.open-meteo.com")
-        self.assertEqual(ps[1].contexto["fim"], "2026-11-28")  # reanálise com ~6 dias de atraso
+        self.assertEqual(ps[2].contexto["fim"], "2026-11-28")  # reanálise com ~6 dias de atraso
         self.assertNotIn("forecast", ps[0].url)
 
     def test_normaliza_um_registro_por_dia_sem_previsao(self):
         p = clima.pedidos(AGORA, {"NIVON_HISTORICO_DESDE": "2025-01-10", "NIVON_HISTORICO_ATE": "2025-01-11"})[0]
-        raw = json.dumps(resposta_arquivo(date(2024, 12, 26), date(2025, 1, 11))).encode()
+        n = len(p.contexto["municipios"])
+        raw = json.dumps(resposta_arquivo(date(2024, 12, 26), date(2025, 1, 11))[:n]).encode()
         regs = clima.normalizar(p, raw, AGORA)
         por = {(r["campos"]["serie"], r["campos"]["entidade"], r["referencia"]): r for r in regs}
-        self.assertEqual(len(regs), 2 * 3 * len(clima.MUNICIPIOS))
+        self.assertEqual(len(regs), 2 * 3 * n)
         self.assertEqual(por[("clima.acum_7d", "sorriso", "2025-01-10")]["valor"], "7.0")
         self.assertEqual(por[("clima.acum_15d", "sorriso", "2025-01-10")]["valor"], "15.0")
         u = por[("clima.umidade_solo", "sorriso", "2025-01-11")]
@@ -87,13 +90,25 @@ class Clima(unittest.TestCase):
 
     def test_acumulado_com_dia_faltando_fica_none(self):
         p = clima.pedidos(AGORA, {"NIVON_HISTORICO_DESDE": "2025-01-10", "NIVON_HISTORICO_ATE": "2025-01-10"})[0]
-        dados = resposta_arquivo(date(2024, 12, 26), date(2025, 1, 10))
+        dados = resposta_arquivo(date(2024, 12, 26), date(2025, 1, 10))[:len(p.contexto["municipios"])]
         dados = [json.loads(json.dumps(x)) for x in dados]
         dados[0]["daily"]["precipitation_sum"][-2] = None  # 08/01 sem dado em Sorriso
         regs = clima.normalizar(p, json.dumps(dados).encode(), AGORA)
         por = {(r["campos"]["serie"], r["campos"]["entidade"]): r for r in regs}
         self.assertIsNone(por[("clima.acum_7d", "sorriso")]["valor"])
         self.assertEqual(por[("clima.acum_7d", "sinop")]["valor"], "7.0")
+
+    def test_carga_so_dos_municipios_novos(self):
+        env = {"NIVON_HISTORICO_DESDE": "2025-01-10", "NIVON_HISTORICO_ATE": "2025-01-10",
+               "NIVON_CLIMA_MUNICIPIOS": "santarem,chapeco"}
+        p = clima.pedidos(AGORA, env)[0]
+        self.assertEqual(p.contexto["municipios"], ["santarem", "chapeco"])
+        regs = clima.normalizar(p, json.dumps(resposta_arquivo(date(2024, 12, 26), date(2025, 1, 10))[:2]).encode(),
+                                AGORA)
+        self.assertEqual({r["campos"]["entidade"] for r in regs}, {"santarem", "chapeco"})
+        self.assertEqual({r["campos"]["nome"] for r in regs}, {"Santarém (PA)", "Chapecó (SC)"})
+        with self.assertRaises(clima.ErroFonte):
+            clima.pedidos(AGORA, {**env, "NIVON_CLIMA_MUNICIPIOS": "atlantida"})
 
 
 BASE_ANP = "https://www.gov.br/anp/pt-br/centrais-de-conteudo/dados-abertos/arquivos/shpc/dsan"

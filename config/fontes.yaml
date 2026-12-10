@@ -536,7 +536,7 @@
       }
     },
     "clima": {
-      "nome": "Open-Meteo (previsão, 10 polos de MT e 11 de outras regiões)",
+      "nome": "Open-Meteo (previsão, 10 polos de MT, 13 de outras regiões do Brasil e 3 da Argentina)",
       "direito_uso": "aberto_oficial",
       "situacao": "ativa",
       "coletor": [
