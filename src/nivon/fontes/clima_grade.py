@@ -31,6 +31,7 @@ from zoneinfo import ZoneInfo
 from nivon.fontes.base import ErroFonte, Pedido, decimal, obs
 
 NOME = "clima_grade"
+DATASET = "CLIMA_GRADE_BRASIL"  # dataset_id em nivon_observacoes (cluster)
 HOSTS = frozenset({"api.open-meteo.com"})
 SP = ZoneInfo("America/Sao_Paulo")
 PASSADO, FUTURO, TEMP_DIAS = 15, 15, 7

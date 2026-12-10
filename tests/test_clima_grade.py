@@ -59,3 +59,16 @@ class Grade(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Registro(unittest.TestCase):
+    def test_todo_adaptador_do_coletor_tem_o_que_o_executor_usa(self):
+        # caso real de 10/12/2026: clima_grade sem DATASET quebrava só na nuvem (AttributeError)
+        from nivon.carga import executar_fonte as ef
+        for nome in sorted(ef.ADAPTADORES):
+            with self.subTest(fonte=nome):
+                mod = ef.adaptador(nome)
+                self.assertRegex(mod.DATASET, r"^[A-Z][A-Z0-9_]+$")
+                self.assertTrue(mod.HOSTS)
+                self.assertTrue(callable(mod.pedidos) and callable(mod.normalizar))
+

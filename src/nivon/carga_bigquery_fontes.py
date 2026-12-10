@@ -6,7 +6,7 @@ Sem provisionar projeto/dataset, sem ações em cron; valida custo e schema.
 from __future__ import annotations
 import json
 import re
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from hashlib import sha256
 from uuid import uuid4
@@ -172,6 +172,19 @@ def executar_carga(*,arquivo,project_id,dataset_id,executar=False,
                 maximum_bytes_billed=p["max_bytes_billed"],query_parameters=params(de,ate))
             cli.query(sql,job_config=cfg).result(timeout=150)
 
+        def em_dias(de,ate,estimado,faturavel):
+            # Mês sozinho acima do teto: a tabela é particionada por dia, então divide a janela ao
+            # meio até caber (no limite, um dia). Cada MERGE continua abaixo do teto; só um dia
+            # sozinho acima dele bloqueia a carga.
+            if faturavel<=p["max_bytes_billed"]:
+                return [(de,ate,estimado)]
+            if de>=ate:
+                raise ErroCargaBigQuery(
+                    f"MERGE bloqueado por custo: {estimado} bytes estimados ({de.isoformat()})")
+            meio=de+timedelta(days=(ate-de).days//2)
+            fim=meio+timedelta(days=1)
+            return em_dias(de,meio,*ensaiar(de,meio))+em_dias(fim,ate,*ensaiar(fim,ate))
+
         por_ano={}
         for _,de,ate in p["meses_referencia"]:
             por_ano.setdefault(de[:4],[]).append((date.fromisoformat(de),date.fromisoformat(ate)))
@@ -181,17 +194,12 @@ def executar_carga(*,arquivo,project_id,dataset_id,executar=False,
             estimado,faturavel=ensaiar(de,ate)
             if faturavel<=p["max_bytes_billed"]:
                 partes=[(de,ate,estimado)]
-            elif len(meses)==1:  # já é um mês só: não há como dividir
-                raise ErroCargaBigQuery(
-                    f"MERGE bloqueado por custo: {estimado} bytes estimados ({de:%Y-%m})")
+            elif len(meses)==1:  # já é um mês só: desce para dias
+                partes=em_dias(de,ate,estimado,faturavel)
             else:
                 partes=[]
                 for mde,mate in meses:
-                    estimado,faturavel=ensaiar(mde,mate)
-                    if faturavel>p["max_bytes_billed"]:
-                        raise ErroCargaBigQuery(
-                            f"MERGE bloqueado por custo: {estimado} bytes estimados ({mde:%Y-%m})")
-                    partes.append((mde,mate,estimado))
+                    partes+=em_dias(mde,mate,*ensaiar(mde,mate))
             for de,ate,estimado in partes:
                 merge(de,ate)
                 bytes_estimados+=estimado

@@ -252,6 +252,16 @@ class B3(unittest.TestCase):
         self.assertEqual(b3.normalizar(p, vazio.getvalue(), AGORA), [])  # feriado
         ps = b3.pedidos(datetime(2026, 12, 9, 12), {"NIVON_HISTORICO_DESDE": "2026-12-04"})
         self.assertEqual([x.chave for x in ps], ["pr_261204", "pr_261207", "pr_261208"])
+        # caso real de 10/12/2026: semana de ZIPs (~10 MB cada) num RAW só passava do teto de 25 MB;
+        # com a consolidação por arquivo cada pregão vira um lote e as séries do boletim continuam lá
+        resps = {x.url: Resp(externo.getvalue(), "application/zip") for x in ps}  # mesmo ZIP serve aos 2 dias
+        c = ex.coletar(b3, agora=datetime(2026, 12, 9, 12, tzinfo=timezone.utc), abridor=Abridor(resps),
+                       espera=lambda s: None, env={"NIVON_HISTORICO_DESDE": "2026-12-04"})
+        self.assertIsNotNone(c["blocos"])
+        self.assertIn("b3.cafe_b3", {r["campos"]["serie"] for r in c["registros"]})
+        grande = dict(c, respostas=[dict(r, base64="x" * 13_000_000) for r in c["respostas"]],
+                      blocos=[(dict(r, base64="x" * 13_000_000), regs) for r, regs in c["blocos"]])
+        self.assertEqual(len(ex.lotes(grande)), len(c["respostas"]))
 
     def test_status_nao_ok(self):
         with self.assertRaises(ErroFonte):

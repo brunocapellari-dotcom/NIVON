@@ -147,7 +147,12 @@ def coletar(mod, *, agora: datetime, env=None, abridor=None, espera=None) -> dic
             falhas[p.chave] = f"ErroFonte: {exc}"[:300]
         except (ValueError, KeyError, IndexError, TypeError) as exc:
             falhas[p.chave] = f"{type(exc).__name__}: {exc}"[:300]
-    if hasattr(mod, "consolidar"):
+    if hasattr(mod, "consolidar") and getattr(mod, "CONSOLIDAR_POR_RESPOSTA", False):
+        # consolidação só olha dentro de cada arquivo (ex.: B3, um pregão por ZIP): o RAW segue
+        # divisível em lotes abaixo do teto
+        blocos = [(resp, mod.consolidar(regs, agora)) for resp, regs in blocos]
+        registros = [r for _, regs in blocos for r in regs]
+    elif hasattr(mod, "consolidar"):
         registros = mod.consolidar(registros, agora)
         blocos = None  # registros cruzam respostas: uma carga só
     # Contrato de qualidade (pandera) antes de gravar qualquer coisa: registro inválido não entra,

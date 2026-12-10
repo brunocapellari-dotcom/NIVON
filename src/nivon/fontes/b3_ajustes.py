@@ -164,6 +164,9 @@ def normalizar(pedido: Pedido, raw: bytes, agora: datetime) -> list[dict]:
     return regs
 
 
+CONSOLIDAR_POR_RESPOSTA = True  # agrupa por (série, pregão): um ZIP diário (~13 MB em base64) por lote de RAW
+
+
 def consolidar(registros: list[dict], agora: datetime) -> list[dict]:
     """Séries do boletim: DI = contrato com mais posições em aberto; demais = vencimento mais próximo."""
     extras = []
