@@ -540,12 +540,33 @@
       "direito_uso": "aberto_oficial",
       "situacao": "ativa",
       "coletor": [
-        "clima"
+        "clima",
+        "clima_grade"
       ],
       "intervalo_h": 12,
       "backfill_desde": "1991-01-01",
       "segredos": [],
       "series": {
+        "grade_acum_15d": {
+          "unidade": "mm",
+          "rotulo": "Chuva dos últimos 15 dias, grade de 1° do Brasil (média dos nós)"
+        },
+        "grade_previsao_15d": {
+          "unidade": "mm",
+          "rotulo": "Chuva prevista 15 dias, grade de 1° do Brasil (média dos nós)"
+        },
+        "grade_tmax_7d": {
+          "unidade": "°C",
+          "rotulo": "Temperatura máxima média 7 dias, grade de 1° do Brasil (média dos nós)"
+        },
+        "grade_tmin_7d": {
+          "unidade": "°C",
+          "rotulo": "Temperatura mínima média 7 dias, grade de 1° do Brasil (média dos nós)"
+        },
+        "grade_umidade_solo": {
+          "unidade": "%",
+          "rotulo": "Umidade do solo 9 a 27 cm, grade de 1° do Brasil (média dos nós)"
+        },
         "chuva_hoje": {
           "unidade": "mm",
           "rotulo": "Previsão hoje (mm)"
@@ -1302,6 +1323,11 @@
           "clima.chuva_7d",
           "clima.previsao_15d",
           "clima.umidade_solo",
+          "clima.grade_acum_15d",
+          "clima.grade_previsao_15d",
+          "clima.grade_tmax_7d",
+          "clima.grade_tmin_7d",
+          "clima.grade_umidade_solo",
           "inpe.focos_ref",
           "enso.oni"
         ]

@@ -31,6 +31,7 @@ ADAPTADORES = {
     "secex": "nivon.fontes.comexstat",
     "anp": "nivon.fontes.anp_lpc",
     "clima": "nivon.fontes.clima_open_meteo",
+    "clima_grade": "nivon.fontes.clima_grade",
     "portos": "nivon.fontes.lineup_portos",
     "usda": "nivon.fontes.usda",
     "bcb": "nivon.fontes.bcb",

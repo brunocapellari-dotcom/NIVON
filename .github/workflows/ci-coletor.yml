@@ -16,6 +16,7 @@ on:
       - 'database/bigquery/nivon_saude_fontes.sql'
       - 'tests/test_coletor_cloud_run_job.py'
       - 'tests/test_contrato_observacoes.py'
+      - 'tests/test_clima_grade.py'
       - '.github/workflows/ci-coletor.yml'
   workflow_dispatch:
 
@@ -46,13 +47,14 @@ jobs:
           python -m unittest discover -s tests -p 'test_coletor_cloud_run_job.py' -v
           python -m unittest discover -s tests -p 'test_edicao_boletim.py' -v
           python -m unittest discover -s tests -p 'test_contrato_observacoes.py' -v
+          python -m unittest discover -s tests -p 'test_clima_grade.py' -v
       - name: Build da imagem real e smoke sem rede nem credenciais
         shell: bash
         run: |
           set -euo pipefail
           docker build --file infra/google_cloud/Dockerfile.coletor --tag nivon-coletor:ci .
           docker run --rm --network none --entrypoint python nivon-coletor:ci -c \
-            'import nivon.carga.coletor, nivon.carga.registro_fontes, nivon.carga.executar_fonte, nivon.fontes.mercado_yahoo, nivon.fontes.b3_ajustes, nivon.fontes.noticias_rss, nivon.fontes.comexstat, nivon.fontes.anp_lpc, nivon.fontes.lineup_portos, nivon.fontes.clima_open_meteo, nivon.fontes.usda, nivon.fontes.bcb, nivon.fontes.cepea, nivon.fontes.imea, nivon.fontes.conab, nivon.fontes.antt_ferrovia, nivon.fontes.argentina, nivon.fontes.brent_eia, nivon.fontes.enso_noaa, nivon.fontes.cftc_cot, nivon.fontes.antt_mdfe, nivon.fontes.anec, nivon.fontes.noticias_agricolas, nivon.carga.fretes_informados, nivon.carga.historico_informado, nivon.carga.edicao_boletim, nivon.carga.contrato_observacoes, pandera, google.cloud.storage, xlrd, pypdf, pdfplumber, openpyxl, scripts.ptax_bcb_bigquery_direto, nivon.antt_gcp_pipeline, nivon.conab_incremental, nivon.maritimo_gcp_job, google.cloud.bigquery; from nivon.nucleo import config, referencias; config.validar(config.carregar()); referencias.fretes(); print("COLETOR_OFFLINE_IMPORT_OK")'
+            'import nivon.carga.coletor, nivon.carga.registro_fontes, nivon.carga.executar_fonte, nivon.fontes.mercado_yahoo, nivon.fontes.b3_ajustes, nivon.fontes.noticias_rss, nivon.fontes.comexstat, nivon.fontes.anp_lpc, nivon.fontes.lineup_portos, nivon.fontes.clima_open_meteo, nivon.fontes.clima_grade, nivon.carga.mapa_clima, PIL, nivon.fontes.usda, nivon.fontes.bcb, nivon.fontes.cepea, nivon.fontes.imea, nivon.fontes.conab, nivon.fontes.antt_ferrovia, nivon.fontes.argentina, nivon.fontes.brent_eia, nivon.fontes.enso_noaa, nivon.fontes.cftc_cot, nivon.fontes.antt_mdfe, nivon.fontes.anec, nivon.fontes.noticias_agricolas, nivon.carga.fretes_informados, nivon.carga.historico_informado, nivon.carga.edicao_boletim, nivon.carga.contrato_observacoes, pandera, google.cloud.storage, xlrd, pypdf, pdfplumber, openpyxl, scripts.ptax_bcb_bigquery_direto, nivon.antt_gcp_pipeline, nivon.conab_incremental, nivon.maritimo_gcp_job, google.cloud.bigquery; from nivon.nucleo import config, referencias; config.validar(config.carregar()); referencias.fretes(); print("COLETOR_OFFLINE_IMPORT_OK")'
           docker run --rm --network none --entrypoint python nivon-coletor:ci -c \
             'from nivon.carga.edicao_boletim import gerar_pdfs; p, c = gerar_pdfs([("x", "<p>ok</p>")]); assert c.startswith(b"%PDF"); print("PDF_OFFLINE_OK")'
           test "$(docker run --rm --network none --entrypoint id nivon-coletor:ci -u)" = 65532

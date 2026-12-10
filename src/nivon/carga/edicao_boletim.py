@@ -27,7 +27,7 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
-from nivon.carga import entrega_email, grafico_rios, mapa_br
+from nivon.carga import entrega_email, grafico_rios, mapa_br, mapa_clima
 from nivon.carga.coletor import FOLGA, PROJETO_ESPERADO, registrar_saude, ultimas_execucoes_ok
 from nivon.carga.registro_fontes import FONTES
 from nivon.nucleo import config
@@ -102,6 +102,7 @@ def consultar_observacoes(projeto, dataset, d: date, series: list[str], longas: 
         "TO_JSON_STRING(JSON_QUERY(campos, '$.por_produto')) AS por_produto, "
         "TO_JSON_STRING(JSON_QUERY(campos, '$.principais')) AS principais, "
         "TO_JSON_STRING(JSON_QUERY(campos, '$.diaria')) AS diaria, "
+        "TO_JSON_STRING(JSON_QUERY(campos, '$.grade')) AS grade, "
         "JSON_VALUE(campos, '$.produto') AS produto, "
         "JSON_VALUE(campos, '$.abrangencia') AS abrangencia, JSON_VALUE(campos, '$.safra') AS safra, "
         "JSON_VALUE(campos, '$.media_5_anos') AS media_5_anos "
@@ -128,9 +129,9 @@ def consultar_observacoes(projeto, dataset, d: date, series: list[str], longas: 
                                       "relevancia", "posicao_home", "rio", "hora_leitura",
                                       "estado_referencia", "nome", "uf", "navios_chegados", "semana_anterior",
                                       "mesma_semana_ano_anterior", "por_produto", "principais", "produto", "abrangencia",
-                                      "diaria", "safra", "media_5_anos")
+                                      "diaria", "grade", "safra", "media_5_anos")
                   if r[k] is not None and r[k] != "null"}
-        for k in ("por_produto", "principais", "diaria"):
+        for k in ("por_produto", "principais", "diaria", "grade"):
             if isinstance(campos.get(k), str):
                 campos[k] = json.loads(campos[k])
         out.append({"serie": r["serie"], "entidade": r["entidade"], "data_referencia": r["data_referencia"],
@@ -452,6 +453,7 @@ h4.sub{font-size:9pt;margin:8px 0 3px;break-after:avoid}.enso,.alertas li,.alert
 .graf,table.cal,table.clima{break-inside:avoid}
 table.clima{table-layout:fixed}table.clima col.cn{width:22%}table.clima td.v{text-align:center}table.clima td.gs{border-left:1px solid #cfdac9}table.clima tr:nth-child(even):not(.rgc):not(.c2) td{background:#f6f8f3}table.clima tr.c2 td{white-space:normal;line-height:1.15}table.clima tr.c2 td.v{font-size:.6rem;padding:2px 3px;text-align:center}table.clima td{padding:3px 3px}.nclima{color:#5d6b62;font-size:.7rem;margin:3px 2px 8px;line-height:1.35}.leg i.bl{width:11px;height:11px;border-radius:50%}
 .mapas{display:table;width:100%;table-layout:fixed}.mapas>.mp{display:table-cell;width:50%;padding:0 4px 8px 0;vertical-align:top}
+.mapas.mg>.mp:first-child{width:53%;padding-right:8px}.mapas.mg{break-inside:avoid}table.clima.cid{font-size:6.6pt}table.clima.cid td{padding:1px 3px}table.clima.cid td.nm{width:40%;white-space:nowrap;overflow:hidden}.chip{display:inline-block;width:7px;height:7px;border-radius:2px;margin-right:3px;vertical-align:0;border:0.3px solid #9aa39b}.escala{margin:2px 0 0}.escala .cores{display:flex;height:8px}.escala .fx{flex:1}.escala .rots{display:flex}.escala .rots span{flex:1;text-align:center;font-size:5.4pt;color:#33413a}.escala .un{font-size:6pt;color:#5d6b62;text-align:right}
 figure.mapa{break-inside:avoid;padding:5px}figure.mapa figcaption b{font-size:9pt}figure.mapa figcaption span{font-size:6.8pt}
 """
 # emoji/pictogramas: a fonte do PDF não os tem (sairiam como quadrados)
@@ -474,11 +476,14 @@ def _distribuicao(pagina: str, rodape: str, credito: str = "") -> str:
 
 
 def _fetcher_sem_rede():
-    """Busca de recurso do WeasyPrint que recusa tudo (http, file, data): o PDF nunca sai da página."""
+    """Busca de recurso do WeasyPrint que recusa tudo (http, file e qualquer data:), exceto PNG embutido na
+    própria página (mapas de clima gerados aqui): o PDF nunca sai da página."""
     from weasyprint.urls import URLFetcher
 
     class SemRede(URLFetcher):
         def fetch(self, url, headers=None):
+            if url.startswith("data:image/png;base64,"):  # conteúdo inline, decodificado sem rede
+                return super().fetch(url, headers)
             raise ValueError("PDF sem recursos externos")
 
     return SemRede()
@@ -635,7 +640,7 @@ table.cal tr.c2 td.dc{font-weight:600}table.cal tr.c2 td.fs{background:#e0e7dc}t
 td.nm{white-space:nowrap}.nrm{font-weight:700}.nrm.ab{color:#b03a2e}.nrm.ac{color:#1f5fa8}.nrm.fa{color:#b03a2e}.nrm.fb{color:#2e7d32}table.clima tr.br td{font-weight:800;border-top:1.5px solid #17402a}
 .leg{color:#5d6b62;font-size:.72rem;margin:4px 2px}.nclima{color:#5d6b62;font-size:.72rem;margin:4px 2px 10px;line-height:1.4}.leg i.bl{width:11px;height:11px;border-radius:50%}.lg{display:inline-block;min-width:18px;text-align:center;border-radius:3px;padding:0 3px;margin:0 1px}
 .graf{background:#fff;border:1px solid #e3e6dd;border-radius:6px;padding:4px}
-.mapas{display:grid;grid-template-columns:1fr;gap:10px}@media(min-width:640px){.mapas{grid-template-columns:1fr 1fr}}
+.mapas{display:grid;grid-template-columns:1fr;gap:10px}@media(min-width:640px){.mapas{grid-template-columns:1fr 1fr}}.chip{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px;border:1px solid #c9cfc5}.escala .cores{display:flex;height:10px}.escala .fx{flex:1}.escala .rots{display:flex}.escala .rots span{flex:1;text-align:center;font-size:.62rem;color:#33413a}.escala .un{font-size:.66rem;color:#5d6b62;text-align:right}table.clima.cid td.v{text-align:center}
 figure.mapa{margin:0;background:#f4f6f7;border-radius:8px;padding:8px}figure.mapa figcaption b{display:block;color:#13293d;font-size:.95rem}
 figure.mapa figcaption span{display:block;color:#5d6b62;font-size:.72rem;margin-bottom:2px}
 """ + grafico_rios.CSS + (".grade.um{grid-template-columns:1fr}.rg{display:flex;flex-wrap:wrap;align-items:flex-start;gap:4px}"
@@ -1034,6 +1039,85 @@ def _mapas_normal(nome: str, cidades: list[str], v, anos: tuple | None, caixa: t
             f"<div class='mapas'><div class='mp'>{a}</div><div class='mp'>{b}</div></div><div class='leg'>{leg}</div>")
 
 
+# Mapas do Brasil (grade clima_grade): série, título, escala, unidade da legenda
+_MAPAS_GRADE = (("clima.grade_acum_15d", "Chuva acumulada nos últimos 15 dias", mapa_clima.CHUVA, "mm"),
+                ("clima.grade_previsao_15d", "Chuva prevista para os próximos 15 dias", mapa_clima.CHUVA, "mm"),
+                ("clima.grade_tmax_7d", "Temperatura máxima média dos próximos 7 dias", mapa_clima.TEMPERATURA,
+                 "°C"),
+                ("clima.grade_umidade_solo", "Umidade do solo (9 a 27 cm)", mapa_clima.SOLO, "% do volume"))
+
+
+def _chip(classes, v, txt) -> str:
+    c = mapa_clima.cor(classes, v)
+    return txt if c is None else f"<span class='chip' style='background:{c}'></span>{txt}"
+
+
+def _blocos_grade(lista: list[dict], regioes, nomes: dict, v, e, ano_ant: int | None) -> str:
+    """Um bloco por variável: mapa do Brasil em cores (esquerda) e tabela das cidades de referência (direita)."""
+    from nivon.fontes.clima_open_meteo import MUNICIPIOS
+    grades = {i["item"]: (i.get("detalhe") or {}).get("grade") for i in lista if i["item"].startswith("clima.grade_")}
+    if not any(grades.values()):
+        return ""
+    tmin = grades.get("clima.grade_tmin_7d") or []
+    pontos = [(*MUNICIPIOS[c], nomes[c]) for _, m in regioes for c in m if c in MUNICIPIOS and not c.endswith("_ar")]
+    ap = str(ano_ant) if ano_ant else "ano ant."
+    n0 = lambda x, suf="": "—" if x is None else _num_br(Decimal(round(x)), 0) + suf  # noqa: E731
+    out = []
+    for serie, titulo, classes, unidade in _MAPAS_GRADE:
+        grade = grades.get(serie)
+        if not grade:
+            continue
+        if serie == "clima.grade_acum_15d":
+            cab = ("15 dias", "% normal", f"Em {ap}")
+
+            def cels(c, classes=classes):
+                i = v("clima.acum_15d", c, item=True) or {}
+                x = v("clima.acum_15d", c)
+                return (_chip(classes, None if x is None else float(x), n0(None if x is None else float(x))),
+                        _cel_normal(_pct_normal(i or None)), n0(i.get("ano_anterior")))
+        elif serie == "clima.grade_previsao_15d":
+            cab = ("7 dias", "15 dias", "% normal")
+
+            def cels(c, classes=classes):
+                i = v("clima.previsao_15d", c, item=True) or {}
+                x7, x15 = v("clima.chuva_7d", c), v("clima.previsao_15d", c)
+                return (n0(None if x7 is None else float(x7)),
+                        _chip(classes, None if x15 is None else float(x15), n0(None if x15 is None else float(x15))),
+                        _cel_normal(_pct_normal(i or None)))
+        elif serie == "clima.grade_tmax_7d":
+            cab = ("Máx", "Mín")
+
+            def cels(c, classes=classes, grade=grade):
+                if c not in MUNICIPIOS or c.endswith("_ar"):
+                    return ("—", "—")
+                mx = mapa_clima.valor_em(grade, *MUNICIPIOS[c])
+                mn = mapa_clima.valor_em(tmin, *MUNICIPIOS[c]) if tmin else None
+                return (_chip(classes, mx, n0(mx, "°")), n0(mn, "°"))
+        else:
+            cab = ("Hoje", f"Em {ap}", "Normal")
+
+            def cels(c, classes=classes):
+                i = v("clima.umidade_solo", c, item=True) or {}
+                x = v("clima.umidade_solo", c)
+                return (_chip(classes, None if x is None else float(x), n0(None if x is None else float(x), "%")),
+                        n0(i.get("ano_anterior"), "%"), n0((i.get("normal") or {}).get("mm"), "%"))
+        linhas = ["<tr class='c2'><td class='nm'>Cidade</td>" + "".join(f"<td class='v'>{h}</td>" for h in cab)
+                  + "</tr>"]
+        for regiao, membros in regioes:
+            if not membros:
+                continue
+            linhas.append(f"<tr class='rgc'><td colspan='{len(cab) + 1}'>{e(regiao)}</td></tr>")
+            linhas += [f"<tr><td class='nm'>{e(nomes[c])}</td>" + "".join(f"<td class='v'>{x}</td>" for x in cels(c))
+                       + "</tr>" for c in membros]
+        out.append(f"<h4 class='sub'>{titulo}</h4><div class='mapas mg'><div class='mp'>"
+                   f"{mapa_clima.svg(grade, classes, pontos)}{mapa_clima.legenda(classes, unidade)}</div>"
+                   f"<div class='mp'><table class='clima cid'>{''.join(linhas)}</table></div></div>")
+    if not out:
+        return ""
+    return ("<p class='nclima'>Mapas: grade de 1° da Open-Meteo interpolada dentro do Brasil (pontos pretos = cidades "
+            "da tabela). Temperatura das cidades lida no mapa; Argentina fora do mapa.</p>" + "".join(out))
+
+
 def _grafico_regioes(regioes: list[tuple[str, list[str]]], v) -> str:
     """Barras horizontais por região: chuva dos últimos 15 dias e prevista para 15 dias, em % do normal
     (linha em 100%). Sem normal carregada: mesmas barras em mm. Média simples das cidades da região."""
@@ -1243,7 +1327,8 @@ def _secao_queimadas(fogo: list[dict], e) -> str:
 def _tabela_clima(lista: list[dict], e) -> str:
     enso = next((i for i in lista if i["item"] == "enso.oni"), None)
     fogo = [i for i in lista if i["item"] == "inpe.focos_ref"]
-    lista = [i for i in lista if i["item"] not in ("enso.oni", "inpe.focos_ref")]
+    grades = [i for i in lista if i["item"].startswith("clima.grade_")]
+    lista = [i for i in lista if i["item"] not in ("enso.oni", "inpe.focos_ref") and i not in grades]
     por = {(i["item"], i["entidade"]): i for i in lista}
     nomes = {i["entidade"]: _nome(i) for i in lista if i["entidade"] is not None}
 
@@ -1268,14 +1353,24 @@ def _tabela_clima(lista: list[dict], e) -> str:
               "<b>% normal</b> = chuva de 15 dias ÷ normal (100% = igual à média): "
               "<span class='nrm ab'>vermelho</span> abaixo de 80%, <span class='nrm ac'>azul</span> acima de 120%."
               if anos else "Normal e % normal: média histórica ainda não carregada.")
+    regioes_todas = [(f"MT {r}", m) for r, m in mt] + outras
+    brasil = _blocos_grade(grades, regioes_todas, nomes, v, e, ano_ant)
+    if brasil:  # mapas do Brasil em cores + tabela das cidades ao lado (substituem as tabelas por região)
+        nota_br = normal.replace("aos mesmos 15 dias da coluna ao lado", "aos mesmos 15 dias")
+        meio = (brasil + f"<p class='nclima'>{nota_br}</p>"
+                + _grafico_dia_a_dia(cidades_mt, v, "Mato Grosso: chuva dia a dia, média dos polos")
+                + _calendario_chuva({c: nomes[c] for c in cidades_mt}, v, e, REGIOES_MT, "Mato Grosso"))
+    else:
+        meio = ((_grafico_regioes(mt + outras, v) if not anos else "")
+                + _mapas_normal("Mato Grosso", cidades_mt, v, anos, _CAIXA_MT, ("MT",))
+                + _tabela_regioes(f"📍 Mato Grosso{quando}", mt, nomes, v, e, ano_ant=ano_ant, nota=normal)
+                + _grafico_dia_a_dia(cidades_mt, v, "Mato Grosso: chuva dia a dia, média dos polos")
+                + _calendario_chuva({c: nomes[c] for c in cidades_mt}, v, e, REGIOES_MT, "Mato Grosso")
+                + _mapas_normal("Outras regiões", [c for _, m in outras for c in m], v, anos, _CAIXA_OUTRAS)
+                + _tabela_regioes("🌎 Outras regiões produtoras", outras, nomes, v, e, ano_ant=ano_ant,
+                                  nota=normal))
     corpo = (_caixa_enso(enso) + _alertas_clima({c: nomes[c] for _, m in mt + outras for c in m}, v, e)
-             + (_grafico_regioes(mt + outras, v) if not anos else "")
-             + _mapas_normal("Mato Grosso", cidades_mt, v, anos, _CAIXA_MT, ("MT",))
-             + _tabela_regioes(f"📍 Mato Grosso{quando}", mt, nomes, v, e, ano_ant=ano_ant, nota=normal)
-             + _grafico_dia_a_dia(cidades_mt, v, "Mato Grosso: chuva dia a dia, média dos polos")
-             + _calendario_chuva({c: nomes[c] for c in cidades_mt}, v, e, REGIOES_MT, "Mato Grosso")
-             + _mapas_normal("Outras regiões", [c for _, m in outras for c in m], v, anos, _CAIXA_OUTRAS)
-             + _tabela_regioes("🌎 Outras regiões produtoras", outras, nomes, v, e, ano_ant=ano_ant, nota=normal)
+             + meio
              + _calendario_chuva({c: nomes[c] for _, m in outras for c in m}, v, e, outras, "Outras regiões")
              + f"<p class='leg'>Chuva dos últimos dias e umidade do solo (camada de 9 a 27 cm): estimativa de modelo, "
                "não pluviômetro. Previsão: Open-Meteo.</p>"

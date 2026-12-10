@@ -283,7 +283,8 @@ class Distribuicao(unittest.TestCase):
         self.assertIn("boletim/ultimo.pdf", arq)  # mas o boletim foi gravado antes
 
     def test_pdf_nunca_busca_recurso_externo(self):
-        for url in ("https://169.254.169.254/x", "file:///etc/passwd", "data:text/plain,x"):
+        for url in ("https://169.254.169.254/x", "file:///etc/passwd", "data:text/plain,x",
+                    "data:image/svg+xml,<svg/>", "data:image/png,naobase64"):
             with self.assertRaises(ValueError):
                 e._fetcher_sem_rede().fetch(url)
         _, c = e.gerar_pdfs([("x", "<p>ok</p><img src='https://169.254.169.254/latest'>")])
@@ -620,3 +621,39 @@ class Tabelas(unittest.TestCase):
         self.assertIn("<tr><td>MT</td><td class='v'>R$ 7,48 <span class='up vc'>+0,2%</span></td>"
                       "<td class='v'>R$ 7,25</td></tr>", html)
         self.assertIn("semana até 28/11", html)
+
+
+class MapasGrade(unittest.TestCase):
+    """Mapas do Brasil em cores (grade clima_grade) com a tabela das cidades ao lado."""
+    D = date(2026, 12, 10)
+
+    def test_mapa_em_cores_e_tabela_das_cidades(self):
+        from nivon.terminal import boletim
+        grade = [[lat + 0.5, float(lon), 120.0] for lat in range(-20, -8) for lon in range(-60, -50)]
+        obs = [o("clima.acum_15d", self.D, "78", "sorriso", nome="Sorriso"),
+               o("clima.grade_acum_15d", self.D, "120", "brasil", grade=grade)]
+        itens = boletim.montar(self.D, obs, fontes_ok_hoje={"clima"}, modo="interno", modulos=["clima"])
+        html_ = e.render_html(itens, self.D, repeticao=False, gerado_em=AGORA)
+        self.assertIn("Chuva acumulada nos últimos 15 dias", html_)
+        self.assertIn("data:image/png;base64,", html_)  # campo interpolado embutido (sem rede)
+        self.assertIn("<td class='nm'>Sorriso</td><td class='v'><span class='chip' style='background:#5a9acb'>"
+                      "</span>78</td>", html_)  # 78 mm -> faixa 75–100
+        self.assertNotIn("Brasil</td>", html_)  # a grade não vira linha de cidade
+        _, pdf = e.gerar_pdfs([("clima", html_)])
+        self.assertTrue(pdf.startswith(b"%PDF"))
+
+    def test_sem_grade_mantem_tabelas_por_regiao(self):
+        from nivon.terminal import boletim
+        obs = [o("clima.acum_15d", self.D, "78", "sorriso", nome="Sorriso")]
+        itens = boletim.montar(self.D, obs, fontes_ok_hoje={"clima"}, modo="interno", modulos=["clima"])
+        html_ = e.render_html(itens, self.D, repeticao=False, gerado_em=AGORA)
+        self.assertNotIn("data:image/png", html_)
+        self.assertIn("Chuva acumulada (mm)", html_)
+
+    def test_valor_interpolado(self):
+        from nivon.carga import mapa_clima as mc
+        g = [[-12.5, -56.0, 10.0], [-12.5, -55.0, 20.0], [-13.5, -56.0, 10.0], [-13.5, -55.0, 20.0]]
+        self.assertAlmostEqual(mc.valor_em(g, -13.0, -55.5), 15.0)
+        self.assertEqual(mc.cor(mc.TEMPERATURA, 36.0), "#d73027")
+        self.assertIsNone(mc.valor_em(g, 0.0, -40.0))
+

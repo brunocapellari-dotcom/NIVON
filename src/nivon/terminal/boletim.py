@@ -215,7 +215,7 @@ def _relevantes(observacoes, serie, d: date, ranking: dict, feriados=frozenset()
 
 _DETALHE = ("titulo", "resumo", "link", "veiculo", "categoria", "tags", "posicao", "contrato", "vencimento",
             "rio", "hora_leitura", "nome", "uf", "navios_chegados", "semana_anterior", "mesma_semana_ano_anterior",
-            "por_produto", "principais", "produto", "abrangencia", "diaria",
+            "por_produto", "principais", "produto", "abrangencia", "diaria", "grade",
             "safra", "media_5_anos", "safra_anterior_valor")
 
 

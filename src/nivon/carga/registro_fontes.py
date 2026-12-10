@@ -88,6 +88,7 @@ _FONTES_BOLETIM = {
     "b3": ("B3 ajustes DI, etanol, milho, café arábica e soja -> nivon_observacoes", 5),
     "noticias": ("Notícias RSS Top 8 com sentimento e tags -> nivon_observacoes", 1),
     "clima": ("Previsão de chuva 7/15 dias em 10 municípios de MT (Open-Meteo)", 12),
+    "clima_grade": ("Open-Meteo em grade de 1° do Brasil: chuva 15 dias passados/previstos, temperatura e solo", 24),
     "portos": ("Line-up de 6 portos por fluxo e produto (oficial + agência)", 12),
     "secex": ("Secex/ComexStat exportação mensal do agro", 24),
     "anp": ("ANP diesel S10/S500 por UF (semanal)", 24),
