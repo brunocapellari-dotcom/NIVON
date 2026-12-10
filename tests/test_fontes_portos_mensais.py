@@ -178,6 +178,23 @@ class Paranagua(unittest.TestCase):
                             arquivos("Setembro22.pdf", "Outubro22.pdf", "Novembro22.pdf"), AGORA)
         self.assertEqual([x.contexto["referencia"] for x in pdfs], ["2022-09-01", "2022-11-01"])
 
+    def test_arquivo_sem_extensao_e_o_pdf_do_mes_e_pasta_ausente_falha(self):
+        h = pr.pedidos(AGORA, {"NIVON_HISTORICO_DESDE": "2025-01-01", "NIVON_HISTORICO_ATE": "2025-07-31"})[0]
+        anos = pr.seguintes(h, PASTAS, AGORA)
+        # nomes reais da APPA sem ".pdf" (01 Janeiro 2025, 06 Junho 2025); .xls segue fora; se o mês
+        # também tem ".pdf", fica só o ".pdf"
+        pdfs = pr.seguintes(anos[0], arquivos("01 Janeiro 2025", "02 Fevereiro 2025.pdf", "06 Junho 2025",
+                                              "Julho2025", "07 Julho 2025.pdf", "resumojunho25.xls"), AGORA)
+        self.assertEqual([(x.contexto["referencia"], x.contexto["arquivo"]) for x in pdfs],
+                         [("2025-01-01", "01 Janeiro 2025"), ("2025-02-01", "02 Fevereiro 2025.pdf"),
+                          ("2025-06-01", "06 Junho 2025"), ("2025-07-01", "07 Julho 2025.pdf")])
+        diario = pr.seguintes(anos[0], arquivos("05 Maio 2025.pdf", "06 Junho 2025"), AGORA)
+        self.assertEqual([x.contexto["referencia"] for x in diario], ["2025-05-01", "2025-06-01"])
+        # pasta do ano corrente sumiu do documentador (dez/2026): falha clara, sem cair para outro ano
+        sem_2026 = resposta('<li><a class="link" id="Estatísticas 2025">Estatísticas 2025</a></li>')
+        with self.assertRaisesRegex(pr.ErroFonte, "Estatísticas 2026' ausente.*2025-2025"):
+            pr.seguintes(pr.pedidos(AGORA, {})[0], sem_2026, AGORA)
+
     def test_le_resumo_com_sentido_e_totais(self):
         r = por_ent(pr.ler(CAB, resumo(), referencia="2026-03-01", agora=AGORA))
         self.assertEqual(r["soja|exportacao"]["valor"], "700000")

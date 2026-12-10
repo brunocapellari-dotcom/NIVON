@@ -42,6 +42,7 @@ HISTORICO_MIN = date(2017, 1, 1)
 # é baixado na carga histórica (sem isso toda carga que passa por out/2022 sai com falha).
 SEM_RESUMO = frozenset({"2022-10-01"})
 MESES_DIARIO = 2
+RX_EXTENSAO = re.compile(r"\.[A-Za-z0-9]{2,4}$")
 PDF_MIME = ("application/pdf", "application/octet-stream", "application/x-download",
             "application/force-download", "binary/octet-stream")
 MESES = ("JANEIRO", "FEVEREIRO", "MARCO", "ABRIL", "MAIO", "JUNHO", "JULHO", "AGOSTO",
@@ -135,16 +136,21 @@ def seguintes(pedido: Pedido, raw: bytes, agora: datetime) -> list[Pedido]:
         else:
             anos = [agora.year - 1, agora.year] if agora.month <= 2 else [agora.year]
         if not any(a in pastas for a in anos):
-            raise ErroFonte(f"Paranaguá: pasta do ano {max(anos)} ausente")
+            raise ErroFonte(f"Paranaguá: pasta 'Estatísticas {max(anos)}' ausente no documentador da APPA "
+                            f"(há {min(pastas)}-{max(pastas)}); meses já carregados seguem no BigQuery")
         extra = {k: c[k] for k in ("desde", "ate") if k in c}
         return [_post(f"arquivos_{a}", "arquivo", pastas[a], ano=a, **extra) for a in anos if a in pastas]
     if c["tipo"] == "arquivo":
         arqs = []
         for nome, url in RX_ARQ.findall(_html(raw)):
             nome = html.unescape(nome)
-            if not nome.lower().endswith(".pdf"):
+            if RX_EXTENSAO.search(nome) and not nome.lower().endswith(".pdf"):
                 continue  # 2012 ainda tem .xls; o PDF do mesmo mês cobre
             arqs.append((mes_do_nome(nome, c["ano"]), nome, html.unescape(url)))
+        # Nome sem extensão ("Julho2018", "06 Junho 2025": 7 arquivos de 2018-2025) também é o PDF do
+        # mês (texto_pdf confere o %PDF); se o mesmo mês tiver um ".pdf", fica só o ".pdf".
+        com_pdf = {a[0] for a in arqs if a[0] and a[1].lower().endswith(".pdf")}
+        arqs = [a for a in arqs if a[1].lower().endswith(".pdf") or a[0] not in com_pdf]
         if "desde" in c:
             escolha = [a for a in arqs if a[0] is None or (c["desde"] <= a[0] <= c["ate"] and a[0] not in SEM_RESUMO)]
         else:
