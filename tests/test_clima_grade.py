@@ -9,11 +9,12 @@ AGORA = datetime(2026, 12, 10, 9, 0, tzinfo=timezone.utc)  # 06:00 em Brasília
 HOJE = date(2026, 12, 10)
 
 
-def local(chuva=2.0, tmax=31.0, tmin=21.0, solo=0.3, elevacao=350.0):
+def local(chuva=2.0, tmax=31.0, tmin=21.0, solo=0.3, elevacao=350.0, ur=70.0, ur_min=45.0):
     dias = [(HOJE + timedelta(days=k)).isoformat() for k in range(-g.PASSADO, g.FUTURO + 1)]
     return {"elevation": elevacao, "daily_units": {"precipitation_sum": "mm", "temperature_2m_max": "°C"},
             "daily": {"time": dias, "precipitation_sum": [chuva] * len(dias),
-                      "temperature_2m_max": [tmax] * len(dias), "temperature_2m_min": [tmin] * len(dias)},
+                      "temperature_2m_max": [tmax] * len(dias), "temperature_2m_min": [tmin] * len(dias),
+                      "relative_humidity_2m_mean": [ur] * len(dias), "relative_humidity_2m_min": [ur_min] * len(dias)},
             "current": {g.SOLO: solo}}
 
 
@@ -36,6 +37,8 @@ class Grade(unittest.TestCase):
         self.assertEqual(por["clima.grade_previsao_15d"]["valor"], "30.0")
         self.assertEqual(por["clima.grade_tmax_7d"]["valor"], "31.0")
         self.assertEqual(por["clima.grade_umidade_solo"]["valor"], "30.0")
+        self.assertEqual(por["clima.grade_ur_7d"]["valor"], "70.0")
+        self.assertEqual(por["clima.grade_ur_min_7d"]["valor"], "45.0")
         self.assertEqual(por["clima.grade_acum_15d"]["natureza"], "ESTIMADO")
         self.assertEqual(por["clima.grade_previsao_15d"]["natureza"], "PROJETADO")
         self.assertEqual(por["clima.grade_acum_15d"]["campos"]["nos"], n - 1)  # nó no mar fica de fora

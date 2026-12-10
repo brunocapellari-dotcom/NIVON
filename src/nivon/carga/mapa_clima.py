@@ -21,6 +21,12 @@ TEMPERATURA = ((22, "#4575b4", "< 22"), (25, "#91bfdb", "22–25"), (28, "#e0f3f
                (32, "#fee090", "30–32"), (34, "#fdae61", "32–34"), (36, "#f46d43", "34–36"), (None, "#d73027", "≥ 36"))
 SOLO = ((10, "#8c510a", "< 10"), (15, "#bf812d", "10–15"), (20, "#dfc27d", "15–20"), (25, "#f6e8c3", "20–25"),
         (30, "#c7eae5", "25–30"), (35, "#80cdc1", "30–35"), (40, "#35978f", "35–40"), (None, "#01665e", "≥ 40"))
+UMIDADE_AR = ((30, "#a50026", "< 30"), (40, "#f46d43", "30–40"), (50, "#fdae61", "40–50"), (60, "#fee08b", "50–60"),
+              (70, "#d9ef8b", "60–70"), (80, "#91cf60", "70–80"), (90, "#1a9850", "80–90"), (None, "#006837", "≥ 90"))
+# focos de queimada por UF em 7 dias (contagem, satélite de referência)
+FOCOS = ((1, "#f4f4ef", "0"), (10, "#fff3b0", "1–9"), (50, "#fed976", "10–49"), (100, "#feb24c", "50–99"),
+         (250, "#fd8d3c", "100–249"), (500, "#f03b20", "250–499"), (1000, "#bd0026", "500–999"),
+         (None, "#67000d", "≥ 1.000"))
 ESCALA_PX = 1.5  # pixels da imagem por unidade da malha (400 de largura -> 600 px)
 _TXT = "font-family='DejaVu Sans, Arial, sans-serif'"
 
@@ -120,3 +126,22 @@ def legenda(classes, unidade: str) -> str:
     rot = "".join(f"<span>{html.escape(r)}</span>" for _, _, r in classes)
     return f"<div class='escala'><div class='cores'>{cels}</div><div class='rots'>{rot}</div>" \
            f"<div class='un'>{html.escape(unidade)}</div></div>"
+
+
+def svg_uf(valores: dict[str, float | None], classes) -> str:
+    """Mapa do Brasil com cada UF pintada pela faixa do seu valor (sem valor: cinza claro), sigla por cima."""
+    W, H = mapa_br.LARGURA, mapa_br.ALTURA
+    p = [f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 {W} {H:.1f}' width='100%' role='img'>"]
+    for uf, d in mapa_br.CONTORNO.items():
+        v = valores.get(uf)
+        c = cor(classes, v) or "#eceee9"
+        dica = f"{uf}: {'sem dado' if v is None else round(v)}"
+        p.append(f"<path d='{d}' fill='{c}' stroke='#ffffff' stroke-width='0.8'><title>{dica}</title></path>")
+    for uf in valores:
+        x, y = mapa_br.CENTRO.get(uf, (None, None))
+        if x is not None and uf not in ("DF", "SE", "AL", "PB", "RN", "ES", "RJ"):
+            p.append(f"<text x='{x:.1f}' y='{y + 3:.1f}' text-anchor='middle' {_TXT} font-size='8.5' "
+                     f"font-weight='700' fill='#1d2a24' fill-opacity='0.75'>{uf}</text>")
+    p.append("</svg>")
+    return "".join(p)
+

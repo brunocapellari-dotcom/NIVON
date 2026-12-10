@@ -12,6 +12,8 @@ média simples dos nós com dado (resumo). Variáveis:
   clima.grade_tmax_7d       média das máximas previstas de hoje a +6 dias (°C)                  PROJETADO
   clima.grade_tmin_7d       média das mínimas previstas de hoje a +6 dias (°C)                  PROJETADO
   clima.grade_umidade_solo  umidade do solo 9 a 27 cm no momento da coleta (% do volume)        ESTIMADO
+  clima.grade_ur_7d         umidade relativa do ar média prevista, hoje a +6 dias (%)          PROJETADO
+  clima.grade_ur_min_7d     média das umidades relativas mínimas diárias, hoje a +6 dias (%)   PROJETADO
 
 Nó no mar (elevação 0 na resposta) fica sem dado: o mapa usa só nós em terra.
 
@@ -33,10 +35,13 @@ HOSTS = frozenset({"api.open-meteo.com"})
 SP = ZoneInfo("America/Sao_Paulo")
 PASSADO, FUTURO, TEMP_DIAS = 15, 15, 7
 SOLO = "soil_moisture_9_to_27cm"
+DIARIAS = ("precipitation_sum", "temperature_2m_max", "temperature_2m_min", "relative_humidity_2m_mean",
+           "relative_humidity_2m_min")
 LOTE = 100
 PAUSA_S = 25
 SERIES = frozenset({"clima.grade_acum_15d", "clima.grade_previsao_15d", "clima.grade_tmax_7d",
-                    "clima.grade_tmin_7d", "clima.grade_umidade_solo"})
+                    "clima.grade_tmin_7d", "clima.grade_umidade_solo", "clima.grade_ur_7d",
+                    "clima.grade_ur_min_7d"})
 # latitude -> faixas de longitude (inclusivas, passo 1°) dos nós da grade
 FAIXAS = {
     5.5: [(-61, -59)],
@@ -89,7 +94,7 @@ def pedidos(agora: datetime, env=None) -> list[Pedido]:
     for k in range(0, len(NOS), LOTE):
         lote = NOS[k:k + LOTE]
         q = urlencode({"latitude": ",".join(str(a) for a, _ in lote), "longitude": ",".join(str(b) for _, b in lote),
-                       "daily": "precipitation_sum,temperature_2m_max,temperature_2m_min", "current": SOLO,
+                       "daily": ",".join(DIARIAS), "current": SOLO,
                        "past_days": PASSADO, "forecast_days": FUTURO + 1, "timezone": "America/Sao_Paulo"})
         out.append(Pedido(f"grade_{k // LOTE:02d}", f"https://api.open-meteo.com/v1/forecast?{q}",
                           ("application/json",), contexto={"inicio": k, "fim": k + len(lote)}))
@@ -119,8 +124,7 @@ def normalizar(pedido: Pedido, raw: bytes, agora: datetime) -> list[dict]:
         dias = d.get("time") or []
         if u.get("precipitation_sum") != "mm" or u.get("temperature_2m_max") != "°C":
             raise ErroFonte("Open-Meteo grade: unidade inesperada")
-        col = {k: [decimal(x) for x in (d.get(k) or [])] for k in
-               ("precipitation_sum", "temperature_2m_max", "temperature_2m_min")}
+        col = {k: [decimal(x) for x in (d.get(k) or [])] for k in DIARIAS}
         if any(len(v) != len(dias) for v in col.values()):
             raise ErroFonte("Open-Meteo grade: série diária incompleta")
 
@@ -132,9 +136,14 @@ def normalizar(pedido: Pedido, raw: bytes, agora: datetime) -> list[dict]:
         futuro = janela("precipitation_sum", hoje.isoformat(), fim_prev)
         tmax = janela("temperature_2m_max", hoje.isoformat(), fim_temp)
         tmin = janela("temperature_2m_min", hoje.isoformat(), fim_temp)
+        ur = janela("relative_humidity_2m_mean", hoje.isoformat(), fim_temp)
+        ur_min = janela("relative_humidity_2m_min", hoje.isoformat(), fim_temp)
+
+        def media7(x, lo, hi, nome):
+            return _faixa(sum(x) / len(x) if x and len(x) == TEMP_DIAS else None, lo, hi, nome)
+
         if loc.get("elevation") == 0:  # nó no mar: a Open-Meteo devolve solo 0 e clima oceânico; fica sem dado
-            out.append({"no": (lat, lon), **dict.fromkeys(("acum_15d", "previsao_15d", "tmax_7d", "tmin_7d",
-                                                           "umidade_solo"))})
+            out.append({"no": (lat, lon), **dict.fromkeys(v for v, *_ in _META)})
             continue
         solo = decimal((loc.get("current") or {}).get(SOLO))
         out.append({"no": (lat, lon),
@@ -146,7 +155,8 @@ def normalizar(pedido: Pedido, raw: bytes, agora: datetime) -> list[dict]:
                                       "temperatura"),
                     "tmin_7d": _faixa(sum(tmin) / len(tmin) if tmin and len(tmin) == TEMP_DIAS else None, -25, 45,
                                       "temperatura"),
-                    "umidade_solo": None if solo is None else _faixa(solo, 0, 1, "umidade do solo") * 100})
+                    "umidade_solo": None if solo is None else _faixa(solo, 0, 1, "umidade do solo") * 100,
+                    "ur_7d": media7(ur, 0, 100, "umidade do ar"), "ur_min_7d": media7(ur_min, 0, 100, "umidade do ar")})
     return out
 
 
@@ -154,7 +164,9 @@ _META = (("acum_15d", "mm", "ESTIMADO", f"{PASSADO} dias anteriores à emissão"
          ("previsao_15d", "mm", "PROJETADO", f"hoje a +{FUTURO - 1} dias"),
          ("tmax_7d", "°C", "PROJETADO", f"média das máximas, hoje a +{TEMP_DIAS - 1} dias"),
          ("tmin_7d", "°C", "PROJETADO", f"média das mínimas, hoje a +{TEMP_DIAS - 1} dias"),
-         ("umidade_solo", "%", "ESTIMADO", "camada de 9 a 27 cm, no momento da coleta (m³/m³ x100)"))
+         ("umidade_solo", "%", "ESTIMADO", "camada de 9 a 27 cm, no momento da coleta (m³/m³ x100)"),
+         ("ur_7d", "%", "PROJETADO", f"umidade relativa média, hoje a +{TEMP_DIAS - 1} dias"),
+         ("ur_min_7d", "%", "PROJETADO", f"média das mínimas diárias de umidade relativa, hoje a +{TEMP_DIAS - 1} dias"))
 
 
 def consolidar(registros: list[dict], agora: datetime) -> list[dict]:

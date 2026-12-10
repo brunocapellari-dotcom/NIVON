@@ -1049,6 +1049,7 @@ _MAPAS_GRADE = (("clima.grade_acum_15d", "Chuva acumulada nos últimos 15 dias",
                 ("clima.grade_previsao_15d", "Chuva prevista para os próximos 15 dias", mapa_clima.CHUVA, "mm"),
                 ("clima.grade_tmax_7d", "Temperatura máxima média dos próximos 7 dias", mapa_clima.TEMPERATURA,
                  "°C"),
+                ("clima.grade_ur_7d", "Umidade relativa do ar média dos próximos 7 dias", mapa_clima.UMIDADE_AR, "%"),
                 ("clima.grade_umidade_solo", "Umidade do solo (9 a 27 cm)", mapa_clima.SOLO, "% do volume"))
 
 
@@ -1064,6 +1065,7 @@ def _blocos_grade(lista: list[dict], regioes, nomes: dict, v, e, ano_ant: int | 
     if not any(grades.values()):
         return ""
     tmin = grades.get("clima.grade_tmin_7d") or []
+    ur_min = grades.get("clima.grade_ur_min_7d") or []
     pontos = [(*MUNICIPIOS[c], nomes[c]) for _, m in regioes for c in m if c in MUNICIPIOS and not c.endswith("_ar")]
     ap = str(ano_ant) if ano_ant else "ano ant."
     n0 = lambda x, suf="": "—" if x is None else _num_br(Decimal(round(x)), 0) + suf  # noqa: E731
@@ -1098,6 +1100,15 @@ def _blocos_grade(lista: list[dict], regioes, nomes: dict, v, e, ano_ant: int | 
                 mx = mapa_clima.valor_em(grade, *MUNICIPIOS[c])
                 mn = mapa_clima.valor_em(tmin, *MUNICIPIOS[c]) if tmin else None
                 return (_chip(classes, mx, n0(mx, "°")), n0(mn, "°"))
+        elif serie == "clima.grade_ur_7d":
+            cab = ("Média", "Mínima")
+
+            def cels(c, classes=classes, grade=grade):
+                if c not in MUNICIPIOS or c.endswith("_ar"):
+                    return ("—", "—")
+                md = mapa_clima.valor_em(grade, *MUNICIPIOS[c])
+                mn = mapa_clima.valor_em(ur_min, *MUNICIPIOS[c]) if ur_min else None
+                return (_chip(classes, md, n0(md, "%")), n0(mn, "%"))
         else:
             cab = ("Hoje", f"Em {ap}", "Normal")
 
@@ -1120,7 +1131,8 @@ def _blocos_grade(lista: list[dict], regioes, nomes: dict, v, e, ano_ant: int | 
     if not out:
         return ""
     return ("<p class='nclima'>Mapas: grade de 1° da Open-Meteo interpolada dentro do Brasil (pontos pretos = cidades "
-            "da tabela). Temperatura das cidades lida no mapa.</p>" + "".join(out))
+            "da tabela). Temperatura e umidade do ar das cidades lidas no mapa; mínima = média das mínimas "
+            "diárias.</p>" + "".join(out))
 
 
 def _grafico_regioes(regioes: list[tuple[str, list[str]]], v) -> str:
@@ -1329,6 +1341,52 @@ def _secao_queimadas(fogo: list[dict], e) -> str:
             f"<span class='nrm fb'>verde</span>: abaixo de 80%.</p>")
 
 
+# UFs por grande região, na tabela ao lado do mapa de focos
+_REGIOES_UF = (("Norte", ("AC", "AM", "AP", "PA", "RO", "RR", "TO")),
+               ("Nordeste", ("AL", "BA", "CE", "MA", "PB", "PE", "PI", "RN", "SE")),
+               ("Centro-Oeste", ("DF", "GO", "MS", "MT")), ("Sudeste", ("ES", "MG", "RJ", "SP")),
+               ("Sul", ("PR", "RS", "SC")))
+
+
+def _bloco_focos(fogo: list[dict], e) -> str:
+    """Focos de queimada dos últimos 7 dias: mapa por UF (contagem) e tabela por UF ao lado (7 dias e ano,
+    contra a média das mesmas datas nos anos anteriores)."""
+    dados = next((i.get("queimadas") for i in fogo if i.get("queimadas")), None)
+    if not dados:
+        return ""
+    fim = dados["_fim"]
+    ufs = {u: x for u, x in dados.items() if u != "_fim"}
+    n0 = lambda x: _num_br(Decimal(round(x)), 0)  # noqa: E731
+    linhas = ["<tr class='c2'><td class='nm'>UF</td><td class='v'>7 dias</td><td class='v'>% média</td>"
+              "<td class='v'>No ano</td><td class='v'>% média</td></tr>"]
+    for regiao, membros in _REGIOES_UF:
+        ms = [u for u in membros if u in ufs]
+        if not ms:
+            continue
+        linhas.append(f"<tr class='rgc'><td colspan='5'>{e(regiao)}</td></tr>")
+        for u in ms:
+            x = ufs[u]
+            linhas.append(f"<tr><td class='nm'>{u}</td>"
+                          f"<td class='v'>{_chip(mapa_clima.FOCOS, x['ult7'], n0(x['ult7']))}</td>"
+                          f"<td class='v'>{_cel_fogo(x['ult7'], x['media7'])}</td><td class='v'>{n0(x['ano'])}</td>"
+                          f"<td class='v'>{_cel_fogo(x['ano'], x['media_ano'])}</td></tr>")
+    tot = {k: sum(x[k] for x in ufs.values()) for k in ("ult7", "ano")}
+    med = {k: None if any(x[k] is None for x in ufs.values()) else sum(x[k] for x in ufs.values())
+           for k in ("media7", "media_ano")}
+    linhas.append(f"<tr class='br'><td class='nm'>Brasil</td><td class='v'>{n0(tot['ult7'])}</td>"
+                  f"<td class='v'>{_cel_fogo(tot['ult7'], med['media7'])}</td><td class='v'>{n0(tot['ano'])}</td>"
+                  f"<td class='v'>{_cel_fogo(tot['ano'], med['media_ano'])}</td></tr>")
+    anos = max((x["anos7"] for x in ufs.values()), default=0)
+    ini7 = fim - timedelta(days=6)
+    mapa = mapa_clima.svg_uf({u: x["ult7"] for u, x in ufs.items()}, mapa_clima.FOCOS)
+    return (f"<h4 class='sub'>Focos de incêndio nos últimos 7 dias ({ini7:%d/%m}–{fim:%d/%m})</h4>"
+            f"<div class='mapas mg'><div class='mp'>{mapa}{mapa_clima.legenda(mapa_clima.FOCOS, 'focos por UF')}"
+            f"</div><div class='mp'><table class='clima cid'>{''.join(linhas)}</table></div></div>"
+            f"<p class='nclima'>INPE, satélite de referência (AQUA_M-T), o usado para comparar anos. % média: contra "
+            f"as mesmas datas nos {anos} anos anteriores; <span class='nrm fa'>vermelho</span> acima de 120%, "
+            f"<span class='nrm fb'>verde</span> abaixo de 80%.</p>")
+
+
 def _tabela_clima(lista: list[dict], e) -> str:
     enso = next((i for i in lista if i["item"] == "enso.oni"), None)
     fogo = [i for i in lista if i["item"] == "inpe.focos_ref"]
@@ -1363,8 +1421,8 @@ def _tabela_clima(lista: list[dict], e) -> str:
     brasil = _blocos_grade(grades, regioes_todas, nomes, v, e, ano_ant)
     if brasil:  # mapas do Brasil em cores + tabela das cidades ao lado (substituem as tabelas por região)
         nota_br = normal.replace("aos mesmos 15 dias da coluna ao lado", "aos mesmos 15 dias")
-        meio = (brasil + f"<p class='nclima'>{nota_br}</p>"
-                + _grafico_dia_a_dia(cidades_mt, v, "Mato Grosso: chuva dia a dia, média dos polos"))
+        meio = brasil + f"<p class='nclima'>{nota_br}</p>" + (_bloco_focos(fogo, e) or _secao_queimadas(fogo, e))
+        fogo = []  # já no bloco do mapa
     else:
         meio = ((_grafico_regioes(mt + outras, v) if not anos else "")
                 + _mapas_normal("Mato Grosso", cidades_mt, v, anos, _CAIXA_MT, ("MT",))

@@ -645,6 +645,25 @@ class MapasGrade(unittest.TestCase):
         _, pdf = e.gerar_pdfs([("clima", html_)])
         self.assertTrue(pdf.startswith(b"%PDF"))
 
+    def test_umidade_do_ar_e_focos_sem_grafico_dia_a_dia(self):
+        from nivon.terminal import boletim
+        grade = [[lat + 0.5, float(lon), 70.0] for lat in range(-20, -8) for lon in range(-60, -50)]
+        obs = [o("clima.acum_15d", self.D, "78", "sorriso", nome="Sorriso"),
+               o("clima.grade_acum_15d", self.D, "120", "brasil", grade=grade),
+               o("clima.grade_ur_7d", self.D, "70", "brasil", grade=grade),
+               o("inpe.focos_ref", self.D, "10", "MT")]
+        itens = boletim.montar(self.D, obs, fontes_ok_hoje={"clima", "inpe"}, modo="interno", modulos=["clima"])
+        fim = date(2026, 12, 9)
+        linhas = [{"uf": "MT", "ano": a, "fim": fim, "s7": 10 if a == 2026 else 20, "n7": 7,
+                   "sano": 3000, "nano": 400} for a in range(2016, 2027)]
+        e.anexar_queimadas(itens, lambda: linhas, 2026)
+        html_ = e.render_html(itens, self.D, repeticao=False, gerado_em=AGORA)
+        self.assertIn("Umidade relativa do ar média dos próximos 7 dias", html_)
+        self.assertIn("Focos de incêndio nos últimos 7 dias", html_)
+        self.assertEqual(html_.count("Focos de incêndio"), 1)  # sem a seção antiga repetida
+        self.assertIn("50%", html_)  # 10 focos contra média de 20
+        self.assertNotIn("chuva dia a dia", html_)  # gráfico de MT saiu (pedido de 10/12)
+
     def test_sem_grade_mantem_tabelas_por_regiao(self):
         from nivon.terminal import boletim
         obs = [o("clima.acum_15d", self.D, "78", "sorriso", nome="Sorriso")]

@@ -567,6 +567,14 @@
           "unidade": "%",
           "rotulo": "Umidade do solo 9 a 27 cm, grade de 1° do Brasil (média dos nós)"
         },
+        "grade_ur_7d": {
+          "unidade": "%",
+          "rotulo": "Umidade relativa do ar média 7 dias, grade de 1° do Brasil (média dos nós)"
+        },
+        "grade_ur_min_7d": {
+          "unidade": "%",
+          "rotulo": "Umidade relativa mínima média 7 dias, grade de 1° do Brasil (média dos nós)"
+        },
         "chuva_hoje": {
           "unidade": "mm",
           "rotulo": "Previsão hoje (mm)"
@@ -1328,6 +1336,8 @@
           "clima.grade_tmax_7d",
           "clima.grade_tmin_7d",
           "clima.grade_umidade_solo",
+          "clima.grade_ur_7d",
+          "clima.grade_ur_min_7d",
           "inpe.focos_ref",
           "enso.oni"
         ]
