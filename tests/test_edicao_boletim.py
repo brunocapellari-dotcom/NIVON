@@ -382,21 +382,28 @@ class Tabelas(unittest.TestCase):
         obs.append(o("clima.acum_15d", self.D, "20", "pergamino_ar", nome="Pergamino (BA, Arg.)"))
         from nivon.terminal import boletim
         itens = boletim.montar(self.D, obs, fontes_ok_hoje={"clima"}, modo="interno", modulos=["clima"])
-        linhas = [("campo_novo_do_parecis", self.D.replace(year=a), 150.0) for a in range(1991, 2001)]
-        linhas += [("clima.umidade_solo", "campo_novo_do_parecis", self.D.replace(year=a), 30.0) for a in range(1991, 2001)]
+        linhas = [("campo_novo_do_parecis", self.D.replace(year=a), 150.0) for a in range(1991, 2021)]
+        linhas += [("clima.umidade_solo", "campo_novo_do_parecis", self.D.replace(year=a), 30.0) for a in range(1991, 2021)]
         linhas += [("clima.acum_15d", "campo_novo_do_parecis", self.D.replace(year=self.D.year - 1), 88.4),
                    ("clima.umidade_solo", "campo_novo_do_parecis", self.D.replace(year=self.D.year - 1), 25.0)]
         e.anexar_normais(itens, lambda: e.normais_clima(linhas, self.D))
         html = e.render_html(itens, self.D, repeticao=False, gerado_em=AGORA)
         # MT por macrorregião; outras regiões em tabela separada; sem colunas "de hoje"
-        self.assertIn("<tr class='rgc'><td colspan='11'>Oeste</td></tr><tr><td class='nm'>Campo Novo do Parecis</td>"
-                      "<td class='v'>36</td><td class='v'>75</td><td class='v'>88</td>"
+        # chuva acumulada (passado) e prevista em grupos separados, cada uma com o normal em mm ao lado do %
+        self.assertIn("<td colspan='5' class='g gs'>Chuva acumulada (mm)</td>"
+                      "<td colspan='4' class='g gs'>Chuva prevista (mm)</td>", html)
+        self.assertIn("<tr class='rgc'><td colspan='13'>Oeste</td></tr><tr><td class='nm'>Campo Novo do Parecis</td>"
+                      "<td class='v gs'>36</td><td class='v'>75</td><td class='v'>88</td><td class='v'>150</td>"
                       "<td class='v'><span class='nrm ab'>50%</span></td>"
-                      "<td class='v'>46</td><td class='v'>360</td><td class='v'>—</td>"
-                      "<td class='v'><span class='nrm ab'>14%</span></td><td class='v'>25%</td>"
+                      "<td class='v gs'>46</td><td class='v'>360</td><td class='v'>—</td><td class='v'>—</td>"
+                      "<td class='v gs'><span class='nrm ab'>14%</span></td><td class='v'>25%</td>"
                       "<td class='v'>30%</td></tr>", html)
-        self.assertIn("<tr class='rgc'><td colspan='11'>Argentina</td></tr>", html)
-        self.assertIn("1991–2000 (10 anos)", html)
+        self.assertIn("<tr class='rgc'><td colspan='13'>Argentina</td></tr>", html)
+        self.assertIn("1991–2020 (30 anos)", html)
+        self.assertIn("<td class='v'>Em 2025</td>", html)
+        # histórico parcial (10 anos) não vira "normal"
+        parcial = [x for x in linhas if (x[1] if len(x) == 3 else x[2]).year <= 2000 or (x[1] if len(x) == 3 else x[2]).year == 2025]
+        self.assertNotIn("anos_passado", e.normais_clima(parcial, self.D).get("campo_novo_do_parecis", {}))
         self.assertNotIn("Mín–máx", html)
         # alertas: 9 dias secos (07/12 a 15/12), solo abaixo de 20%, chuva forte de 60 mm
         self.assertIn("Campo Novo do Parecis (9 dias, 07/12–15/12)", html)

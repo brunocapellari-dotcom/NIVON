@@ -289,7 +289,7 @@ def anexar_queimadas(itens: list[dict], consultar, ano: int) -> None:
 
 
 NORMAL_ANOS = (1991, 2020)  # normal climatológica padrão (OMM)
-NORMAL_MIN_ANOS = 10
+NORMAL_MIN_ANOS = 25  # de 30: carga parcial do histórico não vira normal
 
 
 def _datas_normal(d: date) -> dict[date, tuple[int, str]]:
@@ -450,6 +450,7 @@ table.cot .ref{font-size:6pt}table.cot td.nm{white-space:nowrap}.faixa{margin:10
 table.clima,table.cal{font-size:7.4pt}table.clima td,table.cal td{padding:2px 3px}table.cal td.dc{font-size:6.8pt}
 h4.sub{font-size:9pt;margin:8px 0 3px;break-after:avoid}.enso,.alertas li,.alertas p{font-size:8pt}.leg{font-size:6.6pt}
 .graf,table.cal,table.clima{break-inside:avoid}
+table.clima{table-layout:fixed}table.clima col.cn{width:22%}table.clima td.v{text-align:center}table.clima td.gs{border-left:1px solid #cfdac9}table.clima tr:nth-child(even):not(.rgc):not(.c2) td{background:#f6f8f3}table.clima tr.c2 td{white-space:normal;line-height:1.15}table.clima tr.c2 td.v{font-size:.6rem;padding:2px 3px;text-align:center}table.clima td{padding:3px 3px}.nclima{color:#5d6b62;font-size:.7rem;margin:3px 2px 8px;line-height:1.35}
 .mapas{display:table;width:100%;table-layout:fixed}.mapas>.mp{display:table-cell;width:50%;padding:0 4px 8px 0;vertical-align:top}
 figure.mapa{break-inside:avoid;padding:5px}figure.mapa figcaption b{font-size:9pt}figure.mapa figcaption span{font-size:6.8pt}
 """
@@ -632,7 +633,7 @@ tr.rgc td{background:#17402a;color:#fff;font-weight:800;font-size:.72rem;text-tr
 table.cal td.dc{text-align:center;width:5.2%;font-size:.72rem;padding:3px 1px;border-left:1px solid #f1f3ee}
 table.cal tr.c2 td.dc{font-weight:600}table.cal tr.c2 td.fs{background:#e0e7dc}table.cal td.v{text-align:right;font-weight:700}
 td.nm{white-space:nowrap}.nrm{font-weight:700}.nrm.ab{color:#b03a2e}.nrm.ac{color:#1f5fa8}.nrm.fa{color:#b03a2e}.nrm.fb{color:#2e7d32}table.clima tr.br td{font-weight:800;border-top:1.5px solid #17402a}
-.leg{color:#5d6b62;font-size:.72rem;margin:4px 2px}.lg{display:inline-block;min-width:18px;text-align:center;border-radius:3px;padding:0 3px;margin:0 1px}
+.leg{color:#5d6b62;font-size:.72rem;margin:4px 2px}.nclima{color:#5d6b62;font-size:.72rem;margin:4px 2px 10px;line-height:1.4}.lg{display:inline-block;min-width:18px;text-align:center;border-radius:3px;padding:0 3px;margin:0 1px}
 .graf{background:#fff;border:1px solid #e3e6dd;border-radius:6px;padding:4px}
 .mapas{display:grid;grid-template-columns:1fr;gap:10px}@media(min-width:640px){.mapas{grid-template-columns:1fr 1fr}}
 figure.mapa{margin:0;background:#f4f6f7;border-radius:8px;padding:8px}figure.mapa figcaption b{display:block;color:#13293d;font-size:.95rem}
@@ -1069,43 +1070,47 @@ def _grafico_dia_a_dia(cidades: list[str], v, titulo: str) -> str:
     return f"<h4 class='sub'>📈 {html.escape(titulo)} (mm/dia)</h4><div class='graf'>{''.join(p)}</div>"
 
 
-def _tabela_regioes(titulo: str, regioes: list[tuple[str, list[str]]], cidades: dict, v, e, *, hoje=False) -> str:
-    """Tabela por região: hoje (chuva e temperatura), chuva passada e prevista com % do normal, solo."""
-    cols = 13 if hoje else 11
-    cab = (("<tr class='c2'><td rowspan='2'>Cidade</td><td colspan='2' class='g'>Hoje</td>" if hoje else
-            "<tr class='c2'><td rowspan='2'>Cidade</td>")
-           + "<td colspan='4' class='g'>Últimos dias (mm)</td><td colspan='3' class='g'>Próximos dias (mm)</td>"
-             "<td colspan='3' class='g'>Umidade do solo</td></tr><tr class='c2'>"
-           + ("<td class='v'>Chuva</td><td class='v'>Mín–máx</td>" if hoje else "")
-           + "<td class='v'>7 d</td><td class='v'>15 d</td><td class='v'>15 d ano pass.</td><td class='v'>% normal</td>"
-             "<td class='v'>7 d</td><td class='v'>15 d</td><td class='v'>% normal</td>"
-             "<td class='v'>Atual</td><td class='v'>Ano pass.</td><td class='v'>Normal</td></tr>")
+def _tabela_regioes(titulo: str, regioes: list[tuple[str, list[str]]], cidades: dict, v, e, *,
+                    ano_ant: int | None = None, nota: str = "") -> str:
+    """Tabela por região: chuva acumulada (passado) e prevista, cada uma com o normal em mm e o % do normal,
+    e umidade do solo. O normal aparece em mm ao lado do % para a conta ficar à vista."""
+    ap = str(ano_ant) if ano_ant else "ano ant."
+    cab = ("<colgroup><col class='cn'>" + "<col>" * 12 + "</colgroup>"
+           "<tr class='c2'><td rowspan='2' class='nm'>Cidade</td>"
+           "<td colspan='5' class='g gs'>Chuva acumulada (mm)</td>"
+           "<td colspan='4' class='g gs'>Chuva prevista (mm)</td>"
+           "<td colspan='3' class='g gs'>Umidade do solo (%)</td></tr><tr class='c2'>"
+           f"<td class='v gs'>7 dias</td><td class='v'>15 dias</td><td class='v'>Em {ap}</td>"
+           "<td class='v'>Normal</td><td class='v'>% normal</td>"
+           "<td class='v gs'>7 dias</td><td class='v'>15 dias</td><td class='v'>Normal</td>"
+           "<td class='v'>% normal</td>"
+           f"<td class='v gs'>Hoje</td><td class='v'>Em {ap}</td><td class='v'>Normal</td></tr>")
     linhas = []
     for regiao, membros in regioes:
         if not membros:
             continue
-        linhas.append(f"<tr class='rgc'><td colspan='{cols}'>{e(regiao)}</td></tr>")
+        linhas.append(f"<tr class='rgc'><td colspan='13'>{e(regiao)}</td></tr>")
         for c in membros:
-            mn, mx = v("clima.temp_min_hoje", c), v("clima.temp_max_hoje", c)
-            temp = "—" if mn is None and mx is None else f"{_cel(mn, 0)}–{_cel(mx, 0)}°"
             u = v("clima.umidade_solo", c)
             solo = _cel(u, 0, "%")
             if u is not None and float(u) < SOLO_SECO:
                 solo = f"<span class='nrm ab'>{solo}</span>"
             iu = v("clima.umidade_solo", c, item=True) or {}
             iac = v("clima.acum_15d", c, item=True) or {}
+            ipr = v("clima.previsao_15d", c, item=True) or {}
             ant = lambda x, suf="": "—" if x is None else _num_br(Decimal(round(x)), 0) + suf  # noqa: E731
-            cels = ([_cel(v("clima.chuva_hoje", c), 0), temp] if hoje else []) + [
-                _cel(v("clima.acum_7d", c), 0), _cel(v("clima.acum_15d", c), 0), ant(iac.get("ano_anterior")),
-                _cel_normal(_pct_normal(v("clima.acum_15d", c, item=True))),
-                _cel(v("clima.chuva_7d", c), 0), _cel(v("clima.previsao_15d", c), 0),
-                _cel_normal(_pct_normal(v("clima.previsao_15d", c, item=True))), solo,
-                ant(iu.get("ano_anterior"), "%"), ant((iu.get("normal") or {}).get("mm"), "%")]
+            cels = [_cel(v("clima.acum_7d", c), 0), _cel(v("clima.acum_15d", c), 0), ant(iac.get("ano_anterior")),
+                    ant((iac.get("normal") or {}).get("mm")), _cel_normal(_pct_normal(iac or None)),
+                    _cel(v("clima.chuva_7d", c), 0), _cel(v("clima.previsao_15d", c), 0),
+                    ant((ipr.get("normal") or {}).get("mm")), _cel_normal(_pct_normal(ipr or None)),
+                    solo, ant(iu.get("ano_anterior"), "%"), ant((iu.get("normal") or {}).get("mm"), "%")]
             linhas.append(f"<tr><td class='nm'>{e(cidades[c])}</td>"
-                          + "".join(f"<td class='v'>{x}</td>" for x in cels) + "</tr>")
+                          + "".join(f"<td class='v{' gs' if k in (0, 5, 9) else ''}'>{x}</td>"
+                                    for k, x in enumerate(cels)) + "</tr>")
     if not linhas:
         return ""
-    return f"<h4 class='sub'>{titulo}</h4><table class='clima'>{cab}{''.join(linhas)}</table>"
+    return (f"<h4 class='sub'>{titulo}</h4><table class='clima'>{cab}{''.join(linhas)}</table>"
+            + (f"<p class='nclima'>{nota}</p>" if nota else ""))
 
 
 GRUPOS_FOGO = (("Mato Grosso", ("MT",)), ("MATOPIBA", ("MA", "TO", "PI", "BA")), ("Goiás e MS", ("GO", "MS")),
@@ -1180,19 +1185,21 @@ def _tabela_clima(lista: list[dict], e) -> str:
     ref = max((i["data_referencia"] for i in lista if i["data_referencia"]), default=None)
     quando = f" — previsão emitida em {ref:%d/%m}" if ref else ""
     anos = next((i["normal"]["anos"] for i in lista if i.get("normal")), None)
-    normal = (f"% normal: comparado à média de {anos[0]}–{anos[1]} ({anos[2]} anos) para as mesmas datas; "
-              "<span class='nrm ab'>vermelho</span> abaixo de 80%, <span class='nrm ac'>azul</span> acima de 120%. "
-              "Ano pass.: mesma data do ano anterior (reanálise ERA5). Solo normal: média do mesmo dia na normal. "
-              if anos else "% normal: média histórica ainda não carregada. ")
+    ano_ant = ref.year - 1 if ref else None
+    normal = (f"<b>Em {ano_ant or 'ano ant.'}</b> e <b>Normal</b> referem-se aos mesmos 15 dias da coluna ao lado: "
+              f"no ano passado e na média de {anos[0]}–{anos[1]} ({anos[2]} anos) da mesma cidade. "
+              "<b>% normal</b> = chuva de 15 dias ÷ normal (100% = igual à média): "
+              "<span class='nrm ab'>vermelho</span> abaixo de 80%, <span class='nrm ac'>azul</span> acima de 120%."
+              if anos else "Normal e % normal: média histórica ainda não carregada.")
     corpo = (_caixa_enso(enso) + _alertas_clima({c: nomes[c] for _, m in mt + outras for c in m}, v, e)
              + _grafico_regioes(mt + outras, v)
-             + _tabela_regioes(f"📍 Mato Grosso{quando}", mt, nomes, v, e)
+             + _tabela_regioes(f"📍 Mato Grosso{quando}", mt, nomes, v, e, ano_ant=ano_ant, nota=normal)
              + _grafico_dia_a_dia(cidades_mt, v, "Mato Grosso: chuva dia a dia, média dos polos")
              + _calendario_chuva({c: nomes[c] for c in cidades_mt}, v, e, REGIOES_MT, "Mato Grosso")
-             + _tabela_regioes("🌎 Outras regiões produtoras", outras, nomes, v, e)
+             + _tabela_regioes("🌎 Outras regiões produtoras", outras, nomes, v, e, ano_ant=ano_ant, nota=normal)
              + _calendario_chuva({c: nomes[c] for _, m in outras for c in m}, v, e, outras, "Outras regiões")
              + f"<p class='leg'>Chuva dos últimos dias e umidade do solo (camada de 9 a 27 cm): estimativa de modelo, "
-               f"não pluviômetro. Previsão: Open-Meteo. {normal}</p>"
+               "não pluviômetro. Previsão: Open-Meteo.</p>"
              + _secao_queimadas(fogo, e))
     return corpo if nomes or enso or fogo else "<p>sem dado</p>"
 
