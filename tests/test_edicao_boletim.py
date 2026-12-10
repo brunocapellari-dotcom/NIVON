@@ -401,6 +401,13 @@ class Tabelas(unittest.TestCase):
         self.assertIn("<tr class='rgc'><td colspan='13'>Argentina</td></tr>", html)
         self.assertIn("1991–2020 (30 anos)", html)
         self.assertIn("<td class='v'>Em 2025</td>", html)
+        # mapa: cada cidade colorida pelo % do normal, nome curto e valor ao lado; sem normal, sem mapa
+        self.assertIn("Mato Grosso: chuva em % do normal (1991–2020, mesmos 15 dias)", html)
+        self.assertIn("fill='#ef8a62'", html)  # 50% do normal -> faixa 50 a 80%
+        self.assertIn("C. N. Parecis <tspan font-weight='800' fill='#1d2a24'>50%</tspan>", html)
+        self.assertNotIn("🗺️", e.render_html(boletim.montar(self.D, obs, fontes_ok_hoje={"clima"}, modo="interno",
+                                                             modulos=["clima"]), self.D, repeticao=False,
+                                               gerado_em=AGORA))
         # histórico parcial (10 anos) não vira "normal"
         parcial = [x for x in linhas if (x[1] if len(x) == 3 else x[2]).year <= 2000 or (x[1] if len(x) == 3 else x[2]).year == 2025]
         self.assertNotIn("anos_passado", e.normais_clima(parcial, self.D).get("campo_novo_do_parecis", {}))

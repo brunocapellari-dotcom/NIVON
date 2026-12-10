@@ -450,7 +450,7 @@ table.cot .ref{font-size:6pt}table.cot td.nm{white-space:nowrap}.faixa{margin:10
 table.clima,table.cal{font-size:7.4pt}table.clima td,table.cal td{padding:2px 3px}table.cal td.dc{font-size:6.8pt}
 h4.sub{font-size:9pt;margin:8px 0 3px;break-after:avoid}.enso,.alertas li,.alertas p{font-size:8pt}.leg{font-size:6.6pt}
 .graf,table.cal,table.clima{break-inside:avoid}
-table.clima{table-layout:fixed}table.clima col.cn{width:22%}table.clima td.v{text-align:center}table.clima td.gs{border-left:1px solid #cfdac9}table.clima tr:nth-child(even):not(.rgc):not(.c2) td{background:#f6f8f3}table.clima tr.c2 td{white-space:normal;line-height:1.15}table.clima tr.c2 td.v{font-size:.6rem;padding:2px 3px;text-align:center}table.clima td{padding:3px 3px}.nclima{color:#5d6b62;font-size:.7rem;margin:3px 2px 8px;line-height:1.35}
+table.clima{table-layout:fixed}table.clima col.cn{width:22%}table.clima td.v{text-align:center}table.clima td.gs{border-left:1px solid #cfdac9}table.clima tr:nth-child(even):not(.rgc):not(.c2) td{background:#f6f8f3}table.clima tr.c2 td{white-space:normal;line-height:1.15}table.clima tr.c2 td.v{font-size:.6rem;padding:2px 3px;text-align:center}table.clima td{padding:3px 3px}.nclima{color:#5d6b62;font-size:.7rem;margin:3px 2px 8px;line-height:1.35}.leg i.bl{width:11px;height:11px;border-radius:50%}
 .mapas{display:table;width:100%;table-layout:fixed}.mapas>.mp{display:table-cell;width:50%;padding:0 4px 8px 0;vertical-align:top}
 figure.mapa{break-inside:avoid;padding:5px}figure.mapa figcaption b{font-size:9pt}figure.mapa figcaption span{font-size:6.8pt}
 """
@@ -633,7 +633,7 @@ tr.rgc td{background:#17402a;color:#fff;font-weight:800;font-size:.72rem;text-tr
 table.cal td.dc{text-align:center;width:5.2%;font-size:.72rem;padding:3px 1px;border-left:1px solid #f1f3ee}
 table.cal tr.c2 td.dc{font-weight:600}table.cal tr.c2 td.fs{background:#e0e7dc}table.cal td.v{text-align:right;font-weight:700}
 td.nm{white-space:nowrap}.nrm{font-weight:700}.nrm.ab{color:#b03a2e}.nrm.ac{color:#1f5fa8}.nrm.fa{color:#b03a2e}.nrm.fb{color:#2e7d32}table.clima tr.br td{font-weight:800;border-top:1.5px solid #17402a}
-.leg{color:#5d6b62;font-size:.72rem;margin:4px 2px}.nclima{color:#5d6b62;font-size:.72rem;margin:4px 2px 10px;line-height:1.4}.lg{display:inline-block;min-width:18px;text-align:center;border-radius:3px;padding:0 3px;margin:0 1px}
+.leg{color:#5d6b62;font-size:.72rem;margin:4px 2px}.nclima{color:#5d6b62;font-size:.72rem;margin:4px 2px 10px;line-height:1.4}.leg i.bl{width:11px;height:11px;border-radius:50%}.lg{display:inline-block;min-width:18px;text-align:center;border-radius:3px;padding:0 3px;margin:0 1px}
 .graf{background:#fff;border:1px solid #e3e6dd;border-radius:6px;padding:4px}
 .mapas{display:grid;grid-template-columns:1fr;gap:10px}@media(min-width:640px){.mapas{grid-template-columns:1fr 1fr}}
 figure.mapa{margin:0;background:#f4f6f7;border-radius:8px;padding:8px}figure.mapa figcaption b{display:block;color:#13293d;font-size:.95rem}
@@ -957,6 +957,83 @@ def _media(vals) -> float | None:
     return sum(vals) / len(vals) if vals else None
 
 
+# % do normal -> cor (divergente: vermelho = abaixo, cinza = perto da média, azul = acima)
+CLASSES_NORMAL = ((50, "#b2182b", "abaixo de 50%"), (80, "#ef8a62", "50 a 80%"), (120, "#cfd3cc", "80 a 120%"),
+                  (150, "#67a9cf", "120 a 150%"), (None, "#2166ac", "150% ou mais"))
+# caixa de cada mapa (lon oeste, lon leste, lat norte, lat sul)
+_CAIXA_MT = (-61.0, -50.6, -9.6, -17.6)
+_CAIXA_OUTRAS = (-64.5, -38.5, -5.0, -37.0)
+# nome curto no mapa e lado do rótulo (d = direita, padrão; e = esquerda; a = acima; b = abaixo), para não colar
+_ROTULO_MAPA = {"sorriso": ("Sorriso", "e"), "sinop": ("Sinop", "d"), "lucas_do_rio_verde": ("Lucas", "d"),
+                "nova_mutum": ("Nova Mutum", "d"), "diamantino": ("Diamantino", "d"), "sapezal": ("Sapezal", "a"),
+                "campo_novo_do_parecis": ("C. N. Parecis", "b"), "querencia": ("Querência", "e"),
+                "primavera_do_leste": ("Primavera", "d"), "rondonopolis": ("Rondonópolis", "e"),
+                "rio_verde": ("Rio Verde", "d"), "dourados": ("Dourados", "e"), "cascavel": ("Cascavel", "d"),
+                "cruz_alta": ("Cruz Alta", "d"), "luis_eduardo_magalhaes": ("L. E. Magalhães", "e"),
+                "balsas": ("Balsas", "b"), "urucui": ("Uruçuí", "d"), "campos_lindos": ("C. Lindos", "e"),
+                "pergamino_ar": ("Pergamino", "d"), "marcos_juarez_ar": ("M. Juárez", "d"),
+                "pehuajo_ar": ("Pehuajó", "d")}
+
+
+def _cor_normal(pct: float | None) -> str | None:
+    if pct is None:
+        return None
+    return next(c for lim, c, _ in CLASSES_NORMAL if lim is None or pct < lim)
+
+
+def _mapa_normal(cidades: list[str], v, serie: str, caixa: tuple, titulo: str, destaque: tuple = ()) -> str:
+    """Mapa de pontos: cada cidade colorida pelo % do normal da `serie` (acum_15d ou previsao_15d), com nome curto
+    e valor ao lado. Estados em cinza claro; `destaque` em tom um pouco mais forte. Sem normal: vazio."""
+    from nivon.fontes.clima_open_meteo import MUNICIPIOS, NOMES
+    pts = []
+    for c in cidades:
+        pct = _pct_normal(v(serie, c, item=True))
+        if pct is not None and c in MUNICIPIOS:
+            pts.append((c, pct, *mapa_br.projetar(*MUNICIPIOS[c])))
+    if not pts:
+        return ""
+    x0, y0 = mapa_br.projetar(caixa[2], caixa[0])
+    x1, y1 = mapa_br.projetar(caixa[3], caixa[1])
+    w, h = x1 - x0, y1 - y0
+    k = 300 / w  # texto e pontos em tamanho constante, qualquer que seja o zoom
+    t = _SVG_TXT
+    p = [(f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='{x0:.1f} {y0:.1f} {w:.1f} {h:.1f}' width='100%' "
+          f"role='img'><rect x='{x0:.1f}' y='{y0:.1f}' width='{w:.1f}' height='{h:.1f}' fill='#f7f9fb'/>")]
+    for uf, d in mapa_br.CONTORNO.items():
+        cor = "#e2e7de" if uf in destaque else "#eef0eb"
+        p.append(f"<path d='{d}' fill='{cor}' stroke='#ffffff' stroke-width='{1.2 / k:.2f}'/>")
+    if any(c.endswith("_ar") for c, *_ in pts):
+        ax, ay = mapa_br.projetar(-31.0, -63.6)
+        p.append(f"<text x='{ax:.1f}' y='{ay:.1f}' {t} font-size='{9 / k:.2f}' font-weight='700' "
+                 f"letter-spacing='{1 / k:.2f}' fill='#aab2a6'>ARGENTINA</text>")
+    for c, pct, x, y in pts:
+        nome, lado = _ROTULO_MAPA.get(c, (NOMES.get(c, c), "d"))
+        txt = f"{round(pct)}%"
+        dx, dy, anc = {"d": (9, 3.5, "start"), "e": (-9, 3.5, "end"), "a": (0, -9, "middle"),
+                       "b": (0, 18, "middle")}[lado]
+        p.append(f"<g><title>{html.escape(NOMES.get(c, c))}: {txt} do normal</title>"
+                 f"<circle cx='{x:.2f}' cy='{y:.2f}' r='{6 / k:.2f}' fill='{_cor_normal(pct)}' "
+                 f"stroke='#fff' stroke-width='{1.5 / k:.2f}'/>"
+                 f"<text x='{x + dx / k:.2f}' y='{y + dy / k:.2f}' text-anchor='{anc}' {t} font-size='{9 / k:.2f}' "
+                 f"fill='#33413a'>{html.escape(nome)} <tspan font-weight='800' fill='#1d2a24'>{txt}</tspan>"
+                 "</text></g>")
+    p.append("</svg>")
+    return f"<figure class='mapa'><figcaption><b>{titulo}</b></figcaption>{''.join(p)}</figure>"
+
+
+def _mapas_normal(nome: str, cidades: list[str], v, anos: tuple | None, caixa: tuple, destaque: tuple = ()) -> str:
+    """Par de mapas (últimos 15 dias | previstos para 15 dias) em % do normal, com legenda das cores."""
+    if not anos:
+        return ""
+    a = _mapa_normal(cidades, v, "clima.acum_15d", caixa, "Últimos 15 dias", destaque)
+    b = _mapa_normal(cidades, v, "clima.previsao_15d", caixa, "Próximos 15 dias (previsão)", destaque)
+    if not (a or b):
+        return ""
+    leg = "".join(f"<span><i class='bl' style='background:{c}'></i>{r}</span>" for _, c, r in CLASSES_NORMAL)
+    return (f"<h4 class='sub'>🗺️ {nome}: chuva em % do normal ({anos[0]}–{anos[1]}, mesmos 15 dias)</h4>"
+            f"<div class='mapas'><div class='mp'>{a}</div><div class='mp'>{b}</div></div><div class='leg'>{leg}</div>")
+
+
 def _grafico_regioes(regioes: list[tuple[str, list[str]]], v) -> str:
     """Barras horizontais por região: chuva dos últimos 15 dias e prevista para 15 dias, em % do normal
     (linha em 100%). Sem normal carregada: mesmas barras em mm. Média simples das cidades da região."""
@@ -1192,10 +1269,12 @@ def _tabela_clima(lista: list[dict], e) -> str:
               "<span class='nrm ab'>vermelho</span> abaixo de 80%, <span class='nrm ac'>azul</span> acima de 120%."
               if anos else "Normal e % normal: média histórica ainda não carregada.")
     corpo = (_caixa_enso(enso) + _alertas_clima({c: nomes[c] for _, m in mt + outras for c in m}, v, e)
-             + _grafico_regioes(mt + outras, v)
+             + (_grafico_regioes(mt + outras, v) if not anos else "")
+             + _mapas_normal("Mato Grosso", cidades_mt, v, anos, _CAIXA_MT, ("MT",))
              + _tabela_regioes(f"📍 Mato Grosso{quando}", mt, nomes, v, e, ano_ant=ano_ant, nota=normal)
              + _grafico_dia_a_dia(cidades_mt, v, "Mato Grosso: chuva dia a dia, média dos polos")
              + _calendario_chuva({c: nomes[c] for c in cidades_mt}, v, e, REGIOES_MT, "Mato Grosso")
+             + _mapas_normal("Outras regiões", [c for _, m in outras for c in m], v, anos, _CAIXA_OUTRAS)
              + _tabela_regioes("🌎 Outras regiões produtoras", outras, nomes, v, e, ano_ant=ano_ant, nota=normal)
              + _calendario_chuva({c: nomes[c] for _, m in outras for c in m}, v, e, outras, "Outras regiões")
              + f"<p class='leg'>Chuva dos últimos dias e umidade do solo (camada de 9 a 27 cm): estimativa de modelo, "

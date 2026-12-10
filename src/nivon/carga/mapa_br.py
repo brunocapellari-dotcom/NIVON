@@ -5,6 +5,15 @@ uma caixa de 400 px de largura (y para baixo), pontos a menos de 0,7 px fundidos
 Centro = centróide do maior polígono de cada UF (posição do rótulo, ajustada em edicao_boletim quando apertado).
 """
 LARGURA, ALTURA = 400, 398.3
+# projeção da malha (lon/lat simples, como na fonte do IBGE): x = (lon - LON0) * ESCALA, y = (LAT0 - lat) * ESCALA
+LON0, LAT0 = -73.9833, 5.2718
+ESCALA = LARGURA / 40.2394
+
+
+def projetar(lat: float, lon: float) -> tuple[float, float]:
+    """Posição de um ponto (lat, lon em graus) na mesma caixa da malha dos estados."""
+    return (lon - LON0) * ESCALA, (LAT0 - lat) * ESCALA
+
 CENTRO = {
     "RO": (113.7, 165.2),
     "AC": (35.8, 147.9),
