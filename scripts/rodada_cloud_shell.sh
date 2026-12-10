@@ -97,7 +97,7 @@ gcloud logging read 'resource.type="cloud_run_job" AND resource.labels.job_name=
 etapa "4/7 Coleta das fontes novas"
 # Uma fonte com erro não para as outras; a rodada termina com a lista das que falharam.
 FALHARAM=()
-for f in porto_paranagua conab_dados conab_logistico porto_santos anp_biocombustiveis ibge_sidra abiove secex portwatch; do
+for f in porto_paranagua conab_dados conab_logistico porto_santos anp_biocombustiveis ibge_sidra abiove secex portwatch wasde; do
   H "$f" || FALHARAM+=("$f")
 done
 
@@ -136,6 +136,16 @@ else
   v="$(primeiro_mes ABIOVE_BALANCO_MENSAL_COMPLEXO_SOJA)"
   if [[ -n "$v" && "$v" < "2007-03" ]]; then echo "ABIOVE já tem histórico desde $v"
   else H abiove 2007-01-01 "$(date +%F)" || FALHARAM+=("abiove (histórico)"); fi
+  # WASDE como publicado em cada mês (ESMIS, XML desde jul/2010), em faixas de 2 anos (~25 edições).
+  x="$(primeiro_mes USDA_WASDE_VINTAGE)"
+  if [[ -n "$x" && "$x" < "2010-08" ]]; then echo "WASDE já tem histórico desde $x"
+  else
+    for b in 2010-07-01:2011-12-31 2012-01-01:2013-12-31 2014-01-01:2015-12-31 2016-01-01:2017-12-31 \
+             2018-01-01:2019-12-31 2020-01-01:2021-12-31 2022-01-01:2023-12-31 2024-01-01:2025-12-31; do
+      H wasde "${b%:*}" "${b#*:}" || FALHARAM+=("wasde (${b%%-*})")
+    done
+    H wasde 2026-01-01 "$(date +%F)" || FALHARAM+=("wasde (2026)")
+  fi
   # Navios atracados (IMF PortWatch, AIS) desde 2019: Itacoatiara e demais portos sem line-up público.
   # Completo = 6 portos x dias desde 2019 (tolerância de 2%); carga parcial repete (MERGE, sem duplicar).
   w="$(bq query -q --nouse_legacy_sql --format=csv "SELECT COUNT(*) FROM \`$T\` WHERE data_referencia >= '2019-01-01' AND dataset_id = 'IMF_PORTWATCH_PORTOS_DIARIO' AND JSON_VALUE(campos,'$.serie') = 'portwatch.escalas_granel'" | tr -d '\r' | grep -Eo '^[0-9]+$' | tail -n 1 || true)"

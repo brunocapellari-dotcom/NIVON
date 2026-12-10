@@ -46,6 +46,7 @@ item "Diesel por cidade (2023+)" "$(serie_dias anp.diesel_s10_cidade 2023-01-01 
 item "Queimadas INPE (2016+)" "$(serie_dias inpe.focos_ref 2016-01-01)" 3650 "dias"
 item "Chuva normal 1991-2020" "$(n "SELECT COUNT(*) FROM \`$T\` WHERE data_referencia BETWEEN '1991-01-01' AND '2020-12-31' AND JSON_VALUE(campos,'\$.serie') = 'clima.acum_15d'")" $((21 * 10957 * 98 / 100)) "dias-polo"
 item "Esmagamento ABIOVE" "$(serie_dias abiove.balanco_mensal 2007-01-01 'soja|processamento|ajustado')" 200 "meses"
+item "WASDE como publicado (jul/2010+)" "$(serie_dias wasde.mundial 2010-07-01 'soja|brasil|production')" 190 "edições"
 item "Armazéns IBGE" "$(serie_dias ibge.capacidade_armazenagem_t 2010-01-01 'MT|total')" 20 "semestres"
 
 echo; echo "== Coletas das últimas 24 h (última execução de cada fonte) =="

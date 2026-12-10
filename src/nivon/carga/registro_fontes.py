@@ -122,6 +122,8 @@ _FONTES_BOLETIM = {
     "abiove": ("ABIOVE painel mensal: esmagamento e balanço de grão, farelo e óleo de soja (Brasil)", 24),
     "portwatch": (("IMF PortWatch: navios graneleiros atracados por dia (AIS) em Itacoatiara, Santarém, "
                    "Vila do Conde, Itaqui, Tubarão e São Francisco do Sul"), 24),
+    # um relatório por mês; diário só baixa o CSV quando o ESMIS mostra edição nova (identidade evita duplicar)
+    "wasde": ("USDA WASDE como publicado em cada mês (ESMIS): oferta e demanda de soja, milho, trigo e algodão", 24),
 }
 
 

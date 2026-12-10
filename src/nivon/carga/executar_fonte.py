@@ -56,6 +56,7 @@ ADAPTADORES = {
     "ibge_sidra": "nivon.fontes.ibge_sidra",
     "abiove": "nivon.fontes.abiove",
     "portwatch": "nivon.fontes.portwatch",
+    "wasde": "nivon.fontes.wasde",
 }
 
 
