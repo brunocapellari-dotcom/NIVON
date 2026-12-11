@@ -15,6 +15,8 @@ from decimal import Decimal
 from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
 
+from nivon.nucleo.periodo import INICIO_HISTORICO
+
 from nivon.fontes.base import ErroFonte, Pedido, decimal, obs, periodo_historico
 
 NOME = "clima"
@@ -61,7 +63,7 @@ SOLO = "soil_moisture_9_to_27cm"  # m³/m³, camada de raiz
 ARQUIVO = "https://archive-api.open-meteo.com/v1/archive"
 SOLO_ARQUIVO = "soil_moisture_7_to_28cm"
 HORA_BOLETIM = "06:00"  # umidade do dia = leitura das 06h (hora do boletim)
-HISTORICO_MIN = date(1991, 1, 1)  # normal climatológica 1991-2020 (padrão OMM)
+HISTORICO_MIN = INICIO_HISTORICO
 ATRASO_ARQUIVO = 6
 PAUSA_S = 61  # carga histórica: 1 ano x 21 locais pesa ~550 chamadas no limite (600/min) da Open-Meteo
 LOTE_ARQUIVO = 20  # locais por pedido da carga histórica (abaixo do limite por minuto)
@@ -94,7 +96,7 @@ def pedidos(agora: datetime, env=None) -> list[Pedido]:
                 q = urlencode({"latitude": ",".join(str(MUNICIPIOS[x][0]) for x in parte),
                                "longitude": ",".join(str(MUNICIPIOS[x][1]) for x in parte),
                                "daily": "precipitation_sum", "hourly": SOLO_ARQUIVO,
-                               "start_date": (ini - timedelta(days=PASSADO)).isoformat(),
+                               "start_date": max(HISTORICO_MIN, ini - timedelta(days=PASSADO)).isoformat(),
                                "end_date": fim.isoformat(), "timezone": "America/Sao_Paulo"})
                 chave = f"arquivo_{ano}" if len(nomes) <= LOTE_ARQUIVO else f"arquivo_{ano}_{k // LOTE_ARQUIVO}"
                 out.append(Pedido(chave, f"{ARQUIVO}?{q}", ("application/json",),
@@ -147,10 +149,12 @@ def _umidade(v, nome) -> Decimal | None:
 
 def _normalizar_arquivo(pedido: Pedido, dados: list, agora: datetime) -> list[dict]:
     """Um registro por município e dia do período, como se coletado às 06h daquele dia."""
-    ini, fim = date.fromisoformat(pedido.contexto["inicio"]), date.fromisoformat(pedido.contexto["fim"])
+    ini = max(HISTORICO_MIN, date.fromisoformat(pedido.contexto["inicio"]))
+    fim = date.fromisoformat(pedido.contexto["fim"])
     regs = []
     for nome, loc in zip(pedido.contexto.get("municipios") or MUNICIPIOS, dados):
-        chuva = dict(_chuva_diaria(loc, nome))
+        chuva = {dia: valor for dia, valor in _chuva_diaria(loc, nome)
+                 if dia >= HISTORICO_MIN.isoformat()}
         h = loc.get("hourly") or {}
         horas, solo = h.get("time") or [], h.get(SOLO_ARQUIVO) or []
         if len(horas) != len(solo):

@@ -25,7 +25,7 @@ CREATE TABLE IF NOT EXISTS `${PROJECT_ID}.nivon_core.ptax_quotes` (
   migration_schema_version STRING NOT NULL,
   quality_status STRING NOT NULL
 )
-PARTITION BY reference_date
+PARTITION BY DATE_TRUNC(reference_date, MONTH)
 CLUSTER BY currency, bulletin_type
 OPTIONS (
   require_partition_filter = TRUE,

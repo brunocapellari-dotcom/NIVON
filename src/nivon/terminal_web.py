@@ -24,7 +24,7 @@ PROJETO = "nivon-data"
 DATASET = "nivon_raw"
 LIMITE_BYTES = 250_000_000
 TTL_SEGUNDOS = 900
-ANOS_INICIAIS = 2006
+ANOS_INICIAIS = 2010
 MAX_ANOS = 35
 
 HTML = r"""<!doctype html>
@@ -214,7 +214,7 @@ def consultar_ferrovia(*, cliente=None, sdk=None, agora=None) -> dict:
         "COUNT(DISTINCT arquivo_sha256) AS versoes_sha, "
         "MAX(data_coleta) AS ultima_coleta "
         "FROM " + chr(96) + destino.view_completa + chr(96)
-        + " WHERE ano BETWEEN 2006 AND @fim "
+        + " WHERE ano BETWEEN 2010 AND @fim "
         "GROUP BY ano ORDER BY ano"
     )
     cfg = sdk.QueryJobConfig(

@@ -26,7 +26,7 @@ def rows():
         "ultima_competencia":f"{year}-"+("08" if year==2026 else "12"),
         "versoes_sha":1,
         "ultima_coleta":NOW,
-    } for year in range(2006,2027)]
+    } for year in range(2010,2027)]
 
 
 class FakeSDK:
@@ -49,9 +49,9 @@ class FakeBQ:
 class TestSerie(unittest.TestCase):
     def test_agregados_reais_e_ano_parcial(self):
         doc=interpretar_serie(rows(),ultimo_ano=2026,agora=NOW)
-        self.assertEqual(doc["anos"],21)
-        self.assertEqual(doc["registros_acumulados"],2520)
-        self.assertEqual(doc["tu_acumuladas"],"210000")
+        self.assertEqual(doc["anos"],17)
+        self.assertEqual(doc["registros_acumulados"],2040)
+        self.assertEqual(doc["tu_acumuladas"],"170000")
         self.assertEqual(doc["ultima_competencia"],"2026-08")
         self.assertTrue(doc["serie"][-1]["parcial"])
         self.assertFalse(doc["serie"][-2]["parcial"])
@@ -133,7 +133,7 @@ class TestAPI(unittest.TestCase):
     def test_api_json_com_natureza_e_proibicoes(self):
         with urlopen(self.url+"/api/v1/ferrovia",timeout=3) as r:
             doc=json.load(r)
-            self.assertEqual(doc["anos"],21)
+            self.assertEqual(doc["anos"],17)
             self.assertEqual(doc["natureza"],"OBSERVADO_DECLARADO")
             self.assertFalse(doc["homologacao_editorial"])
             self.assertEqual(r.headers["Cache-Control"],"no-store")

@@ -139,7 +139,7 @@ class IbgeSidra(unittest.TestCase):
         self.assertIn("/t/259/", self.pedido("capacidade").url)
         self.assertIn("/t/6588/n1/all/n3/51/", self.pedido("lspa").url)
         hist = self.pedido("estoque", {"NIVON_HISTORICO_DESDE": "2006-09-01"})
-        self.assertIn("/p/200701-202602/", hist.url)  # começa no início da própria tabela
+        self.assertIn("/p/201001-202602/", hist.url)  # aplica o limite de 2010
 
     def test_estoque_municipal_simbolos_do_ibge(self):
         raw = sidra([

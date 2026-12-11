@@ -23,6 +23,8 @@ from urllib.parse import quote
 
 from nivon.fontes.base import ErroFonte, Pedido, decimal, obs, periodo_historico
 
+from nivon.nucleo.periodo import INICIO_HISTORICO
+
 NOME = "ibge_sidra"
 DATASET = "IBGE_SIDRA_SAFRA_ESTOQUES_MT"
 HOSTS = frozenset({"apisidra.ibge.gov.br"})
@@ -41,10 +43,10 @@ ESTOQUE_PROD = {"118423": "total", "3047": "soja", "3045": "milho", "3034": "alg
 PIM_OLEOS = {"129181": "oleos_gorduras_total", "129182": "oleos_vegetais_bruto", "129183": "oleos_vegetais_refinados"}
 ARMAZEM = {"114626": "total", "114627": "graneleiros_granelizados", "114628": "silos"}
 TABELAS = {
-    "lspa": ("6588", NIVEIS, {"109", "216", "35", "36"}, "c48", LSPA_PROD, "mensal", date(2006, 9, 1)),
-    "estoque": ("255", f"{NIVEIS}/n6/in n3 {UF}", {"2173"}, "c162", ESTOQUE_PROD, "semestral", date(2007, 1, 1)),
-    "capacidade": ("259", f"{NIVEIS}/n6/in n3 {UF}", {"153"}, "c12687", ARMAZEM, "semestral", date(2007, 1, 1)),
-    "pim_oleos": ("8885", "n1/all", {"12606"}, "c542", PIM_OLEOS, "mensal", date(2002, 1, 1)),
+    "lspa": ("6588", NIVEIS, {"109", "216", "35", "36"}, "c48", LSPA_PROD, "mensal", INICIO_HISTORICO),
+    "estoque": ("255", f"{NIVEIS}/n6/in n3 {UF}", {"2173"}, "c162", ESTOQUE_PROD, "semestral", INICIO_HISTORICO),
+    "capacidade": ("259", f"{NIVEIS}/n6/in n3 {UF}", {"153"}, "c12687", ARMAZEM, "semestral", INICIO_HISTORICO),
+    "pim_oleos": ("8885", "n1/all", {"12606"}, "c542", PIM_OLEOS, "mensal", INICIO_HISTORICO),
 }
 CABECALHO = {"NC", "NN", "MC", "MN", "V", "D1C", "D1N", "D2C", "D2N", "D3C", "D3N", "D4C", "D4N"}
 SIMBOLOS_NULOS = {"..", "...", "X"}

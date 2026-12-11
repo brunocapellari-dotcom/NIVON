@@ -24,6 +24,8 @@ import re
 from datetime import date, datetime
 
 from nivon.fontes.antt_mdfe import _cmp, _sel, linhas_dsr
+from nivon.nucleo.periodo import INICIO_HISTORICO
+
 from nivon.fontes.base import ErroFonte, Pedido, decimal, obs, periodo_historico
 
 NOME = "abiove"
@@ -34,7 +36,7 @@ URL = f"https://{HOST}/public/reports/querydata?synchronous=true"
 CHAVE_PUBLICA = "b3c012bf-3c44-425e-b64b-7f6a4f563712"  # ?r= do iframe da página da ABIOVE
 MODELO = 8446637
 SERIES = frozenset({"abiove.balanco_mensal"})
-HISTORICO_MIN = date(2007, 1, 1)
+HISTORICO_MIN = INICIO_HISTORICO
 MAX_LINHAS = 30000
 
 PRODUTOS = {"1. Soja": "soja", "2. Farelo": "farelo", "3. Óleo": "oleo"}
@@ -78,7 +80,7 @@ def _corpo(ano_inicial: int) -> bytes:
 
 def pedidos(agora: datetime, env=None) -> list[Pedido]:
     """Diário: ano anterior e corrente (a ABIOVE revisa e troca reportado por ajustado ao fechar o ano).
-    Carga histórica: NIVON_HISTORICO_DESDE (desde 2007)."""
+    Carga histórica: NIVON_HISTORICO_DESDE (desde 2010)."""
     hist = periodo_historico(env, HISTORICO_MIN, agora.date())
     ano = hist[0].year if hist else agora.year - 1
     return [Pedido(f"balanco_desde_{ano}", URL, ("application/json", "text/plain"), metodo="POST",

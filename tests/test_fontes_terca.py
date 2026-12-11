@@ -28,9 +28,10 @@ class Secex(unittest.TestCase):
         anos = [json.loads(p.corpo)["period"] for p in ps if p.contexto["tipo"] == "exportacao"]
         self.assertEqual(anos[0], {"from": "2015-01", "to": "2015-12"})
         self.assertEqual(len(anos), 12)
-        for ruim in ("1990-01", "jan/2015"):
-            with self.assertRaises(ErroFonte):
-                comexstat.pedidos(AGORA, {"NIVON_HISTORICO_DESDE": ruim})
+        ps = comexstat.pedidos(AGORA, {"NIVON_HISTORICO_DESDE": "1990-01", "NIVON_HISTORICO_ATE": "2010-12"})
+        self.assertEqual(json.loads(next(p.corpo for p in ps if p.contexto["tipo"] == "exportacao"))["period"]["from"], "2010-01")
+        with self.assertRaises(ErroFonte):
+            comexstat.pedidos(AGORA, {"NIVON_HISTORICO_DESDE": "jan/2015"})
 
     def test_soma_ncms_media_diaria_e_publicacao(self):
         p = [p for p in comexstat.pedidos(AGORA) if p.metodo == "POST"][0]

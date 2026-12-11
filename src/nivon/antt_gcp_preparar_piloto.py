@@ -37,7 +37,7 @@ def preparar_piloto(
     Clientes injetados permitem testes sem Google SDK/Internet. No modo real,
     as credenciais sao apenas as temporarias fornecidas pelo GitHub OIDC.
     """
-    if type(ano) is not int or not 2006 <= ano <= 2100:
+    if type(ano) is not int or not 2010 <= ano <= 2100:
         raise ErroTransporte("ano piloto invalido")
     # Fonte bruta preservada por SHA; o parser ANTT valida contrato e registros.
     rows, meta = montar_lote(pasta, ano)

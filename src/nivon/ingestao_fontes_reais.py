@@ -14,6 +14,8 @@ import tempfile
 from datetime import datetime, timezone, date
 from pathlib import Path
 
+from nivon.nucleo.periodo import MES_INICIO_HISTORICO, observacao_anterior_ao_inicio
+
 _MAX_BYTES = 25_000_000
 _ID = re.compile(r"^[A-Z][A-Z0-9_]{2,90}$")
 
@@ -146,6 +148,8 @@ def gravar_lote(*, banco, diretorio_bruto, dataset_id, origem, raw, tipo,
             referencia = str(row["referencia"])
             if not re.fullmatch(r"\d{4}-\d{2}(-\d{2})?", referencia):
                 raise ErroIngestao("referencia invalida")
+            if observacao_anterior_ao_inicio(row):
+                continue
             texto = json.dumps(campos,sort_keys=True,ensure_ascii=False,allow_nan=False,separators=(",",":"))
             fingerprint = hashlib.sha256((identidade+"|"+referencia+"|"+texto).encode()).hexdigest()
             cur=db.execute("""INSERT OR IGNORE INTO observacoes
@@ -189,11 +193,11 @@ def exportar_jsonl(*, banco, destino, dataset_id=None, competencia=None,
         sql="""SELECT dataset_id,identidade,fingerprint,referencia,
                     competencia,publicacao,coletado_em,unidade,valor,
                     campos_json,snapshot_id,natureza FROM observacoes
-                    WHERE (? IS NULL OR dataset_id=?)
+                    WHERE referencia>=? AND (? IS NULL OR dataset_id=?)
                       AND (? IS NULL OR competencia=?)
                       AND (? IS NULL OR referencia>=?)
                       AND (? IS NULL OR referencia<=?)"""
-        parametros=[dataset_id,dataset_id,competencia,competencia,
+        parametros=[MES_INICIO_HISTORICO,dataset_id,dataset_id,competencia,competencia,
                     referencia_inicio,referencia_inicio,referencia_fim,referencia_fim]
         if snapshot_ids is not None:
             sql += " AND snapshot_id IN (" + ",".join("?" for _ in snapshot_ids) + ")"
@@ -206,6 +210,8 @@ def exportar_jsonl(*, banco, destino, dataset_id=None, competencia=None,
                 d=dict(zip(("dataset_id","identidade","fingerprint","referencia","competencia",
                    "publicacao","coletado_em","unidade","valor","campos","snapshot_id","natureza"),x))
                 d["campos"]=json.loads(d["campos"])
+                if observacao_anterior_ao_inicio(d):
+                    continue
                 fp.write(json.dumps(d,ensure_ascii=False,sort_keys=True)+"\n")
                 n+=1
         return {"arquivo":str(path),"observacoes":n,"destino":"STAGING_JSONL_NAO_ENVIADO"}

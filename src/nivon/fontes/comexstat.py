@@ -23,6 +23,8 @@ import re
 from datetime import date, datetime
 from decimal import Decimal
 
+from nivon.nucleo.periodo import INICIO_HISTORICO
+
 from nivon.fontes.base import ErroFonte, Pedido, decimal, obs, periodo_historico
 
 NOME = "secex"
@@ -50,7 +52,7 @@ PORTO_URF = {"0817800": "santos", "0917800": "paranagua", "0317903": "itaqui_sao
 UF_COMEX_MT = 52  # código de UF do Comex Stat para Mato Grosso (≠ IBGE 51)
 MESES_HISTORICO = 13
 PAUSA_S = 3  # API pública do Comex Stat limita a taxa de pedidos
-HISTORICO_MIN = date(1997, 1, 1)  # início da série mensal do Comex Stat
+HISTORICO_MIN = INICIO_HISTORICO
 
 
 def _mes_anterior(d: date, n: int) -> str:

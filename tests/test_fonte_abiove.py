@@ -37,7 +37,7 @@ class Abiove(unittest.TestCase):
         corpo = json.loads(p.corpo)
         self.assertEqual(corpo["modelId"], abiove.MODELO)
         self.assertIn('"2025L"', json.dumps(corpo))  # diário: ano anterior e corrente
-        self.assertEqual(self.pedido({"NIVON_HISTORICO_DESDE": "2007-01-01"}).contexto["ano_inicial"], 2007)
+        self.assertEqual(self.pedido({"NIVON_HISTORICO_DESDE": "2007-01-01"}).contexto["ano_inicial"], 2010)
 
     def test_ajustado_e_reportado_separados_em_toneladas(self):
         raw = resposta([["2025-03", "1. Soja", "1.3. - Processamento", "5000.5", None],

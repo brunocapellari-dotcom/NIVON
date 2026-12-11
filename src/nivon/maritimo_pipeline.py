@@ -16,6 +16,8 @@ from urllib.parse import urlsplit
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 
 from nivon.lineup_portos import FONTES, extrair_lineup_html, verificar_cdp, inferir_presenca_amaggi, importar_gpv_csv
+from .maritimo_bigquery import referencia
+from .nucleo.periodo import anterior_ao_inicio
 
 HTML_AUTORIZADO = frozenset(("suape", "imbituba", "santarem_cdp", "vila_conde_cdp"))
 CDP = frozenset(("santarem_cdp", "vila_conde_cdp"))
@@ -166,6 +168,8 @@ class HistoricoMaritimo:
             """, (fonte, digest, coleta, coleta, len(registros), json.dumps(qualidade, sort_keys=True)))
             for entry in registros:
                 r = dict(entry)
+                if anterior_ao_inicio(referencia(r.get("data_referencia"))):
+                    continue
                 escala, precaria = _identidade(r)
                 if precaria:
                     r["flags_qualidade"] = sorted(set(r.get("flags_qualidade", [])) | {"IDENTIDADE_ESCALA_PROVISORIA"})

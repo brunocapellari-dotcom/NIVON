@@ -13,6 +13,8 @@ from __future__ import annotations
 from datetime import date, datetime
 from decimal import Decimal
 
+from nivon.nucleo.periodo import INICIO_HISTORICO
+
 from nivon.fontes.base import ErroFonte, Pedido, decimal, obs, periodo_historico
 
 NOME = "enso"
@@ -22,7 +24,7 @@ SERIES = frozenset({"enso.oni"})
 URL = "https://www.cpc.ncep.noaa.gov/data/indices/oni.ascii.txt"
 ESTACOES = ("DJF", "JFM", "FMA", "MAM", "AMJ", "MJJ", "JJA", "JAS", "ASO", "SON", "OND", "NDJ")
 RECENTES = 24  # coleta diária: últimas 24 estações (cobre revisões da NOAA)
-HISTORICO_MIN = date(1950, 1, 1)
+HISTORICO_MIN = INICIO_HISTORICO
 FAIXA_TOTAL = (Decimal(20), Decimal(35))  # TSM absoluta Niño 3.4 (°C)
 FAIXA_ANOM = (Decimal(-4), Decimal(4))
 LIMIAR = Decimal("0.5")

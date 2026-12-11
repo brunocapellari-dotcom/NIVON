@@ -22,6 +22,8 @@ import zipfile
 from datetime import date, datetime
 from decimal import Decimal
 
+from nivon.nucleo.periodo import INICIO_HISTORICO
+
 from nivon.fontes.base import ErroFonte, Pedido, decimal, obs, periodo_historico
 
 NOME = "usda"
@@ -56,7 +58,7 @@ CP_PRODUTOS = (("Winter Wheat", "trigo_inverno"), ("Spring Wheat", "trigo_primav
 CP_CONDICAO = ("very_poor", "poor", "fair", "good", "excellent")
 MESES_EN = {m: i for i, m in enumerate(("january", "february", "march", "april", "may", "june", "july", "august",
                                          "september", "october", "november", "december"), 1)}
-HISTORICO_MIN = date(2000, 1, 1)
+HISTORICO_MIN = INICIO_HISTORICO
 PAUSA_S = 1
 
 

@@ -1,4 +1,4 @@
-"""Histórico anual oficial INMET 2000–2026: plano e inspeção ZIP offline.
+"""Histórico anual oficial INMET 2010–2026: plano e inspeção ZIP offline.
 
 Nunca baixa arquivo ou extrai um ZIP no sistema. Listagem anual observada
 em portal.inmet.gov.br/dadoshistoricos/. Condições comerciais pendentes.
@@ -14,7 +14,7 @@ class ErroHistoricoINMET(ValueError):
 
 INDICE_OFICIAL="https://portal.inmet.gov.br/dadoshistoricos/"
 ARQUIVO_BASE="https://portal.inmet.gov.br/uploads/dadoshistoricos/"
-PRIMEIRO_ANO_PUBLICADO=2000
+PRIMEIRO_ANO_NIVON=2010
 ULTIMO_ANO_CONFIRMANDO_INDICE=2026
 MAX_ARQUIVO_COMPACTADO=1_000_000_000
 MAX_MEMBROS=6000
@@ -24,7 +24,7 @@ MAX_MEMBRO_CSV=18_000_000
 def planejar_historico(*,ano_inicial:int,ano_final:int)->list[dict]:
     """URLs apenas do padrão que aparece no índice oficial, sem download."""
     if type(ano_inicial) is not int or type(ano_final) is not int or not (
-        PRIMEIRO_ANO_PUBLICADO<=ano_inicial<=ano_final<=ULTIMO_ANO_CONFIRMANDO_INDICE
+        PRIMEIRO_ANO_NIVON<=ano_inicial<=ano_final<=ULTIMO_ANO_CONFIRMANDO_INDICE
     ):
         raise ErroHistoricoINMET("ano fora do índice anual verificado")
     return [{"dataset_id":"INMET_ESTACOES","ano":ano,
@@ -78,7 +78,7 @@ def _inventario(zipfile_obj):
 
 def inspecionar_arquivo(caminho: str | Path, *, ano:int)->dict:
     """Inventário local, sem extrair arquivos ou inferir schema meteorológico."""
-    if type(ano) is not int or not PRIMEIRO_ANO_PUBLICADO<=ano<=ULTIMO_ANO_CONFIRMANDO_INDICE:
+    if type(ano) is not int or not PRIMEIRO_ANO_NIVON<=ano<=ULTIMO_ANO_CONFIRMANDO_INDICE:
         raise ErroHistoricoINMET("ano de fonte inválido")
     path=Path(caminho)
     if path.is_symlink() or not path.is_file() or path.suffix.lower()!=".zip":

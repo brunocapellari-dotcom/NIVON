@@ -229,10 +229,15 @@ class CadastroAgroindustrial(unittest.TestCase):
         u["fs_lucas"]["cnpj_anp"] = ["123"]
         self._recusa(self.d)
 
-    def test_linhas_bq_uma_por_linha_do_csv(self):
+    def test_linhas_bq_uma_por_linha_do_csv_no_periodo(self):
         ls = r.linhas_cadastro_bq(self.d, carregado_em="2026-12-11T00:00:00+00:00", sha256="0" * 64)
-        self.assertEqual(len(ls), 345)
-        self.assertEqual(len({x["evidencia_id"] for x in ls}), 345)
+        antigas = {e["id"] for e in self.d["evidencias"] if e["data_referencia"]
+                   and e["data_referencia"] < "2010-01-01"}
+        ids = {x["evidencia_id"] for x in ls}
+        self.assertTrue(antigas)
+        self.assertTrue(antigas.isdisjoint(ids))
+        self.assertEqual(len(ids), 345 - len(antigas))
+        self.assertEqual(len(ls), len(ids))
         lac = [x for x in ls if x["classificacao"] == "LACUNA"]
         self.assertTrue(lac and all(x["valor"] is None for x in lac))
 

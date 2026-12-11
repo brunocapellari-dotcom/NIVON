@@ -293,8 +293,8 @@ def anexar_queimadas(itens: list[dict], consultar, ano: int) -> None:
         i["queimadas"] = dados
 
 
-NORMAL_ANOS = (1991, 2020)  # normal climatológica padrão (OMM)
-NORMAL_MIN_ANOS = 25  # de 30: carga parcial do histórico não vira normal
+NORMAL_ANOS = (2010, 2020)  # referência histórica do NIVON
+NORMAL_MIN_ANOS = 10  # de 11: tolera só um ano ausente
 
 
 def _datas_normal(d: date) -> dict[date, tuple[int, str]]:
@@ -1044,7 +1044,7 @@ def _mapas_normal(nome: str, cidades: list[str], v, anos: tuple | None, caixa: t
     if not (a or b):
         return ""
     leg = "".join(f"<span><i class='bl' style='background:{c}'></i>{r}</span>" for _, c, r in CLASSES_NORMAL)
-    return (f"<h4 class='sub'>🗺️ {nome}: chuva em % do normal ({anos[0]}–{anos[1]}, mesmos 15 dias)</h4>"
+    return (f"<h4 class='sub'>🗺️ {nome}: chuva em % da referência histórica ({anos[0]}–{anos[1]}, mesmos 15 dias)</h4>"
             f"<div class='mapas'><div class='mp'>{a}</div><div class='mp'>{b}</div></div><div class='leg'>{leg}</div>")
 
 

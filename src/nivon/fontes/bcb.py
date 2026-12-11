@@ -18,6 +18,8 @@ from decimal import Decimal
 from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
+from nivon.nucleo.periodo import INICIO_HISTORICO
+
 from nivon.fontes.base import ErroFonte, Pedido, decimal, obs, periodo_historico
 
 NOME = "bcb"
@@ -37,7 +39,7 @@ OLINDA = "https://olinda.bcb.gov.br/olinda/servico/PTAX/versao/v1/odata"
 
 
 PAUSA_S = 1  # carga histórica: dezenas de pedidos ao mesmo provedor
-HISTORICO_MIN = date(1994, 7, 1)  # PTAX em real; SGS 432 desde 1999
+HISTORICO_MIN = INICIO_HISTORICO
 
 
 def _ptax_url(ini: date, fim: date) -> str:
