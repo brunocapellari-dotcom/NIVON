@@ -108,3 +108,11 @@ Qualquer revisor (Claude, Codex ou Gemini) aplica os checklists de `.claude/agen
 - `revisor-seguranca.md`: HTTP, segredos, IAM, workflows e dependências.
 
 A resposta da revisão cita `arquivo:linha` e termina com `APROVADO`, `APROVADO COM RESSALVAS` ou `MUDANÇAS NECESSÁRIAS`.
+
+## Review guidelines
+
+Regras para revisão automática de PR (Codex `@codex review`, Gemini `/gemini review`):
+- Confira se a PR altera só os arquivos permitidos na issue citada em "Passagem de bastão".
+- Prioridade P0: segredo, credencial ou dado real no repositório público; dado ausente virando zero; natureza errada (calculado marcado como `OBSERVADO`, line-up programado como realizado); teste enfraquecido, pulado ou removido.
+- Prioridade P1: datas trocadas (`data_referencia` × `data_publicacao` × `data_coleta`); revisão da fonte sobrescrevendo vintage; coleta sem timeout ou limite de bytes; fonte nova sem registro completo (seção 5).
+- Aplique os checklists da seção 7, cite `arquivo:linha` e responda em português.
