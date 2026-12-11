@@ -15,8 +15,8 @@ Hoje há duas realidades: a `main` (desatualizada) e a PR #352 (199 commits, 355
 
 | # | Etapa | Dono | Depende | Estado |
 |---|---|---|---|---|
-| 0.1 | Mesclar a PR destes arquivos (`AGENTS.md`, `CLAUDE.md`, `PLAN.md`, modelo de issue, guia do Gemini). Só documentação, sem conflito com a #352 | Bruno | — | ⬜ |
-| 0.2 | Revisão pesada da #352 em 4 blocos, um comentário por bloco: (a) `carga/` e contrato de dados, (b) `fontes/`, (c) `terminal/` e relatórios, (d) segurança, workflows e dependências. Usar os checklists `.claude/agents/revisor-*.md` | Gemini | — | ⬜ |
+| 0.1 | Mesclar a PR #356 (`AGENTS.md`, `CLAUDE.md`, `PLAN.md`, modelo de issue, guia do Gemini). Só documentação, sem conflito com a #352. Codex revisou em 11/12: sem problemas | Bruno | — | 👀 |
+| 0.2 | Revisão pesada da #352 em 4 blocos, um comentário `@codex review` / `@codex security review` por bloco: (a) `carga/` e contrato de dados, (b) `fontes/`, (c) `terminal/` e relatórios, (d) segurança, workflows e dependências. Usar os checklists `.claude/agents/revisor-*.md` | Codex (escolha do Bruno em 11/12) | — | 🟡 |
 | 0.3 | Consolidar os pareceres, corrigir o que for bloqueante na própria #352, abrir issue para o resto e tirar a #352 do rascunho com CI verde | Claude | 0.2 | ⬜ |
 | 0.4 | Mesclar a #352. A partir daqui, toda branch nasce da `main` | Bruno | 0.3 | ⬜ |
 | 0.5 | Criar os labels `agente:claude`, `agente:codex`, `agente:gemini`, `revisao:pesada` e `tipo:tarefa`. Arquivar branches antigas com `scripts/arquivar_branches.sh`, aprovado em 23/11, rodando antes a simulação | Claude, com OK do Bruno | 0.4 | ⬜ |
