@@ -119,6 +119,28 @@ fi
 etapa "2/7 Implantação (coletor e boletim, uns 8 minutos)"
 bash scripts/deploy_coletor_job.sh
 
+# Cadastro agroindustrial (config versionada -> nivon_silver): acrescenta a versão só quando o arquivo muda
+# (SHA-256); versões anteriores ficam na tabela, a vigente sai da view cadastro_agroindustrial_vigente.
+exige_login
+CAD="$P.nivon_silver.cadastro_agroindustrial_evidencias"
+if ! cad_sha="$(PYTHONPATH=src python3 -m nivon.nucleo.referencias cadastro-sha256)" || [[ ! "$cad_sha" =~ ^[0-9a-f]{64}$ ]]; then
+  echo "CADASTRO_INVALIDO: config/cadastro_agroindustrial_mt.yaml não passou na validação; corrija e rode de novo."
+  exit 1
+fi
+sed -e "s/\${PROJECT_ID}/$P/g" sql/bigquery/040_referencias.sql | bq query -q --use_legacy_sql=false >/dev/null
+cad_n="$(bq query -q --nouse_legacy_sql --format=csv --parameter="sha:STRING:$cad_sha" \
+  "SELECT COUNT(*) FROM \`$CAD\` WHERE config_sha256 = @sha" | tr -d '\r' | grep -Eo '^[0-9]+$' | head -n 1)"
+if [[ "$cad_n" == 0 ]]; then
+  cad_tmp="$(mktemp)"
+  trap 'rm -f "$cad_tmp"' EXIT
+  PYTHONPATH=src python3 -m nivon.nucleo.referencias cadastro "$cad_sha" >"$cad_tmp"
+  bq load -q --noreplace --source_format=NEWLINE_DELIMITED_JSON "$CAD" "$cad_tmp"
+  rm -f "$cad_tmp"; trap - EXIT
+  echo "cadastro agroindustrial acrescentado em $CAD (sha256 ${cad_sha:0:12})"
+else
+  echo "cadastro agroindustrial já carregado (sha256 ${cad_sha:0:12})"
+fi
+
 etapa "3/7 Erros recentes de BCB/USDA/Conab (diagnóstico; não para a rodada)"
 gcloud logging read 'resource.type="cloud_run_job" AND resource.labels.job_name="nivon-coletor" AND (jsonPayload.fonte=("bcb" OR "usda") OR severity>=ERROR OR textPayload:"conab")' \
   --project="$P" --freshness=8h --limit=12 \

@@ -99,5 +99,164 @@ class Fretes(unittest.TestCase):
                 r.ler_entrada_fretes(cab + corpo)
 
 
+class CadastroAgroindustrial(unittest.TestCase):
+    def setUp(self):
+        self.d = r.cadastro_agroindustrial()
+        self.ev = {e["id"]: e for e in self.d["evidencias"]}
+
+    def _recusa(self, d):
+        with tempfile.TemporaryDirectory() as t:
+            p = Path(t) / "c.yaml"
+            p.write_text(json.dumps(d))
+            with self.assertRaises(r.ErroReferencia):
+                r.cadastro_agroindustrial(p)
+
+    def test_todas_as_linhas_do_csv_rastreadas_uma_vez(self):
+        linhas = [e["linha_csv"] for e in self.d["evidencias"]] + [x["linha_csv"] for x in self.d["lacunas"]]
+        self.assertEqual(sorted(linhas), list(range(345)))
+
+    def test_linha_sem_rastreio_recusada(self):
+        self.d["lacunas"].pop()
+        self._recusa(self.d)
+
+    def test_duplicata_recusada(self):
+        e = dict(self.d["evidencias"][0], id="E999", linha_csv=345)
+        self.d["evidencias"].append(e)
+        self.d["origem"]["linhas_evidencias"] = 346
+        self._recusa(self.d)
+
+    def test_ausencia_nunca_vira_zero(self):
+        self.d["evidencias"][0]["valor"] = "0"
+        self._recusa(self.d)
+
+    def test_sem_valor_so_em_quarentena(self):
+        self.assertEqual([e["id"] for e in self.ev.values() if e["valor"] is None], ["E041"])
+        self.assertEqual(self.ev["E041"]["classificacao"], "QUARENTENA")
+        self.assertIn("498 milhões", self.ev["E041"]["trecho"])  # não inferir "mil"
+
+    def test_homologado_exige_conferencia(self):
+        e = self.ev["E004"]
+        self.assertEqual(e["classificacao"], "HOMOLOGADO_OPERACIONAL")
+        e["verificacao"] = {"status": "nao_conferida", "em": None, "como": None}
+        self._recusa(self.d)
+
+    def test_fonte_nivel_d_nao_homologa(self):
+        e = self.ev["E000"]  # ADM 6.500 t/dia, reprodução de 2011
+        self.assertEqual(e["classificacao"], "PENDENTE")
+        e["classificacao"] = "HOMOLOGADO_OPERACIONAL"
+        e["verificacao"] = {"status": "conferida", "em": "2026-12-11", "como": "x"}
+        self._recusa(self.d)
+
+    def test_corte_500_so_em_t_dia(self):
+        pequenos = [e for e in self.ev.values() if e["classificacao"] == "ABAIXO_DO_CORTE"]
+        self.assertEqual(len(pequenos), 6)
+        self.assertTrue(all(e["unidade_medida"] == "t/dia" and Decimal(e["valor"]) < 500 for e in pequenos))
+        e = self.ev["E053"]  # Alvorada 525 mil t/ano: não converter para dia
+        e["classificacao"] = "ABAIXO_DO_CORTE"
+        self._recusa(self.d)
+
+    def test_divergencia_simetrica_e_mantida(self):
+        self.assertEqual(self.ev["E005"]["divergente_com"], ["E006"])
+        self.assertEqual(self.ev["E006"]["divergente_com"], ["E005"])
+        self.ev["E006"]["divergente_com"] = []
+        self._recusa(self.d)
+
+    def test_correcao_aplicada_e_original_preservado(self):
+        e = self.ev["E008"]  # 3tentos Vera 3.000 t/dia = antes da expansão para 4.800
+        self.assertEqual((e["tipo_capacidade"], e["classificacao"]), ("historica", "HOMOLOGADO_HISTORICO"))
+        self.assertEqual(e["correcoes"][0]["de"], "instalada")
+        e["tipo_capacidade"] = "instalada"
+        self._recusa(self.d)
+
+    def test_capacidades_nunca_somadas(self):
+        c = r.capacidades_por_unidade(self.d)
+        self.assertEqual(set(c["cofco_rondonopolis"]), {"HOMOLOGADO_OPERACIONAL"})  # projeções divergentes não publicam
+        ald = c["ald_nova_marilandia"]  # atual e projetada lado a lado, nunca somadas
+        self.assertEqual([x["valor"] for x in ald["HOMOLOGADO_OPERACIONAL"]], [Decimal("335000")])
+        self.assertEqual([(x["valor"], x["natureza"]) for x in ald["HOMOLOGADO_PROJETADO"]],
+                         [(Decimal("900000"), "PROJETADO")])
+        self.assertNotIn("adm_rondonopolis", c)
+
+    def test_sem_periodo_nao_homologa(self):
+        e = self.ev["E068"]  # "358 mil toneladas" de DDGS: a fonte não diz por ano
+        self.assertEqual((e["classificacao"], e["unidade_medida"]), ("PENDENTE", "t"))
+        e["classificacao"] = "HOMOLOGADO_PROJETADO"
+        self._recusa(self.d)
+
+    def test_dia_nao_impresso_vira_periodo(self):
+        e = self.ev["E015"]  # LDC: relatório 2021, só o ano
+        self.assertEqual((e["data_referencia"], e["periodo"]), (None, "2021"))
+        r35 = self.ev["E035"]  # FS: milho processado na safra, não no ano civil
+        self.assertEqual((r35["unidade_medida"], r35["periodo"], r35["data_referencia"]), ("t/safra", "safra 2024/25", None))
+
+    def test_publicavel_nao_alargado_pela_config(self):
+        self.d["regras"]["publicavel"].append("PENDENTE")
+        self._recusa(self.d)
+
+    def test_operacional_fora_da_janela_recusado(self):
+        e = self.ev["E007"]
+        e["data_referencia"], e["data_publicacao"] = "2011-01-05", "2011-02-01"
+        self._recusa(self.d)
+
+    def test_referencia_depois_da_publicacao_recusada(self):
+        self.ev["E007"]["data_referencia"] = "2027-01-05"
+        self._recusa(self.d)
+
+    def test_data_de_verificacao_invalida_recusada(self):
+        self.ev["E004"]["verificacao"]["em"] = "ontem"
+        self._recusa(self.d)
+
+    def test_quarentena_nao_sai_por_reclassificacao(self):
+        e = self.ev["E041"]
+        e["classificacao"] = "PENDENTE"
+        self._recusa(self.d)  # sem valor só em QUARENTENA
+
+    def test_divergencia_com_valor_igual_recusada(self):
+        self.ev["E005"]["valor"] = "10000.0"
+        self._recusa(self.d)
+
+    def test_chaves_bq_iguais_as_colunas_do_ddl(self):
+        sql = (Path(__file__).resolve().parents[1] / "sql/bigquery/040_referencias.sql").read_text()
+        bloco = sql.split("cadastro_agroindustrial_evidencias` (", 1)[1].split(");", 1)[0]
+        bloco = "\n".join(x.split("--", 1)[0] for x in bloco.splitlines())
+        colunas = {p.split()[0] for p in bloco.replace("\n", " ").split(",") if p.strip()}
+        ls = r.linhas_cadastro_bq(self.d, carregado_em="2026-12-11T00:00:00+00:00", sha256="0" * 64)
+        self.assertTrue(all(set(x) == colunas for x in ls))
+
+    def test_titularidade_anp_em_cnpj_valido(self):
+        u = self.d["unidades"]
+        self.assertEqual(u["3tentos_porto_alegre_do_norte"]["cnpj_anp"], ["94813102007778"])
+        u["fs_lucas"]["cnpj_anp"] = ["123"]
+        self._recusa(self.d)
+
+    def test_linhas_bq_uma_por_linha_do_csv(self):
+        ls = r.linhas_cadastro_bq(self.d, carregado_em="2026-12-11T00:00:00+00:00", sha256="0" * 64)
+        self.assertEqual(len(ls), 345)
+        self.assertEqual(len({x["evidencia_id"] for x in ls}), 345)
+        lac = [x for x in ls if x["classificacao"] == "LACUNA"]
+        self.assertTrue(lac and all(x["valor"] is None for x in lac))
+
+
+    def test_versao_fora_do_formato_recusada(self):
+        self.d["versao"] = "x' OR 1=1 --"
+        self._recusa(self.d)
+
+    def test_url_nao_https_recusada_em_qualquer_classe(self):
+        self.ev["E000"]["fonte_url"] = "javascript:alert(1)"
+        self._recusa(self.d)
+
+    def test_url_com_credencial_recusada_em_lacuna(self):
+        self.d["lacunas"][0]["fonte_url"] = "https://u:s@exemplo.gov.br/x"
+        self._recusa(self.d)
+
+    def test_texto_com_caractere_de_controle_recusado(self):
+        self.ev["E000"]["trecho"] = "ok\u202e oculto"
+        self._recusa(self.d)
+
+    def test_linhas_bq_levam_hash_da_config(self):
+        ls = r.linhas_cadastro_bq(self.d, carregado_em="2026-12-11T00:00:00+00:00", sha256=r.sha256_cadastro())
+        self.assertTrue(all(len(x["config_sha256"]) == 64 for x in ls))
+
+
 if __name__ == "__main__":
     unittest.main()
