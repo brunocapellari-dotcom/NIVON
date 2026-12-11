@@ -18,6 +18,17 @@ _MAX_BYTES = 25_000_000
 _ID = re.compile(r"^[A-Z][A-Z0-9_]{2,90}$")
 
 
+# A evidência completa permanece em campos_json e no snapshot. Uma edição
+# do arquivo inteiro não transforma as linhas intactas em novas revisões.
+_CARGAS_DE_ARQUIVO = {
+    "FRETES_INFORMADOS_HISTORICO_PDF", "FRETES_INFORMADOS_SEMANAL_CSV",
+    "CEPEA_HISTORICO_INFORMADO_XLS", "IMEA_HISTORICO_INFORMADO_XLS",
+    "CEPEA_PREMIO_HISTORICO_INFERIDO",
+}
+_METADADOS_COLETA = {"data_coleta", "coletado_em"}
+_METADADOS_ARQUIVO = {"arquivo", "arquivo_sha256", "origem_cepea_arquivo", "origem_cepea_sha256"}
+
+
 class ErroIngestao(ValueError):
     pass
 
@@ -147,7 +158,19 @@ def gravar_lote(*, banco, diretorio_bruto, dataset_id, origem, raw, tipo,
             if not re.fullmatch(r"\d{4}-\d{2}(-\d{2})?", referencia):
                 raise ErroIngestao("referencia invalida")
             texto = json.dumps(campos,sort_keys=True,ensure_ascii=False,allow_nan=False,separators=(",",":"))
-            fingerprint = hashlib.sha256((identidade+"|"+referencia+"|"+texto).encode()).hexdigest()
+            metadados = _METADADOS_COLETA
+            if dataset_id in _CARGAS_DE_ARQUIVO:
+                metadados = metadados | _METADADOS_ARQUIVO
+            texto_fingerprint = texto
+            if dataset_id in _CARGAS_DE_ARQUIVO or metadados.intersection(campos):
+                conteudo = {k: v for k, v in campos.items() if k not in metadados}
+                # Valor e natureza são colunas do ledger, fora de campos.
+                texto_fingerprint = json.dumps(
+                    [conteudo, None if row.get("valor") is None else str(row["valor"]),
+                     row.get("unidade"), row["natureza"]],
+                    sort_keys=True, ensure_ascii=False, allow_nan=False, separators=(",", ":"),
+                )
+            fingerprint = hashlib.sha256((identidade+"|"+referencia+"|"+texto_fingerprint).encode()).hexdigest()
             cur=db.execute("""INSERT OR IGNORE INTO observacoes
               (dataset_id,identidade,fingerprint,referencia,competencia,publicacao,coletado_em,unidade,valor,campos_json,snapshot_id,natureza)
               VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
