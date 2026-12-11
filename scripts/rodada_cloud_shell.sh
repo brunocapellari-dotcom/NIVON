@@ -110,7 +110,7 @@ gcloud logging read 'resource.type="cloud_run_job" AND resource.labels.job_name=
 
 etapa "4/7 Coleta das fontes novas"
 # Uma fonte com erro não para as outras; a rodada termina com a lista das que falharam.
-FALHARAM=()
+FALHARAM=(); AVISOS=()
 for f in porto_paranagua conab_dados conab_logistico porto_santos anp_biocombustiveis ibge_sidra abiove secex portwatch wasde \
          clima clima_grade; do
   H "$f" || FALHARAM+=("$f")
@@ -239,11 +239,13 @@ else
   # 25 cidade-anos e 13 cidades por execução (~25 MB no staging: acima disso o MERGE passa do teto).
   # A Open-Meteo tem cota por hora e por dia: execução recusada por cota falha na hora com o motivo
   # e entra na próxima rodada (pode levar 2 dias para fechar tudo).
+  clima_fim="$(date -d "$(date +%Y-%m-01) -1 day" +%F)"; clima_ano="${clima_fim%%-*}"  # fim do mês anterior
   todas="$(PYTHONPATH=src python3 -c 'from nivon.fontes.clima_open_meteo import MUNICIPIOS; print(" ".join(MUNICIPIOS))')"
-  completos="$(bq query -q --nouse_legacy_sql --format=csv --max_rows=5000 "SELECT JSON_VALUE(campos,'$.entidade') AS e, EXTRACT(YEAR FROM data_referencia) AS a FROM \`$T\` WHERE data_referencia BETWEEN '1991-01-01' AND '2026-11-30' AND JSON_VALUE(campos,'$.serie') = 'clima.acum_15d' GROUP BY e, a HAVING COUNT(DISTINCT data_referencia) >= 0.98 * (DATE_DIFF(LEAST(DATE(a, 12, 31), DATE '2026-11-30'), DATE(a, 1, 1), DAY) + 1)" | tr -d '\r' | tail -n +2 || true)"
-  # Orçamento por rodada (~75 cidade-anos cabe na cota horária); na 1ª falha o resto do histórico
-  # fica para a próxima rodada em vez de gastar a cota em tentativas que falhariam do mesmo jeito.
+  completos="$(bq query -q --nouse_legacy_sql --format=csv --max_rows=5000 "SELECT JSON_VALUE(campos,'$.entidade') AS e, EXTRACT(YEAR FROM data_referencia) AS a FROM \`$T\` WHERE data_referencia BETWEEN '1991-01-01' AND '$clima_fim' AND JSON_VALUE(campos,'$.serie') = 'clima.acum_15d' GROUP BY e, a HAVING COUNT(DISTINCT data_referencia) >= 0.98 * (DATE_DIFF(LEAST(DATE(a, 12, 31), DATE '$clima_fim'), DATE(a, 1, 1), DAY) + 1)" | tr -d '\r' | tail -n +2 || true)"
+  # Orçamento por rodada (~75 cidade-anos cabe na cota horária). Grupo que falha é pulado (entra em
+  # FALHARAM e na próxima rodada); 2 falhas seguidas = cota esgotada, e o resto fica para a próxima.
   pendentes=0; grupo=""; g_ini=""; g_fim=""; g_anos=0; clima_orcamento=75; clima_parou=""
+  clima_seguidas=0; clima_faltam=0; clima_feitos=0
   carregar_grupo() {
     [[ -n "$grupo" && -z "$clima_parou" ]] || return 0
     local cs=($grupo) k parte n
@@ -254,25 +256,35 @@ else
         return 0
       fi
       echo "Clima $g_ini-${g_fim%%-*}: carregando $(wc -w <<<"$parte") cidade(s): $parte"
+      clima_orcamento=$(( clima_orcamento - n ))
       if H clima "$g_ini-01-01" "$g_fim" "NIVON_CLIMA_MUNICIPIOS=${parte// /,}"; then
-        clima_orcamento=$(( clima_orcamento - n ))
+        clima_feitos=$(( clima_feitos + n )); clima_seguidas=0
       else
-        clima_parou="falha"; FALHARAM+=("clima (histórico a partir de $g_ini; o resto fica para a próxima rodada)")
-        return 0
+        clima_seguidas=$(( clima_seguidas + 1 ))
+        FALHARAM+=("clima (histórico $g_ini-${g_fim%%-*}: ${parte// /,})")
+        if (( clima_seguidas >= 2 )); then
+          clima_parou="falha"; echo "Clima: 2 falhas seguidas (cota da Open-Meteo?); o restante entra na próxima rodada"
+          return 0
+        fi
       fi
     done
   }
-  for ano in $(seq 1991 2026); do
-    fim="$ano-12-31"; (( ano == 2026 )) && fim="2026-11-30"
+  for ano in $(seq 1991 "$clima_ano"); do
+    fim="$ano-12-31"; (( ano == clima_ano )) && fim="$clima_fim"
     faltam=""; for c in $todas; do grep -qx "$c,$ano" <<<"$completos" || faltam+="${faltam:+ }$c"; done
     if [[ -z "$faltam" ]]; then carregar_grupo; grupo=""; continue; fi
     pendentes=1
-    n=$(wc -w <<<"$faltam")
+    n=$(wc -w <<<"$faltam"); clima_faltam=$(( clima_faltam + n ))
     if [[ "$faltam" == "$grupo" ]] && (( n * (g_anos + 1) <= 25 )); then g_fim="$fim"; g_anos=$((g_anos + 1))
     else carregar_grupo; grupo="$faltam"; g_ini="$ano"; g_fim="$fim"; g_anos=1; fi
   done
   carregar_grupo
-  (( pendentes )) || echo "Clima: histórico 1991-2026 completo nas $(wc -w <<<"$todas") cidades"
+  if (( pendentes )); then
+    resto=$(( clima_faltam - clima_feitos ))
+    (( resto > 0 )) && AVISOS+=("Clima: histórico incompleto, faltam $resto cidade-anos (1991-$clima_ano); rode a rodada de novo amanhã")
+  else
+    echo "Clima: histórico 1991-$clima_ano completo nas $(wc -w <<<"$todas") cidades"
+  fi
 fi
 
 etapa "6/7 Relatórios (todos os módulos, HTML + PDF)"
@@ -315,5 +327,6 @@ echo
 echo "PDFs no Cloud Shell: $D"
 echo "Boletim completo (login do dono): https://storage.cloud.google.com/$B/boletim/teste/ultimo.pdf"
 echo "Boletim do dia (automático, 06:40 Brasília): https://storage.cloud.google.com/$B/boletim/ultimo.pdf"
+for a in "${AVISOS[@]}"; do echo "AVISO: $a"; done
 if ((${#FALHARAM[@]})); then echo "TERMINOU COM FALHA EM: ${FALHARAM[*]} (erro de cada uma logo abaixo do nome, nas etapas 4 e 5)"; exit 1; fi
 echo PRONTO

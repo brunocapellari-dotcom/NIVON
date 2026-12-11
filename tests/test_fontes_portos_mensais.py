@@ -2,6 +2,7 @@
 Números artificiais no layout publicado; nunca cópia de dado real."""
 import json
 import unittest
+from unittest.mock import patch
 from datetime import datetime, timezone
 
 from nivon.carga import executar_fonte as ex
@@ -188,6 +189,9 @@ class Paranagua(unittest.TestCase):
         self.assertEqual([(x.contexto["referencia"], x.contexto["arquivo"]) for x in pdfs],
                          [("2025-01-01", "01 Janeiro 2025"), ("2025-02-01", "02 Fevereiro 2025.pdf"),
                           ("2025-06-01", "06 Junho 2025"), ("2025-07-01", "07 Julho 2025.pdf")])
+        # "Jan.17"/"Abril.20" não são extensão; .xlsx/.csv seguem fora
+        nomes = pr.seguintes(anos[0], arquivos("Estatistica Jan.25", "Abril.25", "planilha.XLSX", "dados.csv"), AGORA)
+        self.assertEqual([x.contexto["referencia"] for x in nomes], ["2025-01-01", "2025-04-01"])
         diario = pr.seguintes(anos[0], arquivos("05 Maio 2025.pdf", "06 Junho 2025"), AGORA)
         self.assertEqual([x.contexto["referencia"] for x in diario], ["2025-05-01", "2025-06-01"])
         # pasta do ano corrente sumiu do documentador (dez/2026): falha clara, sem cair para outro ano
@@ -220,10 +224,35 @@ class Paranagua(unittest.TestCase):
         self.assertEqual(pr.referencia_cabecalho("ESTATÍSTICA JAN/2017 OUTROS 60.479"), "2017-01-01")
         # mês por extenso tem precedência sobre abreviação solta
         self.assertEqual(pr.referencia_cabecalho("ESTATÍSTICA MAIO/2019 DEZ 2019"), "2019-05-01")
+        # abreviação só no título/cabeçalho do quadro: rodapé "Atualizado em FEV/2017" e "SET 99.999" não contam
+        self.assertEqual(pr.referencia_cabecalho("ESTATÍSTICA JAN/2017 Atualizado em FEV/2017 SET 99.999"),
+                         "2017-01-01")
+        # terceiro "Total (t)" (quadro vizinho na extração): recusado
+        with self.assertRaisesRegex(pr.ErroFonte, "repetido"):
+            pr.ler("ESTATÍSTICA MAIO/2019", linhas + ["Total (t) 1.000.000 4.600.000 5.000.000 -8%"],
+                   referencia="2019-05-01", agora=AGORA)
         # soma que não fecha com o "Total (t)" continua recusada
         with self.assertRaisesRegex(pr.ErroFonte, "soma de importacao"):
             pr.ler("ESTATÍSTICA MAIO/2019", [ln.replace("ADUBO 700.000", "ADUBO 750.000") for ln in linhas],
                    referencia="2019-05-01", agora=AGORA)
+
+    def test_arquivo_sem_mes_no_nome_conferido_pelo_cabecalho(self):
+        h = pr.pedidos(AGORA, {"NIVON_HISTORICO_DESDE": "2025-01-01", "NIVON_HISTORICO_ATE": "2025-06-30"})[0]
+        (pasta,) = pr.seguintes(h, PASTAS, AGORA)
+        pdfs = pr.seguintes(pasta, arquivos("03 Março 2025.pdf", "Relatorio consolidado"), AGORA)
+        sem_mes = next(x for x in pdfs if x.contexto["referencia"] is None)
+        self.assertEqual(sem_mes.contexto["meses_nomeados"], ["2025-03-01"])
+        cab = lambda m: CAB.replace("MARÇO/2026", m)  # noqa: E731
+
+        def norm(cabecalho):
+            linhas = resumo()
+            linhas[1] = "MERCADORIA Mês ant. (T) Mês (T) % Acum. ant. (t) Acum. (t) %"  # mês só no título
+            with patch.object(pr, "texto_pdf", return_value=(cabecalho, linhas)):
+                return pr.normalizar(sem_mes, b"%PDF", AGORA)
+        self.assertEqual({r["referencia"] for r in norm(cab("MAIO/2025"))}, {"2025-05-01"})  # mês novo: entra
+        self.assertEqual(norm(cab("MARÇO/2025")), [])            # mês que já tem arquivo nomeado: não duplica
+        with self.assertRaisesRegex(pr.ErroFonte, "fora do recorte"):
+            norm(cab("DEZEMBRO/2024"))                            # fora de desde/ate: recusado
 
     def test_le_resumo_com_sentido_e_totais(self):
         r = por_ent(pr.ler(CAB, resumo(), referencia="2026-03-01", agora=AGORA))

@@ -42,7 +42,8 @@ HISTORICO_MIN = date(2017, 1, 1)
 # é baixado na carga histórica (sem isso toda carga que passa por out/2022 sai com falha).
 SEM_RESUMO = frozenset({"2022-10-01"})
 MESES_DIARIO = 2
-RX_EXTENSAO = re.compile(r"\.[A-Za-z0-9]{2,4}$")
+# extensões que não são o PDF do mês (lista fechada: "Jan.17" e "Abril.20" não são extensão)
+RX_EXTENSAO = re.compile(r"\.(xlsx?|xlsm|csv|zip|rar|docx?|ods|odt|txt|html?)$", re.I)
 PDF_MIME = ("application/pdf", "application/octet-stream", "application/x-download",
             "application/force-download", "binary/octet-stream")
 MESES = ("JANEIRO", "FEVEREIRO", "MARCO", "ABRIL", "MAIO", "JUNHO", "JULHO", "AGOSTO",
@@ -145,7 +146,7 @@ def seguintes(pedido: Pedido, raw: bytes, agora: datetime) -> list[Pedido]:
         arqs = []
         for nome, url in RX_ARQ.findall(_html(raw)):
             nome = html.unescape(nome)
-            if RX_EXTENSAO.search(nome) and not nome.lower().endswith(".pdf"):
+            if RX_EXTENSAO.search(nome):
                 continue  # 2012 ainda tem .xls; o PDF do mesmo mês cobre
             arqs.append((mes_do_nome(nome, c["ano"]), nome, html.unescape(url)))
         # Nome sem extensão ("Julho2018", "06 Junho 2025": 7 arquivos de 2018-2025) também é o PDF do
@@ -156,8 +157,13 @@ def seguintes(pedido: Pedido, raw: bytes, agora: datetime) -> list[Pedido]:
             escolha = [a for a in arqs if a[0] is None or (c["desde"] <= a[0] <= c["ate"] and a[0] not in SEM_RESUMO)]
         else:
             escolha = sorted((a for a in arqs if a[0]), key=lambda a: a[0])[-MESES_DIARIO:]
+        # arquivo sem mês no nome: o mês vem do cabeçalho e é conferido contra o recorte e contra os meses
+        # que já têm arquivo nomeado (normalizar), para não gravar fora do pedido nem duplicar mês
+        nomeados = sorted({a[0] for a in arqs if a[0]})
+        recorte = {k: c[k] for k in ("desde", "ate") if k in c}
         return [Pedido(f"estatistica_{ref[:7] if ref else _slug(nome)}", url, PDF_MIME,
-                       contexto={"tipo": "pdf", "referencia": ref, "arquivo": nome})
+                       contexto={"tipo": "pdf", "referencia": ref, "arquivo": nome,
+                                 **({} if ref else {"meses_nomeados": nomeados, **recorte})})
                 for ref, nome, url in escolha]
     return []
 
@@ -205,8 +211,9 @@ def _diagnostico(motivo: str, linhas: list[str], arquivo: str = "") -> None:
 
 
 _RX_MES_ANO = re.compile(r"(?<![A-Z])(" + "|".join(MESES) + r")\W{0,3}(20\d{2}|\d{2})(?!\d)")
-# 2017: "ESTATÍSTICA JAN/2017", "Jan.17 (t)"; só vale quando não há mês por extenso na página
-_RX_MES_ABREV = re.compile(r"(?<![A-Z])(" + "|".join(_ABREV) + r")\W{1,3}(20\d{2}|\d{2})(?!\d)")
+# 2017: "ESTATÍSTICA JAN/2017", "MERCADORIA Jan.17 (t)"; só no título ou no cabeçalho do quadro, e só
+# quando não há mês por extenso na página ("Atualizado em FEV/2017" no rodapé não decide o mês)
+_RX_MES_ABREV = re.compile(r"(?:ESTATISTICA|MERCADORIA)\s+(" + "|".join(_ABREV) + r")\W{1,3}(20\d{2}|\d{2})(?!\d)")
 
 
 def referencia_cabecalho(texto: str) -> str | None:
@@ -287,6 +294,8 @@ def ler(cabecalho: str, linhas: list[str], *, referencia: str | None, agora: dat
         if max(v for v in (ant, atual, acum_ant, acum) if v is not None) > MAX_LINHA_T:
             raise ErroFonte(f"Paranaguá {ref}: {rot} fora de faixa")
         if rot in TOTAIS:
+            if TOTAIS[rot] in totais:  # 3º "Total (t)" ou total repetido: quadro vizinho na extração
+                raise ErroFonte(f"Paranaguá {ref}: {rot} repetido no RESUMO POR MERCADORIA")
             totais[TOTAIS[rot]] = (ant, atual, acum_ant, acum)
             if TOTAIS[rot] == "exportacao":
                 sentido = "importacao"
@@ -335,9 +344,18 @@ def normalizar(pedido: Pedido, raw: bytes, agora: datetime) -> list[dict]:
     if pedido.contexto["tipo"] != "pdf":
         return []
     cab, linhas = texto_pdf(raw)
+    c = pedido.contexto
     try:
-        return ler(cab, linhas, referencia=pedido.contexto.get("referencia"), agora=agora,
-                   arquivo=pedido.contexto.get("arquivo", ""), url=pedido.url)
+        regs = ler(cab, linhas, referencia=c.get("referencia"), agora=agora,
+                   arquivo=c.get("arquivo", ""), url=pedido.url)
+        if c.get("referencia") is None and regs:
+            ref = regs[0]["referencia"]
+            if ref in c.get("meses_nomeados", ()):
+                _diagnostico("mes_repetido", [f"{c.get('arquivo', '')} = {ref}, que já tem arquivo próprio"])
+                return []  # o arquivo nomeado do mês é a fonte daquele mês
+            if ref in SEM_RESUMO or not c.get("desde", ref) <= ref <= c.get("ate", ref):
+                raise ErroFonte(f"Paranaguá: {c.get('arquivo', '')} é de {ref}, fora do recorte pedido")
+        return regs
     except ErroFonte:
         _diagnostico("leitura", cab.splitlines()[:8] + linhas, pedido.contexto.get("arquivo", ""))
         raise

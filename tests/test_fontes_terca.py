@@ -2,7 +2,8 @@
 import json
 from decimal import Decimal
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from unittest.mock import patch
 
 from nivon.fontes import anp_lpc, comexstat, lineup_portos
 from nivon.fontes.base import ErroFonte, Pedido
@@ -349,7 +350,9 @@ ESPERADO MN MANUTENÇÃO - - - 9,00 10,00 14/12/26 0:00 14/12 19/12 MANUTENÇÃO
 """
 
     def test_itaqui_mapa_de_atracacao_pdf(self):
-        ns = {n["navio"]: n for n in lineup_portos.ler_texto_itaqui(self.ITAQUI, AGORA)}
+        navios, data_pdf, nao_lidas = lineup_portos.ler_texto_itaqui(self.ITAQUI, AGORA)
+        ns = {n["navio"]: n for n in navios}
+        self.assertEqual((data_pdf.isoformat(), nao_lidas), ("2026-12-02", 0))  # manutenção não conta
         self.assertEqual(set(ns), {"GRAO UM", "SEM OPERACAO", "ADUBO", "MISTO"})  # atracado/2ª atracação fora
         self.assertEqual((ns["GRAO UM"]["fluxo"], ns["GRAO UM"]["toneladas"]), ("exportacao", Decimal("70543")))
         self.assertEqual(ns["GRAO UM"]["chegada"].day, 30)              # NOR do fundeado = chegada
@@ -362,6 +365,37 @@ ESPERADO MN MANUTENÇÃO - - - 9,00 10,00 14/12/26 0:00 14/12 19/12 MANUTENÇÃO
             lineup_portos.ler_texto_itaqui("Programação - LINE UP\n02/12/2026\nsem navios", AGORA)
         with self.assertRaises(ErroFonte):
             lineup_portos.ler_texto_itaqui("outro documento", AGORA)
+
+    def test_itaqui_parcelas_somam_linhas_fora_do_padrao_contadas_e_data_do_pdf(self):
+        texto = self.ITAQUI + (
+            "ESPERADO 9000007 PARCELA 190,00 32,00 50.000 7,00 12,00 7/12/26 6:00 8/12 9/12 C SOJA 40.000 A T\n"
+            "ESPERADO 9000007 PARCELA 2° ATRACAÇÃO 190,00 32,00 50.000 7,00 12,00 7/12/26 6:00 10/12 11/12 C SOJA 25.000 A T\n"
+            "ESPERADO 9000008 NPK 190,00 32,00 50.000 7,00 12,00 7/12/26 6:00 8/12 9/12 D NPK 04-14-08 25.000 A T\n"
+            "ESPERADO TBN A NOMEAR 190,00 32,00 50.000 7,00 12,00 9/12/26 6:00 10/12 11/12 C MILHO 60.000 A T\n"
+            # navio no cais descarregando ureia e na fila para carregar soja: a soja conta
+            "ATRACADO 9000010 DUPLO 190,00 32,00 50.000 7,00 12,00 1/12/26 6:00 2/12 3/12 D UREIA 30.000 A T\n"
+            "ESPERADO 9000010 DUPLO 190,00 32,00 50.000 7,00 12,00 1/12/26 6:00 5/12 7/12 C SOJA 50.000 A T\n"
+            "ESPERADO 9000011 SEM DATA C SOJA 10.000\n")
+        navios, _, nao_lidas = lineup_portos.ler_texto_itaqui(texto, AGORA)
+        ns = {n["navio"]: n for n in navios}
+        self.assertEqual(ns["PARCELA"]["toneladas"], Decimal("65000"))       # 2ª atracação = parcela somada
+        self.assertEqual(sum(1 for n in navios if n["navio"] == "PARCELA"), 1)
+        self.assertEqual((ns["NPK"]["fluxo"], ns["NPK"]["toneladas"]), ("importacao", Decimal("25000")))
+        self.assertEqual(ns["A NOMEAR"]["toneladas"], Decimal("60000"))
+        self.assertEqual((ns["DUPLO"]["fluxo"], ns["DUPLO"]["mercadoria"]), ("exportacao", "SOJA"))
+        self.assertEqual(nao_lidas, 1)                                          # "SEM DATA": contada
+        # ponta a ponta: data do PDF vira data_publicacao e a espera é medida até o fim do dia do PDF
+        pdf = Pedido("itaqui_mapa", "https://www.portodoitaqui.com.br/_files/arquivos/x.pdf", ("application/pdf",),
+                     contexto={"porto": "itaqui", "origem": "oficial"})
+        tres_dias = AGORA + timedelta(days=2)  # PDF de 02/12 ainda no prazo de frescor
+        with patch.object(lineup_portos, "_texto_pdf", return_value=texto):
+            regs = lineup_portos.normalizar(pdf, b"%PDF", tres_dias)
+        disp = next(r for r in regs if "consulta_disponivel" in r["identidade"])
+        self.assertTrue(all(str(r["publicacao"]).startswith("2026-12-02") for r in regs))
+        self.assertEqual(disp["campos"]["linhas_nao_lidas"], 1)
+        esp = next(r for r in regs if "espera_media|itaqui|exportacao|soja" in r["identidade"])
+        # GRAO UM fundeado desde 30/11 18:00 -> espera até o fim de 02/12 (~2,2 dias), não até a coleta
+        self.assertEqual(esp["valor"], "2.2")
 
     def test_itaqui_pagina_inicial_leva_ao_pdf(self):
         p = self.PS["itaqui"]

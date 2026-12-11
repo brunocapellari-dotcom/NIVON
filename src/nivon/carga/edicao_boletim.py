@@ -1456,6 +1456,8 @@ _LINEUP = ("portos.navios", "portos.tonelagem", "portos.espera_media",
 _SEM_LINEUP = (("Itacoatiara (AM)", "itacoatiara", "itacoatiara", "terminal privado (Hermasa/Amaggi)"),
                ("Barcarena / Vila do Conde (PA)", "barcarena", "vila_do_conde_belem", "line-up só por agência"),
                ("Vitória / Tubarão (ES)", "vitoria", "tubarao_vitoria", "terminal privado (Vale)"))
+# Itaqui tem line-up oficial (PDF da EMAP); sem line-up válido nesta coleta, volta a esta tabela
+_ITAQUI_SEM_LINEUP = ("Itaqui (MA)", "sao_luis_itaqui", "itaqui_sao_luis", "line-up da EMAP indisponível nesta coleta")
 
 
 def _tabela_portos(lista: list[dict], e) -> str:
@@ -1543,7 +1545,9 @@ def _sem_lineup(lista: list[dict], e) -> str:
         return sum(vs) if vs else None
 
     corpo = []
-    for nome, p_anec, p_pw, obs_ in _SEM_LINEUP:
+    itaqui_ok = any(i["item"] in _LINEUP and str(i["entidade"]).startswith("itaqui|") and i["valor"] is not None
+                    for i in lista)
+    for nome, p_anec, p_pw, obs_ in _SEM_LINEUP + (() if itaqui_ok else (_ITAQUI_SEM_LINEUP,)):
         g = prog.get(p_anec, {})
         cels = [g.get("soja"), g.get("milho"), g.get("farelo_soja")]
         corpo.append(f"<tr><td><b>{e(nome)}</b><br><small>{e(obs_)}</small></td>" + "".join(

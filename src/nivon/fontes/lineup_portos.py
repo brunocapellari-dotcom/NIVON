@@ -50,7 +50,7 @@ from __future__ import annotations
 import html as html_mod
 import io
 import re
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
@@ -318,43 +318,59 @@ def _navios_cdp(texto: str, agora: datetime) -> list[dict]:
     return out
 
 
+# Produto pode ter dígitos ("NPK 04-14-08"): a tonelagem final tem milhar com ponto ou 4+ dígitos.
+# Navio ainda sem IMO aparece como "TBN" (to be nominated).
 _ITAQUI_LINHA = re.compile(
-    r"(?P<status>ATRACADO|FUNDEADO|ESPERADO)\s+(?P<imo>\d{7})\s+(?P<navio>.+?)\s+[\d,. -]+?"
+    r"(?P<status>ATRACADO|FUNDEADO|ESPERADO)\s+(?P<imo>\d{7}|TBN)\s+(?P<navio>.+?)\s+[\d,. -]+?"
     r"(?P<eta>\d{1,2}/\d{1,2}/\d{2} \d{1,2}:\d{2})\s+\d{1,2}/\d{1,2}\s+\d{1,2}/\d{1,2}\s+"
-    r"(?:(?P<op>[CD])\s+)?(?P<produto>[^\d]+?)\s+(?P<t>\d{1,3}(?:\.\d{3})+|\d+)(?:\s|$)")
+    r"(?:(?P<op>[CD])\s+)?(?P<produto>\S.*?)\s+(?P<t>\d{1,3}(?:\.\d{3})+|\d{4,})(?:\s|$)")
+_ITAQUI_STATUS = re.compile(r"^(ATRACADO|FUNDEADO|ESPERADO|AGUARDANDO|PROGRAMADO|DESATRACADO)\b")
 
 
-def ler_texto_itaqui(texto: str, agora: datetime) -> list[dict] | None:
-    """Texto do PDF "Programação - LINE UP" da EMAP -> navios na fila. None = PDF desatualizado."""
+def ler_texto_itaqui(texto: str, agora: datetime) -> tuple[list[dict], date, int] | None:
+    """Texto do PDF "Programação - LINE UP" da EMAP -> (navios na fila, data do PDF, linhas de navio não
+    lidas). None = PDF desatualizado. Mesmo navio e produto em mais de uma linha (2ª atracação = parcela)
+    conta um navio com as toneladas somadas; navio atracado sai só da operação em que está no cais."""
     m = re.search(r"Programa\w+ - LINE UP\s+(\d{2})/(\d{2})/(\d{4})", texto)
     if not m:
         raise ErroFonte("Itaqui: cabeçalho 'Programação - LINE UP' com data ausente no PDF")
     d, mes, a = map(int, m.groups())
-    if datetime(a, mes, d, tzinfo=SP).date() < (agora.astimezone(SP) - timedelta(days=ITAQUI_FRESCOR_DIAS)).date():
+    data_pdf = date(a, mes, d)
+    if data_pdf < (agora.astimezone(SP) - timedelta(days=ITAQUI_FRESCOR_DIAS)).date():
         return None
-    linhas, atracados = [], set()
+    linhas, nao_lidas = [], 0
     for bruta in texto.splitlines():
-        r = _ITAQUI_LINHA.search(" ".join(bruta.split()))
+        ln = " ".join(bruta.split())
+        r = _ITAQUI_LINHA.search(ln)
         if r:
             linhas.append(r)
-            if r["status"] == "ATRACADO":
-                atracados.add(r["imo"])
+        elif _ITAQUI_STATUS.match(ln.upper()) and "MANUTEN" not in ln.upper():  # manutenção de berço não é navio
+            nao_lidas += 1  # linha de navio fora do padrão: contada, nunca descartada em silêncio
     if not linhas:
         raise ErroFonte("Itaqui: nenhuma linha de navio reconhecida no PDF (layout mudou?)")
-    out, vistos = [], set()
-    for r in linhas:
-        if r["status"] == "ATRACADO" or r["imo"] in atracados:
-            continue  # atracado, ou 2ª atracação de navio que já está no cais
+
+    def classe(r):
+        return classificar(r["produto"].strip(" /"), {"C": "loading", "D": "discharge"}.get(r["op"] or "", ""))
+    atracados = {(r["imo"], classe(r)) for r in linhas if r["status"] == "ATRACADO" and r["imo"] != "TBN"}
+    por_navio: dict[tuple, dict] = {}
+    for i, r in enumerate(linhas):
+        c = classe(r)
+        if r["status"] == "ATRACADO" or c is None or (r["imo"], c) in atracados:
+            continue  # atracado, ou parcela de navio que já está no cais na mesma operação
         merc = r["produto"].strip(" /")
-        c = classificar(merc, {"C": "loading", "D": "discharge"}.get(r["op"] or "", ""))
-        if c is None or (r["imo"], c) in vistos:
-            continue
-        vistos.add((r["imo"], c))
         navio = re.sub(r"\s*[*¹²⚓].*$", "", r["navio"]).strip()
-        out.append({"navio": navio, "fluxo": c[0], "mercadoria": merc, "toneladas": _toneladas_br(r["t"]),
-                    "chegada": _data(r["eta"]) if r["status"] == "FUNDEADO" else None,
-                    "situacao": r["status"].lower()})
-    return out
+        chave_n = (r["imo"], c) if r["imo"] != "TBN" else ("TBN", i)
+        chegada = _data(r["eta"]) if r["status"] == "FUNDEADO" else None
+        n = por_navio.get(chave_n)
+        if n is None:
+            por_navio[chave_n] = {"navio": navio, "fluxo": c[0], "mercadoria": merc,
+                                  "toneladas": _toneladas_br(r["t"]), "chegada": chegada,
+                                  "situacao": r["status"].lower()}
+        else:
+            n["toneladas"] += _toneladas_br(r["t"])
+            if chegada and (n["chegada"] is None or chegada < n["chegada"]):
+                n["chegada"], n["situacao"] = chegada, "fundeado"
+    return list(por_navio.values()), data_pdf, nao_lidas
 
 
 _SFS_SECOES = (("desatracados", "fora"), ("atracados", "fora"), ("fundeados internamente", "fundeado_interno"),
@@ -428,6 +444,7 @@ def normalizar(pedido: Pedido, raw: bytes, agora: datetime) -> list[dict]:
     porto, origem = pedido.contexto["porto"], pedido.contexto["origem"]
     html = raw.decode("utf-8", errors="replace")
     fonte = SERIE[origem]
+    publicado, nao_lidas = None, 0  # data do PDF e linhas não lidas (Itaqui)
     if porto == "santos":
         navios = _navios_santos(html)
     elif porto == "paranagua":
@@ -435,7 +452,8 @@ def normalizar(pedido: Pedido, raw: bytes, agora: datetime) -> list[dict]:
     elif porto == "itaqui" and pedido.contexto.get("indice"):
         return []  # página inicial: só leva ao PDF (seguintes)
     elif porto == "itaqui":
-        navios = ler_texto_itaqui(_texto_pdf(raw), agora)
+        lido = ler_texto_itaqui(_texto_pdf(raw), agora)
+        navios, publicado, nao_lidas = lido if lido else (None, None, 0)
     elif porto == "sao_francisco_do_sul":
         navios = ler_texto_sfs(_texto_pdf(raw), agora)
     elif porto == "santarem":
@@ -444,10 +462,14 @@ def normalizar(pedido: Pedido, raw: bytes, agora: datetime) -> list[dict]:
         navios = _navios_serveporto(html, agora, porto)
     agora_sp = agora.astimezone(SP)
     ref = agora_sp.date()
+    # Retrato publicado num dia anterior (PDF da EMAP): espera medida até o fim daquele dia, não até agora
+    base_espera = agora_sp if publicado is None else min(
+        agora_sp, datetime.combine(publicado, datetime.max.time(), tzinfo=SP))
+    sobre_pdf = {} if publicado is None else {"data_pdf": publicado.isoformat(), "linhas_nao_lidas": nao_lidas}
     disponivel = obs(fonte=fonte, serie=f"{fonte}.consulta_disponivel", entidade=porto, referencia=ref,
-                     valor=0 if navios is None else 1, unidade="0/1",
+                     valor=0 if navios is None else 1, unidade="0/1", publicacao=publicado,
                      extra={"porto": porto, "url": pedido.url, "data_coleta": agora.isoformat(),
-                            "motivo": None if navios is not None else "line-up desatualizado"})
+                            "motivo": None if navios is not None else "line-up desatualizado", **sobre_pdf})
     if navios is None:
         return [disponivel]  # ausência registrada; nunca vira fila vazia
     portos = [porto] + sorted({n["porto"] for n in navios if n.get("porto")} - {porto})
@@ -462,8 +484,8 @@ def normalizar(pedido: Pedido, raw: bytes, agora: datetime) -> list[dict]:
         # carga mista gasolina/diesel: o navio conta, a tonelagem não (diesel não separável)
         tons = [n["toneladas"] for n in ns if n["toneladas"] is not None
                 and not (prod == "diesel" and set(chave(n["mercadoria"]).split("_")) & {"gasolina", "gasoline"})]
-        esperas = [Decimal((agora_sp - n["chegada"]).total_seconds()) / 86400
-                   for n in ns if n["chegada"] and n["chegada"] <= agora_sp]
+        esperas = [Decimal((base_espera - n["chegada"]).total_seconds()) / 86400
+                   for n in ns if n["chegada"] and n["chegada"] <= base_espera]
         esperas = [e for e in esperas if e <= ESPERA_MAX_DIAS]
         extra = {"porto": porto_n, "fluxo": fluxo, "produto": prod, "data_coleta": agora.isoformat(),
                  "mercadorias": sorted({n["mercadoria"][:60] for n in ns}),
@@ -472,14 +494,14 @@ def normalizar(pedido: Pedido, raw: bytes, agora: datetime) -> list[dict]:
                  "situacoes": sorted({n["situacao"] for n in ns}),
                  "origem": origem, "url": pedido.url,
                  "metodo": "fila não atracada no line-up publicado",
-                 "conteudo": "UNTRUSTED_EXTERNAL"}
+                 "conteudo": "UNTRUSTED_EXTERNAL", **sobre_pdf}
         ent = f"{porto_n}|{fluxo}|{prod}"
-        regs.append(obs(fonte=fonte, serie=f"{fonte}.navios", entidade=ent, referencia=ref,
+        regs.append(obs(fonte=fonte, serie=f"{fonte}.navios", entidade=ent, referencia=ref, publicacao=publicado,
                         valor=len(ns), unidade="navios", natureza="INFERIDO", extra=extra))
-        regs.append(obs(fonte=fonte, serie=f"{fonte}.tonelagem", entidade=ent, referencia=ref,
+        regs.append(obs(fonte=fonte, serie=f"{fonte}.tonelagem", entidade=ent, referencia=ref, publicacao=publicado,
                         valor=sum(tons) if tons else (0 if not ns else None), unidade="t",
                         natureza="INFERIDO", extra=extra))
-        regs.append(obs(fonte=fonte, serie=f"{fonte}.espera_media", entidade=ent, referencia=ref,
+        regs.append(obs(fonte=fonte, serie=f"{fonte}.espera_media", entidade=ent, referencia=ref, publicacao=publicado,
                         valor=(sum(esperas) / len(esperas)).quantize(Decimal("0.1")) if esperas else None,
                         unidade="dias", natureza="INFERIDO", extra=extra))
     return regs

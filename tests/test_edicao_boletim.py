@@ -445,6 +445,7 @@ class Tabelas(unittest.TestCase):
         # Itaqui (EMAP oficial) aparece no bloco dos demais portos, fora do Total
         self.assertIn("<b>Itaqui</b></td><td rowspan='1'>Exportação</td><td>Soja</td><td class='v'>9</td>"
                       "<td class='v'>999</td>", html)
+        self.assertNotIn("line-up da EMAP indisponível", html)  # com line-up, Itaqui não repete abaixo
         # tabela única da planilha: Porto | Tipo | Produto | QTD. Navios | Tons previstas | Espera média
         self.assertIn("<td>Porto</td><td>Tipo</td><td>Produto</td><td class='v'>QTD. Navios</td>"
                       "<td class='v'>Tons previstas</td><td class='v'>Espera média (dias)</td>", html)
@@ -480,6 +481,8 @@ class Tabelas(unittest.TestCase):
         self.assertIn("terminal privado (Hermasa/Amaggi)</small></td><td class='v'>310</td>"
                       "<td class='v'>55</td><td class='v'>—</td><td class='v'>7</td><td class='v'>12</td>", sem)
         self.assertIn("PortWatch até 27/11", sem)
+        # sem line-up do Itaqui nesta coleta: o porto volta para esta tabela (ANEC + PortWatch)
+        self.assertIn("<b>Itaqui (MA)</b><br><small>line-up da EMAP indisponível nesta coleta", sem)
 
     def test_conab_so_soja_milho_algodao_e_grupo_incompleto_omitido(self):
         ref = date(2026, 11, 27)
