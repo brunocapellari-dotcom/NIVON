@@ -1,9 +1,14 @@
+import base64
+import gzip
+import hashlib
 import io
 import unittest
 import zipfile
 from datetime import date, datetime, timezone
+from urllib.error import HTTPError
 
 from nivon.carga import edicao_boletim as eb
+from nivon.carga.executar_fonte import coletar
 from nivon.fontes import inpe_queimadas as q
 from nivon.fontes.base import ErroFonte
 
@@ -40,10 +45,92 @@ class Adaptador(unittest.TestCase):
         mt = {x["referencia"]: x["valor"] for x in r if x["campos"]["entidade"] == "MT"}
         self.assertEqual(mt, {"2025-01-01": "0", "2025-01-02": "1", "2025-01-03": "0"})
 
-    def test_pedidos_historico_zip_por_ano_e_dias_do_ano_corrente(self):
+    def test_pedidos_historico_zip_por_ano_e_mensal_do_ano_corrente(self):
         p = q.pedidos(AGORA, {"NIVON_HISTORICO_DESDE": "2024-01-01", "NIVON_HISTORICO_ATE": "2026-01-03"})
-        self.assertEqual([x.contexto["tipo"] for x in p], ["ano", "ano", "dia", "dia", "dia"])
+        self.assertEqual([x.contexto["tipo"] for x in p], ["ano", "ano", "mes"])
         self.assertEqual(len(q.pedidos(AGORA)), q.DIAS_RECENTES)
+
+
+CABECALHO = b"data_hora_gmt,satelite,estado\n"
+
+
+def _csv(*linhas):
+    return CABECALHO + b"".join(f"{dia} 17:00:00,{sat},MATO GROSSO\n".encode() for dia, sat in linhas)
+
+
+class _Abridor:
+    def __init__(self, arquivos):
+        self.arquivos = arquivos
+        self.pedidos = []
+
+    def open(self, pedido, timeout):
+        nome = pedido.full_url.rsplit("/", 1)[-1]
+        self.pedidos.append(nome)
+        raw = self.arquivos.get(nome)
+        if raw is None:
+            raise HTTPError(pedido.full_url, 404, "Não encontrado", {}, None)
+        resposta = io.BytesIO(raw)
+        resposta.headers = {"Content-Type": "text/csv"}
+        return resposta
+
+
+class Mensal(unittest.TestCase):
+    @staticmethod
+    def coletar(arquivos, desde, ate, agora=AGORA):
+        abridor = _Abridor(arquivos)
+        resultado = coletar(q, agora=agora, env={"NIVON_HISTORICO_DESDE": desde, "NIVON_HISTORICO_ATE": ate},
+                           abridor=abridor, espera=lambda _: None)
+        return resultado, abridor.pedidos
+
+    def test_historico_particiona_por_mes_e_limita_o_intervalo(self):
+        mensal = _csv(("2026-11-28", q.SATELITE_REF), ("2026-11-29", "GOES-19"),
+                      ("2026-11-30", q.SATELITE_REF))
+        diario = _csv(("2026-12-01", q.SATELITE_REF))
+        r, pedidos = self.coletar({"focos_mensal_br_202611.csv": mensal, "focos_diario_br_20261201.csv": diario},
+                                  "2026-11-29", "2026-12-01")
+        self.assertEqual(pedidos, ["focos_mensal_br_202611.csv", "focos_diario_br_20261201.csv"])
+        self.assertEqual(r["falhas"], {})
+        self.assertEqual(len({x["identidade"] for x in r["registros"]}), len(r["registros"]))
+        mt = {x["referencia"]: x["valor"] for x in r["registros"] if x["campos"]["entidade"] == "MT"}
+        self.assertEqual(mt, {"2026-11-29": "0", "2026-11-30": "1", "2026-12-01": "1"})
+        resposta = r["respostas"][0]
+        self.assertEqual(resposta["sha256_original"], hashlib.sha256(mensal).hexdigest())
+        guardado = gzip.decompress(base64.b64decode(resposta["base64"]))
+        self.assertIn(b"2026-11-30", guardado)
+        self.assertNotIn(b"2026-11-28", guardado)
+        self.assertNotIn(b"GOES-19", guardado)
+
+    def test_mes_fechado_sem_publicacao_faz_fallback_para_diarios(self):
+        r, pedidos = self.coletar({"focos_diario_br_20261130.csv": _csv(("2026-11-30", q.SATELITE_REF))},
+                                  "2026-11-30", "2026-11-30")
+        self.assertEqual(pedidos, ["focos_mensal_br_202611.csv", "focos_diario_br_20261130.csv"])
+        self.assertEqual(r["falhas"], {})
+        self.assertEqual(len(r["registros"]), 27)
+
+    def test_diario_404_usa_mensal_existente_sem_marcar_falha(self):
+        raw = _csv(("2026-12-06", q.SATELITE_REF), ("2026-12-07", q.SATELITE_REF))
+        r, pedidos = self.coletar({"focos_mensal_br_202612.csv": raw}, "2026-12-07", "2026-12-07")
+        self.assertEqual(pedidos, ["focos_diario_br_20261207.csv", "focos_mensal_br_202612.csv"])
+        self.assertEqual(r["falhas"], {})
+        diario = q.ler_dia(raw, date(2026, 12, 7), AGORA)
+        self.assertEqual(r["registros"], diario)
+
+    def test_mensal_parcial_sem_o_dia_nao_inventa_zeros(self):
+        raw = _csv(("2026-12-06", q.SATELITE_REF))
+        r, _ = self.coletar({"focos_mensal_br_202612.csv": raw}, "2026-12-07", "2026-12-07")
+        self.assertEqual(r["registros"], [])
+        self.assertIn("sem dados publicados", r["falhas"]["mes_para_20261207"])
+
+    def test_mensal_e_diario_ausentes_registram_falha(self):
+        r, _ = self.coletar({}, "2026-11-30", "2026-11-30")
+        self.assertEqual(r["registros"], [])
+        self.assertIn("HTTP 404", r["falhas"]["dia_20261130"])
+
+    def test_janela_recente_consulta_mensal_e_diarios_sem_sobreposicao(self):
+        agora = datetime(2026, 12, 3, tzinfo=timezone.utc)
+        pedidos = q.pedidos(agora)
+        self.assertEqual([p.chave for p in pedidos], ["mes_202611", "dia_20261202", "dia_20261201"])
+        self.assertEqual((pedidos[0].contexto["desde"], pedidos[0].contexto["ate"]), ("2026-11-29", "2026-11-30"))
 
 
 def _linha(uf, ano, s7, sano, n7=7, nano=343):

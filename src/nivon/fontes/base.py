@@ -28,7 +28,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 USER_AGENT = "NIVON/0.1 (coletor de uso proprio; +https://github.com/brunocapellari-dotcom/NIVON)"
 MAX_BYTES = 20_000_000
-MAX_BYTES_HISTORICO = 100_000_000  # teto absoluto, mesmo com Pedido.max_bytes
+MAX_BYTES_HISTORICO = 500_000_000  # teto absoluto; CSV mensal de focos pode passar de 100 MB
 NATUREZAS = ("OBSERVADO", "INFORMADO", "ESTIMADO", "PROJETADO", "INFERIDO")
 
 

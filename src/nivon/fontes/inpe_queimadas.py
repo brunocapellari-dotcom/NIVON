@@ -6,8 +6,9 @@ para não misturar contagens incomparáveis.
 
   diário:    csv/diario/Brasil/focos_diario_br_AAAAMMDD.csv (todos os satélites; filtra AQUA_M-T)
              últimos DIAS_RECENTES dias (o arquivo do dia é completado ao longo do dia seguinte)
+  mensal:    csv/mensal/Brasil/focos_mensal_br_AAAAMM.csv (ZIP nos meses de 2023)
+             meses fechados do ano corrente; o mês aberto usa os diários enquanto disponíveis
   histórico: csv/anual/Brasil_sat_ref/focos_br_ref_AAAA.zip (anos fechados, desde 2003)
-             + arquivos diários do ano corrente
 
 Série inpe.focos_ref, entidade = sigla da UF, referência = dia (UTC da passagem), valor = nº de focos.
 Todas as 27 UFs recebem registro em cada dia lido (0 quando não há foco), para a média não confundir
@@ -16,9 +17,11 @@ Todas as 27 UFs recebem registro em cada dia lido (0 quando não há foco), para
 from __future__ import annotations
 
 import csv
+import gzip
 import io
 import unicodedata
 import zipfile
+from calendar import monthrange
 from collections import Counter
 from datetime import date, datetime, timedelta
 
@@ -36,6 +39,7 @@ CSV = ("text/csv", "text/plain", "application/octet-stream")
 ZIP = ("application/zip", "application/octet-stream", "application/x-zip-compressed")
 ZIP_MAX = 40_000_000       # ZIP anual do satélite de referência (~6 MB)
 CSV_MAX = 200_000_000      # CSV anual descompactado (~18 MB)
+MENSAL_MAX = 500_000_000   # o índice publica CSVs mensais de até centenas de MB
 UFS = {"ACRE": "AC", "ALAGOAS": "AL", "AMAPA": "AP", "AMAZONAS": "AM", "BAHIA": "BA", "CEARA": "CE",
        "DISTRITO FEDERAL": "DF", "ESPIRITO SANTO": "ES", "GOIAS": "GO", "MARANHAO": "MA", "MATO GROSSO": "MT",
        "MATO GROSSO DO SUL": "MS", "MINAS GERAIS": "MG", "PARA": "PA", "PARAIBA": "PB", "PARANA": "PR",
@@ -53,29 +57,116 @@ def _url_dia(d: date) -> str:
     return f"{BASE}diario/Brasil/focos_diario_br_{d:%Y%m%d}.csv"
 
 
+def _dias(desde: date, ate: date):
+    return (desde + timedelta(days=k) for k in range((ate - desde).days + 1))
+
+
+def _pedido_dia(dia: date) -> Pedido:
+    return Pedido(f"dia_{dia:%Y%m%d}", _url_dia(dia), CSV,
+                  contexto={"tipo": "dia", "dia": dia.isoformat()})
+
+
+def _pedido_mes(desde: date, ate: date, *, parcial: bool = False) -> Pedido:
+    ext = "zip" if desde.year == 2023 else "csv"
+    nome = f"focos_mensal_br_{desde:%Y%m}.{ext}"
+    chave = f"mes_{desde:%Y%m}" if not parcial else f"mes_para_{desde:%Y%m%d}"
+    return Pedido(chave, f"{BASE}mensal/Brasil/{nome}", ZIP if ext == "zip" else CSV,
+                  contexto={"tipo": "mes", "desde": desde.isoformat(), "ate": ate.isoformat(),
+                            "parcial": parcial, "ext": ext},
+                  max_bytes=MENSAL_MAX)
+
+
 def pedidos(agora: datetime, env=None) -> list[Pedido]:
     hoje = agora.date()
     hist = periodo_historico(env or {}, HISTORICO_MIN, hoje)
-    if not hist:
-        return [Pedido(f"dia_{d:%Y%m%d}", _url_dia(d), CSV, contexto={"tipo": "dia", "dia": d.isoformat()})
-                for d in (hoje - timedelta(days=k) for k in range(1, DIAS_RECENTES + 1))]
-    desde, ate = hist[0], min(hist[1], hoje - timedelta(days=1))
-    out = [Pedido(f"ano_{a}", f"{BASE}anual/Brasil_sat_ref/focos_br_ref_{a}.zip", ZIP,
-                  contexto={"tipo": "ano", "ano": a, "desde": desde.isoformat(), "ate": ate.isoformat()},
-                  max_bytes=ZIP_MAX)
-           for a in range(desde.year, min(ate.year, hoje.year - 1) + 1)]
-    d = max(desde, date(hoje.year, 1, 1))
-    while d <= ate:  # ano corrente: ainda sem ZIP anual
-        out.append(Pedido(f"dia_{d:%Y%m%d}", _url_dia(d), CSV, contexto={"tipo": "dia", "dia": d.isoformat()}))
-        d += timedelta(days=1)
+    ontem = hoje - timedelta(days=1)
+    if hist:
+        desde, ate = hist[0], min(hist[1], ontem)
+        out = [Pedido(f"ano_{a}", f"{BASE}anual/Brasil_sat_ref/focos_br_ref_{a}.zip", ZIP,
+                      contexto={"tipo": "ano", "ano": a, "desde": desde.isoformat(), "ate": ate.isoformat()},
+                      max_bytes=ZIP_MAX)
+               for a in range(desde.year, min(ate.year, hoje.year - 1) + 1)]
+        desde = max(desde, date(hoje.year, 1, 1))
+    else:
+        desde, ate = hoje - timedelta(days=DIAS_RECENTES), ontem
+        out = []
+
+    dia = desde
+    while dia <= ate and dia < hoje.replace(day=1):
+        fim = min(ate, dia.replace(day=monthrange(dia.year, dia.month)[1]))
+        out.append(_pedido_mes(dia, fim))
+        dia = fim + timedelta(days=1)
+    recentes = list(_dias(dia, ate))
+    out.extend(_pedido_dia(d) for d in (recentes if hist else reversed(recentes)))
     return out
 
 
-def _registros(contagem: Counter, dias: list[date], agora: datetime, origem: str) -> list[dict]:
-    return [obs(fonte=NOME, serie="inpe.focos_ref", entidade=uf, referencia=d, valor=contagem.get((d, uf), 0),
-                unidade="focos", extra={"satelite": SATELITE_REF, "origem": origem,
-                                        "data_coleta": agora.isoformat()})
-            for d in dias for uf in sorted(UFS.values())]
+def alternativas_404(pedido: Pedido, agora: datetime) -> list[Pedido]:
+    c = pedido.contexto
+    if c["tipo"] == "mes" and not c["parcial"]:
+        return [_pedido_dia(d) for d in _dias(date.fromisoformat(c["desde"]), date.fromisoformat(c["ate"]))]
+    if c["tipo"] == "dia":
+        dia = date.fromisoformat(c["dia"])
+        if dia.replace(day=1) == agora.date().replace(day=1):
+            return [_pedido_mes(dia, dia, parcial=True)]
+    return []
+
+
+def _registros(contagem: Counter, dias) -> list[dict]:
+    registros = []
+    for d in dias:
+        for uf in sorted(UFS.values()):
+            focos = contagem.get((d, uf), 0)
+            registros.append(obs(fonte=NOME, serie="inpe.focos_ref", entidade=uf, referencia=d, valor=focos,
+                                 unidade="focos", extra={"satelite": SATELITE_REF, "focos": focos}))
+    return registros
+
+
+def _ler_mensal(texto, pedido: Pedido) -> tuple[list[dict], bytes]:
+    c = pedido.contexto
+    desde, ate = date.fromisoformat(c["desde"]), date.fromisoformat(c["ate"])
+    dias = {d.isoformat(): d for d in _dias(desde, ate)}
+    leitor = csv.DictReader(texto)
+    if not {"data_hora_gmt", "satelite", "estado"} <= set(leitor.fieldnames or []):
+        raise ErroFonte(f"INPE mensal: colunas inesperadas {leitor.fieldnames}")
+    contagem: Counter = Counter()
+    mes = desde.isoformat()[:7]
+    tem_mes = tem_dia = False
+    saida = io.BytesIO()
+    with gzip.GzipFile(fileobj=saida, mode="wb", mtime=0) as compactado:
+        with io.TextIOWrapper(compactado, encoding="utf-8", newline="") as filtrado:
+            escritor = csv.DictWriter(filtrado, fieldnames=leitor.fieldnames)
+            escritor.writeheader()
+            for linha in leitor:
+                referencia = linha["data_hora_gmt"][:10]
+                if referencia[:7] == mes:
+                    tem_mes = True
+                dia = dias.get(referencia)
+                if dia is None:
+                    continue
+                tem_dia = True
+                if linha["satelite"] == SATELITE_REF and (uf := _uf(linha["estado"])):
+                    contagem[(dia, uf)] += 1
+                    escritor.writerow(linha)
+    if not tem_mes or (c["parcial"] and not tem_dia):
+        raise ErroFonte(f"INPE mensal: sem dados publicados para {desde} a {ate}")
+    return _registros(contagem, dias.values()), saida.getvalue()
+
+
+def _mensal(pedido: Pedido, raw: bytes) -> tuple[list[dict], bytes]:
+    if pedido.contexto["ext"] == "csv":
+        with io.TextIOWrapper(io.BytesIO(raw), encoding="utf-8-sig", errors="replace", newline="") as texto:
+            return _ler_mensal(texto, pedido)
+    try:
+        with zipfile.ZipFile(io.BytesIO(raw)) as zf:
+            csvs = [i for i in zf.infolist() if i.filename.lower().endswith(".csv")]
+            if len(csvs) != 1 or csvs[0].file_size > MENSAL_MAX:
+                raise ErroFonte("INPE mensal: esperado um CSV dentro do limite no ZIP")
+            with zf.open(csvs[0]) as csv_bruto:
+                with io.TextIOWrapper(csv_bruto, encoding="utf-8-sig", errors="replace", newline="") as texto:
+                    return _ler_mensal(texto, pedido)
+    except zipfile.BadZipFile as exc:
+        raise ErroFonte("INPE mensal: ZIP inválido") from exc
 
 
 def ler_dia(raw: bytes, dia: date, agora: datetime) -> list[dict]:
@@ -95,7 +186,7 @@ def ler_dia(raw: bytes, dia: date, agora: datetime) -> list[dict]:
             c[(dia, uf)] += 1
     if linhas == 0:
         raise ErroFonte(f"INPE diário {dia}: arquivo vazio")
-    return _registros(c, [dia], agora, "csv diário")
+    return _registros(c, [dia])
 
 
 def ler_ano(raw: bytes, ano: int, desde: date, ate: date, agora: datetime) -> list[dict]:
@@ -122,12 +213,20 @@ def ler_ano(raw: bytes, ano: int, desde: date, ate: date, agora: datetime) -> li
     if not c:
         raise ErroFonte(f"INPE {ano}: nenhum foco lido")
     ini, fim = max(desde, date(ano, 1, 1)), min(ate, date(ano, 12, 31))
-    dias = [ini + timedelta(days=k) for k in range((fim - ini).days + 1)]
-    return _registros(c, dias, agora, "zip anual satélite de referência")
+    return _registros(c, _dias(ini, fim))
 
 
 def normalizar(pedido: Pedido, raw: bytes, agora: datetime) -> list[dict]:
     c = pedido.contexto
     if c["tipo"] == "dia":
         return ler_dia(raw, date.fromisoformat(c["dia"]), agora)
+    if c["tipo"] == "mes":
+        return _mensal(pedido, raw)[0]
     return ler_ano(raw, c["ano"], date.fromisoformat(c["desde"]), date.fromisoformat(c["ate"]), agora)
+
+
+def normalizar_e_reduzir(pedido: Pedido, raw: bytes, agora: datetime) -> tuple[list[dict], bytes]:
+    """Guarda em CSV compactado os focos usados do mensal; o executor registra o hash original."""
+    if pedido.contexto["tipo"] == "mes":
+        return _mensal(pedido, raw)
+    return normalizar(pedido, raw, agora), raw
