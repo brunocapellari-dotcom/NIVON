@@ -29,3 +29,9 @@ Base de código: main `06c213e75ef2c09f3b8fef16a36d6ba23fe0797d`. Coleta oficial
 ## Caminho curto para operação no Cloud
 
 Workflow manual `Argentina MAGyP - coleta e prova GCS` (`argentina-magyp-gcs.yml`): executa na main usando WIF e destino existentes, coleta duas vezes, arquiva por SHA e baixa os dois objetos para comparar bytes/SHA. Só imprime recibo agregado; não publica RAW como artifact. Exige os gates já utilizados no projeto (arquivo e custo), sem nova infraestrutura nem agendamento. Usa environment `nivon-gcp-producao`. Sem BigQuery neste passo. Se a fonte mudar entre as duas capturas, o teste exige repetição em vez de declarar falsa idempotência. A CLI faz readback obrigatório após upload. Teste adicional detecta corrupção com mesmo tamanho. Execução remota ainda depende do despacho do workflow; não foi demonstrada por CI sintética.
+
+## Avance semanal no boletim
+
+O módulo acima cobre o CSV de estimativas por campanha (área/produção). O avanço semanal de
+plantio/colheita que o boletim usa vem de outro produto do MAGyP, o PDF "Informe Semanal",
+lido por `src/nivon/fontes/argentina.py` (série `argentina.progresso_ar`, linha "TOTAL PAÍS").

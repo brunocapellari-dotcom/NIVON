@@ -3,7 +3,7 @@ on:
   pull_request:
     paths:
       - 'src/nivon/auditoria_gcp_readonly.py'
-      - 'src/nivon/bootstrap_tabelas_bq.py'
+      - 'src/nivon/experimental/bootstrap_tabelas_bq.py'
       - 'tests/test_auditoria_gcp_readonly.py'
       - 'tests/test_bootstrap_tabelas_bq.py'
       - 'tests/test_auditoria_gcp_workflow_policy.py'

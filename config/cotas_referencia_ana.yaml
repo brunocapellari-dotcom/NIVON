@@ -1,0 +1,107 @@
+{
+  "versao": 1,
+  "_doc": "Cotas de referência das 4 estações do boletim. Valor só entra com fonte oficial, URL e data do documento (teste). NULL = ainda sem fonte; nunca estimar.",
+  "fonte_candidata": {
+    "nome": "ANA, Sala de Situação do Rio Amazonas: boletim diário (colunas Cota, Referência, Limite por estação)",
+    "url": "https://www.gov.br/ana/pt-br/sala-de-situacao/rio-amazonas",
+    "nota": "Referência e Limite variam com a data (curva sazonal); coletar diariamente em vez de fixar. Restrição de calado: avisos da Marinha/DHN (Capitania Fluvial), por porto/trecho."
+  },
+  "estacoes": {
+    "16030000": {
+      "nome": "Itacoatiara",
+      "rio": "Amazonas",
+      "cotas": {
+        "atencao": {
+          "cota_cm": null,
+          "fonte_oficial": null,
+          "url": null,
+          "data_documento": null
+        },
+        "estiagem": {
+          "cota_cm": null,
+          "fonte_oficial": null,
+          "url": null,
+          "data_documento": null
+        },
+        "restricao_calado": {
+          "cota_cm": null,
+          "fonte_oficial": null,
+          "url": null,
+          "data_documento": null
+        }
+      }
+    },
+    "15400000": {
+      "nome": "Porto Velho",
+      "rio": "Madeira",
+      "cotas": {
+        "atencao": {
+          "cota_cm": null,
+          "fonte_oficial": null,
+          "url": null,
+          "data_documento": null
+        },
+        "estiagem": {
+          "cota_cm": null,
+          "fonte_oficial": null,
+          "url": null,
+          "data_documento": null
+        },
+        "restricao_calado": {
+          "cota_cm": null,
+          "fonte_oficial": null,
+          "url": null,
+          "data_documento": null
+        }
+      }
+    },
+    "17730000": {
+      "nome": "Itaituba",
+      "rio": "Tapajós",
+      "cotas": {
+        "atencao": {
+          "cota_cm": null,
+          "fonte_oficial": null,
+          "url": null,
+          "data_documento": null
+        },
+        "estiagem": {
+          "cota_cm": null,
+          "fonte_oficial": null,
+          "url": null,
+          "data_documento": null
+        },
+        "restricao_calado": {
+          "cota_cm": null,
+          "fonte_oficial": null,
+          "url": null,
+          "data_documento": null
+        }
+      }
+    },
+    "17900000": {
+      "nome": "Santarém",
+      "rio": "Tapajós",
+      "cotas": {
+        "atencao": {
+          "cota_cm": null,
+          "fonte_oficial": null,
+          "url": null,
+          "data_documento": null
+        },
+        "estiagem": {
+          "cota_cm": null,
+          "fonte_oficial": null,
+          "url": null,
+          "data_documento": null
+        },
+        "restricao_calado": {
+          "cota_cm": null,
+          "fonte_oficial": null,
+          "url": null,
+          "data_documento": null
+        }
+      }
+    }
+  }
+}

@@ -42,7 +42,8 @@ class FakeClient:
         assert job_config is not None
         self.queries.append(job_config)
         if getattr(job_config,"dry_run",False):
-            return FakeJob(self.bytes_processados)
+            b=self.bytes_processados
+            return FakeJob(b(job_config) if callable(b) else b)
         return FakeJob()
     def delete_table(self, name, not_found_ok=False):
         assert not_found_ok
@@ -57,6 +58,7 @@ def modulos_gcp():
     bigquery.QueryJobConfig=lambda **kw: types.SimpleNamespace(**kw)
     bigquery.SchemaField=lambda name,t: types.SimpleNamespace(name=name,field_type=t)
     bigquery.ScalarQueryParameter=lambda name,t,value: types.SimpleNamespace(name=name,type_=t,value=value)
+    bigquery.ArrayQueryParameter=lambda name,t,values: types.SimpleNamespace(name=name,type_=t,value=values)
     cloud=types.ModuleType("google.cloud")
     cloud.bigquery=bigquery
     google=types.ModuleType("google")
@@ -94,10 +96,11 @@ class BigQueryMERGETest(unittest.TestCase):
             self.assertEqual(result["bytes_estimados"],1024)
             self.assertEqual(len(client.queries),2)
             self.assertTrue(client.queries[0].dry_run)
-            self.assertEqual(client.queries[1].maximum_bytes_billed,10_000_000)
+            self.assertEqual(client.queries[1].maximum_bytes_billed,50_000_000)
+            self.assertGreaterEqual(client.queries[1].maximum_bytes_billed,20_971_520)  # mínimo cobrado no MERGE
             self.assertEqual(
                 {p.name for p in client.queries[1].query_parameters},
-                {"ref_inicio","ref_fim"})
+                {"ref_inicio","ref_fim","datasets"})
 
 
 
@@ -113,7 +116,8 @@ class BigQueryMERGETest(unittest.TestCase):
                 "campos":{"submercado":"NORDESTE"},"snapshot_id":"b"*64,
                 "natureza":"INFORMADO"}
             p.write_text(json.dumps(row)+"\n",encoding="utf-8")
-            for estimate in (10_000_001,None):
+            # um dia só: acima do teto de um dia (100 MB, decisão de 11/12/2026) bloqueia
+            for estimate in (100_000_001,None):
                 with self.subTest(estimate=estimate):
                     client=FakeClient(bytes_processados=estimate)
                     with patch.dict(sys.modules,modulos_gcp()):
@@ -123,6 +127,137 @@ class BigQueryMERGETest(unittest.TestCase):
                     self.assertTrue(client.deleted)
                     self.assertEqual(len(client.queries),1)
                     self.assertTrue(client.queries[0].dry_run)
+
+    def test_carga_de_varios_anos_faz_um_merge_por_ano_com_staging_filtrado(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/"stage.jsonl"
+            base={"dataset_id":"X_HIST","fingerprint":"a"*64,"competencia":None,"publicacao":None,
+                  "coletado_em":"2026-12-07T10:00:00+00:00","unidade":"t","valor":"1",
+                  "campos":{},"snapshot_id":"b"*64,"natureza":"INFORMADO"}
+            refs=("2007-03-01","2007-11-30","2010-05-01","2026-09-01")
+            p.write_text("".join(json.dumps({**base,"identidade":f"s|{r}","referencia":r})+"\n"
+                                 for r in refs),encoding="utf-8")
+            client=FakeClient()
+            with patch.dict(sys.modules,modulos_gcp()):
+                result=executar_carga(arquivo=p,project_id="nivon-data",
+                  dataset_id="agro",executar=True,client=client)
+            # um MERGE por ano com dado, janela do 1º ao último dia com dado naquele ano
+            self.assertEqual(result["janelas_merge"],["2007-03-01..2007-11-30","2010-05-01..2010-05-01",
+                                                      "2026-09-01..2026-09-01"])
+            self.assertEqual(len(client.queries),6)
+            janela={q.name:q.value for q in client.queries[1].query_parameters}
+            self.assertEqual(janela["datasets"],["X_HIST"])
+            self.assertIn("T.dataset_id IN UNNEST(@datasets)",client.sql)
+            self.assertIn("WHERE CAST(referencia AS DATE) BETWEEN @ref_inicio AND @ref_fim) S",client.sql)
+            self.assertEqual(result["bytes_estimados"],3*1024)
+            self.assertTrue(client.deleted)
+
+    def test_ano_acima_do_teto_desce_para_meses(self):
+        # caso real de 07/12/2026: só 2026 da tabela passava de 50 MB num MERGE
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/"stage.jsonl"
+            base={"dataset_id":"X","fingerprint":"a"*64,"competencia":None,"publicacao":None,
+                  "coletado_em":"2026-12-07T10:00:00+00:00","unidade":"t","valor":"1",
+                  "campos":{},"snapshot_id":"b"*64,"natureza":"INFORMADO"}
+            refs=("2025-12-31","2026-01-05","2026-01-20","2026-11-02")
+            p.write_text("".join(json.dumps({**base,"identidade":f"s|{r}","referencia":r})+"\n"
+                                 for r in refs),encoding="utf-8")
+
+            def custo(cfg):  # 60 MB por janela de mais de um mês; 5 MB por mês
+                v={q.name:q.value for q in cfg.query_parameters}
+                return 60_000_000 if (v["ref_fim"]-v["ref_inicio"]).days>31 else 5_000_000
+            client=FakeClient(bytes_processados=custo)
+            with patch.dict(sys.modules,modulos_gcp()):
+                result=executar_carga(arquivo=p,project_id="nivon-data",
+                  dataset_id="agro",executar=True,client=client)
+            self.assertEqual(result["janelas_merge"],["2025-12-31..2025-12-31","2026-01-05..2026-01-20",
+                                                      "2026-11-02..2026-11-02"])
+            reais=[c for c in client.queries if not getattr(c,"dry_run",False)]
+            self.assertEqual(len(reais),3)
+            self.assertTrue(all(c.maximum_bytes_billed==50_000_000 for c in reais))
+
+        with tempfile.TemporaryDirectory() as d:  # mês e dia sozinhos acima dos tetos: bloqueia sem MERGE
+            p=Path(d)/"stage.jsonl"
+            p.write_text("".join(json.dumps({**base,"identidade":f"s|{r}","referencia":r})+"\n"
+                                 for r in ("2026-01-05","2026-03-01")),encoding="utf-8")
+            client=FakeClient(bytes_processados=120_000_000)
+            with patch.dict(sys.modules,modulos_gcp()), self.assertRaisesRegex(ErroCargaBigQuery,"2026-01"):
+                executar_carga(arquivo=p,project_id="nivon-data",dataset_id="agro",executar=True,client=client)
+            self.assertFalse([c for c in client.queries if not getattr(c,"dry_run",False)])
+            self.assertTrue(client.deleted)
+
+    def test_mes_acima_do_teto_desce_para_dias(self):
+        # caso real de 10/12/2026: 2023-01 sozinho estimava 58 MB e bloqueava conab, usda e notícias
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/"stage.jsonl"
+            base={"dataset_id":"X","fingerprint":"a"*64,"competencia":None,"publicacao":None,
+                  "coletado_em":"2026-12-10T10:00:00+00:00","unidade":"t","valor":"1",
+                  "campos":{},"snapshot_id":"b"*64,"natureza":"INFORMADO"}
+            refs=("2023-01-01","2023-01-31")
+            p.write_text("".join(json.dumps({**base,"identidade":f"s|{r}","referencia":r})+"\n"
+                                 for r in refs),encoding="utf-8")
+
+            def custo(cfg):  # ~1,9 MB por dia da janela: o mês passa do teto, metade dele não
+                v={q.name:q.value for q in cfg.query_parameters}
+                return 1_900_000*((v["ref_fim"]-v["ref_inicio"]).days+1)
+            client=FakeClient(bytes_processados=custo)
+            with patch.dict(sys.modules,modulos_gcp()):
+                result=executar_carga(arquivo=p,project_id="nivon-data",
+                  dataset_id="agro",executar=True,client=client)
+            self.assertEqual(result["janelas_merge"],["2023-01-01..2023-01-16","2023-01-17..2023-01-31"])
+            reais=[c for c in client.queries if not getattr(c,"dry_run",False)]
+            self.assertEqual(len(reais),2)
+            self.assertTrue(all(c.maximum_bytes_billed==50_000_000 for c in reais))
+
+    def test_dia_sozinho_acima_do_teto_usa_teto_de_um_dia(self):
+        # caso real de 10/12/2026: 2023-01-01 sozinho estimava 57,6 MB (linhas anuais da CONAB)
+        # e bloqueava conab, secex, usda, Paranaguá e histórico informado
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/"stage.jsonl"
+            base={"dataset_id":"X","fingerprint":"a"*64,"competencia":None,"publicacao":None,
+                  "coletado_em":"2026-12-10T10:00:00+00:00","unidade":"t","valor":"1",
+                  "campos":{},"snapshot_id":"b"*64,"natureza":"INFORMADO"}
+            p.write_text("".join(json.dumps({**base,"identidade":f"s|{r}","referencia":r})+"\n"
+                                 for r in ("2023-01-01","2023-03-01")),encoding="utf-8")
+
+            def custo(cfg):  # o dia 01/01 pesa 57,6 MB; o resto, 1 MB por dia
+                v={q.name:q.value for q in cfg.query_parameters}
+                dias=(v["ref_fim"]-v["ref_inicio"]).days+1
+                return dias*1_000_000+(56_603_638 if v["ref_inicio"].isoformat()=="2023-01-01" else 0)
+            client=FakeClient(bytes_processados=custo)
+            with patch.dict(sys.modules,modulos_gcp()):
+                result=executar_carga(arquivo=p,project_id="nivon-data",
+                  dataset_id="agro",executar=True,client=client)
+            self.assertEqual(result["janelas_merge"],["2023-01-01..2023-01-01","2023-03-01..2023-03-01"])
+            reais={next(q.value for q in c.query_parameters if q.name=="ref_inicio").isoformat():
+                   c.maximum_bytes_billed for c in client.queries if not getattr(c,"dry_run",False)}
+            # só o dia pesado usa o teto próprio (100 MB, imposto pelo BigQuery); o resto segue em 50 MB
+            self.assertEqual(reais,{"2023-01-01":100_000_000,"2023-03-01":50_000_000})
+
+        with tempfile.TemporaryDirectory() as d:  # dia sozinho acima do teto de um dia: bloqueia
+            p=Path(d)/"stage.jsonl"
+            p.write_text(json.dumps({**base,"identidade":"s","referencia":"2023-01-01"})+"\n",encoding="utf-8")
+            client=FakeClient(bytes_processados=99_000_000)
+            with patch.dict(sys.modules,modulos_gcp()), self.assertRaisesRegex(ErroCargaBigQuery,"custo"):
+                executar_carga(arquivo=p,project_id="nivon-data",dataset_id="agro",executar=True,client=client)
+            self.assertFalse([c for c in client.queries if not getattr(c,"dry_run",False)])
+            self.assertTrue(client.deleted)
+
+    def test_arredondamento_da_cobranca_bloqueia_antes_do_merge(self):
+        # caso real de 07/12/2026 (49,9 MB lidos viram 48 MiB cobrados), levado ao teto de um dia de
+        # 11/12/2026: 99,9 MB lidos viram 97 MiB (101.711.872 bytes) cobrados, acima dos 100 MB
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/"stage.jsonl"
+            row={"dataset_id":"X","identidade":"i","fingerprint":"a"*64,"referencia":"2026-10-01",
+                 "competencia":None,"publicacao":None,"coletado_em":"2026-10-23T03:22:18+00:00",
+                 "unidade":None,"valor":"1","campos":{},"snapshot_id":"b"*64,"natureza":"INFORMADO"}
+            p.write_text(json.dumps(row)+"\n",encoding="utf-8")
+            client=FakeClient(bytes_processados=99_900_000)
+            with patch.dict(sys.modules,modulos_gcp()), self.assertRaises(ErroCargaBigQuery):
+                executar_carga(arquivo=p,project_id="nivon-data",
+                               dataset_id="agro",executar=True,client=client)
+            self.assertTrue(all(c.dry_run for c in client.queries))  # nenhum MERGE real
+            self.assertTrue(client.deleted)
 
 if __name__=="__main__":
     unittest.main()

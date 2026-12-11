@@ -1,0 +1,8 @@
+# Gitleaks: regras padrão + exceções revisadas.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Links públicos do Power BI (publicar na web): o parâmetro r= é o identificador público do painel, não um segredo."
+regexTarget = "line"
+regexes = ['''https://app\.powerbi\.com/view\?r=[A-Za-z0-9_=%-]+''']

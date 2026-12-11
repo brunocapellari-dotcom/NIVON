@@ -4,7 +4,7 @@ import json
 import unittest
 from contextlib import redirect_stdout
 
-from nivon.bootstrap_tabelas_gcp import (
+from nivon.experimental.bootstrap_tabelas_gcp import (
     ativar_destinos, main, ErroAtivacaoGCP,
 )
 from nivon.carga_bigquery_fontes import ErroCargaBigQuery

@@ -1,6 +1,6 @@
 import unittest
-from nivon.painel_trimodal_2025 import preparar_painel,HF_COMMIT
-from nivon.antaq_replica_hidrovia import ErroReplicaANTAQ
+from nivon.experimental.painel_trimodal_2025 import preparar_painel,HF_COMMIT
+from nivon.experimental.antaq_replica_hidrovia import ErroReplicaANTAQ
 
 def base():
     return {

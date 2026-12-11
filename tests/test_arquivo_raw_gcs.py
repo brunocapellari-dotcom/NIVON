@@ -1,4 +1,6 @@
 """RAW GCS: integridade, imutabilidade e idempotência sem rede."""
+import base64
+import hashlib
 import json
 import tempfile
 import unittest
@@ -25,6 +27,21 @@ class Stored:
     def __init__(self,raw,metadata):
         self.size=len(raw)
         self.metadata=metadata
+        self.md5_hash=base64.b64encode(hashlib.md5(raw).digest()).decode()
+
+
+class BlobRepetido(Blob):
+    """1º envio grava, a resposta se perde e a repetição recebe 412 (if_generation_match=0)."""
+    def upload_from_filename(self,path,**kw):
+        super().upload_from_filename(path,**kw)
+        raise RuntimeError("412 PRECONDITION_FAILED")
+
+
+class BlobCorrida(Blob):
+    """Outro processo gravou conteúdo diferente com metadados iguais: tem de continuar falhando."""
+    def upload_from_filename(self,path,**kw):
+        self.bucket.existing[self.key]=(b"X"*Path(path).stat().st_size,dict(self.metadata))
+        raise RuntimeError("412 PRECONDITION_FAILED")
 
 
 class Bucket:
@@ -76,6 +93,22 @@ class ArquivoRawTest(unittest.TestCase):
         self.assertEqual(len(client.value.existing),1)
         self.assertTrue(a["executado"])
         self.assertFalse(a["bigquery_executado"])
+
+    def test_412_da_repeticao_conta_so_se_o_objeto_e_este_raw(self):
+        client=Client()
+        client.value.blob=lambda key:BlobRepetido(client.value,key)
+        a=arquivar_gcs(banco=self.db,raw_dir=self.raw,bucket="nivon-raw-archive",client=client,executar=True)
+        self.assertEqual((a["novos"],a["ja_existiam"]),(1,0))
+        outro=Client()
+        outro.value.blob=lambda key:BlobCorrida(outro.value,key)
+        with self.assertRaises(ErroArquivoCloud):
+            arquivar_gcs(banco=self.db,raw_dir=self.raw,bucket="nivon-raw-archive",client=outro,executar=True)
+        nada=Client()
+        def falha(path,**kw):
+            raise RuntimeError("403")
+        nada.value.blob=lambda key:type("B",(Blob,),{"upload_from_filename":lambda self,p,**kw:falha(p)})(nada.value,key)
+        with self.assertRaises(ErroArquivoCloud):
+            arquivar_gcs(banco=self.db,raw_dir=self.raw,bucket="nivon-raw-archive",client=nada,executar=True)
 
     def test_rejeitar_fraude_e_tampering(self):
         client=Client()

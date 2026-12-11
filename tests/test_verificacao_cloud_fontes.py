@@ -48,7 +48,7 @@ class FakeBQ:
         self.rows=rows
         self.calls=[]
     def query(self, sql, job_config=None):
-        assert "data_referencia BETWEEN @inicio AND @fim" in sql
+        assert "WHERE (data_referencia = @d0" in sql and "BETWEEN" not in sql
         assert "UNNEST(@hashes)" in sql
         assert "nivon_observacoes" in sql
         assert job_config.maximum_bytes_billed==100_000_000

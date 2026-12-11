@@ -4,7 +4,7 @@ import json
 import unittest
 from urllib.error import HTTPError
 
-from nivon.hidromet_publico_global import (
+from nivon.experimental.hidromet_publico_global import (
     ErroHidrometPublico, consultar_nasa_power, consultar_openmeteo, consultar_glofas,
     planejar_nasa_power, planejar_openmeteo, planejar_glofas,
     normalizar_nasa_power, normalizar_openmeteo, normalizar_glofas,

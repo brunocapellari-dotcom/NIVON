@@ -28,6 +28,7 @@ ESTACOES = {
     "17730000": {"nome": "Itaituba", "rio": "Tapajós", "zona": "America/Belem"},
     "17900000": {"nome": "Santarém", "rio": "Tapajós", "zona": "America/Belem"},
 }
+SERIES = frozenset({f"ana.cota_{e}" for e in ESTACOES})  # séries do catálogo do boletim
 
 
 class ErroANAGCP(ValueError):
@@ -47,6 +48,8 @@ def para_observacoes(medicoes: list[dict], *, estacao: str) -> list[dict]:
             "referencia": ref, "competencia": ref[:7], "publicacao": None,
             "natureza": "OBSERVADO", "unidade": m["unidade"], "valor": str(m["valor"]),
             "campos": {
+                # serie/entidade = id do catálogo config/fontes.yaml (lido pelo montador do boletim)
+                **({"serie": f"ana.cota_{estacao}", "entidade": estacao} if m["variavel"] == "COTA_CM" else {}),
                 "fonte": "ANA_HIDROWEBSERVICE", "estacao_id": estacao,
                 "estacao_nome": cfg["nome"], "rio": cfg["rio"], "variavel": m["variavel"],
                 "data_hora_medicao_utc": m["data_hora_medicao_utc"],

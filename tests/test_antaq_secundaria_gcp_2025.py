@@ -7,10 +7,10 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from nivon.antaq_secundaria_gcp_2025 import (
+from nivon.experimental.antaq_secundaria_gcp_2025 import (
     preparar_lote,persistir,baixar_revisao_fixada,HF_COMMIT,FIELDS
 )
-from nivon.antaq_replica_hidrovia import ErroReplicaANTAQ
+from nivon.experimental.antaq_replica_hidrovia import ErroReplicaANTAQ
 
 class FakeNotFound(Exception):pass
 
@@ -93,10 +93,10 @@ class Replica2025(unittest.TestCase):
     def tearDown(self):self.temp.cleanup()
 
     def montar(self,**kw):
-        with patch("nivon.antaq_secundaria_gcp_2025.resumo_parquets",
+        with patch("nivon.experimental.antaq_secundaria_gcp_2025.resumo_parquets",
                    return_value=recortes()),\
-             patch("nivon.antaq_secundaria_gcp_2025.resumo_agro",side_effect=lambda x:x),\
-             patch("nivon.antaq_secundaria_gcp_2025.soma_carga_unica_2025",
+             patch("nivon.experimental.antaq_secundaria_gcp_2025.resumo_agro",side_effect=lambda x:x),\
+             patch("nivon.experimental.antaq_secundaria_gcp_2025.soma_carga_unica_2025",
                    return_value=kw.get("carga_unica",doc())):
             return preparar_lote(self.h,self.c,collected_at=datetime.now(timezone.utc))
 

@@ -12,7 +12,7 @@ from pathlib import Path
 from nivon.agrobr_setoriais import (
     CONTRATOS, ErroFontesSetoriais, _parametros, _referencia, coletar_setorial_agrobr,
 )
-from nivon.catalogo_github import ErroCatalogo, consultar_catalogo
+from nivon.experimental.catalogo_github import ErroCatalogo, consultar_catalogo
 
 AGORA = datetime(2026, 10, 26, 14, 0, tzinfo=timezone.utc)
 

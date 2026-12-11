@@ -17,7 +17,7 @@ import sys
 from urllib.parse import urlencode,urlsplit
 from urllib.request import Request,urlopen
 
-from scripts.ptax_neon_to_bigquery_jsonl import normalize,InvalidQuote
+from scripts.ptax_normalizacao import normalize,InvalidQuote
 
 HOST="https://olinda.bcb.gov.br/olinda/servico/PTAX/versao/v1/odata/"
 PROJECT="nivon-data"

@@ -5,7 +5,7 @@ import unittest
 from contextlib import redirect_stdout
 from unittest.mock import patch
 
-from nivon import hidromet_pontual_cli as cli
+from nivon.experimental import hidromet_pontual_cli as cli
 
 
 class TestHidrometCLI(unittest.TestCase):

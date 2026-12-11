@@ -6,7 +6,7 @@ Sem provisionar projeto/dataset, sem ações em cron; valida custo e schema.
 from __future__ import annotations
 import json
 import re
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from hashlib import sha256
 from uuid import uuid4
@@ -18,11 +18,21 @@ COLS=("dataset_id","identidade","fingerprint","referencia","competencia",
       "publicacao","coletado_em","unidade","valor","campos","snapshot_id","natureza")
 MAX_BYTES=150_000_000
 MAX_ROWS=150000
+# BigQuery cobra no mínimo 10 MB por tabela referenciada: MERGE (destino + stage) = 20 MB mínimos.
+# 50 MB dá folga sem sair do gratuito (~18 fontes x 5 janelas/dia x 20 MB ~ 54 GB/mês de 1 TB).
+LIMITE_MERGE_BYTES=50_000_000
+MIB=1_048_576
+MINIMO_FATURADO=20*MIB  # BigQuery cobra no mínimo 10 MB por tabela lida (destino + staging)
+# Um dia sozinho acima do teto (10/12/2026: 2023-01-01 concentra ~26 mil linhas anuais da CONAB e
+# estima 57,6 MB para qualquer fonte, pois o dry-run não enxerga o corte por cluster): esse MERGE de
+# um dia usa um teto próprio, fixo, também imposto pelo BigQuery (maximum_bytes_billed). Acima dele
+# a carga segue bloqueada. ~10 desses por dia = ~40 GB/mês, dentro do 1 TB gratuito.
+LIMITE_MERGE_DIA_BYTES=128*MIB
 
 class ErroCargaBigQuery(ValueError):
     pass
 
-def planejar_carga(*,arquivo,project_id,dataset_id,max_bytes_billed=10_000_000):
+def planejar_carga(*,arquivo,project_id,dataset_id,max_bytes_billed=LIMITE_MERGE_BYTES):
     if not isinstance(project_id,str) or not PROJECT.fullmatch(project_id):
         raise ErroCargaBigQuery("project_id fora do formato permitido")
     if not isinstance(dataset_id,str) or not DATASET.fullmatch(dataset_id):
@@ -34,6 +44,8 @@ def planejar_carga(*,arquivo,project_id,dataset_id,max_bytes_billed=10_000_000):
         raise ErroCargaBigQuery("arquivo ausente, symlink ou acima do limite")
     n=0
     seen=set()
+    meses={}
+    datasets=set()
     menor_referencia=None
     maior_referencia=None
     with path.open(encoding="utf-8") as f:
@@ -53,12 +65,15 @@ def planejar_carga(*,arquivo,project_id,dataset_id,max_bytes_billed=10_000_000):
             if key in seen:
                 raise ErroCargaBigQuery("duplicacao em lote")
             seen.add(key)
+            datasets.add(obj["dataset_id"])
             if obj["natureza"] not in ("OBSERVADO","INFORMADO","ESTIMADO","PROJETADO","INFERIDO"):
                 raise ErroCargaBigQuery("natureza invalida")
             try:
                 if not isinstance(obj["referencia"],str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}",obj["referencia"]):
                     raise ValueError("data_referencia requer YYYY-MM-DD")
                 ref=date.fromisoformat(obj["referencia"])
+                m=meses.setdefault(ref.strftime('%Y-%m'),[ref,ref])
+                m[0],m[1]=min(m[0],ref),max(m[1],ref)
                 if menor_referencia is None or ref<menor_referencia:
                     menor_referencia=ref
                 if maior_referencia is None or ref>maior_referencia:
@@ -66,7 +81,9 @@ def planejar_carga(*,arquivo,project_id,dataset_id,max_bytes_billed=10_000_000):
                 dt = datetime.fromisoformat(obj["coletado_em"].replace("Z","+00:00"))
                 if dt.utcoffset() is None:
                     raise ValueError("coleta sem timezone")
-                if obj["publicacao"] is not None:
+                # Data de publicação só com dia (boletim semanal/mensal) é válida e preservada como texto;
+                # instante com hora exige fuso.
+                if obj["publicacao"] is not None and not re.fullmatch(r"\d{4}-\d{2}-\d{2}",obj["publicacao"]):
                     pub = datetime.fromisoformat(obj["publicacao"].replace("Z","+00:00"))
                     if pub.utcoffset() is None:
                         raise ValueError("publicacao sem timezone")
@@ -76,12 +93,14 @@ def planejar_carga(*,arquivo,project_id,dataset_id,max_bytes_billed=10_000_000):
          "projeto":project_id,"dataset":dataset_id,"linhas":n,
          "referencia_inicio":menor_referencia.isoformat() if menor_referencia else None,
          "referencia_fim":maior_referencia.isoformat() if maior_referencia else None,
+         "meses_referencia":[[k,v[0].isoformat(),v[1].isoformat()] for k,v in sorted(meses.items())],
+         "datasets_lote":sorted(datasets),
          "arquivo":str(path),"sha256":sha256(path.read_bytes()).hexdigest(),
          "max_bytes_billed":max_bytes_billed,
          "executado":False,"credencial_requerida":"GOOGLE_APPLICATION_CREDENTIALS ou Workload Identity"}
 
 def executar_carga(*,arquivo,project_id,dataset_id,executar=False,
-                   max_bytes_billed=10_000_000,client=None):
+                   max_bytes_billed=LIMITE_MERGE_BYTES,client=None):
     p=planejar_carga(arquivo=arquivo,project_id=project_id,dataset_id=dataset_id,
                     max_bytes_billed=max_bytes_billed)
     if executar is not True:
@@ -121,36 +140,86 @@ def executar_carga(*,arquivo,project_id,dataset_id,executar=False,
             "CAST(S.publicacao AS TIMESTAMP)",
             "CAST(S.coletado_em AS TIMESTAMP)",
         ])
-        # Particionamento no lado TARGET impede scan de anos fora do lote.
-        # Igualdade da referência protege também contra chave reaproveitada com data diversa.
+        # Janela por ano; se o ano sozinho passar do teto (o ano corrente concentra as
+        # observações de todas as fontes), desce para um MERGE por mês com dado no lote. O
+        # filtro de partição do destino limita o scan à janela, e o staging entra filtrado
+        # pela mesma janela: sem isso, linhas de fora seriam "não encontradas" e inseridas em
+        # duplicidade. Destino restrito às fontes do lote (cluster dataset_id): o dry-run não
+        # enxerga o corte por cluster, a cobrança real sim. MERGE só insere o que falta:
+        # repetir após falha no meio é seguro.
         on=" AND ".join(f"T.{k}=S.{k}" for k in ("dataset_id","identidade","fingerprint"))
         on+=(" AND T.data_referencia = CAST(S.referencia AS DATE)"
-             " AND T.data_referencia BETWEEN @ref_inicio AND @ref_fim")
-        sql=(f"MERGE `{target}` T USING `{staging}` S ON {on} "
-             f"WHEN NOT MATCHED THEN INSERT ({colunas}) VALUES ("+
+             " AND T.data_referencia BETWEEN @ref_inicio AND @ref_fim"
+             " AND T.dataset_id IN UNNEST(@datasets)")
+        sql=(f"MERGE `{target}` T USING (SELECT * FROM `{staging}`"
+             " WHERE CAST(referencia AS DATE) BETWEEN @ref_inicio AND @ref_fim) S"
+             f" ON {on} WHEN NOT MATCHED THEN INSERT ({colunas}) VALUES ("+
              ", ".join(valores)+")")
-        parametros=[
-            bigquery.ScalarQueryParameter("ref_inicio","DATE",date.fromisoformat(p["referencia_inicio"])),
-            bigquery.ScalarQueryParameter("ref_fim","DATE",date.fromisoformat(p["referencia_fim"])),
-        ]
-        # Dry-run BigQuery não modifica dados e deve estimar o custo antes do MERGE.
-        estimativa=bigquery.QueryJobConfig(
-            dry_run=True,use_query_cache=False,
-            query_parameters=parametros)
-        ensaio=cli.query(sql,job_config=estimativa)
-        bytes_estimados=getattr(ensaio,"total_bytes_processed",None)
-        if type(bytes_estimados) is not int or bytes_estimados<0:
-            raise ErroCargaBigQuery("dry-run sem estimativa de bytes; MERGE bloqueado")
-        if bytes_estimados>p["max_bytes_billed"]:
-            raise ErroCargaBigQuery(
-                f"MERGE bloqueado por custo: {bytes_estimados} bytes estimados")
-        cfg=bigquery.QueryJobConfig(
-            maximum_bytes_billed=p["max_bytes_billed"],
-            query_parameters=parametros)
-        cli.query(sql,job_config=cfg).result(timeout=150)
+
+        def params(de,ate):
+            return [bigquery.ScalarQueryParameter("ref_inicio","DATE",de),
+                    bigquery.ScalarQueryParameter("ref_fim","DATE",ate),
+                    bigquery.ArrayQueryParameter("datasets","STRING",p["datasets_lote"])]
+
+        def ensaiar(de,ate):
+            # Dry-run BigQuery não modifica dados e deve estimar o custo antes do MERGE.
+            estimativa=bigquery.QueryJobConfig(
+                dry_run=True,use_query_cache=False,query_parameters=params(de,ate))
+            estimado=getattr(cli.query(sql,job_config=estimativa),"total_bytes_processed",None)
+            if type(estimado) is not int or estimado<0:
+                raise ErroCargaBigQuery("dry-run sem estimativa de bytes; MERGE bloqueado")
+            # Cobrança arredonda para MB inteiro por tabela (mín. 10 MB cada): comparar o teto
+            # com o faturável, não com o lido, para bloquear antes em vez de falhar no meio.
+            return estimado,max(-(-estimado//MIB)*MIB+MIB,MINIMO_FATURADO)
+
+        teto_dia=max(p["max_bytes_billed"],min(LIMITE_MERGE_DIA_BYTES,2*p["max_bytes_billed"]))
+        dias_teto_proprio=set()  # só os dias que passaram do teto normal usam o teto de um dia
+
+        def merge(de,ate):
+            teto=teto_dia if (de,ate) in dias_teto_proprio else p["max_bytes_billed"]
+            cfg=bigquery.QueryJobConfig(
+                maximum_bytes_billed=teto,query_parameters=params(de,ate))
+            cli.query(sql,job_config=cfg).result(timeout=150)
+
+        def em_dias(de,ate,estimado,faturavel):
+            # Mês sozinho acima do teto: a tabela é particionada por dia, então divide a janela ao
+            # meio até caber (no limite, um dia). Cada MERGE continua abaixo do teto; só um dia
+            # sozinho acima dele bloqueia a carga.
+            if faturavel<=p["max_bytes_billed"]:
+                return [(de,ate,estimado)]
+            if de>=ate and faturavel<=teto_dia:
+                dias_teto_proprio.add((de,ate))
+                return [(de,ate,estimado)]
+            if de>=ate:
+                raise ErroCargaBigQuery(
+                    f"MERGE bloqueado por custo: {estimado} bytes estimados ({de.isoformat()})")
+            meio=de+timedelta(days=(ate-de).days//2)
+            fim=meio+timedelta(days=1)
+            return em_dias(de,meio,*ensaiar(de,meio))+em_dias(fim,ate,*ensaiar(fim,ate))
+
+        por_ano={}
+        for _,de,ate in p["meses_referencia"]:
+            por_ano.setdefault(de[:4],[]).append((date.fromisoformat(de),date.fromisoformat(ate)))
+        bytes_estimados,janelas=0,[]
+        for ano,meses in sorted(por_ano.items()):
+            de,ate=meses[0][0],meses[-1][1]
+            estimado,faturavel=ensaiar(de,ate)
+            if faturavel<=p["max_bytes_billed"]:
+                partes=[(de,ate,estimado)]
+            elif len(meses)==1:  # já é um mês só: desce para dias
+                partes=em_dias(de,ate,estimado,faturavel)
+            else:
+                partes=[]
+                for mde,mate in meses:
+                    partes+=em_dias(mde,mate,*ensaiar(mde,mate))
+            for de,ate,estimado in partes:
+                merge(de,ate)
+                bytes_estimados+=estimado
+                janelas.append(f"{de.isoformat()}..{ate.isoformat()}")
         p.update({"executado":True,"projeto":project_id,"linhas_enviadas":p["linhas"],
                   "bytes_estimados":bytes_estimados,
                   "particoes_referencia":[p["referencia_inicio"],p["referencia_fim"]],
+                  "janelas_merge":janelas,
                   "nuvem":"BIGQUERY","dados_publicados":False})
     finally:
         cli.delete_table(staging,not_found_ok=True)
