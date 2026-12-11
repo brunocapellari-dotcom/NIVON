@@ -195,6 +195,27 @@ class Paranagua(unittest.TestCase):
         with self.assertRaisesRegex(pr.ErroFonte, "Estatísticas 2026' ausente.*2025-2025"):
             pr.seguintes(pr.pedidos(AGORA, {})[0], sem_2026, AGORA)
 
+    def test_formato_2019_total_sem_sentido(self):
+        # layout real de 2017-2019 ("Total (t)" duas vezes); números artificiais
+        linhas = ["RESUMO POR MERCADORIA", "MERCADORIA Maio.19(T) Acum. 2019 (t) Acum. 2018 (t) %",
+                  "MILHO 100.000 300.000 200.000 50%", "SOJA 600.000 2.000.000 2.500.000 -20%",
+                  "FARELOS 300.000 1.000.000 1.000.000 0%", "Outros 10.000 50.000 40.000 25%",
+                  "Total (t) 1.010.000 3.350.000 3.740.000 -10%",
+                  "TRIGO - 200.000 100.000 100%", "ADUBO 700.000 3.000.000 3.500.000 -14%",
+                  "CARGA GERAL 300.000 1.400.000 1.400.000 0%",
+                  "Total (t) 1.000.000 4.600.000 5.000.000 -8%",
+                  "Total Geral (t) 2.010.000 7.950.000 8.740.000 -9%"]
+        r = por_ent(pr.ler("ESTATÍSTICA MAIO/2019", linhas, referencia="2019-05-01", agora=AGORA))
+        self.assertEqual(r["adubo|importacao"]["valor"], "700000")
+        self.assertEqual(r["carga_geral|importacao"]["campos"]["acumulado_ano"], "1400000")
+        self.assertEqual((r["total|exportacao"]["valor"], r["total|importacao"]["valor"],
+                          r["total|total"]["valor"]), ("1010000", "1000000", "2010000"))
+        self.assertNotIn("mesmo_mes_ano_anterior", r["soja|exportacao"]["campos"])
+        # soma que não fecha com o "Total (t)" continua recusada
+        with self.assertRaisesRegex(pr.ErroFonte, "soma de importacao"):
+            pr.ler("ESTATÍSTICA MAIO/2019", [ln.replace("ADUBO 700.000", "ADUBO 750.000") for ln in linhas],
+                   referencia="2019-05-01", agora=AGORA)
+
     def test_le_resumo_com_sentido_e_totais(self):
         r = por_ent(pr.ler(CAB, resumo(), referencia="2026-03-01", agora=AGORA))
         self.assertEqual(r["soja|exportacao"]["valor"], "700000")

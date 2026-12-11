@@ -271,6 +271,8 @@ def ler(cabecalho: str, linhas: list[str], *, referencia: str | None, agora: dat
         if not m:
             continue
         rot = _rotulo(m.group(1))
+        if tres and rot == "TOTAL (T)":  # até 2020: "Total (t)" fecha exportação e depois importação
+            rot = "TOTAL IMPORTACOES (T)" if "exportacao" in totais else "TOTAL EXPORTACOES (T)"
         if tres:  # mês, acumulado do ano, acumulado do ano anterior
             ant = None
             atual, acum, acum_ant = (_t(x) for x in m.groups()[1:])
