@@ -32,6 +32,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from nivon.fontes.base import ErroFonte, decimal, obs
+from nivon.nucleo.periodo import INICIO_HISTORICO
 
 NOME = "historico_informado"
 MAX_ARQUIVO = 20_000_000
@@ -78,7 +79,7 @@ def ler_cepea(linhas: list[list[str]], *, hoje: date) -> tuple[tuple, list[tuple
     col_usd = next((i for i, c in enumerate(cab) if c in ("A VISTA US$", "VALOR DOLAR")), None)
     if _norm(linhas[2][0]) != "FONTE" or _norm(linhas[2][1]) != "CEPEA":
         raise ErroFonte("CEPEA histórico: linha 'Fonte | Cepea' ausente")
-    out, vistos = [], set()
+    out, vistos, descartadas = [], set(), 0
     for n, lin in enumerate(linhas[4:], start=5):
         if not any(str(c).strip() for c in lin):
             continue
@@ -86,7 +87,10 @@ def ler_cepea(linhas: list[list[str]], *, hoje: date) -> tuple[tuple, list[tuple
             dia = datetime.strptime(str(lin[0]).strip(), "%d/%m/%Y").date()
         except ValueError as exc:
             raise ErroFonte(f"CEPEA histórico: data inválida na linha {n}: {str(lin[0])[:20]}") from exc
-        if dia > hoje or dia < date(1990, 1, 1):
+        if dia < INICIO_HISTORICO:
+            descartadas += bool(str(lin[1]).strip())
+            continue
+        if dia > hoje:
             raise ErroFonte(f"CEPEA histórico: data fora do intervalo na linha {n}: {dia}")
         if dia in vistos:
             raise ErroFonte(f"CEPEA histórico: dia repetido {dia}")
@@ -99,7 +103,7 @@ def ler_cepea(linhas: list[list[str]], *, hoje: date) -> tuple[tuple, list[tuple
         if not Decimal(lo) <= brl <= Decimal(hi):
             raise ErroFonte(f"CEPEA histórico: {serie} fora de faixa em {dia}: {brl}")
         out.append((dia, brl, usd))
-    if len(out) < MIN_LINHAS:
+    if len(out) + descartadas < MIN_LINHAS:
         raise ErroFonte("CEPEA histórico: poucas linhas com valor")
     return CEPEA[titulo], out
 
@@ -278,6 +282,8 @@ def ler_imea(linhas: list[list[str]], *, hoje: date) -> tuple[list[tuple], dict]
         if _UN.get(_norm(un)) != unidade:
             raise ErroFonte(f"IMEA histórico: unidade inesperada para {ind}: {un} (linha {n})")
         dia = _excel_dia(data, hoje)
+        if dia < INICIO_HISTORICO:
+            continue
         try:
             v = Decimal(valor)
         except ArithmeticError as exc:

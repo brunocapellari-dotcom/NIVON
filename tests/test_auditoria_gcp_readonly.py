@@ -12,7 +12,7 @@ def tabela_campos(campos, particao, cluster, obrigatorios):
         schema=[SimpleNamespace(name=n,field_type=t,
                    mode="REQUIRED" if n in obrigatorios else "NULLABLE")
                 for n,t in campos.items()],
-        time_partitioning=SimpleNamespace(field=particao),
+        time_partitioning=SimpleNamespace(field=particao,type_="MONTH" if particao=="data_referencia" else "DAY"),
         clustering_fields=list(cluster), require_partition_filter=True)
 
 

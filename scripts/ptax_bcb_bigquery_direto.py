@@ -9,6 +9,7 @@ from datetime import datetime,timezone,timedelta
 from decimal import Decimal
 from hashlib import sha256
 import argparse
+import io
 import json
 import os
 from pathlib import Path
@@ -18,6 +19,7 @@ from urllib.parse import urlencode,urlsplit
 from urllib.request import Request,urlopen
 
 from scripts.ptax_normalizacao import normalize,InvalidQuote
+from nivon.nucleo.periodo import INICIO_HISTORICO, anterior_ao_inicio
 
 HOST="https://olinda.bcb.gov.br/olinda/servico/PTAX/versao/v1/odata/"
 PROJECT="nivon-data"
@@ -39,6 +41,7 @@ def url_bcb(moeda:str,comeco:str,fim:str)->str:
     for x in (comeco,fim):
         if not re.fullmatch(r"20\d{2}-\d{2}-\d{2}",x):
             raise FonteBCPBloqueada("JANELA_INVALIDA")
+    comeco = max(comeco, INICIO_HISTORICO.isoformat())
     if comeco>fim:raise FonteBCPBloqueada("JANELA_INVERTIDA")
     ptax_date=lambda value:value[5:7]+"-"+value[8:10]+"-"+value[:4]
     args={"@dataInicial":"'"+ptax_date(comeco)+"'",
@@ -76,6 +79,8 @@ def coletar(moeda:str,comeco:str,fim:str,*,opener=urlopen,agora=None)->list[dict
         if not isinstance(quote_time,str) or not re.match(r"^20\d{2}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}",quote_time) or            not isinstance(bulletin,str) or not bulletin:
             raise FonteBCPBloqueada("ODATA_TIME_OR_BULLETIN_INVALID")
         ref=quote_time[:10]
+        if anterior_ao_inicio(ref):
+            continue
         if ref<comeco or ref>fim:
             raise FonteBCPBloqueada("ODATA_QUOTE_OUTSIDE_WINDOW")
         row={"id":None,"currency":moeda,"reference_date":ref,
@@ -97,6 +102,7 @@ def coletar(moeda:str,comeco:str,fim:str,*,opener=urlopen,agora=None)->list[dict
 
 
 def salvar(resultados:list[dict],output:Path)->dict:
+    resultados = [r for r in resultados if not anterior_ao_inicio(r.get("reference_date"))]
     if not resultados:raise FonteBCPBloqueada("BCB_NO_QUOTES_IN_WINDOW")
     if output.is_symlink() or output.exists() or output.resolve().is_relative_to(ROOT):
         raise FonteBCPBloqueada("OUTPUT_NOT_PRIVATE")
@@ -123,9 +129,10 @@ def load_gcp(path:Path)->dict:
     from uuid import uuid4
     client=bigquery.Client(project=PROJECT)
     table=client.get_table(TARGET)
-    if table.time_partitioning is None or table.time_partitioning.field!="reference_date" or        not table.require_partition_filter or set(x.name for x in table.schema)!=set(COLUMNS):
+    if table.time_partitioning is None or table.time_partitioning.field!="reference_date" or table.time_partitioning.type_!="MONTH" or        not table.require_partition_filter or set(x.name for x in table.schema)!=set(COLUMNS):
         raise FonteBCPBloqueada("BQ_PTAX_SCHEMA_INVALID")
-    rows=[json.loads(x) for x in path.read_text(encoding="utf8").splitlines()]
+    rows=[row for row in (json.loads(x) for x in path.read_text(encoding="utf8").splitlines())
+          if not anterior_ao_inicio(row.get("reference_date"))]
     if not rows or any(x.get("quality_status")!="BCB_PRIMARIO_INFORMADO" or
                        x.get("source_neon_row_id") is not None for x in rows):
         raise FonteBCPBloqueada("BCB_TARGET_ROW_INVALID")
@@ -153,7 +160,7 @@ def load_gcp(path:Path)->dict:
       SELECT quote_id FROM `{TARGET}` WHERE reference_date BETWEEN @start AND @end
       GROUP BY quote_id HAVING COUNT(*)>1)"""
     try:
-        with path.open("rb") as f:
+        with io.BytesIO("".join(json.dumps(row) + "\n" for row in rows).encode()) as f:
             client.load_table_from_file(f,stage,job_config=config).result(timeout=180)
         for statement in (merge,diff,dup):client.query(statement,job_config=conf(True))
         client.query(merge,job_config=conf(False)).result(timeout=180)

@@ -16,7 +16,7 @@ _BUCKET = re.compile(r"[a-z0-9][a-z0-9._-]{1,61}[a-z0-9]\Z")
 
 
 def nome_objeto(ano: int, sha256: str) -> str:
-    if type(ano) is not int or not 2006 <= ano <= 2100 or not re.fullmatch(r"[0-9a-f]{64}", sha256):
+    if type(ano) is not int or not 2010 <= ano <= 2100 or not re.fullmatch(r"[0-9a-f]{64}", sha256):
         raise ErroTransporte("identificador de snapshot ANTT invalido")
     return f"nivon/fontes/antt/ferrovia/ano={ano}/sha256={sha256}.csv"
 

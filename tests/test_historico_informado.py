@@ -22,6 +22,13 @@ def planilha(titulo="Soja | INDICADOR DA SOJA CEPEA/ESALQ - PARANAGUÁ", dias=30
 
 
 class Leitura(unittest.TestCase):
+    def test_cepea_descarta_dias_anteriores_ao_inicio(self):
+        linhas = planilha()
+        linhas[4:4] = [["31/12/2009", "99,00", "20,50"], ["01/01/2010", "100,00", "20,50"]]
+        regs = h.registros_cepea(linhas, sha256="x", arquivo="a.xls", agora=AGORA)
+        self.assertEqual(len(regs), 31)
+        self.assertEqual(regs[0]["referencia"], "2010-01-01")
+
     def test_soja_paranagua_mesma_identidade_do_coletor_diario(self):
         regs = h.registros_cepea(planilha(), sha256="x", arquivo="a.xls", agora=AGORA)
         self.assertEqual(len(regs), 30)
@@ -235,6 +242,16 @@ class Descoberta(unittest.TestCase):
 
 
 class Imea(unittest.TestCase):
+    def test_imea_descarta_dias_anteriores_ao_inicio(self):
+        linhas = imea_linhas()
+        epoch = date(1899, 12, 30)
+        antiga = list(linhas[1])
+        antiga[5] = str((date(2009, 12, 31) - epoch).days)
+        limite = list(linhas[1])
+        limite[5] = str((date(2010, 1, 1) - epoch).days)
+        regs = h.registros_imea([linhas[0], antiga, limite], sha256="x", arquivo="a.xls", agora=AGORA)
+        self.assertEqual([r["referencia"] for r in regs], ["2010-01-01"])
+
     def test_mesma_identidade_do_coletor_diario_e_series_proprias(self):
         regs = {r["identidade"]: r for r in h.registros_imea(imea_linhas(), sha256="s", arquivo="1.xls", agora=AGORA)}
         self.assertEqual(regs["imea.soja_sorriso|sorriso|2024-01-08"]["valor"], "110.46")       # 2 casas, como a API

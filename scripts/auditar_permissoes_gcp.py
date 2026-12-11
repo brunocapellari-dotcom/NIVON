@@ -62,6 +62,8 @@ def auditar(*, projeto, dataset, bucket, bq, storage, not_found, forbidden):
             result=(str(getattr(getattr(t,"time_partitioning",None),"field",""))
                     == ("data_referencia" if nome=="nivon_observacoes"
                         else "data_coleta"))
+            if nome=="nivon_observacoes":
+                result = result and getattr(t.time_partitioning,"type_",None)=="MONTH"
             resultado[nome]="PARTICAO_VALIDADA" if result else "PARTICAO_DIVERGENTE"
     return resultado
 

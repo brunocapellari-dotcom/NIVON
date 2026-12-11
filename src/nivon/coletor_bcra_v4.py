@@ -24,12 +24,13 @@ def plano_bcra(*,variavel=1,inicio,fim,limite=MAX_LINHAS):
         b=date.fromisoformat(fim)
     except (TypeError,ValueError) as exc:
         raise ErroColetor("datas BCRA invalidas") from exc
+    a = max(a, date(2010, 1, 1))
     if a>b or (b-a).days>365 or b>date.today():
         raise ErroColetor("intervalo BCRA fora do limite")
     if type(limite)!=int or not 1<=limite<=MAX_LINHAS:
         raise ErroColetor("limite BCRA invalido")
     return BASE+str(variavel)+"?"+urlencode({
-         "Desde":inicio,"Hasta":fim,"Limit":limite,"Offset":0
+         "Desde":a.isoformat(),"Hasta":fim,"Limit":limite,"Offset":0
     })
 
 def parse_bcra(raw, *,variavel=1):

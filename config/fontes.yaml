@@ -199,7 +199,7 @@
         "inpe_queimadas"
       ],
       "intervalo_h": 24,
-      "backfill_desde": "2003-01-01",
+      "backfill_desde": "2010-01-01",
       "segredos": [],
       "series": {
         "focos_ref": {
@@ -544,7 +544,7 @@
         "clima_grade"
       ],
       "intervalo_h": 12,
-      "backfill_desde": "1991-01-01",
+      "backfill_desde": "2010-01-01",
       "segredos": [],
       "series": {
         "grade_acum_15d": {
@@ -1005,7 +1005,7 @@
         "antt_boletim"
       ],
       "intervalo_h": 168,
-      "backfill_desde": "2006-01-01",
+      "backfill_desde": "2010-01-01",
       "segredos": [],
       "series": {
         "tu_rondonopolis_santos": {
@@ -1176,7 +1176,7 @@
         "ibge_sidra"
       ],
       "intervalo_h": 24,
-      "backfill_desde": "2006-09-01",
+      "backfill_desde": "2010-01-01",
       "segredos": [],
       "series": {
         "lspa": {
@@ -1209,7 +1209,7 @@
         "abiove"
       ],
       "intervalo_h": 24,
-      "backfill_desde": "2007-01-01",
+      "backfill_desde": "2010-01-01",
       "segredos": [],
       "series": {
         "balanco_mensal": {

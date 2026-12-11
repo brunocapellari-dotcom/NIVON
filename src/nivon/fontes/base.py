@@ -26,6 +26,8 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
+from nivon.nucleo.periodo import INICIO_HISTORICO
+
 USER_AGENT = "NIVON/0.1 (coletor de uso proprio; +https://github.com/brunocapellari-dotcom/NIVON)"
 MAX_BYTES = 20_000_000
 MAX_BYTES_HISTORICO = 100_000_000  # teto absoluto, mesmo com Pedido.max_bytes
@@ -192,7 +194,7 @@ def periodo_historico(env, minimo: date, hoje: date) -> tuple[date, date] | None
         except ValueError as exc:
             raise ErroFonte(f"{nome} inválido (use AAAA-MM-DD)") from exc
 
-    desde = data(desde_txt, "NIVON_HISTORICO_DESDE")
+    desde = max(data(desde_txt, "NIVON_HISTORICO_DESDE"), INICIO_HISTORICO)
     ate = data(env["NIVON_HISTORICO_ATE"], "NIVON_HISTORICO_ATE") if env.get("NIVON_HISTORICO_ATE") else hoje
     if desde < minimo:
         raise ErroFonte(f"NIVON_HISTORICO_DESDE antes de {minimo.isoformat()} (início da fonte)")

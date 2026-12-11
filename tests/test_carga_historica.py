@@ -39,11 +39,11 @@ class Secex(unittest.TestCase):
 
 class Bcb(unittest.TestCase):
     def test_ptax_e_selic_por_ano(self):
-        ps = bcb.pedidos(AGORA, {"NIVON_HISTORICO_DESDE": "1998-06-01", "NIVON_HISTORICO_ATE": "2000-03-31"})
+        ps = bcb.pedidos(AGORA, {"NIVON_HISTORICO_DESDE": "2009-06-01", "NIVON_HISTORICO_ATE": "2011-03-31"})
         chaves = [p.chave for p in ps]
-        self.assertEqual(chaves, ["ptax_1998", "ptax_1999", "selic_meta_1999", "ptax_2000", "selic_meta_2000"])
-        self.assertIn("@dataInicial='06-01-1998'", ps[0].url)
-        self.assertIn("dataInicial=01/01/2000&dataFinal=31/03/2000", ps[-1].url)
+        self.assertEqual(chaves, ["ptax_2010", "selic_meta_2010", "ptax_2011", "selic_meta_2011"])
+        self.assertIn("@dataInicial='01-01-2010'", ps[0].url)
+        self.assertIn("dataInicial=01/01/2011&dataFinal=31/03/2011", ps[-1].url)
         for p in ps:
             self.assertTrue(urlsplit(p.url).hostname in bcb.HOSTS)
 
@@ -62,6 +62,18 @@ def resposta_arquivo(ini: date, fim: date, chuva_dia=1.0, solo=0.25):
 
 
 class Clima(unittest.TestCase):
+    def test_inicio_2010_limita_aquecimento_sem_inventar_chuva(self):
+        env = {"NIVON_HISTORICO_DESDE": "2009-12-31", "NIVON_HISTORICO_ATE": "2010-01-16",
+               "NIVON_CLIMA_MUNICIPIOS": "sorriso"}
+        p = clima.pedidos(AGORA, env)[0]
+        self.assertEqual(parse_qs(urlsplit(p.url).query)["start_date"], ["2010-01-01"])
+        dados = resposta_arquivo(date(2009, 12, 17), date(2010, 1, 16))[:1]
+        regs = clima.normalizar(p, json.dumps(dados).encode(), AGORA)
+        chuvas = {r["referencia"]: r["valor"] for r in regs if r["campos"]["serie"] == "clima.acum_15d"}
+        self.assertNotIn("2009-12-31", chuvas)
+        self.assertIsNone(chuvas["2010-01-01"])
+        self.assertEqual(chuvas["2010-01-16"], "15.0")
+
     def test_pedidos_por_ano_com_aquecimento_de_15_dias_e_atraso(self):
         ps = clima.pedidos(AGORA, {"NIVON_HISTORICO_DESDE": "2025-06-01"})
         self.assertEqual([p.chave for p in ps], ["arquivo_2025_0", "arquivo_2025_1", "arquivo_2026_0", "arquivo_2026_1"])

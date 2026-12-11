@@ -23,7 +23,7 @@ def executar_pipeline(*, pasta: str | Path, anos: list[int], projeto: str,
                      publicador=gravar_bigquery) -> dict:
     """Em dry-run nao faz rede nem escrita; em live valida fonte e arquiva antes da carga."""
     destino = DestinoBQ(projeto, dataset)
-    if not anos or len(anos) != len(set(anos)) or any(type(y) is not int or not 2006 <= y <= 2100 for y in anos):
+    if not anos or len(anos) != len(set(anos)) or any(type(y) is not int or not 2010 <= y <= 2100 for y in anos):
         raise ErroTransporte("anos invalidos")
     if not habilitar_live:
         return {
