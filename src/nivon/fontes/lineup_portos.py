@@ -324,7 +324,8 @@ _ITAQUI_LINHA = re.compile(
     r"(?P<status>ATRACADO|FUNDEADO|ESPERADO)\s+(?P<imo>\d{7}|TBN)\s+(?P<navio>.+?)\s+[\d,. -]+?"
     r"(?P<eta>\d{1,2}/\d{1,2}/\d{2} \d{1,2}:\d{2})\s+\d{1,2}/\d{1,2}\s+\d{1,2}/\d{1,2}\s+"
     r"(?:(?P<op>[CD])\s+)?(?P<produto>\S.*?)\s+(?P<t>\d{1,3}(?:\.\d{3})+|\d{4,})(?:\s|$)")
-_ITAQUI_STATUS = re.compile(r"^(ATRACADO|FUNDEADO|ESPERADO|AGUARDANDO|PROGRAMADO|DESATRACADO)\b")
+# linha de navio = status seguido de IMO/TBN em qualquer ponto (há prefixo "BERÇO 100 Loa:")
+_ITAQUI_STATUS = re.compile(r"\b(ATRACADO|FUNDEADO|ESPERADO|AGUARDANDO|PROGRAMADO|DESATRACADO)\s+(\d{7}|TBN)\b")
 
 
 def ler_texto_itaqui(texto: str, agora: datetime) -> tuple[list[dict], date, int] | None:
@@ -344,7 +345,7 @@ def ler_texto_itaqui(texto: str, agora: datetime) -> tuple[list[dict], date, int
         r = _ITAQUI_LINHA.search(ln)
         if r:
             linhas.append(r)
-        elif _ITAQUI_STATUS.match(ln.upper()) and "MANUTEN" not in ln.upper():  # manutenção de berço não é navio
+        elif _ITAQUI_STATUS.search(ln.upper()):  # manutenção de berço não é navio
             nao_lidas += 1  # linha de navio fora do padrão: contada, nunca descartada em silêncio
     if not linhas:
         raise ErroFonte("Itaqui: nenhuma linha de navio reconhecida no PDF (layout mudou?)")

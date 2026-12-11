@@ -213,7 +213,9 @@ def _diagnostico(motivo: str, linhas: list[str], arquivo: str = "") -> None:
 _RX_MES_ANO = re.compile(r"(?<![A-Z])(" + "|".join(MESES) + r")\W{0,3}(20\d{2}|\d{2})(?!\d)")
 # 2017: "ESTATÍSTICA JAN/2017", "MERCADORIA Jan.17 (t)"; só no título ou no cabeçalho do quadro, e só
 # quando não há mês por extenso na página ("Atualizado em FEV/2017" no rodapé não decide o mês)
-_RX_MES_ABREV = re.compile(r"(?:ESTATISTICA|MERCADORIA)\s+(" + "|".join(_ABREV) + r")\W{1,3}(20\d{2}|\d{2})(?!\d)")
+_ABREV_ANO = r"(?:" + "|".join(_ABREV) + r")\W{1,3}(?:20\d{2}|\d{2})(?!\d)"
+_RX_TRECHO_ABREV = re.compile(rf"(?:ESTATISTICA|MERCADORIA)((?:\s+{_ABREV_ANO}(?:\s*\(T\))?)+)")
+_RX_MES_ABREV_UM = re.compile(r"(" + "|".join(_ABREV) + r")\W{1,3}(20\d{2}|\d{2})(?!\d)")
 
 
 def referencia_cabecalho(texto: str) -> str | None:
@@ -221,8 +223,10 @@ def referencia_cabecalho(texto: str) -> str | None:
     Até 2021 o título dizia "ESTATÍSTICA JANEIRO/2021"; em 2026 o título saiu, mas o mês segue nas
     colunas do resumo ("Outubro.25(T) Outubro.26(T)") e nos quadros ("TEUs Outubro 2026")."""
     achados = set()
-    for rx, mes_num in ((_RX_MES_ANO, lambda m: MESES.index(m) + 1), (_RX_MES_ABREV, _ABREV.get)):
-        for mes, ano in rx.findall(_norm(texto)):
+    t = _norm(texto)
+    abrev = [par for trecho in _RX_TRECHO_ABREV.findall(t) for par in _RX_MES_ABREV_UM.findall(trecho)]
+    for pares, mes_num in ((_RX_MES_ANO.findall(t), lambda m: MESES.index(m) + 1), (abrev, _ABREV.get)):
+        for mes, ano in pares:
             a = int(ano) if len(ano) == 4 else 2000 + int(ano)
             if 2010 <= a <= 2100:
                 achados.add((a, mes_num(mes)))
@@ -294,8 +298,10 @@ def ler(cabecalho: str, linhas: list[str], *, referencia: str | None, agora: dat
         if max(v for v in (ant, atual, acum_ant, acum) if v is not None) > MAX_LINHA_T:
             raise ErroFonte(f"Paranaguá {ref}: {rot} fora de faixa")
         if rot in TOTAIS:
-            if TOTAIS[rot] in totais:  # 3º "Total (t)" ou total repetido: quadro vizinho na extração
-                raise ErroFonte(f"Paranaguá {ref}: {rot} repetido no RESUMO POR MERCADORIA")
+            if TOTAIS[rot] in totais:  # total repetido (quadro vizinho na extração)
+                if totais[TOTAIS[rot]] != (ant, atual, acum_ant, acum):
+                    raise ErroFonte(f"Paranaguá {ref}: {rot} repetido com outro valor no RESUMO POR MERCADORIA")
+                continue  # mesmo total repetido: ignorado
             totais[TOTAIS[rot]] = (ant, atual, acum_ant, acum)
             if TOTAIS[rot] == "exportacao":
                 sentido = "importacao"
@@ -353,8 +359,12 @@ def normalizar(pedido: Pedido, raw: bytes, agora: datetime) -> list[dict]:
             if ref in c.get("meses_nomeados", ()):
                 _diagnostico("mes_repetido", [f"{c.get('arquivo', '')} = {ref}, que já tem arquivo próprio"])
                 return []  # o arquivo nomeado do mês é a fonte daquele mês
-            if ref in SEM_RESUMO or not c.get("desde", ref) <= ref <= c.get("ate", ref):
-                raise ErroFonte(f"Paranaguá: {c.get('arquivo', '')} é de {ref}, fora do recorte pedido")
+            if ref in SEM_RESUMO:
+                raise ErroFonte(f"Paranaguá: {c.get('arquivo', '')} é de {ref}, mês sem RESUMO conhecido")
+            if not c.get("desde", ref) <= ref <= c.get("ate", ref):
+                _diagnostico("fora_do_recorte", [f"{c.get('arquivo', '')} = {ref}, fora de "
+                                                 f"{c.get('desde')}..{c.get('ate')}"])
+                return []  # pertence a outra carga; não grava fora do pedido nem derruba esta
         return regs
     except ErroFonte:
         _diagnostico("leitura", cab.splitlines()[:8] + linhas, pedido.contexto.get("arquivo", ""))

@@ -227,10 +227,15 @@ class Paranagua(unittest.TestCase):
         # abreviação só no título/cabeçalho do quadro: rodapé "Atualizado em FEV/2017" e "SET 99.999" não contam
         self.assertEqual(pr.referencia_cabecalho("ESTATÍSTICA JAN/2017 Atualizado em FEV/2017 SET 99.999"),
                          "2017-01-01")
-        # terceiro "Total (t)" (quadro vizinho na extração): recusado
+        # total repetido com outro valor (quadro vizinho na extração): recusado; com o mesmo valor, ignorado
         with self.assertRaisesRegex(pr.ErroFonte, "repetido"):
-            pr.ler("ESTATÍSTICA MAIO/2019", linhas + ["Total (t) 1.000.000 4.600.000 5.000.000 -8%"],
+            pr.ler("ESTATÍSTICA MAIO/2019", linhas + ["Total Geral (t) 9.000.000 9.000.000 9.000.000 -8%"],
                    referencia="2019-05-01", agora=AGORA)
+        igual = pr.ler("ESTATÍSTICA MAIO/2019", linhas + ["Total Geral (t) 2.010.000 7.950.000 8.740.000 -9%"],
+                       referencia="2019-05-01", agora=AGORA)
+        self.assertEqual(por_ent(igual)["total|total"]["valor"], "2010000")
+        # cabeçalho com duas colunas abreviadas: vale a mais recente
+        self.assertEqual(pr.referencia_cabecalho("MERCADORIA Jan.16 (t) Jan.17 (t) Acum. 2017"), "2017-01-01")
         # soma que não fecha com o "Total (t)" continua recusada
         with self.assertRaisesRegex(pr.ErroFonte, "soma de importacao"):
             pr.ler("ESTATÍSTICA MAIO/2019", [ln.replace("ADUBO 700.000", "ADUBO 750.000") for ln in linhas],
@@ -251,8 +256,7 @@ class Paranagua(unittest.TestCase):
                 return pr.normalizar(sem_mes, b"%PDF", AGORA)
         self.assertEqual({r["referencia"] for r in norm(cab("MAIO/2025"))}, {"2025-05-01"})  # mês novo: entra
         self.assertEqual(norm(cab("MARÇO/2025")), [])            # mês que já tem arquivo nomeado: não duplica
-        with self.assertRaisesRegex(pr.ErroFonte, "fora do recorte"):
-            norm(cab("DEZEMBRO/2024"))                            # fora de desde/ate: recusado
+        self.assertEqual(norm(cab("DEZEMBRO/2024")), [])       # fora de desde/ate: não grava, não derruba a carga
 
     def test_le_resumo_com_sentido_e_totais(self):
         r = por_ent(pr.ler(CAB, resumo(), referencia="2026-03-01", agora=AGORA))
