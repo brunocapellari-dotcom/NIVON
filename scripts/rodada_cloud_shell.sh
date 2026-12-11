@@ -267,7 +267,7 @@ else
   done
   if (( mdfe_ok )); then echo "MDF-e: histórico no recorte novo presente desde jul/2024"; fi
   # Focos de queimada (INPE, satélite de referência) desde 2016: base da média de 10 anos do relatório de Clima.
-  # Anos fechados em blocos (arquivo anual por ano); o ano corrente em duas metades (um arquivo por dia).
+  # Anos fechados em blocos (arquivo anual por ano); o ano corrente por mês (um arquivo por dia).
   a="$(date +%Y)"; ontem="$(date -d yesterday +%F)"
   q="$(bq query -q --nouse_legacy_sql --format=csv "SELECT COUNT(DISTINCT data_referencia) FROM \`$T\` WHERE data_referencia BETWEEN '2016-01-01' AND '$((a - 1))-12-31' AND JSON_VALUE(campos,'$.serie') = 'inpe.focos_ref'" | tr -d '\r' | grep -Eo '^[0-9]+$' | tail -n 1 || true)"
   qa="$(bq query -q --nouse_legacy_sql --format=csv "SELECT COUNT(DISTINCT data_referencia) FROM \`$T\` WHERE data_referencia BETWEEN '$a-01-01' AND '$ontem' AND JSON_VALUE(campos,'$.serie') = 'inpe.focos_ref'" | tr -d '\r' | grep -Eo '^[0-9]+$' | tail -n 1 || true)"
@@ -280,12 +280,27 @@ else
   fi
   if (( dias_ano <= 7 || ${qa:-0} >= dias_ano - 5 )); then echo "Queimadas: $a presente ($qa de $dias_ano dias)"
   else
-    echo "Queimadas: $a com $qa de $dias_ano dias; carregando o ano"
-    if [[ "$ontem" > "$a-06-30" ]]; then
-      H inpe_queimadas "$a-01-01" "$a-06-30" || FALHARAM+=("inpe_queimadas ($a 1º semestre)")
-      H inpe_queimadas "$a-07-01" "$ontem" || FALHARAM+=("inpe_queimadas ($a 2º semestre)")
+    # Ano corrente = um arquivo por dia (todos os satélites; grandes na seca): carga por mês, só os meses
+    # com buraco, para cada execução caber no limite de 15 min do coletor.
+    echo "Queimadas: $a com $qa de $dias_ano dias; conferindo mês a mês"
+    qm="$(bq query -q --nouse_legacy_sql --format=csv "SELECT EXTRACT(MONTH FROM data_referencia), COUNT(DISTINCT data_referencia) FROM \`$T\` WHERE data_referencia BETWEEN '$a-01-01' AND '$ontem' AND JSON_VALUE(campos,'$.serie') = 'inpe.focos_ref' GROUP BY 1" | tr -d '\r' | grep -E '^[0-9]+,[0-9]+$' | tr ',' ' ' || true)"
+    if [[ -z "$qm" && "${qa:-0}" -gt 0 ]]; then
+      echo "Queimadas: consulta por mês falhou; recarga do ano adiada para a próxima rodada"
+      FALHARAM+=("inpe_queimadas (consulta por mês)")
     else
-      H inpe_queimadas "$a-01-01" "$ontem" || FALHARAM+=("inpe_queimadas ($a)")
+      cargas_inpe=0
+      for m in $(seq 1 "$(date -d "$ontem" +%-m)"); do
+        ini="$(printf '%s-%02d-01' "$a" "$m")"; fim="$(date -d "$ini +1 month -1 day" +%F)"
+        tol=2  # mês fechado: até 2 dias sem arquivo no INPE não provocam recarga em toda rodada
+        if [[ "$fim" > "$ontem" ]]; then fim="$ontem"; tol=1; fi
+        esp="$(date -d "$fim" +%-d)"
+        tem="$(awk -v x="$m" '$1 == x {print $2}' <<<"$qm")"
+        if (( ${tem:-0} < esp - tol )); then
+          cargas_inpe=$((cargas_inpe + 1))
+          H inpe_queimadas "$ini" "$fim" || FALHARAM+=("inpe_queimadas ($ini a $fim)")
+        fi
+      done
+      if (( cargas_inpe == 0 )); then echo "Queimadas: $a só com dias isolados sem arquivo; nada a recarregar"; fi
     fi
   fi
   # Chuva e solo desde 1991 (reanálise ERA5), para a normal 1991-2020 do relatório de Clima.
