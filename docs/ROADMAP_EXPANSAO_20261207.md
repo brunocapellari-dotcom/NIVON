@@ -253,6 +253,12 @@ Ordem na IA fase 1:
 
 O IVO responde a partir de consultas somente leitura às tabelas Gold, sempre citando fonte, data de referência e natureza do dado.
 
+**IVO sem custo (decisão de 11/12/2026, `docs/DECISOES.md`).** Custo adicional zero:
+1. **IVO-base (sem IA generativa)**, no Cloud Run que já existe: comparações (mês anterior, mesmo mês do ano anterior, média de 5 anos), valores fora do normal (fila de navios, frete, cota dos rios, chuva), regras de cruzamento escritas pelo Bruno (ex.: rio Madeira abaixo da cota X e fila em Itacoatiara subindo → alerta de logística norte) e o Gate do IVO dos eventos. Sai como seção de alertas do boletim; cada alerta traz a regra e os dados que o dispararam. Usa o ledger, o laboratório temporal e o backtest acima.
+2. **Texto e perguntas livres** pelo plano do Claude que o Bruno já paga: tarefa agendada que só lê o BigQuery e os alertas do item 1 e escreve o comentário do dia, sem gravar dados; perguntas avulsas no chat.
+
+Fora por ora: API paga, modelo local (Ollama) e camadas gratuitas de API (estas nunca com CEPEA, IMEA ou notícias).
+
 ### 7.6 Indicadores próprios
 
 Os 12 indicadores propostos ficam no plano. Cada um só é publicado com uma ficha de metodologia em `docs/indicadores/<nome>.md`, contendo:
