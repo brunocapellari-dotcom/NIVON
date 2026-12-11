@@ -111,8 +111,34 @@ A resposta da revisão cita `arquivo:linha` e termina com `APROVADO`, `APROVADO 
 
 ## Review guidelines
 
-Regras para revisão automática de PR (Codex `@codex review`, Gemini `/gemini review`):
-- Confira se a PR altera só os arquivos permitidos na issue citada em "Passagem de bastão".
-- Prioridade P0: segredo, credencial ou dado real no repositório público; dado ausente virando zero; natureza errada (calculado marcado como `OBSERVADO`, line-up programado como realizado); teste enfraquecido, pulado ou removido.
-- Prioridade P1: datas trocadas (`data_referencia` × `data_publicacao` × `data_coleta`); revisão da fonte sobrescrevendo vintage; coleta sem timeout ou limite de bytes; fonte nova sem registro completo (seção 5).
-- Aplique os checklists da seção 7, cite `arquivo:linha` e responda em português.
+Regras da revisão automática de PR (Codex: automática ao abrir a PR ou tirá-la de rascunho, e por `@codex review` / `@codex security review`; Gemini: `/gemini review`). Revise **todos os blocos que a PR tocar**, um por vez, e responda em português citando `arquivo:linha`.
+
+**Geral (toda PR)**
+- A PR altera só os arquivos permitidos na issue citada em "Passagem de bastão"?
+- P0: segredo, credencial, token ou dado real (PDF, RAW, planilha) versionado — o repositório é público.
+- P0: teste enfraquecido, pulado ou removido.
+
+**Bloco A — dados e carga** (`src/nivon/carga/`, `sql/`, `config/fontes.yaml`; checklist `.claude/agents/revisor-dados.md`)
+- P0: dado ausente virando zero, média ou valor anterior sem marcação.
+- P0: natureza errada — número calculado como `OBSERVADO`, projeção como realizado, line-up programado como realizado.
+- P1: `data_referencia`, `data_publicacao` e `data_coleta` trocadas ou preenchidas com "hoje" sem ser.
+- P1: revisão da fonte sobrescrevendo o registro publicado antes (vintage perdida); `MERGE` no BigQuery não idempotente.
+- P1: tabela, série ou campo removido/renomeado sem procurar todas as referências.
+
+**Bloco B — coletores** (`src/nivon/fontes/`)
+- P1: requisição sem timeout ou sem limite de bytes; redirecionamento inesperado aceito.
+- P1: página sem a tabela esperada virando lista vazia em vez de falha (fail-closed).
+- P1: fonte nova sem registro completo (seção 5).
+- P1: teste com dado real em vez de fixture pequena e inventada.
+
+**Bloco C — relatórios do boletim** (`src/nivon/terminal/`, `src/nivon/carga/edicao_boletim.py`; checklist `.claude/agents/revisor-relatorio.md`)
+- P0: dado sem atualização mostrado como atual ou como zero, em vez de "(Atualizado em DD/MM)".
+- P1: natureza do dado ou período de referência invisível no relatório.
+- P1: conteúdo com restrição de direitos fora do uso próprio.
+
+**Bloco D — segurança** (`.github/workflows/`, `scripts/`, `infra/`, dependências; checklist `.claude/agents/revisor-seguranca.md`)
+- P0: chave JSON de conta de serviço, `allUsers`/`allAuthenticatedUsers`, papel Owner/Editor.
+- P1: workflow com permissões amplas, ação sem SHA fixado, entrada externa interpolada em `run:`.
+- P1: dependência nova sem versão fixada; conteúdo externo tratado como instrução.
+
+Termine com `APROVADO`, `APROVADO COM RESSALVAS` ou `MUDANÇAS NECESSÁRIAS` e a lista de P0/P1.
