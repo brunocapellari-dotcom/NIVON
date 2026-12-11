@@ -211,6 +211,15 @@ class Paranagua(unittest.TestCase):
         self.assertEqual((r["total|exportacao"]["valor"], r["total|importacao"]["valor"],
                           r["total|total"]["valor"]), ("1010000", "1000000", "2010000"))
         self.assertNotIn("mesmo_mes_ano_anterior", r["soja|exportacao"]["campos"])
+        # jan/2017: mês abreviado no título e "(t)" separado no cabeçalho do quadro
+        jan = ["RESUMO POR MERCADORIA", "MERCADORIA Jan.17 (t) Acum. 2017 (t) Acum. 2016 (t) %",
+               *[ln for ln in linhas[2:]]]
+        r17 = por_ent(pr.ler("ESTATÍSTICA JAN/2017\nTEUs 2017", jan, referencia="2017-01-01", agora=AGORA))
+        self.assertEqual((r17["soja|exportacao"]["referencia"], r17["total|importacao"]["valor"]),
+                         ("2017-01-01", "1000000"))
+        self.assertEqual(pr.referencia_cabecalho("ESTATÍSTICA JAN/2017 OUTROS 60.479"), "2017-01-01")
+        # mês por extenso tem precedência sobre abreviação solta
+        self.assertEqual(pr.referencia_cabecalho("ESTATÍSTICA MAIO/2019 DEZ 2019"), "2019-05-01")
         # soma que não fecha com o "Total (t)" continua recusada
         with self.assertRaisesRegex(pr.ErroFonte, "soma de importacao"):
             pr.ler("ESTATÍSTICA MAIO/2019", [ln.replace("ADUBO 700.000", "ADUBO 750.000") for ln in linhas],

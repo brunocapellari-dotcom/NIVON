@@ -75,7 +75,8 @@ RX_LINHA = re.compile(rf"^(.*?[A-Za-z)].*?)\s+{_N}\s+{_N}\s+{_P}\s+{_N}\s+{_N}\s
 # Até out/2020 (e set/2016): só mês, acumulado do ano, acumulado do ano anterior e % (sem o mesmo mês
 # do ano anterior). Cabeçalho "MERCADORIA Abril.20(T) Acum. 2020 (t) Acum. 2019 (t) %".
 RX_LINHA_3 = re.compile(rf"^(.*?[A-Za-z)].*?)\s+{_N}\s+{_N}\s+{_N}\s+{_P}(?=$|\s+[^\W\d_])")
-RX_CAB_3 = re.compile(r"MERCADORIA\s+\S+\s+ACUM\b")
+# 2017: "MERCADORIA Jan.17 (t) Acum. 2017 (t)" (espaço antes do "(t)")
+RX_CAB_3 = re.compile(r"MERCADORIA\s+\S+(?:\s+\(T\))?\s+ACUM\b")
 MAX_LINHA_T = Decimal(150_000_000)  # acumulado anual do total geral passa de 60 Mt
 
 
@@ -204,6 +205,8 @@ def _diagnostico(motivo: str, linhas: list[str], arquivo: str = "") -> None:
 
 
 _RX_MES_ANO = re.compile(r"(?<![A-Z])(" + "|".join(MESES) + r")\W{0,3}(20\d{2}|\d{2})(?!\d)")
+# 2017: "ESTATÍSTICA JAN/2017", "Jan.17 (t)"; só vale quando não há mês por extenso na página
+_RX_MES_ABREV = re.compile(r"(?<![A-Z])(" + "|".join(_ABREV) + r")\W{1,3}(20\d{2}|\d{2})(?!\d)")
 
 
 def referencia_cabecalho(texto: str) -> str | None:
@@ -211,10 +214,13 @@ def referencia_cabecalho(texto: str) -> str | None:
     Até 2021 o título dizia "ESTATÍSTICA JANEIRO/2021"; em 2026 o título saiu, mas o mês segue nas
     colunas do resumo ("Outubro.25(T) Outubro.26(T)") e nos quadros ("TEUs Outubro 2026")."""
     achados = set()
-    for mes, ano in _RX_MES_ANO.findall(_norm(texto)):
-        a = int(ano) if len(ano) == 4 else 2000 + int(ano)
-        if 2010 <= a <= 2100:
-            achados.add((a, MESES.index(mes) + 1))
+    for rx, mes_num in ((_RX_MES_ANO, lambda m: MESES.index(m) + 1), (_RX_MES_ABREV, _ABREV.get)):
+        for mes, ano in rx.findall(_norm(texto)):
+            a = int(ano) if len(ano) == 4 else 2000 + int(ano)
+            if 2010 <= a <= 2100:
+                achados.add((a, mes_num(mes)))
+        if achados:
+            break
     if not achados:
         return None
     a, m = max(achados)
