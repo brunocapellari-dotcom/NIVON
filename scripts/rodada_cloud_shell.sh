@@ -127,7 +127,7 @@ gcloud logging read 'resource.type="cloud_run_job" AND resource.labels.job_name=
 etapa "4/7 Coleta das fontes novas"
 # Uma fonte com erro não para as outras; a rodada termina com a lista das que falharam.
 FALHARAM=(); AVISOS=()
-for f in porto_paranagua conab_dados conab_logistico porto_santos anp_biocombustiveis ibge_sidra abiove secex portwatch wasde \
+for f in porto_paranagua conab_dados conab_logistico conab_armazens porto_santos anp_biocombustiveis ibge_sidra abiove secex portwatch wasde \
          clima clima_grade; do
   H "$f" || FALHARAM+=("$f")
 done

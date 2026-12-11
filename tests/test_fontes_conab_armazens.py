@@ -1,0 +1,74 @@
+"""Conab cadastro de armazéns: recorte de UFs, privacidade, coordenadas e fail-closed (fixture sintético)."""
+import io
+import unittest
+from contextlib import redirect_stderr
+from datetime import datetime, timezone
+
+from nivon.fontes import conab_armazens as c
+from nivon.fontes.base import ErroFonte
+
+AGORA = datetime(2026, 12, 11, 12, 0, tzinfo=timezone.utc)
+CAB = ";".join(c.COLUNAS)
+
+
+def linha(ident="56.0000.0001-1", uf="MT", lat="-12,5", lon="-55.7", cap="10000,0", pessoa="PESSOA JURÍDICA",
+          nome="ARMAZEM TESTE LTDA", mun="SORRISO-MT", cod="5107925"):
+    return ";".join([ident, "GRANEL SÓLIDO", "BATERIA DE SILOS", "PRIVADA", pessoa, mun, cod, uf, cap, "100",
+                     "120", lat, lon, nome, "RUA FICTICIA 1", "contato@exemplo.invalid"])
+
+
+def arquivo(linhas, n_mt=1000):
+    base = [linha(ident=f"56.0000.{i:04d}-0") for i in range(n_mt)]
+    return ("\r\n".join([CAB, *base, *linhas]) + "\r\n").encode("latin-1")
+
+
+def norm(raw):
+    return c.normalizar(c.pedidos(AGORA)[0], raw, AGORA)
+
+
+class Armazens(unittest.TestCase):
+    def test_recorte_privacidade_e_coordenadas(self):
+        extra = [linha(ident="56.B384.0001-3", pessoa="PESSOA FÍSICA", nome="PESSOA FÍSICA"),
+                 linha(ident="52.0000.0001-1", uf="GO", lat="-17.8", lon="-50.9", mun="RIO VERDE-GO", cod="5218805"),
+                 linha(ident="43.0000.0001-1", uf="RS", lat="-29.8", lon="-53.3", mun="X-RS", cod="4300000")]
+        regs = {r["campos"]["entidade"]: r for r in norm(arquivo(extra))}
+        self.assertNotIn("43.0000.0001-1", regs)                          # RS fora do recorte
+        self.assertIn("52.0000.0001-1", regs)                              # UF vizinha entra
+        pf = regs["56.B384.0001-3"]
+        self.assertEqual(pf["campos"]["nome"], "Armazém de produtor (pessoa física)")
+        self.assertEqual((pf["valor"], pf["natureza"], pf["unidade"]), ("10000.0", "INFORMADO", "t"))
+        self.assertEqual((pf["campos"]["latitude"], pf["campos"]["longitude"]), ("-12.5", "-55.7"))
+        self.assertEqual(pf["campos"]["municipio"], "SORRISO")
+        self.assertEqual(pf["referencia"], "2026-12-01")
+        texto = repr(list(regs.values()))
+        self.assertNotIn("FICTICIA", texto)                                # endereço descartado
+        self.assertNotIn("exemplo.invalid", texto)                         # e-mail descartado
+        self.assertNotIn("data_coleta", pf["campos"])                      # mesma coleta no mês = mesmo registro
+
+    def test_coordenada_errada_fica_ausente_com_diagnostico(self):
+        err = io.StringIO()
+        with redirect_stderr(err):
+            regs = {r["campos"]["entidade"]: r for r in
+                    norm(arquivo([linha(ident="50.0000.0001-1", uf="MS", lat="-13.1", lon="-57.7", cod="5006408")]))}
+        self.assertIsNone(regs["50.0000.0001-1"]["campos"]["latitude"])
+        self.assertIn("50.0000.0001-1", err.getvalue())
+
+    def test_fail_closed(self):
+        ruins = [[linha(ident="56.0000.0000-0")],                             # repetida com a base
+                 [linha(ident="xx")],                                         # identificação inválida
+                 [linha(ident="56.0000.9999-9", cap="-1")],                   # capacidade negativa
+                 [linha(ident="56.0000.9999-9", cap="9000000")],              # acima da faixa
+                 [linha(ident="56.0000.9999-9", cod="51")]]                   # código IBGE inválido
+        for extra in ruins:
+            with self.assertRaises(ErroFonte, msg=extra[0][:40]):
+                norm(arquivo(extra))
+        with self.assertRaises(ErroFonte):
+            norm(arquivo([], n_mt=10))                                        # truncado
+        with self.assertRaises(ErroFonte):
+            norm(b"outra;coluna\r\n1;2\r\n")                                  # colunas mudaram
+        with redirect_stderr(io.StringIO()), self.assertRaises(ErroFonte):    # mais de 1% sem coordenada
+            norm(arquivo([linha(ident=f"56.9999.{i:04d}-0", lat="0", lon="0") for i in range(20)]))
+
+
+if __name__ == "__main__":
+    unittest.main()

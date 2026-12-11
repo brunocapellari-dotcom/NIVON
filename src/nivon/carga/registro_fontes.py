@@ -115,6 +115,8 @@ _FONTES_BOLETIM = {
                     "levantamentos e série histórica por UF", 168),
     # boletim mensal (sai na 2ª quinzena); diário pega a edição nova sem esperar o mês inteiro
     "conab_logistico": ("Conab Boletim Logístico mensal: fretes por rota nomeada (tabelas estaduais do PDF)", 24),
+    # cadastro de armazéns (SICARM, ~8 MB): retrato mensal; semanal pega a atualização sem RAW diário
+    "conab_armazens": ("Conab cadastro de armazéns: capacidade e coordenadas em MT e UFs vizinhas", 168),
     # ZIPs mensais completos (~1 MB); semanal pega a competência nova sem RAW diário repetido
     "anp_biocombustiveis": (("ANP produtores de etanol e biodiesel: matéria-prima por UF (milho x cana), "
                              "produção e capacidade por planta de MT"), 168),
