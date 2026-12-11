@@ -17,9 +17,9 @@ def linha(ident="56.0000.0001-1", uf="MT", lat="-12,5", lon="-55.7", cap="10000,
                      "120", lat, lon, nome, "RUA FICTICIA 1", "contato@exemplo.invalid"])
 
 
-def arquivo(linhas, n_mt=1000):
+def arquivo(linhas, n_mt=1000, enc="latin-1"):
     base = [linha(ident=f"56.0000.{i:04d}-0") for i in range(n_mt)]
-    return ("\r\n".join([CAB, *base, *linhas]) + "\r\n").encode("latin-1")
+    return ("\r\n".join([CAB, *base, *linhas]) + "\r\n").encode(enc)
 
 
 def norm(raw):
@@ -28,13 +28,13 @@ def norm(raw):
 
 class Armazens(unittest.TestCase):
     def test_recorte_privacidade_e_coordenadas(self):
-        extra = [linha(ident="56.B384.0001-3", pessoa="PESSOA FÍSICA", nome="PESSOA FÍSICA"),
+        extra = [linha(ident="56.Z999.0001-0", pessoa="PESSOA FÍSICA", nome="PESSOA FÍSICA"),
                  linha(ident="52.0000.0001-1", uf="GO", lat="-17.8", lon="-50.9", mun="RIO VERDE-GO", cod="5218805"),
                  linha(ident="43.0000.0001-1", uf="RS", lat="-29.8", lon="-53.3", mun="X-RS", cod="4300000")]
         regs = {r["campos"]["entidade"]: r for r in norm(arquivo(extra))}
         self.assertNotIn("43.0000.0001-1", regs)                          # RS fora do recorte
         self.assertIn("52.0000.0001-1", regs)                              # UF vizinha entra
-        pf = regs["56.B384.0001-3"]
+        pf = regs["56.Z999.0001-0"]
         self.assertEqual(pf["campos"]["nome"], "Armazém de produtor (pessoa física)")
         self.assertEqual((pf["valor"], pf["natureza"], pf["unidade"]), ("10000.0", "INFORMADO", "t"))
         self.assertEqual((pf["campos"]["latitude"], pf["campos"]["longitude"]), ("-12.5", "-55.7"))
@@ -44,6 +44,19 @@ class Armazens(unittest.TestCase):
         self.assertNotIn("FICTICIA", texto)                                # endereço descartado
         self.assertNotIn("exemplo.invalid", texto)                         # e-mail descartado
         self.assertNotIn("data_coleta", pf["campos"])                      # mesma coleta no mês = mesmo registro
+        self.assertEqual(pf["campos"]["pessoa"], "pessoa física")
+
+    def test_nome_sem_cpf_cnpj_e_texto_limpo(self):
+        extra = [linha(ident="56.0000.9001-0", nome="FULANO DE TAL 12345678900"),
+                 linha(ident="56.0000.9002-0", nome="EMPRESA X 12.345.678/0001-90"),
+                 linha(ident="56.0000.9003-0", nome="SITIO\u200b BOA <b>VISTA</b>\x07", pessoa="PESSOA JURIDICA"),
+                 linha(ident="56.0000.9004-0", pessoa="Pessoa Fisica", nome="NOME VAZADO")]
+        regs = {r["campos"]["entidade"]: r["campos"] for r in norm(arquivo(extra, enc="utf-8"))}
+        self.assertEqual(regs["56.0000.9001-0"]["nome"], "FULANO DE TAL")
+        self.assertEqual(regs["56.0000.9002-0"]["nome"], "EMPRESA X")
+        self.assertEqual(regs["56.0000.9003-0"]["nome"], "SITIO BOA <b>VISTA</b>")  # escape fica para quem exibe
+        self.assertEqual(regs["56.0000.9004-0"]["nome"], "Armazém de produtor (pessoa física)")
+        self.assertEqual(regs["56.0000.9001-0"]["capacidade_recepcao_t"], "120")
 
     def test_coordenada_errada_fica_ausente_com_diagnostico(self):
         err = io.StringIO()
@@ -58,7 +71,9 @@ class Armazens(unittest.TestCase):
                  [linha(ident="xx")],                                         # identificação inválida
                  [linha(ident="56.0000.9999-9", cap="-1")],                   # capacidade negativa
                  [linha(ident="56.0000.9999-9", cap="9000000")],              # acima da faixa
-                 [linha(ident="56.0000.9999-9", cod="51")]]                   # código IBGE inválido
+                 [linha(ident="56.0000.9999-9", cod="51")],                   # código IBGE inválido
+                 [linha(ident="56.0000.9999-9", pessoa="ESTRANGEIRO")],       # tipo de pessoa desconhecido
+                 [linha(ident="56.0000.9999-9") + ";a mais"]]                 # campo a mais
         for extra in ruins:
             with self.assertRaises(ErroFonte, msg=extra[0][:40]):
                 norm(arquivo(extra))
