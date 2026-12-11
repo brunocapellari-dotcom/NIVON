@@ -60,6 +60,22 @@ primeiro_mes() {
     tr -d '\r' | grep -Eo '^[0-9]{4}-[0-9]{2}$' | head -n 1 || true
 }
 
+meses_por_ano() {  # dataset desde ate: "ano meses" de cada ano com dado (meses distintos)
+  bq query -q --nouse_legacy_sql --format=csv \
+    "SELECT EXTRACT(YEAR FROM data_referencia) AS a, COUNT(DISTINCT FORMAT_DATE('%Y-%m', data_referencia)) FROM \`$T\` WHERE data_referencia BETWEEN '$2' AND '$3' AND dataset_id = '$1' GROUP BY a" |
+    tr -d '\r' | grep -E '^[0-9]{4},[0-9]+$' | tr ',' ' ' || true
+}
+anos_com_buraco() {  # dataset ano_ini ano_fim [ano:meses_esperados ...]: anos fechados com menos de 12 meses
+  local ds="$1" ini="$2" fim="$3" cont ano esp x n; shift 3
+  cont="$(meses_por_ano "$ds" "$ini-01-01" "$fim-12-31")"
+  for (( ano = ini; ano <= fim; ano++ )); do
+    esp=12; for x in "$@"; do [[ "${x%%:*}" == "$ano" ]] && esp="${x#*:}"; done
+    n="$(awk -v a="$ano" '$1 == a {print $2}' <<<"$cont" | head -n 1)"
+    if (( ${n:-0} < esp )); then echo "$ano"; fi
+  done
+  return 0
+}
+
 etapa "1/7 Versão"
 exige_login
 [[ "$(gcloud config get-value project 2>/dev/null)" == "$P" ]] || { echo "PROJETO_ATIVO_NAO_E_$P"; exit 3; }
@@ -120,20 +136,26 @@ etapa "5/7 Histórico dos portos (só o que ainda falta)"
 if [[ " $* " == *" --sem-historico "* ]]; then
   echo "pulado (--sem-historico)"
 else
-  s="$(primeiro_mes PORTO_SANTOS_MENSARIO)"
-  if [[ -n "$s" && "$s" < "2010-03" ]]; then
-    echo "Santos já tem histórico desde $s"
-  else
-    for b in 2010:2012 2013:2015 2016:2018 2019:2021 2022:2024; do H porto_santos "${b%:*}-01-01" "${b#*:}-12-31" || FALHARAM+=("porto_santos (histórico)"); done
-    H porto_santos 2025-01-01 "$(date -d "$(date +%Y-%m-01) -1 day" +%F)" || FALHARAM+=("porto_santos (histórico)")
+  # Por ano fechado: só o ano com mês faltando é recarregado (recarga regrava as linhas, então nada
+  # de recarga inteira). Ano corrente: recarrega se faltar mais de 2 meses (o mensário atrasa).
+  ano="$(date +%Y)"; mes_atual="$(date +%-m)"
+  for y in $(anos_com_buraco PORTO_SANTOS_MENSARIO 2010 $((ano - 1))); do
+    echo "Santos: $y incompleto; carregando o ano"
+    H porto_santos "$y-01-01" "$y-12-31" || FALHARAM+=("porto_santos ($y)")
+  done
+  s="$(meses_por_ano PORTO_SANTOS_MENSARIO "$ano-01-01" "$ano-12-31" | awk '{print $2}')"
+  if (( mes_atual > 3 && ${s:-0} < mes_atual - 3 )); then
+    echo "Santos: $ano com ${s:-0} meses; carregando o ano"
+    H porto_santos "$ano-01-01" "$(date -d "$(date +%Y-%m-01) -1 day" +%F)" || FALHARAM+=("porto_santos ($ano)")
   fi
-  p="$(primeiro_mes PORTO_PARANAGUA_ESTATISTICA_MENSAL)"
-  if [[ -n "$p" && "$p" < "2017-03" ]]; then
-    echo "Paranaguá já tem histórico desde $p"
-  else  # antes de 2017 o layout da APPA é outro (ver nivon.fontes.porto_paranagua)
-    H porto_paranagua 2017-01-01 2021-12-31 || FALHARAM+=("porto_paranagua (histórico)")
-    H porto_paranagua 2022-01-01 "$(date -d "$(date +%Y-%m-01) -1 day" +%F)" || FALHARAM+=("porto_paranagua (histórico)")
-  fi
+  echo "Santos: anos fechados conferidos desde 2010"
+  # Paranaguá desde 2017 (antes o layout da APPA é outro). 2022-10 não tem resumo na APPA (SEM_RESUMO em
+  # nivon.fontes.porto_paranagua). Ano sem pasta no documentador falha com o motivo (entra em FALHARAM).
+  for y in $(anos_com_buraco PORTO_PARANAGUA_ESTATISTICA_MENSAL 2017 $((ano - 1)) 2022:11); do
+    echo "Paranaguá: $y incompleto; carregando o ano"
+    H porto_paranagua "$y-01-01" "$y-12-31" || FALHARAM+=("porto_paranagua ($y)")
+  done
+  echo "Paranaguá: anos fechados conferidos desde 2017"
   a="$(primeiro_mes ANP_PAINEL_PRODUTORES_BIOCOMBUSTIVEIS)"
   if [[ -n "$a" && "$a" < "2017-03" ]]; then echo "ANP biocombustíveis já tem histórico desde $a"
   else H anp_biocombustiveis 2017-01-01 "$(date +%F)" || FALHARAM+=("anp_biocombustiveis (histórico)"); fi
@@ -203,30 +225,46 @@ else
     done
   fi
   # Diesel (ANP, CSV mensal por revenda) desde 2023: base dos gráficos do relatório Diesel.
-  # Um trimestre por execução (~4 MB por mês; o RAW de uma carga fica abaixo de 25 MB).
-  w="$(bq query -q --nouse_legacy_sql --format=csv "SELECT COUNT(DISTINCT data_referencia) FROM \`$T\` WHERE data_referencia >= '2023-01-01' AND JSON_VALUE(campos,'$.serie') = 'anp.diesel_s10_cidade' AND JSON_VALUE(campos,'$.entidade') = 'MT|RONDONOPOLIS'" | tr -d '\r' | grep -Eo '^[0-9]+$' | tail -n 1 || true)"
-  if (( ${w:-0} >= 150 )); then echo "Diesel: histórico presente ($w semanas em Rondonópolis)"
-  else
-    echo "Diesel: $w semanas; carregando desde 2023 (um trimestre por vez, ~2 min cada)"
-    fim_mes="$(date -d "$(date +%Y-%m-01) -1 day" +%F)"
-    for a in $(seq 2023 "$(date +%Y)"); do
-      for t in 01 04 07 10; do
-        ini="$a-$t-01"; fim="$(date -d "$ini +3 month -1 day" +%F)"
-        [[ "$ini" > "$fim_mes" ]] && break
-        [[ "$fim" > "$fim_mes" ]] && fim="$fim_mes"
-        H anp "$ini" "$fim" || FALHARAM+=("anp (histórico $ini)")
+  # Por trimestre: só o trimestre com semana faltando é recarregado (sábados contados por trimestre).
+  # A coleta só guarda semana inteira dentro do período, então a carga vai de 6 dias antes a 5 dias
+  # depois do trimestre: entram as duas semanas que atravessam a virada (até 5 CSVs de ~4 MB, abaixo
+  # de 25 MB). 04/2026 não saiu na ANP e não conta como semana esperada.
+  sem="$(bq query -q --nouse_legacy_sql --format=csv "SELECT FORMAT_DATE('%Y-%m', DATE_TRUNC(data_referencia, QUARTER)), COUNT(DISTINCT data_referencia) FROM \`$T\` WHERE data_referencia >= '2023-01-01' AND JSON_VALUE(campos,'$.serie') = 'anp.diesel_s10_cidade' AND JSON_VALUE(campos,'$.entidade') = 'MT|RONDONOPOLIS' GROUP BY 1" | tr -d '\r' | grep -E '^[0-9]{4}-[0-9]{2},[0-9]+$' | tr ',' ' ' || true)"
+  fim_mes="$(date -d "$(date +%Y-%m-01) -1 day" +%F)"; diesel_ok=1
+  for a in $(seq 2023 "$(date +%Y)"); do
+    for t in 01 04 07 10; do
+      ini="$a-$t-01"; [[ "$ini" > "$fim_mes" ]] && break
+      fim="$(date -d "$ini +3 month -1 day" +%F)"; [[ "$fim" > "$fim_mes" ]] && fim="$fim_mes"
+      esperado=0; d="$(date -d "$ini" +%F)"
+      while [[ ! "$d" > "$fim" ]]; do
+        [[ "$(date -d "$d" +%u)" == 6 && "${d:0:7}" != "2026-04" ]] && esperado=$(( esperado + 1 ))
+        d="$(date -d "$d +1 day" +%F)"
       done
+      tem="$(awk -v q="$a-$t" '$1 == q {print $2}' <<<"$sem")"
+      if (( ${tem:-0} < esperado )); then
+        diesel_ok=0; echo "Diesel: trimestre $ini com ${tem:-0} de $esperado semanas; carregando"
+        de="$ini"; [[ "$ini" > "2023-01-01" ]] && de="$(date -d "$ini -6 day" +%F)"
+        fim="$(date -d "$ini +3 month +5 day" +%F)"; [[ "$fim" > "$fim_mes" ]] && fim="$fim_mes"
+        H anp "$de" "$fim" || FALHARAM+=("anp (histórico $ini)")
+      fi
     done
-  fi
+  done
+  if (( diesel_ok )); then echo "Diesel: histórico presente desde 2023 (todos os trimestres)"; fi
   # Focos de queimada (INPE, satélite de referência) desde 2016: base da média de 10 anos do relatório de Clima.
   # Anos fechados em blocos (arquivo anual por ano); o ano corrente em duas metades (um arquivo por dia).
-  q="$(bq query -q --nouse_legacy_sql --format=csv "SELECT COUNT(DISTINCT data_referencia) FROM \`$T\` WHERE data_referencia >= '2016-01-01' AND JSON_VALUE(campos,'$.serie') = 'inpe.focos_ref'" | tr -d '\r' | grep -Eo '^[0-9]+$' | tail -n 1 || true)"
-  if (( ${q:-0} >= 3650 )); then echo "Queimadas: histórico presente ($q dias)"
+  a="$(date +%Y)"; ontem="$(date -d yesterday +%F)"
+  q="$(bq query -q --nouse_legacy_sql --format=csv "SELECT COUNT(DISTINCT data_referencia) FROM \`$T\` WHERE data_referencia BETWEEN '2016-01-01' AND '$((a - 1))-12-31' AND JSON_VALUE(campos,'$.serie') = 'inpe.focos_ref'" | tr -d '\r' | grep -Eo '^[0-9]+$' | tail -n 1 || true)"
+  qa="$(bq query -q --nouse_legacy_sql --format=csv "SELECT COUNT(DISTINCT data_referencia) FROM \`$T\` WHERE data_referencia BETWEEN '$a-01-01' AND '$ontem' AND JSON_VALUE(campos,'$.serie') = 'inpe.focos_ref'" | tr -d '\r' | grep -Eo '^[0-9]+$' | tail -n 1 || true)"
+  dias_ano=$(( ($(date -d "$ontem" +%s) - $(date -d "$a-01-01" +%s)) / 86400 + 1 ))
+  if (( ${q:-0} >= (a - 2016) * 365 * 98 / 100 )); then echo "Queimadas: histórico até $((a - 1)) presente ($q dias)"
   else
-    echo "Queimadas: $q dias; carregando o histórico desde 2016 (~5 min)"
-    a="$(date +%Y)"; ontem="$(date -d yesterday +%F)"
+    echo "Queimadas: $q dias até $((a - 1)); carregando 2016-$((a - 1)) (~5 min)"
     H inpe_queimadas 2016-01-01 2020-12-31 || FALHARAM+=("inpe_queimadas (2016-2020)")
     H inpe_queimadas 2021-01-01 "$((a - 1))-12-31" || FALHARAM+=("inpe_queimadas (2021-$((a - 1)))")
+  fi
+  if (( dias_ano <= 7 || ${qa:-0} >= dias_ano - 5 )); then echo "Queimadas: $a presente ($qa de $dias_ano dias)"
+  else
+    echo "Queimadas: $a com $qa de $dias_ano dias; carregando o ano"
     if [[ "$ontem" > "$a-06-30" ]]; then
       H inpe_queimadas "$a-01-01" "$a-06-30" || FALHARAM+=("inpe_queimadas ($a 1º semestre)")
       H inpe_queimadas "$a-07-01" "$ontem" || FALHARAM+=("inpe_queimadas ($a 2º semestre)")
@@ -313,7 +351,7 @@ fi
 
 etapa "7/7 Conferência"
 bq query -q --nouse_legacy_sql --format=pretty \
-  "SELECT dataset_id, COUNT(DISTINCT JSON_VALUE(campos,'$.serie')) AS series, COUNT(*) AS linhas, MIN(data_referencia) AS de, MAX(data_referencia) AS ate FROM \`$T\` WHERE data_referencia >= '1970-01-01' AND (dataset_id IN ('CEPEA_HISTORICO_INFORMADO_XLS','CEPEA_PREMIO_HISTORICO_INFERIDO','IMEA_HISTORICO_INFORMADO_XLS','FRETES_INFORMADOS_PDF','PORTO_SANTOS_MENSARIO','PORTO_PARANAGUA_ESTATISTICA_MENSAL','CONAB_PORTAL_DADOS_ABERTOS','CONAB_BOLETIM_LOGISTICO','ANP_PAINEL_PRODUTORES_BIOCOMBUSTIVEIS','IBGE_SIDRA_SAFRA_ESTOQUES_MT','ABIOVE_BALANCO_MENSAL_COMPLEXO_SOJA') OR JSON_VALUE(campos,'$.fonte') = 'antt_mdfe') GROUP BY 1 ORDER BY 1" || echo "(consulta de conferência falhou; a coleta não é afetada)"
+  "SELECT dataset_id, COUNT(DISTINCT JSON_VALUE(campos,'$.serie')) AS series, COUNT(*) AS linhas, MIN(data_referencia) AS de, MAX(data_referencia) AS ate FROM \`$T\` WHERE data_referencia >= '1970-01-01' AND (dataset_id IN ('CEPEA_HISTORICO_INFORMADO_XLS','CEPEA_PREMIO_HISTORICO_INFERIDO','IMEA_HISTORICO_INFORMADO_XLS','FRETES_INFORMADOS_HISTORICO_PDF','FRETES_INFORMADOS_SEMANAL_CSV','PORTO_SANTOS_MENSARIO','PORTO_PARANAGUA_ESTATISTICA_MENSAL','CONAB_PORTAL_DADOS_ABERTOS','CONAB_BOLETIM_LOGISTICO','ANP_PAINEL_PRODUTORES_BIOCOMBUSTIVEIS','IBGE_SIDRA_SAFRA_ESTOQUES_MT','ABIOVE_BALANCO_MENSAL_COMPLEXO_SOJA') OR JSON_VALUE(campos,'$.fonte') = 'antt_mdfe') GROUP BY 1 ORDER BY 1" || echo "(consulta de conferência falhou; a coleta não é afetada)"
 bq query -q --nouse_legacy_sql --format=pretty \
   "SELECT JSON_VALUE(campos,'$.fonte') AS porto, data_referencia AS mes, JSON_VALUE(campos,'$.entidade') AS item, valor FROM \`$T\` WHERE data_referencia >= '2026-08-01' AND dataset_id IN ('PORTO_SANTOS_MENSARIO','PORTO_PARANAGUA_ESTATISTICA_MENSAL') AND JSON_VALUE(campos,'$.entidade') IN ('soja|exportacao','milho|exportacao','adubo|importacao') ORDER BY 1,2,3" || echo "(consulta de conferência falhou; a coleta não é afetada)"
 bq query -q --nouse_legacy_sql --format=pretty \
