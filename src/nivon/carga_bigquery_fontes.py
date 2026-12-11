@@ -23,6 +23,11 @@ MAX_ROWS=150000
 LIMITE_MERGE_BYTES=50_000_000
 MIB=1_048_576
 MINIMO_FATURADO=20*MIB  # BigQuery cobra no mínimo 10 MB por tabela lida (destino + staging)
+# Um dia sozinho acima do teto (10/12/2026: 2023-01-01 concentra ~26 mil linhas anuais da CONAB e
+# estima 57,6 MB para qualquer fonte, pois o dry-run não enxerga o corte por cluster): esse MERGE de
+# um dia usa um teto próprio, fixo, também imposto pelo BigQuery (maximum_bytes_billed). Acima dele
+# a carga segue bloqueada. ~10 desses por dia = ~40 GB/mês, dentro do 1 TB gratuito.
+LIMITE_MERGE_DIA_BYTES=128*MIB
 
 class ErroCargaBigQuery(ValueError):
     pass
@@ -167,9 +172,13 @@ def executar_carga(*,arquivo,project_id,dataset_id,executar=False,
             # com o faturável, não com o lido, para bloquear antes em vez de falhar no meio.
             return estimado,max(-(-estimado//MIB)*MIB+MIB,MINIMO_FATURADO)
 
+        teto_dia=max(p["max_bytes_billed"],min(LIMITE_MERGE_DIA_BYTES,2*p["max_bytes_billed"]))
+        dias_teto_proprio=set()  # só os dias que passaram do teto normal usam o teto de um dia
+
         def merge(de,ate):
+            teto=teto_dia if (de,ate) in dias_teto_proprio else p["max_bytes_billed"]
             cfg=bigquery.QueryJobConfig(
-                maximum_bytes_billed=p["max_bytes_billed"],query_parameters=params(de,ate))
+                maximum_bytes_billed=teto,query_parameters=params(de,ate))
             cli.query(sql,job_config=cfg).result(timeout=150)
 
         def em_dias(de,ate,estimado,faturavel):
@@ -177,6 +186,9 @@ def executar_carga(*,arquivo,project_id,dataset_id,executar=False,
             # meio até caber (no limite, um dia). Cada MERGE continua abaixo do teto; só um dia
             # sozinho acima dele bloqueia a carga.
             if faturavel<=p["max_bytes_billed"]:
+                return [(de,ate,estimado)]
+            if de>=ate and faturavel<=teto_dia:
+                dias_teto_proprio.add((de,ate))
                 return [(de,ate,estimado)]
             if de>=ate:
                 raise ErroCargaBigQuery(
