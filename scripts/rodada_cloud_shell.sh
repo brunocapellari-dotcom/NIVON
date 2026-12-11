@@ -250,6 +250,19 @@ else
     done
   done
   if (( diesel_ok )); then echo "Diesel: histórico presente desde 2023 (todos os trimestres)"; fi
+  # MDF-e (ANTT) desde jul/2024 no recorte de 11/12/2026 (origem só MT, + Humaitá, óleo, etanol e
+  # fertilizantes). Marca do recorte novo = série de fertilizantes no primeiro mês do painel; sem ela,
+  # recarrega por ano (a comparação com o ano anterior precisa do mesmo recorte nos dois anos).
+  f="$(bq query -q --nouse_legacy_sql --format=csv "SELECT COUNT(DISTINCT data_referencia) FROM \`$T\` WHERE data_referencia BETWEEN '2024-07-01' AND '2024-12-31' AND dataset_id = 'ANTT_PAINEL_MOVIMENTACAO_CARGAS' AND JSON_VALUE(campos,'$.serie') = 'antt_mdfe.fertilizante_t'" | tr -d '\r' | grep -Eo '^[0-9]+$' | tail -n 1 || true)"
+  if (( ${f:-0} >= 6 )); then echo "MDF-e: histórico no recorte novo presente desde jul/2024"
+  else
+    echo "MDF-e: recarregando desde jul/2024 no recorte novo (um ano por vez, ~5 min cada)"
+    H antt_mdfe 2024-07-01 2024-12-31 || FALHARAM+=("antt_mdfe (2024)")
+    for y in $(seq 2025 "$(date +%Y)"); do
+      fim="$y-12-31"; [[ "$y" == "$(date +%Y)" ]] && fim="$(date +%F)"
+      H antt_mdfe "$y-01-01" "$fim" || FALHARAM+=("antt_mdfe ($y)")
+    done
+  fi
   # Focos de queimada (INPE, satélite de referência) desde 2016: base da média de 10 anos do relatório de Clima.
   # Anos fechados em blocos (arquivo anual por ano); o ano corrente em duas metades (um arquivo por dia).
   a="$(date +%Y)"; ontem="$(date -d yesterday +%F)"

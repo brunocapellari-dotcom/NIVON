@@ -1036,16 +1036,25 @@
         },
         "rota_t": {
           "unidade": "t",
-          "rotulo": "Volume rodoviário da rota de frete (MDF-e, soja+milho+farelo)",
+          "rotulo": "Volume rodoviário da rota de frete (MDF-e, soja, milho, farelo, óleo e etanol)",
           "comparar_anos": 2
         },
         "saida_t": {
           "unidade": "t",
-          "rotulo": "Saída rodoviária de MT/RO/PA (MDF-e)",
+          "rotulo": "Saída rodoviária de MT (MDF-e)",
+          "comparar_anos": 2
+        },
+        "fertilizante_od_t": {
+          "unidade": "t",
+          "rotulo": "Fertilizantes por origem e município de destino (MDF-e)"
+        },
+        "fertilizante_t": {
+          "unidade": "t",
+          "rotulo": "Fertilizantes saindo de Rondonópolis, Sorriso, Sinop e Itaituba (MDF-e)",
           "comparar_anos": 2
         }
       },
-      "nota": "Painel Power BI público da ANTT (sem CSV nos dados abertos, sem exportação). Por decisão do responsável em 04/12/2026, lido pela consulta pública do 'Publicar na Web' (só a chave pública da página da ANTT, só leitura, um mês por pedido, fail-closed se o modelo mudar). Recorte do Bruno (04/12/2026): 16 destinos (Santos+Guarujá somados), origem MT/RO/PA, soja, milho e farelo. Toneladas declaradas no MDF-e (INFORMADO): não cobre produtor rural com NF-e própria nem carga sem NCM; é piso. O painel completa/revisa os meses recentes: a coleta diária relê os 3 últimos. Ingestão de CSV oficial (nivon.antt_mdfe_volumes) segue válida se a ANTT publicar arquivo."
+      "nota": "Painel Power BI público da ANTT (sem CSV nos dados abertos, sem exportação). Por decisão do responsável em 04/12/2026, lido pela consulta pública do 'Publicar na Web' (só a chave pública da página da ANTT, só leitura, um mês por pedido, fail-closed se o modelo mudar). Recorte do Bruno (04/12/2026): 16 destinos (Santos+Guarujá somados), origem MT/RO/PA, soja, milho e farelo. 11/12/2026 (Bruno): origem só MT, + Humaitá (AM), + óleo de soja (NCM 1507) e etanol (2207, todo álcool etílico); fertilizantes (3102-3105) saindo de Rondonópolis, Sorriso, Sinop e Itaituba para qualquer destino. Toneladas declaradas no MDF-e (INFORMADO): não cobre produtor rural com NF-e própria nem carga sem NCM; é piso. O painel completa/revisa os meses recentes: a coleta diária relê os 3 últimos. Ingestão de CSV oficial (nivon.antt_mdfe_volumes) segue válida se a ANTT publicar arquivo."
     },
     "fretes_informados": {
       "nome": "Frete de mercado informado pelo Bruno",
@@ -1424,7 +1433,8 @@
         ],
         "itens": [
           "antt_mdfe.chegada_t",
-          "antt_mdfe.saida_t"
+          "antt_mdfe.saida_t",
+          "antt_mdfe.fertilizante_t"
         ]
       }
     },

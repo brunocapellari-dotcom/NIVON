@@ -14,6 +14,7 @@ OUT = date(2026, 10, 1)
 MS_OUT = int(datetime(2026, 10, 1, tzinfo=timezone.utc).timestamp() * 1000)
 NOMES_CHEG = [s["Name"] for s in a.SELECT_CHEGADAS]
 NOMES_SAI = [s["Name"] for s in a.SELECT_SAIDAS]
+NOMES_FERT = [s["Name"] for s in a.SELECT_FERT]
 
 
 def resposta(nomes, linhas, *, completo=True, extra_ds=None):
@@ -35,8 +36,9 @@ CHEG = [[MS_OUT, 5107602, 5107925, "Sorriso", "MT", "1005", 154270, 3200],
         [MS_OUT, 5107602, -1, "(N/I)", "MT", "1005", 50, 1],
         [MS_OUT, 5107602, 5107925, "Sorriso", "MT", "2304", 9000, 200],
         [MS_OUT, 1503606, 5107909, "Sinop", "MT", "1005", 104723, 2100],
-        [MS_OUT, 3548500, 1100205, "Porto Velho", "RO", "1201", 700, 20],     # Santos
-        [MS_OUT, 3518701, 1100205, "Porto Velho", "RO", "1201", 300, 10]]     # Guarujá: mesmo hub
+        [MS_OUT, 3548500, 5107925, "Sorriso", "MT", "1201", 700, 20],         # Santos
+        [MS_OUT, 3518701, 5107925, "Sorriso", "MT", "1201", 300, 10],         # Guarujá: mesmo hub
+        [MS_OUT, 1301704, 5107909, "Sinop", "MT", "2207", 5000, 120]]         # Humaitá, etanol
 
 
 class Dsr(unittest.TestCase):
@@ -73,27 +75,32 @@ class Adaptador(unittest.TestCase):
                          ["Sorriso", "Nova Mutum", "(município não identificado, MT)"])
         self.assertEqual(agg["itaituba|1005"]["campos"]["nome"], "Itaituba (Miritituba) (PA)")
         self.assertEqual(agg["santos_guaruja|1201"]["valor"], "1000")          # Santos + Guarujá somados
+        self.assertEqual((agg["humaita|2207"]["campos"]["nome"], agg["humaita|2207"]["campos"]["produto"]),
+                         ("Humaitá (AM)", "Etanol"))
         rota = {r["campos"]["entidade"]: r for r in regs if r["campos"]["serie"] == "antt_mdfe.rota_t"}
-        self.assertEqual(set(rota), {"sorriso|rondonopolis", "sinop|itaituba"})  # Nova Mutum não é origem de rota
+        self.assertEqual(set(rota), {"sorriso|rondonopolis", "sinop|itaituba", "sorriso|santos_guaruja",
+                                     "sinop|humaita"})  # Nova Mutum não é origem de rota
         self.assertEqual(rota["sorriso|rondonopolis"]["valor"], "163270")         # milho + farelo
         self.assertEqual({p["nome"] for p in rota["sorriso|rondonopolis"]["campos"]["principais"]},
                          {"Milho", "Farelo de soja"})
 
     def test_saidas_por_uf_de_origem_e_total(self):
         linhas = [[MS_OUT, "MT", "MT", "1005", 2821728, 60000], [MS_OUT, "MT", "PA", "1005", 1286656, 25000],
-                  [MS_OUT, "RO", None, "1201", 10, 1]]
+                  [MS_OUT, "MT", None, "1507", 10, 1]]
         regs = {r["campos"]["entidade"]: r for r in norm("saidas", resposta(NOMES_SAI, linhas))}
         self.assertEqual(regs["MT|1005"]["valor"], "4108384")
         self.assertEqual([p["nome"] for p in regs["MT|1005"]["campos"]["principais"]], ["MT", "PA"])
         self.assertEqual(regs["MT>PA|1005"]["campos"]["nome"], "MT → PA")
-        self.assertIn("RO>NI|1201", regs)
+        self.assertIn("MT>NI|1507", regs)
+        self.assertEqual(regs["MT|1507"]["campos"]["produto"], "Óleo de soja")
 
     def test_dado_fora_do_recorte_ou_incoerente_recusa(self):
         base = CHEG[0]
         ruins = [[MS_OUT - 86400000] + base[1:],                    # outro mês
                  [base[0], 3550308] + base[2:],                      # destino fora da lista (São Paulo)
                  base[:2] + [123] + base[3:],                        # município inválido
-                 base[:4] + ["GO"] + base[5:],                       # origem fora de MT/RO/PA
+                 base[:4] + ["GO"] + base[5:],                       # origem fora de MT
+                 base[:4] + ["RO"] + base[5:],                       # RO saiu do recorte (11/12/2026)
                  base[:2] + [9999999, "(N/I)", "EX"] + base[5:],     # exterior
                  base[:5] + ["1001"] + base[6:],                     # trigo: fora do recorte
                  base[:6] + [-5, 1],                                 # tonelada negativa
@@ -106,15 +113,50 @@ class Adaptador(unittest.TestCase):
             norm("chegadas", resposta(NOMES_CHEG, [base, base]))    # duplicada
         with self.assertRaises(ErroFonte):
             norm("saidas", resposta(NOMES_SAI, [[MS_OUT, "GO", "SP", "1201", 1, 1]]))
+        with self.assertRaises(ErroFonte):
+            norm("saidas", resposta(NOMES_SAI, [[MS_OUT, "PA", "SP", "1201", 1, 1]]))
 
     def test_consulta_filtra_recorte_no_painel(self):
         for tipo in ("chegadas", "saidas"):
             corpo = a._pedido(tipo, OUT).corpo.decode()
-            for uf in ("'MT'", "'RO'", "'PA'"):
-                self.assertIn(uf, corpo)
-            for ncm in ("'1201'", "'1005'", "'2304'"):
+            self.assertIn("'MT'", corpo)
+            for uf in ("'RO'", "'PA'"):
+                self.assertNotIn(uf, corpo)
+            for ncm in ("'1201'", "'1005'", "'2304'", "'1507'", "'2207'"):
                 self.assertIn(ncm, corpo)
+            self.assertNotIn("'3105'", corpo)
+        self.assertIn("1301704L", a._pedido("chegadas", OUT).corpo.decode())   # Humaitá
+        fert = a._pedido("fertilizantes", OUT).corpo.decode()
+        for c in ("5107602L", "5107925L", "5107909L", "1503606L", "'3102'", "'3103'", "'3104'", "'3105'"):
+            self.assertIn(c, fert)
+        self.assertNotIn("SG_UFINI\"}}, \"Values", fert)   # sem filtro de UF: Itaituba é PA
+        self.assertNotIn("'1201'", fert)
         self.assertIn("3518701L", a._pedido("chegadas", OUT).corpo.decode())   # Guarujá
+
+    def test_fertilizantes_por_origem_tipo_e_destino(self):
+        linhas = [[MS_OUT, 1503606, 5107909, "Sinop", "MT", "3102", 19779, 400],
+                  [MS_OUT, 1503606, 5105606, "Matupá", "MT", "3102", 7186, 151],
+                  [MS_OUT, 1503606, -1, None, None, "3102", 30, 1],
+                  [MS_OUT, 5107602, 5102637, "Campo Novo do Parecis", "MT", "3105", 8547, 182]]
+        regs = norm("fertilizantes", resposta(NOMES_FERT, linhas))
+        det = {r["campos"]["entidade"]: r for r in regs if r["campos"]["serie"] == "antt_mdfe.fertilizante_od_t"}
+        self.assertEqual(set(det), {"1503606|3102|5107909", "1503606|3102|5105606", "1503606|3102|NI-NI",
+                                    "5107602|3105|5102637"})
+        tot = {r["campos"]["entidade"]: r for r in regs if r["campos"]["serie"] == "antt_mdfe.fertilizante_t"}
+        it = tot["1503606|3102"]
+        self.assertEqual((it["valor"], it["natureza"]), ("26995", "INFORMADO"))
+        c = it["campos"]
+        self.assertEqual((c["nome"], c["produto"], c["mdfes"], c["destinos"]),
+                         ("Itaituba (Miritituba)", "Nitrogenados", 552, 3))
+        self.assertEqual([p["nome"] for p in c["principais"]][:2], ["Sinop", "Matupá"])
+        self.assertEqual(tot["5107602|3105"]["campos"]["produto"], "Mistos (NPK)")
+        for ruim in ([MS_OUT, 5103502, 5107909, "Sinop", "MT", "3102", 1, 1],     # origem fora das 4 cidades
+                     [MS_OUT, 1503606, 5107909, "Sinop", "MT", "1201", 1, 1],     # soja não é fertilizante
+                     [MS_OUT, 1503606, 123, "X", "MT", "3102", 1, 1]):            # município inválido
+            with self.assertRaises(ErroFonte, msg=str(ruim)):
+                norm("fertilizantes", resposta(NOMES_FERT, [ruim]))
+        with self.assertRaises(ErroFonte):
+            norm("fertilizantes", resposta(NOMES_FERT, [linhas[0], linhas[0]]))   # duplicada
 
     def test_mes_sem_dado_ainda_nao_e_falha(self):
         self.assertEqual(norm("chegadas", resposta(NOMES_CHEG, []), m=date(2026, 12, 1)), [])
@@ -122,7 +164,7 @@ class Adaptador(unittest.TestCase):
     def test_pedidos_um_mes_por_consulta_e_so_chave_publica(self):
         ps = a.pedidos(AGORA, {})
         self.assertEqual([p.chave for p in ps], [f"{t}_{m}" for m in ("2026-09", "2026-10", "2026-11", "2026-12")
-                                                 for t in ("chegadas", "saidas")])
+                                                 for t in ("chegadas", "saidas", "fertilizantes")])
         p = ps[0]
         self.assertEqual((p.metodo, p.url), ("POST", a.URL))
         self.assertEqual(set(p.cabecalhos), {"Content-Type", "X-PowerBI-ResourceKey"})
@@ -131,7 +173,7 @@ class Adaptador(unittest.TestCase):
         self.assertIn("datetime'2026-09-01T00:00:00'", p.corpo.decode())
         self.assertIn("datetime'2026-10-01T00:00:00'", p.corpo.decode())
         hist = a.pedidos(AGORA, {"NIVON_HISTORICO_DESDE": "2024-07-01"})
-        self.assertEqual(len(hist), 2 * 30)  # jul/24..dez/26
+        self.assertEqual(len(hist), 3 * 30)  # jul/24..dez/26
 
 
 def o(serie, d, valor, entidade, **campos):
@@ -159,10 +201,16 @@ class Relatorio(unittest.TestCase):
                  produto="Milho"),
                o("antt_mdfe.saida_t", OUT, "5326037", "MT|1005", nome="Saídas de MT", produto="Milho",
                  principais=[{"nome": "MT", "t": "2821728"}, {"nome": "PA", "t": "1286656"}]),
-               o("antt_mdfe.saida_t", OUT, "1286656", "MT>PA|1005", nome="MT → PA", produto="Milho")]
+               o("antt_mdfe.saida_t", OUT, "1286656", "MT>PA|1005", nome="MT → PA", produto="Milho"),
+               o("antt_mdfe.fertilizante_t", OUT, "26995", "1503606|3102", nome="Itaituba (Miritituba)",
+                 produto="Nitrogenados", principais=[{"nome": "Sinop", "uf": "MT", "t": "19779"},
+                                                     {"nome": "Matupá", "uf": "MT", "t": "7186"}])]
         itens = boletim.montar(self.D, obs, fontes_ok_hoje={"antt_mdfe"}, modo="interno", modulos=["fluxo_rodoviario"])
         html = e.render_html(itens, self.D, repeticao=False, gerado_em=AGORA)
-        self.assertIn("Saídas rodoviárias de MT, RO e PA — outubro/26", html)
+        self.assertIn("Saídas rodoviárias de MT — outubro/26", html)
+        self.assertIn("Fertilizantes saindo de Itaituba (Miritituba) — outubro/26: 27 mil t", html)
+        self.assertIn("Nitrogenados", html)
+        self.assertIn("Sinop 20 · Matupá 7", html)
         self.assertIn("Origem MT", html)
         self.assertIn("MT 2.822 · PA 1.287", html)
         self.assertIn("Rondonópolis (MT) — chegadas outubro/26: 1.209 mil t", html)

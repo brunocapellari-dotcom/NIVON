@@ -2328,7 +2328,8 @@ def _pct_fluxo(var, base) -> str:
 
 
 def _tabela_fluxo(lista: list[dict], e) -> str:
-    """ANTT MDF-e: chegadas rodoviárias em cada terminal/porto por produto e saídas de MT por produto."""
+    """ANTT MDF-e: chegadas rodoviárias em cada terminal/porto por produto, saídas de MT por produto e
+    fertilizantes saindo de Rondonópolis, Sorriso, Sinop e Itaituba por destino."""
     from nivon.terminal.boletim import _mes
     validos = [i for i in lista if i["valor"] is not None and i["data_referencia"]]
     if not validos:
@@ -2338,7 +2339,7 @@ def _tabela_fluxo(lista: list[dict], e) -> str:
     cab = lambda primeira: [primeira, "Mil t", _mc(ref.replace(year=ref.year - 1)), _mc(_mes(ref, 1))]
     partes = []
 
-    from nivon.fontes.antt_mdfe import DESTINOS_BOLETIM, UFS_ORIGEM
+    from nivon.fontes.antt_mdfe import DESTINOS_BOLETIM, ORIGENS_FERT, UFS_ORIGEM
     saidas = [i for i in do_mes if i["item"] == "antt_mdfe.saida_t" and ">" not in str(i["entidade"])]
     linhas = []
     for uf in UFS_ORIGEM:
@@ -2347,7 +2348,7 @@ def _tabela_fluxo(lista: list[dict], e) -> str:
             linhas.append(f"<tr class='tot'><td colspan='4'>Origem {uf}</td></tr>")
             linhas += [_linha_fluxo(i, e) for i in doo]
     if linhas:
-        partes.append(_secao(f"Saídas rodoviárias de MT, RO e PA — {_mes_ano(ref)}", "🚛",
+        partes.append(_secao(f"Saídas rodoviárias de {', '.join(UFS_ORIGEM)} — {_mes_ano(ref)}", "🚛",
                              cab("Produto (principais UFs de destino)"), linhas,
                              "Toneladas com origem no estado, todas as UFs de destino (inclui dentro do próprio "
                              "estado). Embaixo do produto: principais UFs de destino em mil t."))
@@ -2362,8 +2363,20 @@ def _tabela_fluxo(lista: list[dict], e) -> str:
         total = sum(_d(i["valor"]) for i in itens)
         partes.append(_secao(f"{e(nome)} — chegadas {_mes_ano(ref)}: {_mil(total)} mil t", "📍",
                              cab("Produto (principais origens)"), [_linha_fluxo(i, e) for i in itens], ""))
+    fert: dict[str, list[dict]] = {}
+    for i in do_mes:
+        if i["item"] == "antt_mdfe.fertilizante_t":
+            fert.setdefault(str(i["entidade"]).split("|")[0], []).append(i)
+    for cod in [str(c) for c in ORIGENS_FERT if str(c) in fert]:
+        itens = sorted(fert[cod], key=lambda i: -_d(i["valor"]))
+        total = sum(_d(i["valor"]) for i in itens)
+        partes.append(_secao(f"Fertilizantes saindo de {e(ORIGENS_FERT[int(cod)])} — {_mes_ano(ref)}: "
+                             f"{_mil(total)} mil t", "🧪", cab("Tipo (principais destinos)"),
+                             [_linha_fluxo(i, e) for i in itens], ""))
     partes.append(f"<p class='nota'>Fonte: ANTT, Painel de Movimentação de Cargas (MDF-e + RNTRC), toneladas "
-                  f"declaradas no MDF-e, origem em MT, RO e PA, soja, milho e farelo. É piso: não cobre produtor rural "
+                  f"declaradas no MDF-e, origem em MT; soja, milho, farelo, óleo de soja e etanol (NCM 2207, todo "
+                  f"álcool etílico). Fertilizantes: NCM 3102 a 3105 saindo de Rondonópolis, Sorriso, Sinop e "
+                  f"Itaituba, para qualquer destino. É piso: não cobre produtor rural "
                   f"com nota própria, MEI e carga sem NCM. O mês mais recente ({_mc(ref)}) ainda pode ser "
                   f"completado pela ANTT. Comparações: variação contra cada mês; embaixo, a base em mil t. "
                   f"Só produtos com 1 mil t ou mais no mês; “base &lt;1” = comparação com menos de 1 mil t.</p>")
