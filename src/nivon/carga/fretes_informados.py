@@ -177,8 +177,7 @@ def registros(linhas: list[dict], *, sha256: str, arquivo: str, agora: datetime)
                        extra={"origem_nome": f"{x['origem_nome']} - {x['uf']}", "destino": dest,
                               "coluna_pdf": x["rotulo"], "arquivo": arquivo, "arquivo_sha256": sha256,
                               "tipo_referencia": "media_mensal", "formato_arquivo": "pdf",
-                              "informante": "Bruno (tabela MT Históricos)",
-                              "data_coleta": agora.isoformat()}))
+                              "informante": "Bruno (tabela MT Históricos)"}))
     return out
 
 
@@ -208,8 +207,7 @@ def registros_csv(raw: bytes, *, sha256: str, arquivo: str, agora: datetime) -> 
         raise ErroFonte(f"fretes CSV {arquivo}: {exc}") from exc
     return [obs(fonte=NOME, serie=SERIE_CSV, entidade=x["entidade"], referencia=x["data_referencia"],
                 valor=x["valor"], unidade="R$/t", natureza="INFORMADO",
-                extra={"informante": x["informante"], "arquivo": arquivo, "arquivo_sha256": sha256,
-                       "data_coleta": agora.isoformat()})
+                extra={"informante": x["informante"], "arquivo": arquivo, "arquivo_sha256": sha256})
             for x in linhas if x["valor"] is not None]
 
 

@@ -1,13 +1,18 @@
 """Fretes informados: leitura por posição da tabela mensal (PDF), CSV semanal, carga e relatório de terça.
 
 Palavras posicionadas SINTÉTICAS no layout da planilha exportada (nenhum número real da tabela do Bruno)."""
+import hashlib
+import json
+import tempfile
 import unittest
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
 from decimal import Decimal
 
 from nivon.carga import edicao_boletim as e
 from nivon.carga import fretes_informados as f
 from nivon.fontes.base import ErroFonte
+from nivon.ingestao_fontes_reais import gravar_lote
 
 AGORA = datetime(2026, 12, 8, 9, 0, tzinfo=timezone.utc)
 PRE = lambda **k: {"tabela_validada": True, "bucket_existe": True}  # noqa: E731
@@ -87,6 +92,33 @@ class LeituraPdf(unittest.TestCase):
 
 
 class Carga(unittest.TestCase):
+    def test_fingerprint_pdf_e_csv_preserva_apenas_a_linha_revisada(self):
+        def montar_pdf(raw, **kwargs):
+            palavras = json.loads(raw.removeprefix(b"%PDF-SINTETICO\n"))
+            return f.registros(f.ler_palavras(palavras), **kwargs)
+
+        def pdf(valor):
+            palavras = ANOS + bloco("JANEIRO", 105, ["2022", "2023", "2024"], {
+                "Sorriso - MT": {"TRO": ["100.00", valor, "120.00"]},
+            })
+            return b"%PDF-SINTETICO\n" + json.dumps(palavras).encode()
+
+        csv = self.CSV.replace(b"sorriso_santos,2026-12-07,,", b"sorriso_santos,2026-12-07,180.00,")
+        casos = [
+            (f.DATASET, "tabela.pdf", "application/octet-stream", montar_pdf, pdf("110.00"), pdf("111.00"), 3),
+            (f.DATASET_CSV, "fretes.csv", "text/csv", f.registros_csv, csv, csv.replace(b"155.50", b"156.50"), 2),
+        ]
+        for dataset, arquivo, tipo, montar, inicial, revisado, total in casos:
+            with self.subTest(arquivo=arquivo), tempfile.TemporaryDirectory() as tmp:
+                base = Path(tmp)
+                for dia, (raw, esperado) in enumerate(((inicial, total), (inicial, 0), (revisado, 1))):
+                    agora = AGORA + timedelta(days=dia)
+                    regs = montar(raw, sha256=hashlib.sha256(raw).hexdigest(), arquivo=arquivo, agora=agora)
+                    lote = gravar_lote(banco=base / "ledger.sqlite", diretorio_bruto=base / "raw",
+                                      dataset_id=dataset, origem=f"https://example.test/{arquivo}", raw=raw,
+                                      tipo=tipo, coletado_em=agora, registros=regs)
+                    self.assertEqual(lote["novas_observacoes"], esperado)
+
     def test_cadeia_real_aceita_pdf_e_csv_e_repete_sem_duplicar(self):
         """Ledger + JSONL reais (só GCS/BigQuery simulados): origem https e MIME da lista fechada."""
         import tempfile

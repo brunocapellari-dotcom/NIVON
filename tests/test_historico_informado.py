@@ -1,12 +1,16 @@
 """Históricos enviados (qualquer pasta do bucket, reconhecidos pelo conteúdo): leitura estrita da planilha CEPEA e carga.
 
 Linhas SINTÉTICAS no layout da exportação "consulta" do site do CEPEA (nenhum preço real versionado)."""
+import hashlib
+import json
 import tempfile
 import unittest
 from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
 
 from nivon.carga import historico_informado as h
 from nivon.fontes.base import ErroFonte
+from nivon.ingestao_fontes_reais import gravar_lote
 
 AGORA = datetime(2026, 12, 7, 9, 0, tzinfo=timezone.utc)
 PRE = lambda **k: {"tabela_validada": True, "bucket_existe": True}  # noqa: E731
@@ -193,6 +197,27 @@ def imea_linhas():
     return out
 
 
+class Fingerprint(unittest.TestCase):
+    def test_cepea_e_imea_repetem_sem_duplicar_e_preservam_revisao(self):
+        for dataset, montar, linhas, indice, coluna, valor in [
+            (h.DATASET, h.registros_cepea, planilha(), 4, 1, "101,25"),
+            (h.DATASET_IMEA, h.registros_imea, imea_linhas(), 1, 6, "111.25"),
+        ]:
+            with self.subTest(dataset=dataset), tempfile.TemporaryDirectory() as tmp:
+                base = Path(tmp)
+                inicial = json.dumps(linhas).encode()
+                linhas[indice][coluna] = valor
+                revisado = json.dumps(linhas).encode()
+                for dia, raw in enumerate((inicial, inicial, revisado)):
+                    agora = AGORA + timedelta(days=dia)
+                    regs = montar(json.loads(raw), sha256=hashlib.sha256(raw).hexdigest(),
+                                  arquivo="sintetico.xls", agora=agora)
+                    lote = gravar_lote(banco=base / "ledger.sqlite", diretorio_bruto=base / "raw",
+                                      dataset_id=dataset, origem="https://example.test/sintetico.xls",
+                                      raw=raw, tipo="application/vnd.ms-excel", coletado_em=agora, registros=regs)
+                    self.assertEqual(lote["novas_observacoes"], (len(regs), 0, 1)[dia])
+
+
 class Descoberta(unittest.TestCase):
     """Planilha em qualquer pasta: o assunto vem do conteúdo, não do nome da pasta."""
     def test_reconhece_pelo_conteudo_e_ignora_o_que_nao_e_historico(self):
@@ -235,6 +260,23 @@ class Descoberta(unittest.TestCase):
 
 
 class Imea(unittest.TestCase):
+    def test_natureza_da_producao_depende_do_status(self):
+        estados = [("Previsão", "ESTIMADO"), ("Realizado", "INFORMADO"),
+                   ("Estimativa", "ESTIMADO"), ("Projeção", "PROJETADO"),
+                   ("Em andamento", "ESTIMADO"), ("Rótulo novo", "ESTIMADO")]
+        linhas = [CAB_IMEA] + [
+            ["Soja", "Produção de soja", "Mato Grosso", "", "", str(45299 + n),
+             "1000000", "Tonelada", "23/24", status, "", "", ""]
+            for n, (status, _) in enumerate(estados)
+        ]
+        linhas.append(["Soja", "Área de soja", "Mato Grosso", "", "", "45299",
+                       "1000000", "Hectare", "23/24", "Safra em andamento", "", "", ""])
+        resumo = {}
+        regs = h.registros_imea(linhas, sha256="s", arquivo="1.xls", agora=AGORA, resumo=resumo)
+        self.assertEqual([(r["campos"]["status"], r["natureza"]) for r in regs[:-1]], estados)
+        self.assertEqual((regs[-1]["campos"]["serie"], regs[-1]["natureza"]), ("imea.safra_area", "ESTIMADO"))
+        self.assertEqual(resumo["status_desconhecidos"], {"Rótulo novo": 1})
+
     def test_mesma_identidade_do_coletor_diario_e_series_proprias(self):
         regs = {r["identidade"]: r for r in h.registros_imea(imea_linhas(), sha256="s", arquivo="1.xls", agora=AGORA)}
         self.assertEqual(regs["imea.soja_sorriso|sorriso|2024-01-08"]["valor"], "110.46")       # 2 casas, como a API

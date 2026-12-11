@@ -123,7 +123,7 @@ def registros_cepea(linhas, *, sha256: str, arquivo: str, agora: datetime) -> li
     return [obs(fonte="cepea", serie=serie, entidade=entidade, referencia=dia, valor=brl, unidade=unidade,
                 extra={"valor_usd": None if usd is None else str(usd), "indicador": titulo,
                        "licenca": "CC BY-NC 4.0", "origem_arquivo": "planilha CEPEA enviada pelo Bruno",
-                       "arquivo": arquivo, "arquivo_sha256": sha256, "data_coleta": agora.isoformat()})
+                       "arquivo": arquivo, "arquivo_sha256": sha256})
             for dia, brl, usd in dias]
 
 
@@ -151,6 +151,7 @@ def registros_premio(regs: list[dict], raw_cbot: bytes, *, agora: datetime, arqu
     if com_usd and len(out) < 0.9 * com_usd:   # feriados nos EUA tiram poucos dias; mais que isso = série CBOT curta
         raise ErroFonte(f"prêmio: CBOT cobre só {len(out)} de {com_usd} dias da planilha")
     for r in out:
+        r["campos"].pop("data_coleta", None)
         r["campos"].update({"origem_cepea_arquivo": arquivo, "origem_cepea_sha256": sha256,
                             "reconstrucao_historica": True})
     return out
@@ -258,6 +259,29 @@ def linhas_imea(raw: bytes) -> list[list[str]]:
         return out
 
 
+_STATUS_IMEA = {
+    "EM ANDAMENTO": "ESTIMADO",
+    "REALIZADO": "INFORMADO",
+    "REALIZADA": "INFORMADO",
+    "CONSOLIDADO": "INFORMADO",
+    "DEFINITIVO": "INFORMADO",
+}
+
+
+def _natureza_imea(serie: str, status: str | None) -> tuple[str, bool]:
+    chave = _norm(status or "")
+    if re.search(r"\bPROJECAO\b", chave):
+        return "PROJETADO", False
+    if re.search(r"\b(?:PREVISAO|ESTIMATIVA)\b", chave):
+        return "ESTIMADO", False
+    if chave in _STATUS_IMEA:
+        return _STATUS_IMEA[chave], False
+    # Sem confirmação de realização, área e produção de safra são estimativas.
+    if serie in ("imea.safra_area", "imea.safra_producao") and chave in ("", "SAFRA EM ANDAMENTO"):
+        return "ESTIMADO", False
+    return "ESTIMADO", True
+
+
 def ler_imea(linhas: list[list[str]], *, hoje: date) -> tuple[list[tuple], dict]:
     """Linhas do datahub -> [(série, entidade, referência, valor, unidade, extra)] + resumo. Fail-closed."""
     if not linhas or [_norm(c) for c in linhas[0]][:len(IMEA_CAB)] != list(IMEA_CAB):
@@ -336,18 +360,25 @@ def ler_imea(linhas: list[list[str]], *, hoje: date) -> tuple[list[tuple], dict]
             continue
         v, unidade, extra = max(vs, key=lambda x: len(str(x[0])))
         out.append((serie, ent, ref, v, unidade, extra))
-    resumo = {"linhas_lidas": len(linhas) - 1, "registros": len(out), "conflitos_descartados": conflitos,
+    desconhecidos = Counter(extra["status"] or "(vazio)" for serie, _, _, _, _, extra in out
+                            if _natureza_imea(serie, extra["status"])[1])
+    resumo = {"status_desconhecidos": dict(desconhecidos), "linhas_lidas": len(linhas) - 1,
+              "registros": len(out), "conflitos_descartados": conflitos,
               "fora_de_faixa_descartados": fora[:10],
               "nao_mapeados": dict(nao.most_common(8)), "indicadores_nao_mapeados": len(nao)}
     return out, resumo
 
 
-def registros_imea(linhas, *, sha256: str, arquivo: str, agora: datetime) -> list[dict]:
-    dados, _ = ler_imea(linhas, hoje=agora.date())
+def registros_imea(linhas, *, sha256: str, arquivo: str, agora: datetime,
+                   resumo: dict | None = None) -> list[dict]:
+    dados, resumo_leitura = ler_imea(linhas, hoje=agora.date())
+    if resumo is not None:
+        resumo.update(resumo_leitura)
     return [obs(fonte="imea", serie=serie, entidade=ent, referencia=ref, valor=v, unidade=unidade,
-                natureza="INFORMADO", extra={**{k: x for k, x in extra.items() if x is not None},
-                                             "origem_arquivo": "planilha IMEA enviada pelo Bruno", "arquivo": arquivo,
-                                             "arquivo_sha256": sha256, "data_coleta": agora.isoformat()})
+                natureza=_natureza_imea(serie, extra["status"])[0],
+                extra={**{k: x for k, x in extra.items() if x is not None},
+                       "origem_arquivo": "planilha IMEA enviada pelo Bruno", "arquivo": arquivo,
+                       "arquivo_sha256": sha256})
             for serie, ent, ref, v, unidade, extra in dados]
 
 
@@ -416,7 +447,8 @@ def executar(*, base, projeto, dataset, bucket, agora=None, ler=None, carregar=N
         _, montar, tipo, _ = LEITORES[assunto]
         sha = hashlib.sha256(raw).hexdigest()
         try:
-            regs = montar(linhas, sha256=sha, arquivo=nome.rsplit("/", 1)[-1], agora=agora)
+            metadados = {"resumo": {}} if assunto == "imea" else {}
+            regs = montar(linhas, sha256=sha, arquivo=nome.rsplit("/", 1)[-1], agora=agora, **metadados)
             series = Counter(r["campos"]["serie"] for r in regs)
             if not regs:   # exportação só com cabeçalho (o IMEA quebra em arquivos de 65.536 linhas)
                 vazios.append(nome)
@@ -425,7 +457,7 @@ def executar(*, base, projeto, dataset, bucket, agora=None, ler=None, carregar=N
                 base=Path(base) / f"arq{i}", projeto=projeto, dataset=dataset, bucket=bucket,
                 dataset_id=DATASETS[assunto], origem=_origem(bucket, nome), raw=raw, tipo=tipo, registros=regs,
                 coletado_em=agora, nome_stage=f"historico_{assunto}.jsonl", erro=ErroFonte)
-            cargas.append({"arquivo": nome, "sha256": sha, "series": dict(series), "carga": r})
+            cargas.append({"arquivo": nome, "sha256": sha, "series": dict(series), "carga": r, **metadados})
         except ErroFonte as exc:
             falhas[nome] = str(exc)[:300]
             continue
