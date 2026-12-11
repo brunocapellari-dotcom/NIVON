@@ -78,8 +78,8 @@ class Adaptador(unittest.TestCase):
         self.assertEqual((agg["humaita|2207"]["campos"]["nome"], agg["humaita|2207"]["campos"]["produto"]),
                          ("Humaitá (AM)", "Etanol"))
         rota = {r["campos"]["entidade"]: r for r in regs if r["campos"]["serie"] == "antt_mdfe.rota_t"}
-        self.assertEqual(set(rota), {"sorriso|rondonopolis", "sinop|itaituba", "sorriso|santos_guaruja",
-                                     "sinop|humaita"})  # Nova Mutum não é origem de rota
+        self.assertEqual(set(rota), {"sorriso|rondonopolis", "sinop|itaituba", "sorriso|santos_guaruja"})  # etanol fora
+        self.assertEqual(rondo["campos"]["recorte"], a.RECORTE)  # Nova Mutum não é origem de rota
         self.assertEqual(rota["sorriso|rondonopolis"]["valor"], "163270")         # milho + farelo
         self.assertEqual({p["nome"] for p in rota["sorriso|rondonopolis"]["campos"]["principais"]},
                          {"Milho", "Farelo de soja"})
@@ -129,7 +129,7 @@ class Adaptador(unittest.TestCase):
         fert = a._pedido("fertilizantes", OUT).corpo.decode()
         for c in ("5107602L", "5107925L", "5107909L", "1503606L", "'3102'", "'3103'", "'3104'", "'3105'"):
             self.assertIn(c, fert)
-        self.assertNotIn("SG_UFINI\"}}, \"Values", fert)   # sem filtro de UF: Itaituba é PA
+        self.assertNotIn("SG_UFINI", fert)   # sem filtro de UF: Itaituba é PA
         self.assertNotIn("'1201'", fert)
         self.assertIn("3518701L", a._pedido("chegadas", OUT).corpo.decode())   # Guarujá
 
@@ -137,11 +137,12 @@ class Adaptador(unittest.TestCase):
         linhas = [[MS_OUT, 1503606, 5107909, "Sinop", "MT", "3102", 19779, 400],
                   [MS_OUT, 1503606, 5105606, "Matupá", "MT", "3102", 7186, 151],
                   [MS_OUT, 1503606, -1, None, None, "3102", 30, 1],
+                  [MS_OUT, 5107602, 9999999, "(N/I)", "EX", "3105", 40, 1],
                   [MS_OUT, 5107602, 5102637, "Campo Novo do Parecis", "MT", "3105", 8547, 182]]
         regs = norm("fertilizantes", resposta(NOMES_FERT, linhas))
         det = {r["campos"]["entidade"]: r for r in regs if r["campos"]["serie"] == "antt_mdfe.fertilizante_od_t"}
         self.assertEqual(set(det), {"1503606|3102|5107909", "1503606|3102|5105606", "1503606|3102|NI-NI",
-                                    "5107602|3105|5102637"})
+                                    "5107602|3105|5102637", "5107602|3105|EX"})
         tot = {r["campos"]["entidade"]: r for r in regs if r["campos"]["serie"] == "antt_mdfe.fertilizante_t"}
         it = tot["1503606|3102"]
         self.assertEqual((it["valor"], it["natureza"]), ("26995", "INFORMADO"))
@@ -157,6 +158,17 @@ class Adaptador(unittest.TestCase):
                 norm("fertilizantes", resposta(NOMES_FERT, [ruim]))
         with self.assertRaises(ErroFonte):
             norm("fertilizantes", resposta(NOMES_FERT, [linhas[0], linhas[0]]))   # duplicada
+
+    def test_boletim_ignora_chegadas_do_recorte_antigo(self):
+        import types
+        c = types.SimpleNamespace(sql=None)
+        c.query = lambda sql, job_config=None: (setattr(c, "sql", sql), types.SimpleNamespace(result=lambda: []))[1]
+        sdk = types.SimpleNamespace(ScalarQueryParameter=lambda *x: x, ArrayQueryParameter=lambda *x: x,
+                                    QueryJobConfig=lambda **k: types.SimpleNamespace(**k))
+        e.consultar_observacoes("p", "ds", date(2026, 12, 15), ["antt_mdfe.chegada_t"], cliente=c, sdk=sdk)
+        self.assertIn("IFNULL(JSON_VALUE(campos, '$.recorte'), '') < '2026-12-11'", c.sql)
+        self.assertIn("'antt_mdfe.chegada_t', 'antt_mdfe.chegada_origem_t'", c.sql)
+        self.assertEqual(a.RECORTE, "2026-12-11")
 
     def test_mes_sem_dado_ainda_nao_e_falha(self):
         self.assertEqual(norm("chegadas", resposta(NOMES_CHEG, []), m=date(2026, 12, 1)), [])

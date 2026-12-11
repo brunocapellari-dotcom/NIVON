@@ -115,6 +115,10 @@ def consultar_observacoes(projeto, dataset, d: date, series: list[str], longas: 
         "AND NOT (JSON_VALUE(campos, '$.fonte') = 'b3' "
         "AND SUBSTR(JSON_VALUE(campos, '$.carimbo_b3'), 12, 2) >= '18' "
         "AND data_referencia < SAFE.PARSE_DATE('%Y-%m-%d', SUBSTR(JSON_VALUE(campos, '$.carimbo_b3'), 1, 10))) "
+        # MDF-e: chegadas gravadas antes do recorte de 11/12/2026 (origem MT/RO/PA) não entram; sem isso, mês
+        # sem linha no recorte novo (ex.: farelo do PA em Santarém) manteria o valor antigo como atual
+        "AND NOT (JSON_VALUE(campos, '$.serie') IN ('antt_mdfe.chegada_t', 'antt_mdfe.chegada_origem_t') "
+        "AND IFNULL(JSON_VALUE(campos, '$.recorte'), '') < '2026-12-11') "
         "QUALIFY ROW_NUMBER() OVER (PARTITION BY identidade ORDER BY data_coleta DESC) = 1")
     P = sdk.ScalarQueryParameter
     cfg = sdk.QueryJobConfig(

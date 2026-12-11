@@ -79,6 +79,9 @@ FERTILIZANTES = {"3102": "Nitrogenados", "3103": "Fosfatados", "3104": "Potássi
 # origem dos fertilizantes (código IBGE -> nome); Itaituba fica fora do recorte de UF de origem
 ORIGENS_FERT = {5107602: "Rondonópolis", 5107925: "Sorriso", 5107909: "Sinop", 1503606: "Itaituba (Miritituba)"}
 TOP_DESTINOS_FERT = 8
+GRAOS_ROTA = ("1201", "1005", "2304")  # rota_t (volume da rota de frete de grãos): sem óleo/etanol (tanque)
+RECORTE = "2026-12-11"  # marca gravada no extra; o boletim ignora chegadas gravadas no recorte antigo
+EXTERIOR = 9999999      # código do painel para destino fora do Brasil
 # origens das rotas da tabela de fretes (config/fretes_rotas.yaml, histórico do Bruno)
 ROTA_ORIGENS = {5107925: "sorriso", 5107909: "sinop", 5107875: "sapezal", 5107065: "querencia",
                 5107602: "rondonopolis"}
@@ -256,7 +259,8 @@ def _uf(v) -> str:
 
 
 EXTRA_BASE = {"origem": "ANTT Painel de Movimentação de Cargas (MDF-e + RNTRC), consulta pública Power BI",
-              "painel": "https://www.gov.br/antt/pt-br/assuntos/cargas/dadostrc/movimentacao-de-cargas"}
+              "painel": "https://www.gov.br/antt/pt-br/assuntos/cargas/dadostrc/movimentacao-de-cargas",
+              "recorte": RECORTE}
 
 
 def _top(itens, n=TOP_ORIGENS):
@@ -298,7 +302,7 @@ def ler_chegadas(linhas: list[list], mes: date, agora: datetime) -> list[dict]:
         s[1] += q
         s[2][cod] += t
         s[3][cod] = (nome, uf)
-        if orig in ROTA_ORIGENS:
+        if orig in ROTA_ORIGENS and ncm in GRAOS_ROTA:
             r = rota[(ROTA_ORIGENS[orig], hub)]
             r[0] += t
             r[1] += q
@@ -363,12 +367,15 @@ def ler_fertilizantes(linhas: list[list], mes: date, agora: datetime) -> list[di
     total = defaultdict(lambda: [Decimal(0), 0, defaultdict(Decimal), {}])   # (origem, ncm)
     for per, orig, dest, nome_dest, uf_dest, ncm, ton, qtd in linhas:
         _mes_ms(per, mes)
-        orig, dest = _municipio(orig, "origem"), _municipio(dest, "destino")
+        orig = _municipio(orig, "origem")
+        dest = dest if dest == EXTERIOR else _municipio(dest, "destino")
         if orig not in ORIGENS_FERT:
             raise ErroFonte(f"painel ANTT: origem de fertilizante fora do recorte {orig!r}")
         ncm, t, q = _ncm(ncm, FERTILIZANTES), _ton(ton), _qtd(qtd)
-        ud = _uf(uf_dest) if uf_dest is not None else "NI"
-        if dest == -1:
+        ud = "EX" if dest == EXTERIOR else _uf(uf_dest) if uf_dest is not None else "NI"
+        if dest == EXTERIOR:
+            cod, nome = "EX", "(exterior)"
+        elif dest == -1:
             cod, nome = f"NI-{ud}", f"(município não identificado, {ud})"
         else:
             cod, nome = str(dest), str(nome_dest or "(sem nome)")[:80]
@@ -385,7 +392,7 @@ def ler_fertilizantes(linhas: list[list], mes: date, agora: datetime) -> list[di
         s[0] += t
         s[1] += q
         s[2][cod] += t
-        s[3][cod] = (nome, None if ud == "NI" else ud)
+        s[3][cod] = (nome, None if ud in ("NI", "EX") else ud)
     for (orig, ncm), (t, q, por_cod, nomes) in total.items():
         regs.append(obs(fonte=NOME, serie="antt_mdfe.fertilizante_t", entidade=f"{orig}|{ncm}", referencia=mes,
                         valor=t, unidade="t", natureza="INFORMADO",

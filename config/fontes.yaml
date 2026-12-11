@@ -1036,7 +1036,7 @@
         },
         "rota_t": {
           "unidade": "t",
-          "rotulo": "Volume rodoviário da rota de frete (MDF-e, soja, milho, farelo, óleo e etanol)",
+          "rotulo": "Volume rodoviário da rota de frete (MDF-e, soja+milho+farelo)",
           "comparar_anos": 2
         },
         "saida_t": {
