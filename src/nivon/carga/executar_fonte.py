@@ -110,6 +110,13 @@ def coletar(mod, *, agora: datetime, env=None, abridor=None, espera=None) -> dic
     extra = {} if espera is None else {"espera": espera}
     fila, total = list(pedidos), len(pedidos)
     pausa = getattr(mod, "PAUSA_S", 0)  # espaçamento entre pedidos ao mesmo provedor (limite de taxa)
+    # Erro temporário declarado pelo adaptador (ErroFonte codigo="TEMPORARIO"): o pedido volta ao fim
+    # da fila, depois de uma espera, até RETENTATIVAS vezes; esgotadas, vira falha normal.
+    # Novas tentativas só dentro de ORCAMENTO_RETENTATIVA_S desde o início (a etapa inteira tem teto de
+    # tempo no coletor; estourar perderia também os pedidos que deram certo).
+    retentativas, espera_ret = getattr(mod, "RETENTATIVAS", 0), getattr(mod, "ESPERA_RETENTATIVA_S", 0)
+    orcamento, inicio = getattr(mod, "ORCAMENTO_RETENTATIVA_S", 0), time.monotonic()
+    tentativas: dict[str, int] = {}
     primeiro = True
     while fila:
         p = fila.pop(0)
@@ -143,6 +150,12 @@ def coletar(mod, *, agora: datetime, env=None, abridor=None, espera=None) -> dic
             fila.extend(novos)
             total += len(novos)
         except ErroFonte as exc:
+            if (exc.codigo == "TEMPORARIO" and tentativas.get(p.chave, 0) < retentativas
+                    and time.monotonic() - inicio + espera_ret <= orcamento):
+                tentativas[p.chave] = tentativas.get(p.chave, 0) + 1
+                (espera or time.sleep)(espera_ret)
+                fila.append(p)
+                continue
             if exc.codigo == 404 and p.contexto.get("opcional"):
                 continue  # ex.: contrato futuro já vencido; ausência esperada, não falha
             falhas[p.chave] = f"ErroFonte: {exc}"[:300]

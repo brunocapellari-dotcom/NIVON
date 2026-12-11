@@ -49,6 +49,11 @@ SERIES = frozenset({"antt_mdfe.chegada_origem_t", "antt_mdfe.chegada_t", "antt_m
 HISTORICO_MIN = date(2024, 7, 1)  # primeiro mês do painel
 MESES_RECENTES = 3                 # coleta diária: o painel completa/revisa os últimos meses
 PAUSA_S = 2
+# O painel público divide capacidade com outros usuários: consulta pesada às vezes volta
+# "CapacityLimitExceeded". O coletor tenta de novo depois de esperar (sem mudar a consulta).
+RETENTATIVAS = 2
+ESPERA_RETENTATIVA_S = 40
+ORCAMENTO_RETENTATIVA_S = 420  # sem nova tentativa depois disso: a execução cabe nos 900 s do coletor
 MAX_LINHAS = 30000
 
 # destino do boletim (ordem do Bruno) -> (nome, UF, códigos IBGE dos municípios somados)
@@ -181,6 +186,12 @@ def pedidos(agora: datetime, env=None) -> list[Pedido]:
 
 def linhas_dsr(resp: dict, nomes_esperados: list[str]) -> list[list]:
     """Decodifica o formato DSR do Power BI (repetição R, nulos Ø, dicionários) com validação estrita."""
+    try:
+        erro = resp["results"][0]["result"].get("error")
+    except (KeyError, TypeError, IndexError, AttributeError):
+        erro = None
+    if isinstance(erro, dict) and erro.get("errorCode") == "CapacityLimitExceeded":
+        raise ErroFonte("painel ANTT: capacidade do Power BI esgotada (CapacityLimitExceeded)", codigo="TEMPORARIO")
     try:
         (res,) = resp["results"]
         data = res["result"]["data"]

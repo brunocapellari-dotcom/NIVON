@@ -61,6 +61,52 @@ class Dsr(unittest.TestCase):
                 a.linhas_dsr(resp, nomes)
 
 
+class CapacidadeEsgotada(unittest.TestCase):
+    ERRO = {"results": [{"result": {"error": {"statusCode": 0, "errorCode": "CapacityLimitExceeded"}}}]}
+
+    def test_capacidade_esgotada_e_erro_temporario(self):
+        with self.assertRaises(ErroFonte) as ctx:
+            a.linhas_dsr(self.ERRO, ["x"])
+        self.assertEqual(ctx.exception.codigo, "TEMPORARIO")
+
+    def test_coletor_espera_e_tenta_de_novo_ate_o_limite(self):
+        from types import SimpleNamespace
+        from nivon.carga import executar_fonte as ex
+        from nivon.fontes.base import Pedido
+        from tests.test_fontes_mercado import Abridor, Resp
+        ok = json.dumps(resposta(["x"], [[1]])).encode()
+        erro = json.dumps(self.ERRO).encode()
+
+        class Sequencia(Abridor):  # cada URL devolve suas respostas em ordem
+            def open(self, req, timeout=None):
+                self.urls.append(req.full_url)
+                return Resp(self.respostas[req.full_url].pop(0))
+
+        def normalizar(p, raw, agora):
+            a.linhas_dsr(json.loads(raw), ["x"])
+            return []
+
+        mod = SimpleNamespace(HOSTS=frozenset({"h.example"}), RETENTATIVAS=2, ESPERA_RETENTATIVA_S=40,
+                              ORCAMENTO_RETENTATIVA_S=420,
+                              pedidos=lambda agora, env: [Pedido("p1", "https://h.example/1", ("application/json",)),
+                                                          Pedido("p2", "https://h.example/2", ("application/json",))],
+                              normalizar=normalizar)
+        esperas = []
+        ab = Sequencia({"https://h.example/1": [erro, ok], "https://h.example/2": [erro, erro, erro]})
+        c = ex.coletar(mod, agora=datetime(2026, 12, 11, tzinfo=timezone.utc), abridor=ab, espera=esperas.append)
+        self.assertEqual(ab.urls.count("https://h.example/1"), 2)   # passou na 2ª tentativa
+        self.assertEqual(ab.urls.count("https://h.example/2"), 3)   # 1 + 2 tentativas, depois falha
+        self.assertEqual(list(c["falhas"]), ["p2"])
+        self.assertIn("CapacityLimitExceeded", c["falhas"]["p2"])
+        self.assertEqual(esperas, [40, 40, 40])
+        # orçamento esgotado: nenhuma nova tentativa (a execução não pode passar do teto do coletor)
+        mod.ORCAMENTO_RETENTATIVA_S = 39
+        ab = Sequencia({"https://h.example/1": [erro], "https://h.example/2": [ok]})
+        c = ex.coletar(mod, agora=datetime(2026, 12, 11, tzinfo=timezone.utc), abridor=ab, espera=esperas.append)
+        self.assertEqual(list(c["falhas"]), ["p1"])
+        self.assertEqual(len(ab.urls), 2)
+
+
 class Adaptador(unittest.TestCase):
     def test_chegadas_detalhe_agregado_rota_e_principais_origens(self):
         regs = norm("chegadas", resposta(NOMES_CHEG, CHEG))
