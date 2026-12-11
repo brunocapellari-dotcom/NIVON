@@ -129,12 +129,14 @@ def coletar(mod, *, agora: datetime, env=None, abridor=None, espera=None) -> dic
         primeiro = False
         try:
             raw, mime = baixar(p, mod.HOSTS, abridor=abridor, **extra)
-            novos_regs = mod.normalizar(p, raw, agora)
+            if hasattr(mod, "normalizar_e_reduzir"):
+                novos_regs, guardado = mod.normalizar_e_reduzir(p, raw, agora)
+            else:
+                novos_regs = mod.normalizar(p, raw, agora)
+                # Alguns adaptadores guardam só as entradas lidas de um arquivo grande.
+                guardado = mod.reduzir_raw(p, raw) if hasattr(mod, "reduzir_raw") else raw
             if getattr(mod, "DEDUPLICAR", False):  # mesma observação em mais de um arquivo: vale a 1ª leitura
                 novos_regs = [r for r in novos_regs if r["identidade"] not in vistos and not vistos.add(r["identidade"])]
-            # Adaptador pode guardar só as entradas usadas de um arquivo enorme (bytes originais de cada
-            # entrada); o sha256 do arquivo baixado inteiro fica na resposta para a linhagem.
-            guardado = mod.reduzir_raw(p, raw) if hasattr(mod, "reduzir_raw") else raw
             resp = {"chave": p.chave, "url": url_publica(p.url), "mime": mime,
                     "sha256": hashlib.sha256(guardado).hexdigest(),
                     "base64": base64.b64encode(guardado).decode()}
@@ -160,6 +162,12 @@ def coletar(mod, *, agora: datetime, env=None, abridor=None, espera=None) -> dic
                 (espera or time.sleep)(espera_ret)
                 fila.append(p)
                 continue
+            if exc.codigo == 404 and hasattr(mod, "alternativas_404"):
+                alternativas = mod.alternativas_404(p, agora)
+                if alternativas and total + len(alternativas) <= MAX_PEDIDOS:
+                    fila[:0] = alternativas
+                    total += len(alternativas)
+                    continue
             if exc.codigo == 404 and p.contexto.get("opcional"):
                 continue  # ex.: contrato futuro já vencido; ausência esperada, não falha
             falhas[p.chave] = f"ErroFonte: {exc}"[:300]
