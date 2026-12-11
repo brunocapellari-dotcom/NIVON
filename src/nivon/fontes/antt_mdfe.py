@@ -24,6 +24,8 @@ Séries (toneladas, natureza INFORMADO: declarada pelo emitente do MDF-e):
   antt_mdfe.saida_t           UF origem>UF destino|ncm4 e UF origem|ncm4 (total, principais UFs no extra)
   antt_mdfe.fertilizante_od_t município origem|ncm4|município destino (detalhe)
   antt_mdfe.fertilizante_t    município origem|ncm4 (total; principais destinos no extra)
+  antt_mdfe.mi_destino_t      MT>código IBGE destino (ou NI-UF / EX)|NCM 8 dígitos (mercado interno: todo
+                              destino, milho, soja, farelo, óleo de soja e grupos 2302/2303/1515)
 Limitações do dado (ANTT): MDF-e não cobre produtor rural com NF-e própria, MEI e outros
 dispensados; NCM é opcional no MDF-e (carga sem NCM não entra no recorte por produto). É piso.
 """
@@ -45,7 +47,7 @@ URL = f"https://{HOST}/public/reports/querydata?synchronous=true"
 CHAVE_PUBLICA = "aca14cbd-f73c-48bd-8bed-900b102cc9f8"  # ?r= do link público na página da ANTT
 MODELO = 9265286
 SERIES = frozenset({"antt_mdfe.chegada_origem_t", "antt_mdfe.chegada_t", "antt_mdfe.rota_t", "antt_mdfe.saida_t",
-                    "antt_mdfe.fertilizante_od_t", "antt_mdfe.fertilizante_t"})
+                    "antt_mdfe.fertilizante_od_t", "antt_mdfe.fertilizante_t", "antt_mdfe.mi_destino_t"})
 HISTORICO_MIN = date(2024, 7, 1)  # primeiro mês do painel
 MESES_RECENTES = 3                 # coleta diária: o painel completa/revisa os últimos meses
 PAUSA_S = 2
@@ -53,7 +55,8 @@ PAUSA_S = 2
 # "CapacityLimitExceeded". O coletor tenta de novo depois de esperar (sem mudar a consulta).
 RETENTATIVAS = 2
 ESPERA_RETENTATIVA_S = 40
-ORCAMENTO_RETENTATIVA_S = 420  # sem nova tentativa depois disso: a execução cabe nos 900 s do coletor
+ORCAMENTO_RETENTATIVA_S = 300  # sem nova tentativa depois disso
+PRAZO_S = 720                  # nenhum pedido novo começa depois disso (o coletor mata a etapa em 900 s)
 MAX_LINHAS = 30000
 
 # destino do boletim (ordem do Bruno) -> (nome, UF, códigos IBGE dos municípios somados)
@@ -84,9 +87,20 @@ FERTILIZANTES = {"3102": "Nitrogenados", "3103": "Fosfatados", "3104": "Potássi
 # origem dos fertilizantes (código IBGE -> nome); Itaituba fica fora do recorte de UF de origem
 ORIGENS_FERT = {5107602: "Rondonópolis", 5107925: "Sorriso", 5107909: "Sinop", 1503606: "Itaituba (Miritituba)"}
 TOP_DESTINOS_FERT = 8
+# Mercado interno (Bruno, 11/12/2026): tudo o que sai de MT por município de destino (Brasil inteiro,
+# inclusive MT) e NCM de 8 dígitos. Rótulos dos grupos amplos são os da NCM: 2303 não é "DDGS" e
+# 1515 não é "óleo de milho" (o detalhe fica no NCM de 8 dígitos, quando informado).
+MI_PRODUTOS = {"1005": "Milho", "1201": "Soja", "2304": "Farelo de soja", "1507": "Óleo de soja",
+               "2302": "Farelos e resíduos de cereais (grupo NCM 2302)",
+               "2303": "Resíduos de amido, cervejaria e destilaria (grupo NCM 2303)",
+               "1515": "Outros óleos vegetais (grupo NCM 1515)"}
 GRAOS_ROTA = ("1201", "1005", "2304")  # rota_t (volume da rota de frete de grãos): sem óleo/etanol (tanque)
 RECORTE = "2026-12-11"  # marca gravada no extra; o boletim ignora chegadas gravadas no recorte antigo
 EXTERIOR = 9999999      # código do painel para destino fora do Brasil
+# prefixo do código IBGE do município -> UF (IBGE)
+UF_IBGE = {11: "RO", 12: "AC", 13: "AM", 14: "RR", 15: "PA", 16: "AP", 17: "TO", 21: "MA", 22: "PI", 23: "CE",
+           24: "RN", 25: "PB", 26: "PE", 27: "AL", 28: "SE", 29: "BA", 31: "MG", 32: "ES", 33: "RJ", 35: "SP",
+           41: "PR", 42: "SC", 43: "RS", 50: "MS", 51: "MT", 52: "GO", 53: "DF"}
 # origens das rotas da tabela de fretes (config/fretes_rotas.yaml, histórico do Bruno)
 ROTA_ORIGENS = {5107925: "sorriso", 5107909: "sinop", 5107875: "sapezal", 5107065: "querencia",
                 5107602: "rondonopolis"}
@@ -144,6 +158,9 @@ SELECT_CHEGADAS = [_sel("m", "periodo"), _sel("m", "MUNCODDESTINO"), _sel("m", "
 SELECT_FERT = [_sel("m", "periodo"), _sel("m", "MUNCODORIGEM"), _sel("m", "MUNCODDESTINO"),
                _sel("d", "municipiodestinodesc"), _sel("m", "SG_UFFIM"), _sel("m", "NCMSUBGRUPO"),
                _soma("m", "CARGAEMTON"), _soma("m", "CONTCHAVESMDFE")]
+SELECT_MI = [_sel("m", "periodo"), _sel("m", "SG_UFINI"), _sel("m", "SG_UFFIM"), _sel("m", "MUNCODDESTINO"),
+             _sel("d", "municipiodestinodesc"), _sel("m", "NCMSUBGRUPO"), _sel("m", "NCM"),
+             _soma("m", "CARGAEMTON"), _soma("m", "CONTCHAVESMDFE")]
 SELECT_SAIDAS = [_sel("m", "periodo"), _sel("m", "SG_UFINI"), _sel("m", "SG_UFFIM"), _sel("m", "NCMSUBGRUPO"),
                  _soma("m", "CARGAEMTON"), _soma("m", "CONTCHAVESMDFE")]
 
@@ -153,6 +170,8 @@ def _pedido(tipo: str, m: date) -> Pedido:
     if tipo == "chegadas":
         corpo = _corpo([_TAB, _ORIG], SELECT_CHEGADAS,
                        [_em("m", "MUNCODDESTINO", [f"{c}L" for c in DESTINOS]), origem, *_filtros_mes(m)])
+    elif tipo == "mercado_interno":
+        corpo = _corpo([_TAB, _DEST], SELECT_MI, [_em("m", "SG_UFINI", ["'MT'"]), *_filtros_mes(m, MI_PRODUTOS)])
     elif tipo == "fertilizantes":
         corpo = _corpo([_TAB, _DEST], SELECT_FERT,
                        [_em("m", "MUNCODORIGEM", [f"{c}L" for c in ORIGENS_FERT]), *_filtros_mes(m, FERTILIZANTES)])
@@ -181,7 +200,7 @@ def meses(agora: datetime, env=None) -> list[date]:
 
 
 def pedidos(agora: datetime, env=None) -> list[Pedido]:
-    return [_pedido(t, m) for m in meses(agora, env) for t in ("chegadas", "saidas", "fertilizantes")]
+    return [_pedido(t, m) for m in meses(agora, env) for t in ("chegadas", "saidas", "fertilizantes", "mercado_interno")]
 
 
 def linhas_dsr(resp: dict, nomes_esperados: list[str]) -> list[list]:
@@ -414,6 +433,49 @@ def ler_fertilizantes(linhas: list[list], mes: date, agora: datetime) -> list[di
     return regs
 
 
+def ler_mercado_interno(linhas: list[list], mes: date, agora: datetime) -> list[dict]:
+    """Origem MT -> cada município de destino (ou UF sem município / exterior), por NCM de 8 dígitos.
+
+    Um registro por combinação, sem totais (UF e Brasil saem por soma no SQL, do mesmo grão).
+    Carga sem NCM de 8 dígitos fica no subgrupo ("NCM8 não informado"), nunca rateada.
+    Leitura correta: o mês inteiro da ÚLTIMA coleta (QUALIFY data_coleta = MAX(data_coleta) OVER
+    (PARTITION BY serie, data_referencia)), não o mais recente por entidade: quando o painel revisa o mês,
+    combinação que sumiu não pode sobrar de coleta antiga e ser somada em dobro."""
+    regs, vistos = [], set()
+    for per, uf_ori, uf_dest, dest, nome_dest, sub, ncm8, ton, qtd in linhas:
+        _mes_ms(per, mes)
+        if _uf(uf_ori) != "MT":
+            raise ErroFonte(f"painel ANTT: UF de origem fora do recorte {uf_ori!r}")
+        sub, t, q = _ncm(sub, MI_PRODUTOS), _ton(ton), _qtd(qtd)
+        if ncm8 is not None and not (isinstance(ncm8, str) and re.fullmatch(r"\d{8}", ncm8) and ncm8[:4] == sub):
+            raise ErroFonte(f"painel ANTT: NCM {ncm8!r} incoerente com o subgrupo {sub}")
+        dest = dest if dest == EXTERIOR else _municipio(dest, "destino")
+        ud = "EX" if dest == EXTERIOR else _uf(uf_dest) if uf_dest is not None else "NI"
+        if dest not in (EXTERIOR, -1) and UF_IBGE.get(dest // 100000) != ud:
+            raise ErroFonte(f"painel ANTT: UF {ud!r} incoerente com o município {dest}")
+        if dest == EXTERIOR:
+            cod, gran, nome = "EX", "exterior", "(exterior)"
+        elif dest == -1:
+            cod, gran, nome = f"NI-{ud}", "uf_sem_municipio", f"(município não identificado, {ud})"
+        else:
+            limpo = re.sub(r"[\x00-\x1f\x7f]", "", nome_dest) if isinstance(nome_dest, str) else ""
+            cod, gran, nome = str(dest), "municipio", (limpo or "(sem nome)")[:80]
+        chave = (cod, ncm8 or f"{sub}*")
+        if chave in vistos:
+            raise ErroFonte(f"painel ANTT: linha duplicada MT>{cod} {chave[1]}")
+        vistos.add(chave)
+        regs.append(obs(fonte=NOME, serie="antt_mdfe.mi_destino_t", entidade=f"MT>{cod}|{chave[1]}",
+                        referencia=mes, valor=t, unidade="t", natureza="INFORMADO",
+                        extra={**EXTRA_BASE, "uf_origem": "MT", "uf_destino": ud,
+                               "cod_ibge_destino": dest if gran == "municipio" else None,
+                               "municipio_destino": nome, "granularidade_geografica": gran,
+                               "ncm4": sub, "ncm8": ncm8, "nivel_ncm": 8 if ncm8 else 4,
+                               "produto": MI_PRODUTOS[sub], "mdfes": q,
+                               "carga_propria": "incluída (painel sem filtro)",
+                               "data_coleta": agora.isoformat()}))
+    return regs
+
+
 def normalizar(pedido: Pedido, raw: bytes, agora: datetime) -> list[dict]:
     try:
         resp = json.loads(raw.decode("utf-8"))
@@ -422,6 +484,8 @@ def normalizar(pedido: Pedido, raw: bytes, agora: datetime) -> list[dict]:
     mes = date.fromisoformat(pedido.contexto["mes"])
     if pedido.contexto["tipo"] == "chegadas":
         return ler_chegadas(linhas_dsr(resp, [s["Name"] for s in SELECT_CHEGADAS]), mes, agora)
+    if pedido.contexto["tipo"] == "mercado_interno":
+        return ler_mercado_interno(linhas_dsr(resp, [s["Name"] for s in SELECT_MI]), mes, agora)
     if pedido.contexto["tipo"] == "fertilizantes":
         return ler_fertilizantes(linhas_dsr(resp, [s["Name"] for s in SELECT_FERT]), mes, agora)
     return ler_saidas(linhas_dsr(resp, [s["Name"] for s in SELECT_SAIDAS]), mes, agora)

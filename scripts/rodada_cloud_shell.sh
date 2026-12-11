@@ -251,11 +251,11 @@ else
   done
   if (( diesel_ok )); then echo "Diesel: histórico presente desde 2023 (todos os trimestres)"; fi
   # MDF-e (ANTT) desde jul/2024 no recorte de 11/12/2026 (origem só MT, + Humaitá, óleo, etanol e
-  # fertilizantes; registros com extra.recorte). Mês completo = chegadas e saídas no recorte novo (fertilizante
-  # pode legitimamente não ter linha) (a comparação com o ano anterior precisa do mesmo recorte; o boletim ignora o antigo). Só os meses
+  # fertilizantes; registros com extra.recorte). Mês completo = chegadas, saídas e mercado interno (todos os destinos)
+  # no recorte novo (fertilizante pode legitimamente não ter linha) (a comparação com o ano anterior precisa do mesmo recorte; o boletim ignora o antigo). Só os meses
   # incompletos até o mês passado são carregados, em blocos de até 3 meses seguidos: o painel público às
   # vezes recusa consulta pesada (capacidade) e o coletor espera e tenta de novo, o que precisa caber em 15 min.
-  mdfe="$(bq query -q --nouse_legacy_sql --format=csv "SELECT FORMAT_DATE('%Y-%m', data_referencia) FROM \`$T\` WHERE data_referencia >= '2024-07-01' AND dataset_id = 'ANTT_PAINEL_MOVIMENTACAO_CARGAS' AND JSON_VALUE(campos,'$.serie') IN ('antt_mdfe.chegada_t','antt_mdfe.saida_t') AND JSON_VALUE(campos,'$.recorte') >= '2026-12-11' GROUP BY 1 HAVING COUNT(DISTINCT JSON_VALUE(campos,'$.serie')) = 2" | tr -d '\r' | grep -E '^[0-9]{4}-[0-9]{2}$' || true)"
+  mdfe="$(bq query -q --nouse_legacy_sql --format=csv "SELECT FORMAT_DATE('%Y-%m', data_referencia) FROM \`$T\` WHERE data_referencia >= '2024-07-01' AND dataset_id = 'ANTT_PAINEL_MOVIMENTACAO_CARGAS' AND JSON_VALUE(campos,'$.serie') IN ('antt_mdfe.chegada_t','antt_mdfe.saida_t','antt_mdfe.mi_destino_t') AND JSON_VALUE(campos,'$.recorte') >= '2026-12-11' GROUP BY 1 HAVING COUNT(DISTINCT JSON_VALUE(campos,'$.serie')) = 3" | tr -d '\r' | grep -E '^[0-9]{4}-[0-9]{2}$' || true)"
   mdfe_falta=(); m="2024-07"; ultimo="$(date -d "$(date +%Y-%m-01) -1 month" +%Y-%m)"
   while [[ ! "$m" > "$ultimo" ]]; do
     grep -qx "$m" <<<"$mdfe" || mdfe_falta+=("$m")
@@ -263,7 +263,7 @@ else
   done
   if (( ${#mdfe_falta[@]} == 0 )); then echo "MDF-e: histórico no recorte novo completo desde jul/2024"
   else
-    echo "MDF-e: ${#mdfe_falta[@]} mês(es) incompletos no recorte novo; carregando em blocos (~3 min cada)"
+    echo "MDF-e: ${#mdfe_falta[@]} mês(es) incompletos no recorte novo; carregando em blocos de até 3 meses (~5 a 12 min cada; a 1ª vez, com o mercado interno, refaz o histórico inteiro)"
     bloco=()
     for k in $(seq 0 "${#mdfe_falta[@]}"); do
       m="${mdfe_falta[$k]:-}"

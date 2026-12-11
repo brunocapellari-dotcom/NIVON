@@ -15,6 +15,7 @@ MS_OUT = int(datetime(2026, 10, 1, tzinfo=timezone.utc).timestamp() * 1000)
 NOMES_CHEG = [s["Name"] for s in a.SELECT_CHEGADAS]
 NOMES_SAI = [s["Name"] for s in a.SELECT_SAIDAS]
 NOMES_FERT = [s["Name"] for s in a.SELECT_FERT]
+NOMES_MI = [s["Name"] for s in a.SELECT_MI]
 
 
 def resposta(nomes, linhas, *, completo=True, extra_ds=None):
@@ -99,6 +100,13 @@ class CapacidadeEsgotada(unittest.TestCase):
         self.assertEqual(list(c["falhas"]), ["p2"])
         self.assertIn("CapacityLimitExceeded", c["falhas"]["p2"])
         self.assertEqual(esperas, [40, 40, 40])
+        # prazo esgotado: nenhum pedido novo começa; o que veio antes fica (PARCIAL)
+        mod.PRAZO_S = -1
+        ab = Sequencia({"https://h.example/1": [ok], "https://h.example/2": [ok]})
+        c = ex.coletar(mod, agora=datetime(2026, 12, 11, tzinfo=timezone.utc), abridor=ab, espera=esperas.append)
+        self.assertEqual(ab.urls, [])
+        self.assertTrue(all("sem tempo" in v for v in c["falhas"].values()))
+        del mod.PRAZO_S
         # orçamento esgotado: nenhuma nova tentativa (a execução não pode passar do teto do coletor)
         mod.ORCAMENTO_RETENTATIVA_S = 39
         ab = Sequencia({"https://h.example/1": [erro], "https://h.example/2": [ok]})
@@ -205,6 +213,44 @@ class Adaptador(unittest.TestCase):
         with self.assertRaises(ErroFonte):
             norm("fertilizantes", resposta(NOMES_FERT, [linhas[0], linhas[0]]))   # duplicada
 
+    def test_mercado_interno_um_registro_por_destino_e_ncm8(self):
+        linhas = [[MS_OUT, "MT", "SC", 4204202, "Chapecó", "1005", "10059010", 1178, 30],
+                  [MS_OUT, "MT", "SC", 4204202, "Chapecó", "2304", "23040090", 500, 12],
+                  [MS_OUT, "MT", "GO", 5218805, "Rio Verde", "2302", "23021000", 900, 20],
+                  [MS_OUT, "MT", "PR", -1, None, "1005", None, 40, 1],                  # sem município e sem NCM8
+                  [MS_OUT, "MT", "EX", 9999999, "(N/I)", "1201", "12019000", 70, 2]]
+        regs = norm("mercado_interno", resposta(NOMES_MI, linhas))
+        por = {r["campos"]["entidade"]: r for r in regs}
+        self.assertEqual(set(por), {"MT>4204202|10059010", "MT>4204202|23040090", "MT>5218805|23021000",
+                                    "MT>NI-PR|1005*", "MT>EX|12019000"})
+        self.assertEqual({r["campos"]["serie"] for r in regs}, {"antt_mdfe.mi_destino_t"})
+        c = por["MT>4204202|10059010"]["campos"]
+        self.assertEqual((por["MT>4204202|10059010"]["valor"], c["uf_destino"], c["cod_ibge_destino"],
+                          c["granularidade_geografica"], c["ncm4"], c["nivel_ncm"], c["mdfes"]),
+                         ("1178", "SC", 4204202, "municipio", "1005", 8, 30))
+        c = por["MT>NI-PR|1005*"]["campos"]
+        self.assertEqual((c["cod_ibge_destino"], c["granularidade_geografica"], c["ncm8"], c["nivel_ncm"]),
+                         (None, "uf_sem_municipio", None, 4))
+        self.assertEqual(por["MT>5218805|23021000"]["campos"]["produto"],
+                         "Farelos e resíduos de cereais (grupo NCM 2302)")
+        for g in ("2302", "2303", "1515"):   # grupos amplos: nunca "DDGS" nem "óleo de milho"
+            self.assertIn(f"grupo NCM {g}", a.MI_PRODUTOS[g])
+            self.assertNotIn("DDG", a.MI_PRODUTOS[g])
+            self.assertNotIn("milho", a.MI_PRODUTOS[g].lower())
+        self.assertEqual(sum(int(r["valor"]) for r in regs), 1178 + 500 + 900 + 40 + 70)  # sem totais: soma = painel
+        for ruim in ([MS_OUT, "PA", "SC", 4204202, "Chapecó", "1005", "10059010", 1, 1],   # origem fora de MT
+                     [MS_OUT, "MT", "SC", 4204202, "Chapecó", "1005", "23040090", 1, 1],   # NCM8 de outro grupo
+                     [MS_OUT, "MT", "SC", 4204202, "Chapecó", "2207", "22071000", 1, 1],   # fora do recorte
+                     [MS_OUT, "MT", "SC", 4204202, "Chapecó", "1005", "10059010", -1, 1],   # tonelada negativa
+                     [MS_OUT, "MT", "PR", 4204202, "Chapecó", "1005", "10059010", 1, 1]):   # UF ≠ código IBGE
+            with self.assertRaises(ErroFonte, msg=str(ruim)):
+                norm("mercado_interno", resposta(NOMES_MI, [ruim]))
+        with self.assertRaises(ErroFonte):
+            norm("mercado_interno", resposta(NOMES_MI, [linhas[0], linhas[0]]))   # duplicada
+        corpo = a._pedido("mercado_interno", OUT).corpo.decode()
+        self.assertIn("'MT'", corpo)
+        self.assertNotIn("MUNCODORIGEM", corpo)   # origem fixa por UF, sem município de origem
+
     def test_boletim_ignora_chegadas_do_recorte_antigo(self):
         import types
         c = types.SimpleNamespace(sql=None)
@@ -222,7 +268,7 @@ class Adaptador(unittest.TestCase):
     def test_pedidos_um_mes_por_consulta_e_so_chave_publica(self):
         ps = a.pedidos(AGORA, {})
         self.assertEqual([p.chave for p in ps], [f"{t}_{m}" for m in ("2026-09", "2026-10", "2026-11", "2026-12")
-                                                 for t in ("chegadas", "saidas", "fertilizantes")])
+                                                 for t in ("chegadas", "saidas", "fertilizantes", "mercado_interno")])
         p = ps[0]
         self.assertEqual((p.metodo, p.url), ("POST", a.URL))
         self.assertEqual(set(p.cabecalhos), {"Content-Type", "X-PowerBI-ResourceKey"})
@@ -231,7 +277,7 @@ class Adaptador(unittest.TestCase):
         self.assertIn("datetime'2026-09-01T00:00:00'", p.corpo.decode())
         self.assertIn("datetime'2026-10-01T00:00:00'", p.corpo.decode())
         hist = a.pedidos(AGORA, {"NIVON_HISTORICO_DESDE": "2024-07-01"})
-        self.assertEqual(len(hist), 3 * 30)  # jul/24..dez/26
+        self.assertEqual(len(hist), 4 * 30)  # jul/24..dez/26
 
 
 def o(serie, d, valor, entidade, **campos):

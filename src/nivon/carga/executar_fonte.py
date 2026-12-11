@@ -117,9 +117,13 @@ def coletar(mod, *, agora: datetime, env=None, abridor=None, espera=None) -> dic
     retentativas, espera_ret = getattr(mod, "RETENTATIVAS", 0), getattr(mod, "ESPERA_RETENTATIVA_S", 0)
     orcamento, inicio = getattr(mod, "ORCAMENTO_RETENTATIVA_S", 0), time.monotonic()
     tentativas: dict[str, int] = {}
+    prazo = getattr(mod, "PRAZO_S", 0)  # depois disso nenhum pedido começa: sai PARCIAL e grava o que veio
     primeiro = True
     while fila:
         p = fila.pop(0)
+        if prazo and time.monotonic() - inicio > prazo:
+            falhas[p.chave] = f"sem tempo: prazo da execução ({prazo} s) esgotado antes deste pedido"
+            continue
         if pausa and not primeiro:
             (espera or time.sleep)(pausa)
         primeiro = False

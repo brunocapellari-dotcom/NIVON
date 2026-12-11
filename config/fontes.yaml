@@ -1057,6 +1057,10 @@
           "unidade": "t",
           "rotulo": "Fertilizantes saindo de Rondonópolis, Sorriso, Sinop e Itaituba (MDF-e)",
           "comparar_anos": 2
+        },
+        "mi_destino_t": {
+          "unidade": "t",
+          "rotulo": "Mercado interno: saída de MT por município de destino e NCM 8 dígitos (MDF-e, em homologação)"
         }
       },
       "nota": "Painel Power BI público da ANTT (sem CSV nos dados abertos, sem exportação). Por decisão do responsável em 04/12/2026, lido pela consulta pública do 'Publicar na Web' (só a chave pública da página da ANTT, só leitura, um mês por pedido, fail-closed se o modelo mudar). Recorte do Bruno (04/12/2026): 16 destinos (Santos+Guarujá somados), origem MT/RO/PA, soja, milho e farelo. 11/12/2026 (Bruno): origem só MT, + Humaitá (AM), + óleo de soja (NCM 1507) e etanol (2207, todo álcool etílico); fertilizantes (3102-3105) saindo de Rondonópolis, Sorriso, Sinop e Itaituba para qualquer destino. Toneladas declaradas no MDF-e (INFORMADO): não cobre produtor rural com NF-e própria nem carga sem NCM; é piso. O painel completa/revisa os meses recentes: a coleta diária relê os 3 últimos. Ingestão de CSV oficial (nivon.antt_mdfe_volumes) segue válida se a ANTT publicar arquivo."
