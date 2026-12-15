@@ -438,7 +438,7 @@ def identificar(raw: bytes):
 # suba VERSAO_LEITOR e tudo é relido. Planilha CEPEA de soja com prêmio pendente fica com a marca
 # "<sha>.sem_premio": a próxima rodada só refaz o prêmio, sem recarregar a planilha.
 PREFIXO_FEITOS = "nivon/historico_informado/carregados/"
-VERSAO_LEITOR = 1
+VERSAO_LEITOR = 2   # 2: natureza do IMEA por status e data de coleta fora do conteúdo (PR #358)
 ORCAMENTO_S = 600   # o resto fica para a próxima rodada, e a rodada sai PARCIAL (visível em saude_fontes)
 
 
