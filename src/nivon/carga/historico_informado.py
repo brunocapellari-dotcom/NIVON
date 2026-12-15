@@ -473,7 +473,8 @@ def executar(*, base, projeto, dataset, bucket, agora=None, ler=None, carregar=N
             falhas[nome + "#premio"] = str(exc)[:300]
     status = "PARCIAL" if falhas and cargas else "FALHA" if falhas else "OK" if cargas else "SEM_DADO_NOVO"
     return {"fonte": NOME, "status": status, "arquivos": len(cargas), "cargas": cargas, "falhas": falhas,
-            "vazios": vazios, "ignorados": ignorados[:20], "ja_carregados": ja_carregados, "adiados": adiados}
+            "vazios": vazios, "ignorados": ignorados[:20], "ja_carregados": ja_carregados,
+            "adiados": adiados[:20], "n_adiados": len(adiados)}
 
 
 def main(argv=None) -> int:
