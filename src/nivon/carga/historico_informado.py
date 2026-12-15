@@ -25,6 +25,7 @@ import io
 import json
 import os
 import re
+import time
 import unicodedata
 from collections import Counter
 from datetime import date, datetime, timezone
@@ -394,14 +395,36 @@ def identificar(raw: bytes):
     return None, None
 
 
+# Planilha já carregada (sha256 do conteúdo) fica marcada no bucket e não é recarregada a cada rodada:
+# até 15/12/2026 toda rodada recarregava todo o histórico e passava do limite de 900 s do coletor.
+PREFIXO_FEITOS = "nivon/historico_informado/carregados/"
+ORCAMENTO_S = 600   # o resto fica para a próxima rodada (cada arquivo concluído já está marcado)
+
+
+def feitos_gcs(bucket: str) -> set[str]:
+    from google.cloud import storage
+    return {b.name.rsplit("/", 1)[-1] for b in storage.Client().list_blobs(bucket, prefix=PREFIXO_FEITOS)}
+
+
+def marcar_gcs(bucket: str, sha: str, nome: str) -> None:
+    from google.cloud import storage
+    storage.Client().bucket(bucket).blob(PREFIXO_FEITOS + sha).upload_from_string(
+        json.dumps({"arquivo": nome}), content_type="application/json")
+
+
 def executar(*, base, projeto, dataset, bucket, agora=None, ler=None, carregar=None, preflight=None,
-             cbot=None) -> dict:
+             cbot=None, feitos=lambda b: set(), marcar=lambda b, sha, nome: None, relogio=time.monotonic,
+             orcamento_s=ORCAMENTO_S) -> dict:
     from nivon.carga import cadeia_observacoes
     from nivon.carga.fretes_informados import _origem
     agora = agora or datetime.now(timezone.utc)
     cadeia_observacoes.preflight(projeto=projeto, dataset=dataset, bucket=bucket, checker=preflight, erro=ErroFonte)
-    cargas, falhas, vazios, ignorados = [], {}, [], []
+    cargas, falhas, vazios, ignorados, ja_carregados, adiados = [], {}, [], [], 0, []
+    t0, prontos = relogio(), feitos(bucket)
     for i, (nome, raw) in enumerate((ler or _arquivos_gcs)(bucket)):
+        if relogio() - t0 > orcamento_s:
+            adiados.append(nome)
+            continue
         com_dica = any(d in nome.lower() for d in DICAS)
         if raw is None:
             (falhas.__setitem__(nome, "acima do limite de tamanho") if com_dica else ignorados.append(nome))
@@ -415,6 +438,9 @@ def executar(*, base, projeto, dataset, bucket, agora=None, ler=None, carregar=N
             continue
         _, montar, tipo, _ = LEITORES[assunto]
         sha = hashlib.sha256(raw).hexdigest()
+        if sha in prontos:
+            ja_carregados += 1
+            continue
         try:
             regs = montar(linhas, sha256=sha, arquivo=nome.rsplit("/", 1)[-1], agora=agora)
             series = Counter(r["campos"]["serie"] for r in regs)
@@ -430,6 +456,7 @@ def executar(*, base, projeto, dataset, bucket, agora=None, ler=None, carregar=N
             falhas[nome] = str(exc)[:300]
             continue
         if "cepea.soja_paranagua" not in series:
+            marcar(bucket, sha, nome)
             continue
         try:
             refs = sorted(x["referencia"] for x in regs)
@@ -441,11 +468,12 @@ def executar(*, base, projeto, dataset, bucket, agora=None, ler=None, carregar=N
                 coletado_em=agora, nome_stage="historico_cepea_premio.jsonl", erro=ErroFonte)
             cargas.append({"arquivo": nome + "#premio", "sha256": hashlib.sha256(raw_cbot).hexdigest(),
                            "series": {"cepea.premio_paranagua": len(premios)}, "carga": r})
+            marcar(bucket, sha, nome)   # só depois do prêmio: se ele falhar, a planilha volta na próxima rodada
         except ErroFonte as exc:
             falhas[nome + "#premio"] = str(exc)[:300]
     status = "PARCIAL" if falhas and cargas else "FALHA" if falhas else "OK" if cargas else "SEM_DADO_NOVO"
     return {"fonte": NOME, "status": status, "arquivos": len(cargas), "cargas": cargas, "falhas": falhas,
-            "vazios": vazios, "ignorados": ignorados[:20]}
+            "vazios": vazios, "ignorados": ignorados[:20], "ja_carregados": ja_carregados, "adiados": adiados}
 
 
 def main(argv=None) -> int:
@@ -484,7 +512,7 @@ def main(argv=None) -> int:
         raise PermissionError("gate de escrita das fontes do boletim fechado")
     Path(a.base).mkdir(parents=True, exist_ok=True)
     r = executar(base=a.base, projeto=env.get("NIVON_BQ_PROJECT"), dataset=env.get("NIVON_BQ_DATASET"),
-                 bucket=env.get("NIVON_GCS_BUCKET"))
+                 bucket=env.get("NIVON_GCS_BUCKET"), feitos=feitos_gcs, marcar=marcar_gcs)
     print(json.dumps(r, ensure_ascii=False, default=str))
     return 0 if r["status"] in ("OK", "SEM_DADO_NOVO") else 1
 

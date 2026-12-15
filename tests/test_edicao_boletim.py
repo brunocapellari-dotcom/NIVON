@@ -66,6 +66,23 @@ class Gerar(unittest.TestCase):
                      gravar=gravar, registrar=lambda r, **k: saude.extend(r), agora=lambda: AGORA)
         return cod, gravados, saude
 
+    def test_falha_da_consulta_registra_motivo_na_saude(self):
+        class BadRequest(Exception):
+            pass
+
+        def falha(*a):
+            raise BadRequest("Query exceeded limit for bytes billed")
+        saude = []
+        cod = e.main(["--data", "2026-12-15"], env=ENV, consultar=falha, ultimas=lambda p: {},
+                     gravar=lambda b, a: list(a), registrar=lambda r, **k: saude.extend(r), agora=lambda: AGORA)
+        self.assertEqual(cod, 1)
+        self.assertEqual((saude[0]["status"], saude[0]["etapa_falha"]), ("FALHA", "edicao:BadRequest"))
+
+    def test_limite_cobre_janela_longa_da_tabela(self):
+        # 15/12/2026: estimativa da janela de ~6 anos = 570 MB > 500 MB antigos; a tabela inteira tem ~1,6 GB
+        self.assertGreaterEqual(e.LIMITE_BYTES, 1_600_000_000)
+        self.assertLessEqual(e.LIMITE_BYTES, 5_000_000_000)  # teto de custo: ~US$ 0,03 por consulta
+
     def test_modo_teste_gera_todos_os_relatorios_fora_do_boletim_do_dia(self):
         sab = date(2026, 12, 5)  # sábado: a grade normal não teria relatório nenhum
         obs = [o("clima.chuva_7d", sab, "35.2", "Sorriso"), o("dolar_fechamento.usd_brl_17h", sab, "5.6", "BRL=X")]

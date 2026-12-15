@@ -366,6 +366,11 @@ ESPERADO MN MANUTENÇÃO - - - 9,00 10,00 14/12/26 0:00 14/12 19/12 MANUTENÇÃO
         with self.assertRaises(ErroFonte):
             lineup_portos.ler_texto_itaqui("outro documento", AGORA)
 
+    def test_itaqui_data_antes_do_titulo(self):  # layout da EMAP desde 15/12/2026
+        texto = "02/12/2026\n" + self.ITAQUI.replace("Programação - LINE UP\n02/12/2026\n", "Programação - LINE UP\n")
+        navios, data_pdf, _ = lineup_portos.ler_texto_itaqui(texto, AGORA)
+        self.assertEqual((data_pdf.isoformat(), len(navios)), ("2026-12-02", 4))
+
     def test_itaqui_parcelas_somam_linhas_fora_do_padrao_contadas_e_data_do_pdf(self):
         texto = self.ITAQUI + (
             "ESPERADO 9000007 PARCELA 190,00 32,00 50.000 7,00 12,00 7/12/26 6:00 8/12 9/12 C SOJA 40.000 A T\n"

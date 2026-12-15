@@ -137,6 +137,31 @@ class Carga(unittest.TestCase):
             self.assertEqual([v["dataset_id"] for v in vistos], [h.DATASET])          # soja carregada, prêmio não
             self.assertIn("entrada/historico/cepea/soja.xls#premio", r["falhas"])
 
+    def test_planilha_ja_carregada_nao_recarrega_e_nova_fica_marcada(self):
+        import hashlib
+        marcados, carregados = [], []
+        abrir_original = h.LEITORES["cepea"]
+        h.LEITORES["cepea"] = (lambda raw: planilha("Dólar | Dólar", cab=("Data", "À vista R$"),
+                                                    valor=lambda n: "5,10"),) + abrir_original[1:]
+        try:
+            r = h.executar(base="/tmp/x", projeto="p", dataset="d", bucket="b", agora=AGORA, preflight=PRE,
+                           ler=lambda b: [("entrada/cepea/velha.xls", b"v"), ("entrada/cepea/nova.xls", b"n")],
+                           carregar=lambda **k: carregados.append(k["origem"]) or {"ok": 1},
+                           feitos=lambda b: {hashlib.sha256(b"v").hexdigest()},
+                           marcar=lambda b, sha, nome: marcados.append(nome))
+        finally:
+            h.LEITORES["cepea"] = abrir_original
+        self.assertEqual((r["status"], r["arquivos"], r["ja_carregados"]), ("OK", 1, 1))
+        self.assertEqual(marcados, ["entrada/cepea/nova.xls"])
+        self.assertEqual(len(carregados), 1)
+
+    def test_orcamento_de_tempo_adia_o_resto_para_a_proxima_rodada(self):
+        tempos = iter([0, 0, 700, 700])
+        r = h.executar(base="/tmp/x", projeto="p", dataset="d", bucket="b", agora=AGORA, preflight=PRE,
+                       ler=lambda b: [("outra/a.csv", b"a"), ("outra/b.csv", b"b")],
+                       carregar=lambda **k: self.fail("não carrega"), relogio=lambda: next(tempos))
+        self.assertEqual(r["adiados"], ["outra/b.csv"])
+
     def test_outros_indicadores_nao_buscam_cbot(self):
         abrir_original = h.LEITORES["cepea"]
         h.LEITORES["cepea"] = (lambda raw: planilha("Dólar | Dólar", cab=("Data", "À vista R$"),
