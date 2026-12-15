@@ -133,7 +133,8 @@ def _ler_mensal(texto, pedido: Pedido) -> tuple[list[dict], bytes]:
         raise ErroFonte(f"INPE mensal: colunas inesperadas {leitor.fieldnames}")
     contagem: Counter = Counter()
     mes = desde.isoformat()[:7]
-    tem_mes = tem_dia = False
+    tem_mes = False
+    publicados: set[date] = set()   # dias com alguma linha (qualquer satélite) no arquivo
     saida = io.BytesIO()
     with gzip.GzipFile(fileobj=saida, mode="wb", mtime=0) as compactado:
         with io.TextIOWrapper(compactado, encoding="utf-8", newline="") as filtrado:
@@ -146,13 +147,14 @@ def _ler_mensal(texto, pedido: Pedido) -> tuple[list[dict], bytes]:
                 dia = dias.get(referencia)
                 if dia is None:
                     continue
-                tem_dia = True
+                publicados.add(dia)
                 if linha["satelite"] == SATELITE_REF and (uf := _uf(linha["estado"])):
                     contagem[(dia, uf)] += 1
                     escritor.writerow(linha)
-    if not tem_mes or (c["parcial"] and not tem_dia):
+    if not tem_mes or (c["parcial"] and not publicados):
         raise ErroFonte(f"INPE mensal: sem dados publicados para {desde} a {ate}")
-    return _registros(contagem, dias.values()), saida.getvalue()
+    # dia sem nenhuma linha no arquivo fica sem registro (lacuna visível), nunca "0 focos" inventado
+    return _registros(contagem, sorted(publicados)), saida.getvalue()
 
 
 def _mensal(pedido: Pedido, raw: bytes) -> tuple[list[dict], bytes]:

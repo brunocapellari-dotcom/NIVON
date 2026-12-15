@@ -1,3 +1,4 @@
+from collections import Counter
 import base64
 import gzip
 import hashlib
@@ -120,6 +121,17 @@ class Mensal(unittest.TestCase):
         r, _ = self.coletar({"focos_mensal_br_202612.csv": raw}, "2026-12-07", "2026-12-07")
         self.assertEqual(r["registros"], [])
         self.assertIn("sem dados publicados", r["falhas"]["mes_para_20261207"])
+
+    def test_mensal_fechado_sem_os_ultimos_dias_deixa_lacuna_e_nao_zero(self):
+        mensal = _csv(("2026-11-27", q.SATELITE_REF), ("2026-11-28", "GOES-19"))   # publicado só até 28/11
+        r, _ = self.coletar({"focos_mensal_br_202611.csv": mensal}, "2026-11-27", "2026-11-30")
+        refs = sorted({x["referencia"] for x in r["registros"]})
+        self.assertEqual(refs, ["2026-11-27", "2026-11-28"])   # 29 e 30/11 sem registro, nunca 0 inventado
+
+    def test_nada_antes_de_2010_mesmo_com_linhas_de_2009_no_arquivo(self):
+        regs = q._registros(Counter({(date(2009, 12, 31), "MT"): 3, (date(2010, 1, 1), "MT"): 1}),
+                            [date(2009, 12, 31), date(2010, 1, 1)])
+        self.assertEqual({x["referencia"] for x in regs}, {"2010-01-01"})
 
     def test_mensal_e_diario_ausentes_registram_falha(self):
         r, _ = self.coletar({}, "2026-11-30", "2026-11-30")
