@@ -206,7 +206,7 @@ CREATE TABLE IF NOT EXISTS `nivon-data.nivon_silver.observacoes` (
   atributos JSON,
   sha256_raw STRING NOT NULL,
   fingerprint STRING NOT NULL        -- sha(fonte|serie|entidade|instante|valor|atributos)
-) PARTITION BY data_referencia CLUSTER BY fonte, serie, entidade
+) PARTITION BY DATE_TRUNC(data_referencia, MONTH) CLUSTER BY fonte, serie, entidade
 OPTIONS (require_partition_filter=TRUE);
 ```
 

@@ -19,6 +19,7 @@ import unicodedata
 from datetime import date, datetime
 from decimal import Decimal
 
+from nivon.nucleo.periodo import INICIO_HISTORICO
 from nivon.fontes.base import ErroFonte, Pedido, obs, periodo_historico
 
 NOME = "porto_santos"
@@ -31,7 +32,7 @@ RX_PDF = re.compile(r'href="(https://intranet\.portodesantos\.com\.br/docs_codes
 RX_ANO = re.compile(r'<th colspan="12">\s*(20\d{2})\s*</th>')
 MESES = {m: i + 1 for i, m in enumerate(("jan", "fev", "mar", "abr", "mai", "jun",
                                           "jul", "ago", "set", "out", "nov", "dez"))}
-HISTORICO_MIN = date(2010, 1, 1)
+HISTORICO_MIN = INICIO_HISTORICO  # piso do NIVON
 MESES_DIARIO = 2
 PDF_MIME = ("application/pdf", "application/octet-stream")
 # rótulo da linha (sem acento, maiúsculo) -> produto

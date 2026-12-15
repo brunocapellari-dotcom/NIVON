@@ -17,6 +17,7 @@ from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any, Iterable
+from nivon.nucleo.periodo import anterior_ao_inicio
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE_FIELDS = frozenset({
@@ -170,6 +171,8 @@ def convert(input_file: Path, output_file: Path) -> dict[str, Any]:
                     raise InvalidQuote(f"linha {index}: linha vazia")
                 try:
                     row = json.loads(line, parse_float=Decimal)
+                    if isinstance(row, dict) and anterior_ao_inicio(row.get("reference_date")):
+                        continue
                     mapped = normalize(row)
                 except (ValueError, TypeError) as exc:
                     raise InvalidQuote(f"linha {index}: estrutura/valor invalido") from None

@@ -22,6 +22,13 @@ def planilha(titulo="Soja | INDICADOR DA SOJA CEPEA/ESALQ - PARANAGUÁ", dias=30
 
 
 class Leitura(unittest.TestCase):
+    def test_cepea_descarta_dias_anteriores_ao_inicio(self):
+        linhas = planilha()
+        linhas[4:4] = [["31/12/2009", "99,00", "20,50"], ["01/01/2010", "100,00", "20,50"]]
+        regs = h.registros_cepea(linhas, sha256="x", arquivo="a.xls", agora=AGORA)
+        self.assertEqual(len(regs), 31)
+        self.assertEqual(regs[0]["referencia"], "2010-01-01")
+
     def test_soja_paranagua_mesma_identidade_do_coletor_diario(self):
         regs = h.registros_cepea(planilha(), sha256="x", arquivo="a.xls", agora=AGORA)
         self.assertEqual(len(regs), 30)
@@ -313,6 +320,16 @@ class Descoberta(unittest.TestCase):
 
 
 class Imea(unittest.TestCase):
+    def test_imea_descarta_dias_anteriores_ao_inicio(self):
+        linhas = imea_linhas()
+        epoch = date(1899, 12, 30)
+        antiga = list(linhas[1])
+        antiga[5] = str((date(2009, 12, 31) - epoch).days)
+        limite = list(linhas[1])
+        limite[5] = str((date(2010, 1, 1) - epoch).days)
+        regs = h.registros_imea([linhas[0], antiga, limite], sha256="x", arquivo="a.xls", agora=AGORA)
+        self.assertEqual([r["referencia"] for r in regs], ["2010-01-01"])
+
     def test_mesma_identidade_do_coletor_diario_e_series_proprias(self):
         regs = {r["identidade"]: r for r in h.registros_imea(imea_linhas(), sha256="s", arquivo="1.xls", agora=AGORA)}
         self.assertEqual(regs["imea.soja_sorriso|sorriso|2024-01-08"]["valor"], "110.46")       # 2 casas, como a API
@@ -363,16 +380,19 @@ class Imea(unittest.TestCase):
             h.linhas_xls = orig
 
     def test_arquivo_so_com_cabecalho_nao_e_falha_e_carga_no_dataset_proprio(self):
-        vistos, original = [], h.LEITORES["imea"]
+        vistos, marcados, original = [], [], h.LEITORES["imea"]
         h.LEITORES["imea"] = (lambda raw: [list(CAB_IMEA)] if raw == b"vazio" else imea_linhas(),) + original[1:]
         try:
             r = h.executar(base="/tmp/x", projeto="p", dataset="d", bucket="b", agora=AGORA, preflight=PRE,
                            ler=lambda b: [("entrada/historico/imea/1.xls", b"x"), ("entrada/historico/imea/3.xls", b"vazio")],
                            carregar=lambda **k: vistos.append(k) or {"ok": 1},
-                           cbot=lambda a, b: self.fail("IMEA não busca CBOT"))
+                           cbot=lambda a, b: self.fail("IMEA não busca CBOT"),
+                           marcar=lambda b, chave, nome: marcados.append(nome))
         finally:
             h.LEITORES["imea"] = original
         self.assertEqual((r["status"], r["vazios"]), ("OK", ["entrada/historico/imea/3.xls"]))
+        # vazio (só cabeçalho ou tudo antes de 2010) também fica marcado: não é reaberto a cada rodada
+        self.assertEqual(sorted(marcados), ["entrada/historico/imea/1.xls", "entrada/historico/imea/3.xls"])
         self.assertEqual([(v["dataset_id"], v["tipo"]) for v in vistos], [(h.DATASET_IMEA, "application/octet-stream")])
 
 

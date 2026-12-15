@@ -1050,7 +1050,7 @@ def _mapas_normal(nome: str, cidades: list[str], v, anos: tuple | None, caixa: t
     if not (a or b):
         return ""
     leg = "".join(f"<span><i class='bl' style='background:{c}'></i>{r}</span>" for _, c, r in CLASSES_NORMAL)
-    return (f"<h4 class='sub'>🗺️ {nome}: chuva em % do normal ({anos[0]}–{anos[1]}, mesmos 15 dias)</h4>"
+    return (f"<h4 class='sub'>🗺️ {nome}: chuva em % da referência histórica ({anos[0]}–{anos[1]}, mesmos 15 dias)</h4>"
             f"<div class='mapas'><div class='mp'>{a}</div><div class='mp'>{b}</div></div><div class='leg'>{leg}</div>")
 
 

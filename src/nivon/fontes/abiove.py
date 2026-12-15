@@ -24,6 +24,8 @@ import re
 from datetime import date, datetime
 
 from nivon.fontes.antt_mdfe import _cmp, _sel, linhas_dsr
+from nivon.nucleo.periodo import INICIO_HISTORICO
+
 from nivon.fontes.base import ErroFonte, Pedido, decimal, obs, periodo_historico
 
 NOME = "abiove"
@@ -34,7 +36,7 @@ URL = f"https://{HOST}/public/reports/querydata?synchronous=true"
 CHAVE_PUBLICA = "b3c012bf-3c44-425e-b64b-7f6a4f563712"  # ?r= do iframe da página da ABIOVE
 MODELO = 8446637
 SERIES = frozenset({"abiove.balanco_mensal"})
-HISTORICO_MIN = date(2007, 1, 1)
+HISTORICO_MIN = INICIO_HISTORICO
 MAX_LINHAS = 30000
 
 PRODUTOS = {"1. Soja": "soja", "2. Farelo": "farelo", "3. Óleo": "oleo"}

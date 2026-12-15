@@ -6,7 +6,7 @@ para não misturar contagens incomparáveis.
 
   diário:    csv/diario/Brasil/focos_diario_br_AAAAMMDD.csv (todos os satélites; filtra AQUA_M-T)
              últimos DIAS_RECENTES dias (o arquivo do dia é completado ao longo do dia seguinte)
-  histórico: csv/anual/Brasil_sat_ref/focos_br_ref_AAAA.zip (anos fechados, desde 2003)
+  histórico: csv/anual/Brasil_sat_ref/focos_br_ref_AAAA.zip (anos fechados, desde 2010)
              + arquivos diários do ano corrente
 
 Série inpe.focos_ref, entidade = sigla da UF, referência = dia (UTC da passagem), valor = nº de focos.
@@ -22,6 +22,8 @@ import zipfile
 from collections import Counter
 from datetime import date, datetime, timedelta
 
+from nivon.nucleo.periodo import INICIO_HISTORICO
+
 from nivon.fontes.base import ErroFonte, Pedido, obs, periodo_historico
 
 NOME = "inpe_queimadas"
@@ -30,7 +32,7 @@ HOSTS = frozenset({"dataserver-coids.inpe.br"})
 SERIES = frozenset({"inpe.focos_ref"})
 BASE = "https://dataserver-coids.inpe.br/queimadas/queimadas/focos/csv/"
 SATELITE_REF = "AQUA_M-T"
-HISTORICO_MIN = date(2003, 1, 1)
+HISTORICO_MIN = INICIO_HISTORICO
 DIAS_RECENTES = 4
 CSV = ("text/csv", "text/plain", "application/octet-stream")
 ZIP = ("application/zip", "application/octet-stream", "application/x-zip-compressed")
@@ -75,7 +77,7 @@ def _registros(contagem: Counter, dias: list[date], agora: datetime, origem: str
     return [obs(fonte=NOME, serie="inpe.focos_ref", entidade=uf, referencia=d, valor=contagem.get((d, uf), 0),
                 unidade="focos", extra={"satelite": SATELITE_REF, "origem": origem,
                                         "data_coleta": agora.isoformat()})
-            for d in dias for uf in sorted(UFS.values())]
+            for d in dias if d >= HISTORICO_MIN for uf in sorted(UFS.values())]
 
 
 def ler_dia(raw: bytes, dia: date, agora: datetime) -> list[dict]:
@@ -121,7 +123,7 @@ def ler_ano(raw: bytes, ano: int, desde: date, ate: date, agora: datetime) -> li
             c[(d, uf)] += 1
     if not c:
         raise ErroFonte(f"INPE {ano}: nenhum foco lido")
-    ini, fim = max(desde, date(ano, 1, 1)), min(ate, date(ano, 12, 31))
+    ini, fim = max(desde, HISTORICO_MIN, date(ano, 1, 1)), min(ate, date(ano, 12, 31))
     dias = [ini + timedelta(days=k) for k in range((fim - ini).days + 1)]
     return _registros(c, dias, agora, "zip anual satélite de referência")
 

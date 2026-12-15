@@ -49,14 +49,14 @@ H() {
 # Primeiro mês já carregado de uma série de um dataset (vazio se não houver nada).
 primeiro_mes_serie() {
   bq query -q --nouse_legacy_sql --format=csv \
-    "SELECT FORMAT_DATE('%Y-%m', MIN(data_referencia)) FROM \`$T\` WHERE data_referencia >= '1970-01-01' AND dataset_id = '$1' AND JSON_VALUE(campos,'$.serie') = '$2'" |
+    "SELECT FORMAT_DATE('%Y-%m', MIN(data_referencia)) FROM \`$T\` WHERE data_referencia >= '2010-01-01' AND dataset_id = '$1' AND JSON_VALUE(campos,'$.serie') = '$2'" |
     tr -d '\r' | grep -Eo '^[0-9]{4}-[0-9]{2}$' | head -n 1 || true
 }
 
 # Primeiro mês já carregado de um dataset (vazio se não houver nada).
 primeiro_mes() {
   bq query -q --nouse_legacy_sql --format=csv \
-    "SELECT FORMAT_DATE('%Y-%m', MIN(data_referencia)) FROM \`$T\` WHERE data_referencia >= '1970-01-01' AND dataset_id = '$1'" |
+    "SELECT FORMAT_DATE('%Y-%m', MIN(data_referencia)) FROM \`$T\` WHERE data_referencia >= '2010-01-01' AND dataset_id = '$1'" |
     tr -d '\r' | grep -Eo '^[0-9]{4}-[0-9]{2}$' | head -n 1 || true
 }
 
@@ -299,15 +299,16 @@ else
       bloco=(); if [[ -n "$m" ]]; then bloco=("$m"); fi
     done
   fi
-  # Focos de queimada (INPE, satélite de referência) desde 2016: base da média de 10 anos do relatório de Clima.
+  # Focos de queimada (INPE, satélite de referência) desde 2010. O relatório de Clima usa os últimos 10 anos.
   # Anos fechados em blocos (arquivo anual por ano); o ano corrente por mês (um arquivo por dia).
   a="$(date +%Y)"; ontem="$(date -d yesterday +%F)"
-  q="$(bq query -q --nouse_legacy_sql --format=csv "SELECT COUNT(DISTINCT data_referencia) FROM \`$T\` WHERE data_referencia BETWEEN '2016-01-01' AND '$((a - 1))-12-31' AND JSON_VALUE(campos,'$.serie') = 'inpe.focos_ref'" | tr -d '\r' | grep -Eo '^[0-9]+$' | tail -n 1 || true)"
+  q="$(bq query -q --nouse_legacy_sql --format=csv "SELECT COUNT(DISTINCT data_referencia) FROM \`$T\` WHERE data_referencia BETWEEN '2010-01-01' AND '$((a - 1))-12-31' AND JSON_VALUE(campos,'$.serie') = 'inpe.focos_ref'" | tr -d '\r' | grep -Eo '^[0-9]+$' | tail -n 1 || true)"
   qa="$(bq query -q --nouse_legacy_sql --format=csv "SELECT COUNT(DISTINCT data_referencia) FROM \`$T\` WHERE data_referencia BETWEEN '$a-01-01' AND '$ontem' AND JSON_VALUE(campos,'$.serie') = 'inpe.focos_ref'" | tr -d '\r' | grep -Eo '^[0-9]+$' | tail -n 1 || true)"
   dias_ano=$(( ($(date -d "$ontem" +%s) - $(date -d "$a-01-01" +%s)) / 86400 + 1 ))
-  if (( ${q:-0} >= (a - 2016) * 365 * 98 / 100 )); then echo "Queimadas: histórico até $((a - 1)) presente ($q dias)"
+  if (( ${q:-0} >= (a - 2010) * 365 * 98 / 100 )); then echo "Queimadas: histórico até $((a - 1)) presente ($q dias)"
   else
-    echo "Queimadas: $q dias até $((a - 1)); carregando 2016-$((a - 1)) (~5 min)"
+    echo "Queimadas: $q dias até $((a - 1)); carregando 2010-$((a - 1)) (~5 min)"
+    H inpe_queimadas 2010-01-01 2015-12-31 || FALHARAM+=("inpe_queimadas (2010-2015)")
     H inpe_queimadas 2016-01-01 2020-12-31 || FALHARAM+=("inpe_queimadas (2016-2020)")
     H inpe_queimadas 2021-01-01 "$((a - 1))-12-31" || FALHARAM+=("inpe_queimadas (2021-$((a - 1)))")
   fi
@@ -415,7 +416,7 @@ fi
 
 etapa "7/7 Conferência"
 bq query -q --nouse_legacy_sql --format=pretty \
-  "SELECT dataset_id, COUNT(DISTINCT JSON_VALUE(campos,'$.serie')) AS series, COUNT(*) AS linhas, MIN(data_referencia) AS de, MAX(data_referencia) AS ate FROM \`$T\` WHERE data_referencia >= '1970-01-01' AND (dataset_id IN ('CEPEA_HISTORICO_INFORMADO_XLS','CEPEA_PREMIO_HISTORICO_INFERIDO','IMEA_HISTORICO_INFORMADO_XLS','FRETES_INFORMADOS_HISTORICO_PDF','FRETES_INFORMADOS_SEMANAL_CSV','PORTO_SANTOS_MENSARIO','PORTO_PARANAGUA_ESTATISTICA_MENSAL','CONAB_PORTAL_DADOS_ABERTOS','CONAB_BOLETIM_LOGISTICO','ANP_PAINEL_PRODUTORES_BIOCOMBUSTIVEIS','IBGE_SIDRA_SAFRA_ESTOQUES_MT','ABIOVE_BALANCO_MENSAL_COMPLEXO_SOJA') OR JSON_VALUE(campos,'$.fonte') = 'antt_mdfe') GROUP BY 1 ORDER BY 1" || echo "(consulta de conferência falhou; a coleta não é afetada)"
+  "SELECT dataset_id, COUNT(DISTINCT JSON_VALUE(campos,'$.serie')) AS series, COUNT(*) AS linhas, MIN(data_referencia) AS de, MAX(data_referencia) AS ate FROM \`$T\` WHERE data_referencia >= '2010-01-01' AND (dataset_id IN ('CEPEA_HISTORICO_INFORMADO_XLS','CEPEA_PREMIO_HISTORICO_INFERIDO','IMEA_HISTORICO_INFORMADO_XLS','FRETES_INFORMADOS_HISTORICO_PDF','FRETES_INFORMADOS_SEMANAL_CSV','PORTO_SANTOS_MENSARIO','PORTO_PARANAGUA_ESTATISTICA_MENSAL','CONAB_PORTAL_DADOS_ABERTOS','CONAB_BOLETIM_LOGISTICO','ANP_PAINEL_PRODUTORES_BIOCOMBUSTIVEIS','IBGE_SIDRA_SAFRA_ESTOQUES_MT','ABIOVE_BALANCO_MENSAL_COMPLEXO_SOJA') OR JSON_VALUE(campos,'$.fonte') = 'antt_mdfe') GROUP BY 1 ORDER BY 1" || echo "(consulta de conferência falhou; a coleta não é afetada)"
 bq query -q --nouse_legacy_sql --format=pretty \
   "SELECT JSON_VALUE(campos,'$.fonte') AS porto, data_referencia AS mes, JSON_VALUE(campos,'$.entidade') AS item, valor FROM \`$T\` WHERE data_referencia >= '2026-08-01' AND dataset_id IN ('PORTO_SANTOS_MENSARIO','PORTO_PARANAGUA_ESTATISTICA_MENSAL') AND JSON_VALUE(campos,'$.entidade') IN ('soja|exportacao','milho|exportacao','adubo|importacao') ORDER BY 1,2,3" || echo "(consulta de conferência falhou; a coleta não é afetada)"
 bq query -q --nouse_legacy_sql --format=pretty \

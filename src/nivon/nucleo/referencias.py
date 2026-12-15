@@ -15,6 +15,7 @@ from datetime import date
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from urllib.parse import urlsplit
+from .periodo import anterior_ao_inicio
 
 from nivon.nucleo.config import RAIZ
 
@@ -315,7 +316,7 @@ def capacidades_por_unidade(d: dict | None = None) -> dict[str, dict[str, list[d
     d = d or cadastro_agroindustrial()
     out: dict[str, dict[str, list[dict]]] = {}
     for e in d["evidencias"]:
-        if e["classificacao"] in PUBLICAVEIS:
+        if e["classificacao"] in PUBLICAVEIS and not anterior_ao_inicio(e["data_referencia"]):
             out.setdefault(e["unidade"], {}).setdefault(e["classificacao"], []).append(
                 {"id": e["id"], "indicador": e["indicador"], "valor": Decimal(e["valor"]),
                  "unidade_medida": e["unidade_medida"], "tipo_capacidade": e["tipo_capacidade"],
@@ -329,7 +330,7 @@ def sha256_cadastro(caminho=CADASTRO) -> str:
 
 
 def linhas_cadastro_bq(d: dict, *, carregado_em: str, sha256: str) -> list[dict]:
-    """Uma linha por linha do CSV para nivon_silver.cadastro_agroindustrial_evidencias (lacuna = valor NULL).
+    """Uma linha por linha do CSV dentro do período para nivon_silver.cadastro_agroindustrial_evidencias (lacuna = valor NULL).
     A tabela acumula versões (append); a vigente é a de config_sha256 carregada por último."""
     u = d["unidades"]
 
@@ -348,7 +349,8 @@ def linhas_cadastro_bq(d: dict, *, carregado_em: str, sha256: str) -> list[dict]
             "verificacao": e["verificacao"]["status"], "verificado_em": e["verificacao"]["em"],
             "verificacao_como": e["verificacao"]["como"],
             "correcoes": json.dumps(e["correcoes"], ensure_ascii=False) if e["correcoes"] else None,
-            "divergente_com": ",".join(e["divergente_com"]) or None} for e in d["evidencias"]]
+            "divergente_com": ",".join(e["divergente_com"]) or None} for e in d["evidencias"]
+           if not anterior_ao_inicio(e["data_referencia"])]
     out += [{**base(x), "evidencia_id": f"L{x['linha_csv']:03d}", "valor": None, "unidade_medida": None,
              "tipo_capacidade": None, "natureza": None, "data_referencia": None, "data_publicacao": None,
              "periodo": None, "fonte_nome": None, "fonte_nivel": None, "trecho": None, "classificacao": "LACUNA",

@@ -26,6 +26,8 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
+from nivon.nucleo.periodo import INICIO_HISTORICO
+
 USER_AGENT = "NIVON/0.1 (coletor de uso proprio; +https://github.com/brunocapellari-dotcom/NIVON)"
 MAX_BYTES = 20_000_000
 MAX_BYTES_HISTORICO = 100_000_000  # teto absoluto, mesmo com Pedido.max_bytes
@@ -175,8 +177,6 @@ def _json_puro(v):
     return v
 
 
-# Histórico só de 2010 em diante (decisão do Bruno em 15/12/2026): pedido mais antigo começa em 2010.
-PISO_HISTORICO = date(2010, 1, 1)
 
 
 def periodo_historico(env, minimo: date, hoje: date) -> tuple[date, date] | None:
@@ -198,13 +198,11 @@ def periodo_historico(env, minimo: date, hoje: date) -> tuple[date, date] | None
 
     desde = data(desde_txt, "NIVON_HISTORICO_DESDE")
     ate = data(env["NIVON_HISTORICO_ATE"], "NIVON_HISTORICO_ATE") if env.get("NIVON_HISTORICO_ATE") else hoje
+    if ate > hoje or ate < desde:
+        raise ErroFonte("NIVON_HISTORICO_ATE fora do intervalo")
+    if ate < INICIO_HISTORICO:
+        raise ErroFonte(f"período inteiro antes de {INICIO_HISTORICO.isoformat()} (piso do histórico do NIVON)")
+    desde = max(desde, INICIO_HISTORICO)  # pedido mais antigo começa no piso, antes de comparar com o início da fonte
     if desde < minimo:
         raise ErroFonte(f"NIVON_HISTORICO_DESDE antes de {minimo.isoformat()} (início da fonte)")
-    if ate > hoje or ate < desde:
-        raise ErroFonte("NIVON_HISTORICO_ATE fora do intervalo")
-    if ate < PISO_HISTORICO:
-        raise ErroFonte(f"período inteiro antes de {PISO_HISTORICO.isoformat()} (piso do histórico do NIVON)")
-    desde = max(desde, PISO_HISTORICO)
-    if ate > hoje or ate < desde:
-        raise ErroFonte("NIVON_HISTORICO_ATE fora do intervalo")
     return desde, ate

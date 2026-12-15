@@ -30,10 +30,10 @@ BUCKET = "nivon-data-raw-2026"
 
 def verificar_anos(anos: list[int]) -> None:
     if (not isinstance(anos, list) or not 1 <= len(anos) <= MAX_ANOS
-            or any(type(a) is not int or not 2006 <= a <= 2025 for a in anos)
+            or any(type(a) is not int or not 2010 <= a <= 2025 for a in anos)
             or sorted(set(anos)) != sorted(anos)
             or anos != list(range(anos[0], anos[-1]+1))):
-        raise ErroTransporte("backfill exige 1 a 4 anos historicos distintos e consecutivos (2006-2025)")
+        raise ErroTransporte("backfill exige 1 a 4 anos historicos distintos e consecutivos (2010-2025)")
 
 
 def validar_planos(planos: list[dict], anos: list[int], destino: DestinoBQ, bucket: str) -> None:

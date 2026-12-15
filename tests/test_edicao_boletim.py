@@ -422,7 +422,7 @@ class Tabelas(unittest.TestCase):
         self.assertIn("2010–2024 (15 anos)", html)
         self.assertIn("<td class='v'>Em 2025</td>", html)
         # mapa: cada cidade colorida pelo % do normal, nome curto e valor ao lado; sem normal, sem mapa
-        self.assertIn("Mato Grosso: chuva em % do normal (2010–2024, mesmos 15 dias)", html)
+        self.assertIn("Mato Grosso: chuva em % da referência histórica (2010–2024, mesmos 15 dias)", html)
         self.assertIn("fill='#ef8a62'", html)  # 50% do normal -> faixa 50 a 80%
         self.assertIn("C. N. Parecis <tspan font-weight='800' fill='#1d2a24'>50%</tspan>", html)
         self.assertNotIn("🗺️", e.render_html(boletim.montar(self.D, obs, fontes_ok_hoje={"clima"}, modo="interno",

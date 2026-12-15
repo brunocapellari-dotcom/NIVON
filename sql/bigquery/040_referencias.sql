@@ -47,6 +47,7 @@ CREATE TABLE IF NOT EXISTS `${PROJECT_ID}.nivon_silver.cadastro_agroindustrial_e
 
 CREATE OR REPLACE VIEW `${PROJECT_ID}.nivon_silver.cadastro_agroindustrial_vigente` AS
 SELECT * FROM `${PROJECT_ID}.nivon_silver.cadastro_agroindustrial_evidencias`
-WHERE config_sha256 = (
+WHERE (data_referencia IS NULL OR data_referencia >= DATE '2010-01-01')
+AND config_sha256 = (
   SELECT config_sha256 FROM `${PROJECT_ID}.nivon_silver.cadastro_agroindustrial_evidencias`
   ORDER BY carregado_em DESC LIMIT 1);
