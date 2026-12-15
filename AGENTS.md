@@ -109,6 +109,35 @@ Qualquer revisor (Claude, Codex ou Gemini) aplica os checklists de `.claude/agen
 
 A resposta da revisão cita `arquivo:linha` e termina com `APROVADO`, `APROVADO COM RESSALVAS` ou `MUDANÇAS NECESSÁRIAS`.
 
+## 8. Equipe e ciclo autônomo (manual operacional)
+
+Avaliação e motivos: `docs/AVALIACAO_EQUIPE_AGENTES_2026-12-15.md`. A ficha detalhada de cada subagente (missão, ferramentas, limites, saída) é o próprio arquivo em `.claude/agents/`; esta seção é o índice comum.
+
+| Agente | Missão | Ferramentas | Pode | Não pode | Entrega (critério de conclusão) |
+|---|---|---|---|---|---|
+| Claude (sessão ou rotina agendada) | Orquestrar, executar tarefas transversais, revisar | Repositório, subagentes, BigQuery só leitura, GitHub REST | Branch `claude/*`, PR em rascunho, comentar na issue, `@codex review` | Merge, deploy, IAM, escrita no BigQuery, gasto | PR verde em rascunho + estado na issue |
+| Codex | Executar issue fechada; revisão independente | GitHub (conector) | Branch `codex/*`, PR | Sair dos arquivos permitidos | PR com "Passagem de bastão" |
+| `diagnosticador-coletas` | Corrigir fonte em FALHA/PARCIAL | Leitura, edição, BigQuery só leitura | Reproduzir → teste que falha → menor correção | Commit | Diff + teste de regressão |
+| `revisor-dados`, `auditor-cobertura` | Auditar datas, natureza, vintage, cobertura | Só leitura | Relatar com `arquivo:linha` | Editar | Parecer `APROVADO`/`MUDANÇAS NECESSÁRIAS` |
+| `revisor-seguranca` | Auditar segredo, IAM, rede, workflows | Só leitura | Relatar | Editar, acessar a nuvem | Parecer |
+| `revisor-relatorio` | Conferir PDF/HTML do boletim | Só leitura + prévia local | Relatar | Editar | Parecer |
+| `revisor-codex` | Pedir e consolidar a revisão do Codex | GitHub | Comentar `@codex` | Editar | Parecer consolidado |
+| `vigia-divulgacoes` | Calendário das fontes contra o BigQuery | Só leitura, web pública | Relatar atraso | Coletar | Lista de divulgações perdidas |
+| `analista-estatistico` | Perguntas sobre os dados, comentário do dia | BigQuery só leitura, Python | Calcular | Gravar | Resposta com fonte, data e natureza |
+
+**Regras do ciclo** (valem para sessão e rotina):
+1. **Um item por vez.** Pegue o primeiro item do `PLAN.md` cujo dono é você e cujas dependências estão ✅. Falha de fonte vem antes de melhoria.
+2. **Causa raiz antes de correção:** reproduzir, escrever o teste que falha, aplicar a menor correção e rodar a suíte inteira.
+3. **Revisão independente obrigatória:** o subagente revisor do que foi tocado e depois `@codex review`. Correção repetida vira teste, tipo ou regra no checklist, por PR; nunca edição direta de regra.
+4. **Limites:**
+   - no máximo 2 tentativas por item; depois, `BLOQUEADO` na issue;
+   - no máximo 3 PRs automáticas abertas;
+   - parar após 3 execuções seguidas sem progresso.
+5. **Retomada:** o estado fica na issue (`EM ANDAMENTO`, `PRONTO PARA REVISÃO`, `BLOQUEADO`, com o próximo passo). Quem retoma lê a issue e a PR, não a conversa.
+6. **Escalar ao Bruno:** merge, deploy, IAM, gasto, exclusão de dado, permissão, publicação externa, fonte com direito de uso desconhecido, ou dúvida de arquitetura. Escreva uma linha: o que decidir e a recomendação.
+7. **Paralelismo:** só entre issues com arquivos disjuntos; código em paralelo usa worktree isolado.
+8. **Nada de terceiros sem portão:** SkillSpector, leitura integral, aprovação do Bruno e registro com commit fixado.
+
 ## Review guidelines
 
 Regras da revisão automática de PR (Codex: automática ao abrir a PR ou tirá-la de rascunho, e por `@codex review` / `@codex security review`; Gemini: `/gemini review`). Revise **todos os blocos que a PR tocar**, um por vez, e responda em português citando `arquivo:linha`.

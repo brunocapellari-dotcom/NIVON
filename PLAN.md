@@ -5,7 +5,7 @@ Mantido pelo Claude (ver `CLAUDE.md`). Cada etapa é isolada e tem um dono. Etap
 **Estado:** ⬜ a fazer · 🟡 em andamento · 👀 em revisão · ✅ feito · ⛔ bloqueado
 **Dono:** **Claude** executa · **Codex** e **Gemini** recebem a tarefa pelo Bruno · **Bruno** decide ou roda
 
-Última atualização: 11/12/2026.
+Última atualização: 15/12/2026.
 
 ---
 
@@ -54,6 +54,22 @@ A etapa 2.2 não toca nos arquivos da Etapa 1 e pode correr em paralelo com 1.2.
 | 3.1 | Rodar a rodada no Cloud Shell (`scripts/rodada_cloud_shell.sh`) depois do merge da #352 e colar a saída de `scripts/conferir.sh` numa issue | Bruno | 0.4 | ⬜ |
 | 3.2 | Ler a saúde das fontes, diagnosticar falhas e abrir uma issue por fonte com problema | Claude | 3.1 | ⬜ |
 | 3.3 | Sete dias seguidos de coleta e boletim sem intervenção | Bruno observa, Claude confere | 3.2 | ⬜ |
+
+## Etapa 4 — Equipe autônoma (pedido de 15/12)
+
+Avaliação: `docs/AVALIACAO_EQUIPE_AGENTES_2026-12-15.md`. Manual: `AGENTS.md`, seção 8.
+
+| # | Etapa | Dono | Depende | Estado |
+|---|---|---|---|---|
+| 4.1 | Auditoria do NIVON, das 5 referências e dos recursos nativos; matriz de seleção | Claude | — | ✅ |
+| 4.2 | Aprovar o manual (mesclar esta PR) | Bruno | 4.1 | 👀 |
+| 4.3 | Passos de causa raiz (reproduzir → minimizar → hipótese → teste → correção) no `diagnosticador-coletas`; novo subagente `homologador-fontes` (G0–G4, licença, sem contornar bloqueio) | Claude | 0.4 | ⬜ |
+| 4.4 | Travas de permissão em `.claude/settings.json` (proibir push na `main`, merge, deploy, IAM, segredos, `bq rm`, force-push) | Claude, com OK do Bruno | 0.4 | ⬜ |
+| 4.5 | Rotina agendada "Manutenção do NIVON" (1×/dia, 1 item, limites da seção 8) em teste por 7 dias | Claude cria, com OK do Bruno | 4.3, 4.4 | ⬜ |
+| 4.6 | Testar delegação ao Codex por `@codex` numa issue real (sem copiar e colar) | Claude | 0.5 | ⬜ |
+| 4.7 | Revisão semanal da documentação de fontes (contradições, fonte sem página) | Claude (rotina semanal) | 4.5 | ⬜ |
+| 4.8 | Área "Equipe" no terminal existente: PRs automáticas, issues `agente:*`, saúde das fontes; "não medido" onde não houver dado | Claude | 4.5 | ⬜ |
+| 4.9 | Homologação: 7 dias contra os critérios da avaliação (seção 9) | Bruno decide | 4.5–4.8 | ⬜ |
 
 ## Depois (não iniciar sem o Bruno priorizar)
 
