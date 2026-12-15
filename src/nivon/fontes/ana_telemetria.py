@@ -47,7 +47,12 @@ JANELA_DIAS = 10
 HISTORICO_MIN = INICIO_HISTORICO  # piso do NIVON
 FAIXA_CM = (Decimal(-500), Decimal(3500))
 PAUSA_S = 2
+# Pedido lento: baixar() leva até ~178 s (4 x 40 s + esperas). Depois disso nenhum pedido novo começa,
+# para a etapa gravar o que veio antes do teto de 900 s do coletor (estourar perderia tudo).
+PRAZO_S = 600
 _LINHA = re.compile(r"<DadosHidrometereologicos\b[^>]*>(.*?)</DadosHidrometereologicos>", re.S)
+# Sem linhas, o serviço devolve uma ErrorTable com o motivo (ex.: "Sem dados para esta estação ...").
+_ERRO = re.compile(r"<ErrorTable\b[^>]*>.*?<Error>([^<]*)</Error>", re.S)
 
 
 def _campo(bloco: str, nome: str) -> str:
@@ -199,8 +204,15 @@ def ler(raw: bytes, estacao: str, *, vazio_ok: bool = False) -> dict[date, tuple
     texto = raw.decode("utf-8", errors="replace")
     if "<DataTable" not in texto[:2000]:
         raise ErroFonte(f"ANA telemetria {estacao}: resposta não é a tabela esperada")
+    linhas = _LINHA.findall(texto)
+    if not linhas and (erro := _ERRO.search(texto)):
+        motivo = " ".join(erro.group(1).split())[:160]
+        # "Sem dados" num mês do histórico = mês sem transmissão; qualquer outro erro sempre falha
+        if vazio_ok and motivo.lower().startswith("sem dados"):
+            return {}
+        raise ErroFonte(f"ANA telemetria {estacao}: ANA respondeu sem dados ({motivo})")
     dias: dict[date, tuple[datetime, Decimal]] = {}
-    for bloco in _LINHA.findall(texto):
+    for bloco in linhas:
         if _campo(bloco, "CodEstacao") != estacao:
             raise ErroFonte(f"ANA telemetria: estação inesperada na resposta de {estacao}")
         nivel = _campo(bloco, "Nivel")
@@ -214,6 +226,8 @@ def ler(raw: bytes, estacao: str, *, vazio_ok: bool = False) -> dict[date, tuple
         if atual is None or quando > atual[0]:
             dias[quando.date()] = (quando, v)
     if not dias and not vazio_ok:
+        if linhas:  # a estação transmitiu, mas sem nível (sensor de nível parado)
+            raise ErroFonte(f"ANA telemetria {estacao}: {len(linhas)} leitura(s) sem nível na janela")
         raise ErroFonte(f"ANA telemetria {estacao}: nenhuma leitura de nível na janela")
     return dias
 

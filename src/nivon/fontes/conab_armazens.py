@@ -6,7 +6,8 @@ capacidade estática, de recepção e de expedição. Atualizado pela Conab sem 
 Recorte (Bruno, 11/12/2026): mapa dos armazéns de MT e capacidade instalada num raio de 150 km das
 usinas de etanol de milho e esmagadoras; por isso entram MT e as UFs vizinhas (RO, AM, PA, TO, GO, MS).
 
-Privacidade: a Conab já publica "PESSOA FÍSICA" no lugar do nome do armazenador pessoa física. E-mail
+Privacidade: até 11/2026 a Conab publicava "PESSOA FÍSICA" no lugar do nome do armazenador pessoa física;
+o layout de 12/2026 traz o nome da pessoa física, que nunca entra (vira rótulo fixo). E-mail
 e endereço NÃO entram no BigQuery (descartados na leitura). Nome só de pessoa jurídica, sem sequência de
 CPF/CNPJ (firma individual usa nome + CPF na razão social). Tipo de pessoa fora de {PF, PJ} derruba o
 arquivo. O RAW no GCS (bucket privado do projeto) guarda o arquivo público original da Conab inteiro,
@@ -41,6 +42,13 @@ COLUNAS = ["identificacao_armazem", "dsc_especie_armazem", "dsc_tipo_armazem", "
            "dsc_tipo_pessoa", "nom_municipio", "cod_ibge", "uf", "qtd_capacidade_estatica(t)",
            "qtd_capacidade_expedicao(t)", "qtd_capacidade_recepcao(t)", "latitude", "longitude",
            "nome_armazenador", "endereco", "email"]
+# Layout publicado a partir de 12/2026: mesmas 16 colunas, mesma ordem e conteúdo, só os nomes mudaram
+# (conferido no arquivo real de 15/12/2026). Recepção/expedição passaram a declarar t/h, que é o que o
+# valor sempre foi (vazão); as chaves capacidade_recepcao_t/expedicao_t ficam por compatibilidade.
+COLUNAS_2026_12 = ["identificacao_armazem", "EspecieArmazem", "Tipo Armazem", "Tipo Entidade", "Tipo Pessoa",
+                   "Municipio", "CodigoIBGE", "UF", "Qtd Capacidade Estatica (T)", "Qtd Capacidade Expeicao(t/h)",
+                   "Qtd Capacidade Recepcao(t/h)", "Latitude", "Longitude", "Nome Armazem", "Endereco", "Email"]
+LAYOUTS = (COLUNAS, COLUNAS_2026_12)  # qualquer outro cabeçalho derruba o arquivo (fail-closed)
 UFS = ("MT", "RO", "AM", "PA", "TO", "GO", "MS")
 # caixa aproximada de cada UF (lat mín, lat máx, lon mín, lon máx), com folga de ~0,5°
 CAIXA = {"MT": (-18.6, -7.3, -61.9, -50.1), "RO": (-14.0, -7.4, -66.9, -59.7), "AM": (-9.9, 2.8, -74.0, -56.0),
@@ -102,9 +110,11 @@ def ler(raw: bytes) -> list[dict]:
         txt = raw.decode("utf-8")
     except UnicodeDecodeError:
         txt = raw.decode("latin-1")
-    leitor = csv.DictReader(io.StringIO(txt.lstrip("﻿")), delimiter=";")
-    if leitor.fieldnames is None or [c.strip() for c in leitor.fieldnames] != COLUNAS:
-        raise ErroFonte(f"Conab armazéns: colunas mudaram {leitor.fieldnames}")
+    # cabeçalho conferido contra os layouts conhecidos; as linhas ganham os nomes canônicos (COLUNAS)
+    leitor = csv.DictReader(io.StringIO(txt.lstrip("﻿")), fieldnames=COLUNAS, delimiter=";")
+    cab = [c.strip() for c in next(leitor.reader, [])]
+    if cab not in LAYOUTS:
+        raise ErroFonte(f"Conab armazéns: colunas mudaram {cab}")
     return list(leitor)
 
 

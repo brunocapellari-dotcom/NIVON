@@ -41,6 +41,27 @@ class Enso(unittest.TestCase):
         regs = enso_noaa.ler_oni(ONI, AGORA, desde=date(2026, 1, 1), ate=date(2026, 2, 28))
         self.assertEqual([r["referencia"] for r in regs], ["2026-01-01", "2026-02-01"])
 
+    def test_arquivo_completo_desde_1950_valida_tudo_e_grava_so_a_partir_de_2010(self):
+        # o arquivo da NOAA começa em DJF 1950; o piso do NIVON (2010) é filtro, não erro
+        antigo = b"""SEAS  YR   TOTAL   ANOM
+  DJF 1950  24.90  -1.10
+  JFM 1950  25.20  -0.90
+  NDJ 2009  27.80   1.20
+"""
+        corpo = antigo + ONI.split(b"\n", 1)[1]
+        regs = enso_noaa.ler_oni(corpo, AGORA)
+        self.assertEqual(regs[0]["referencia"], "2025-12-01")
+        self.assertEqual(len(regs), 4)
+        regs = enso_noaa.ler_oni(corpo, AGORA, desde=date(1950, 1, 1), ate=date(2026, 12, 31))
+        self.assertEqual(regs[0]["referencia"], "2025-12-01")
+        for ruim in (antigo.replace(b"-1.10", b"-9.10"),            # fora de faixa antes do piso
+                     antigo.replace(b"JFM 1950", b"DJF 1950"),     # duplicada antes do piso
+                     antigo.replace(b"NDJ 2009", b"NDJ 1949")):    # fora de ordem antes do piso
+            with self.assertRaises(ErroFonte):
+                enso_noaa.ler_oni(ruim + ONI.split(b"\n", 1)[1], AGORA)
+        with self.assertRaises(ErroFonte):                         # só estações antes do piso
+            enso_noaa.ler_oni(antigo, AGORA)
+
     def test_formato_inesperado_recusa(self):
         for corpo in (b"SEAS YR ANOM\nDJF 2026 -0.2\n",                 # cabeçalho mudou
                       ONI + b"  XYZ 2026  27.00   0.10\n",              # estação desconhecida

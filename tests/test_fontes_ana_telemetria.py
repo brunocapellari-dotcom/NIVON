@@ -57,6 +57,52 @@ class Leitura(unittest.TestCase):
                 ana.normalizar(P, raw, AGORA)
 
 
+def xml_erro(msg):
+    """Resposta da ANA sem linhas: ErrorTable com a mensagem (layout do serviço, texto inventado)."""
+    return ("<?xml version='1.0' encoding='utf-8'?><DataTable xmlns='http://MRCS/'><xs:schema id='NewDataSet'/>"
+            "<diffgr:diffgram><DocumentElement xmlns=''><ErrorTable diffgr:id='ErrorTable1'>"
+            f"<Error>{msg}</Error></ErrorTable></DocumentElement></diffgr:diffgram></DataTable>").encode()
+
+
+class RespostaSemLinhas(unittest.TestCase):
+    """15/12/2026: a ANA devolveu ErrorTable 'Sem dados' para as 4 estações em qualquer período
+    (até meses antigos) e a lista de estações telemétricas vazia; a falha dizia só 'nenhuma leitura
+    de nível na janela', como se fosse sensor parado. A mensagem da ANA precisa aparecer na falha."""
+
+    def test_errortable_da_ana_vira_falha_com_a_mensagem_da_fonte(self):
+        raw = xml_erro(f"Sem dados para esta estação (Código: {EST}) no período solicitado!")
+        with self.assertRaises(ErroFonte) as ctx:
+            ana.normalizar(P, raw, AGORA)
+        msg = str(ctx.exception)
+        self.assertIn(EST, msg)
+        self.assertIn("ANA respondeu sem dados", msg)
+        self.assertIn("Sem dados para esta estação", msg)
+        self.assertNotIn("nenhuma leitura de nível", msg)
+
+    def test_errortable_sem_dados_no_historico_e_mes_vazio_mas_outro_erro_falha(self):
+        hist = next(p for p in ana.pedidos(AGORA, {"NIVON_HISTORICO_DESDE": "2020-01-01",
+                                                    "NIVON_HISTORICO_ATE": "2020-01-31"})
+                    if p.contexto["estacao"] == EST)
+        sem = xml_erro(f"Sem dados para esta estação (Código: {EST}) no período solicitado!")
+        self.assertEqual(ana.normalizar(hist, sem, AGORA), [])
+        with self.assertRaises(ErroFonte) as ctx:  # erro que não é "sem dados" nunca vira mês vazio
+            ana.normalizar(hist, xml_erro("Falha interna qualquer"), AGORA)
+        self.assertIn("Falha interna qualquer", str(ctx.exception))
+
+    def test_leituras_sem_nivel_sao_sensor_sem_dado_e_nao_resposta_vazia(self):
+        raw = xml(linha(EST, "2026-12-04 10:00:00", ""), linha(EST, "2026-12-04 09:00:00", ""))
+        with self.assertRaises(ErroFonte) as ctx:
+            ana.normalizar(P, raw, AGORA)
+        self.assertIn("2 leitura(s) sem nível", str(ctx.exception))
+
+    def test_prazo_deixa_o_ultimo_pedido_terminar_antes_do_teto_da_etapa(self):
+        from nivon.carga import coletor
+        # pior caso de um pedido em baixar(): 4 tentativas de 40 s + esperas 3+6+9 s
+        pior_pedido = 4 * 40 + 3 + 6 + 9
+        self.assertGreater(ana.PRAZO_S, 0)
+        self.assertLessEqual(ana.PRAZO_S + pior_pedido + 60, coletor.TIMEOUT_ETAPA_S)  # 60 s para a carga
+
+
 BASE_PDF = "/ana/pt-br/sala-de-situacao/rio-amazonas/boletins/diario/boletim_01_amazonas_publica"
 
 

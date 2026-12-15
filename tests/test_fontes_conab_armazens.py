@@ -17,9 +17,15 @@ def linha(ident="56.0000.0001-1", uf="MT", lat="-12,5", lon="-55.7", cap="10000,
                      "120", lat, lon, nome, "RUA FICTICIA 1", "contato@exemplo.invalid"])
 
 
-def arquivo(linhas, n_mt=1000, enc="latin-1"):
+# cabeçalho publicado pela Conab a partir de 12/2026 (mesmas 16 colunas, na mesma ordem, nomes novos)
+CAB_2026_12 = ["identificacao_armazem", "EspecieArmazem", "Tipo Armazem", "Tipo Entidade", "Tipo Pessoa",
+               "Municipio", "CodigoIBGE", "UF", "Qtd Capacidade Estatica (T)", "Qtd Capacidade Expeicao(t/h)",
+               "Qtd Capacidade Recepcao(t/h)", "Latitude", "Longitude", "Nome Armazem", "Endereco", "Email"]
+
+
+def arquivo(linhas, n_mt=1000, enc="latin-1", cab=CAB):
     base = [linha(ident=f"56.0000.{i:04d}-0") for i in range(n_mt)]
-    return ("\r\n".join([CAB, *base, *linhas]) + "\r\n").encode(enc)
+    return ("\r\n".join([cab, *base, *linhas]) + "\r\n").encode(enc)
 
 
 def norm(raw):
@@ -58,6 +64,24 @@ class Armazens(unittest.TestCase):
         self.assertEqual(regs["56.0000.9004-0"]["nome"], "Armazém de produtor (pessoa física)")
         self.assertEqual(regs["56.0000.9001-0"]["capacidade_recepcao_t"], "120")
 
+    def test_layout_2026_12_mesmos_campos(self):
+        """Conab renomeou as colunas em 12/2026; o leitor mapeia pela posição conferida e mantém a semântica."""
+        extra = [linha(ident="56.Z999.0001-0", pessoa="PESSOA FÍSICA", nome="FULANO DE TAL"),
+                 linha(ident="56.0000.9001-0", nome="EMPRESA X 12.345.678/0001-90")]
+        novo = {r["campos"]["entidade"]: r for r in norm(arquivo(extra, cab=";".join(CAB_2026_12)))}
+        velho = {r["campos"]["entidade"]: r for r in norm(arquivo(extra))}
+        self.assertEqual(novo, velho)                                      # mesmo registro nos dois layouts
+        pf, pj = novo["56.Z999.0001-0"], novo["56.0000.9001-0"]
+        self.assertEqual(pf["campos"]["nome"], "Armazém de produtor (pessoa física)")  # nome de PF não entra
+        self.assertEqual(pj["campos"]["nome"], "EMPRESA X")
+        self.assertEqual((pj["valor"], pj["campos"]["capacidade_recepcao_t"], pj["campos"]["capacidade_expedicao_t"]),
+                         ("10000.0", "120", "100"))
+        self.assertEqual((pj["campos"]["cod_ibge"], pj["campos"]["latitude"]), ("5107925", "-12.5"))
+        texto = repr(list(novo.values()))
+        self.assertNotIn("FULANO", texto)
+        self.assertNotIn("FICTICIA", texto)
+        self.assertNotIn("exemplo.invalid", texto)
+
     def test_coordenada_errada_fica_ausente_com_diagnostico(self):
         err = io.StringIO()
         with redirect_stderr(err):
@@ -81,6 +105,8 @@ class Armazens(unittest.TestCase):
             norm(arquivo([], n_mt=10))                                        # truncado
         with self.assertRaises(ErroFonte):
             norm(b"outra;coluna\r\n1;2\r\n")                                  # colunas mudaram
+        with self.assertRaises(ErroFonte):                                    # layout novo com coluna a menos
+            norm(arquivo([], cab=";".join(CAB_2026_12[:-1])))
         with redirect_stderr(io.StringIO()), self.assertRaises(ErroFonte):    # mais de 1% sem coordenada
             norm(arquivo([linha(ident=f"56.9999.{i:04d}-0", lat="0", lon="0") for i in range(20)]))
 

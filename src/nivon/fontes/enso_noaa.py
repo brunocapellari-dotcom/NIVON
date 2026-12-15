@@ -24,7 +24,8 @@ SERIES = frozenset({"enso.oni"})
 URL = "https://www.cpc.ncep.noaa.gov/data/indices/oni.ascii.txt"
 ESTACOES = ("DJF", "JFM", "FMA", "MAM", "AMJ", "MJJ", "JJA", "JAS", "ASO", "SON", "OND", "NDJ")
 RECENTES = 24  # coleta diária: últimas 24 estações (cobre revisões da NOAA)
-HISTORICO_MIN = INICIO_HISTORICO
+HISTORICO_MIN = INICIO_HISTORICO  # piso do NIVON: estações anteriores são validadas, mas não gravadas
+INICIO_ONI = date(1950, 1, 1)  # a série da NOAA começa em DJF 1950; antes disso é linha inválida
 FAIXA_TOTAL = (Decimal(20), Decimal(35))  # TSM absoluta Niño 3.4 (°C)
 FAIXA_ANOM = (Decimal(-4), Decimal(4))
 LIMIAR = Decimal("0.5")
@@ -60,7 +61,7 @@ def ler_oni(raw: bytes, agora: datetime, *, desde: date | None = None, ate: date
         total, anom = decimal(campos[2]), decimal(campos[3])
         if total is None or anom is None:
             raise ErroFonte(f"ONI: valor ausente {campos}")
-        if ref > hoje or ref < HISTORICO_MIN or ref in vistos:
+        if ref > hoje or ref < INICIO_ONI or ref in vistos:
             raise ErroFonte(f"ONI: estação fora de ordem/futura {campos}")
         if not (FAIXA_TOTAL[0] <= total <= FAIXA_TOTAL[1] and FAIXA_ANOM[0] <= anom <= FAIXA_ANOM[1]):
             raise ErroFonte(f"ONI: valor fora de faixa {campos}")
@@ -70,6 +71,9 @@ def ler_oni(raw: bytes, agora: datetime, *, desde: date | None = None, ate: date
         raise ErroFonte("ONI: arquivo sem estações")
     if [r[0] for r in regs] != sorted(r[0] for r in regs):
         raise ErroFonte("ONI: estações fora de ordem")
+    regs = [r for r in regs if r[0] >= HISTORICO_MIN]
+    if not regs:
+        raise ErroFonte(f"ONI: arquivo sem estações desde {HISTORICO_MIN.isoformat()}")
     if desde or ate:
         sel = [r for r in regs if (desde is None or r[0] >= desde) and (ate is None or r[0] <= ate)]
     else:
