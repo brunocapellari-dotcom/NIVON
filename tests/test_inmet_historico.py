@@ -29,12 +29,12 @@ class TestHistoricoINMET(unittest.TestCase):
     def salvar(self,entries):
         self.arquivo.write_bytes(zip_sintetico(entries))
 
-    def test_plano_2000_ate_2026_nao_faz_download(self):
+    def test_plano_2010_ate_2026_nao_faz_download(self):
         plano=planejar_historico(ano_inicial=2024,ano_final=2026)
         self.assertEqual(len(plano),3)
         self.assertTrue(plano[-1]["arquivo_url"].endswith("/2026.zip"))
         self.assertFalse(any(x["executar"] or x["coleta_autorizada"] for x in plano))
-        for inicio,fim in ((1999,2000),(2026,2027),(2025,2023)):
+        for inicio,fim in ((2009,2010),(2026,2027),(2025,2023)):
             with self.assertRaises(ErroHistoricoINMET):
                 planejar_historico(ano_inicial=inicio,ano_final=fim)
 

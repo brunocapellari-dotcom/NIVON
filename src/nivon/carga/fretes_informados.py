@@ -32,6 +32,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
 
+from nivon.nucleo.periodo import INICIO_HISTORICO
 from nivon.fontes.base import ErroFonte, obs
 
 NOME = "fretes_informados"
@@ -170,6 +171,8 @@ def destino(origem: str, coluna: str) -> str:
 def registros(linhas: list[dict], *, sha256: str, arquivo: str, agora: datetime) -> list[dict]:
     out = []
     for x in linhas:
+        if int(x["ano"]) < INICIO_HISTORICO.year:
+            continue
         dest = destino(x["origem"], x["coluna"])
         out.append(obs(fonte=NOME, serie=SERIE, entidade=f"{x['origem']}|{dest}",
                        referencia=f"{x['ano']}-{x['mes']:02d}", valor=x["valor"], unidade="R$/t",
@@ -210,7 +213,7 @@ def registros_csv(raw: bytes, *, sha256: str, arquivo: str, agora: datetime) -> 
                 valor=x["valor"], unidade="R$/t", natureza="INFORMADO",
                 extra={"informante": x["informante"], "arquivo": arquivo, "arquivo_sha256": sha256,
                        "data_coleta": agora.isoformat()})
-            for x in linhas if x["valor"] is not None]
+            for x in linhas if x["valor"] is not None and x["data_referencia"] >= INICIO_HISTORICO]
 
 
 def _origem(bucket: str, nome: str) -> str:

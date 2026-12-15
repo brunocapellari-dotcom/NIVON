@@ -8,7 +8,7 @@ para não misturar contagens incomparáveis.
              últimos DIAS_RECENTES dias (o arquivo do dia é completado ao longo do dia seguinte)
   mensal:    csv/mensal/Brasil/focos_mensal_br_AAAAMM.csv (ZIP nos meses de 2023)
              meses fechados do ano corrente; o mês aberto usa os diários enquanto disponíveis
-  histórico: csv/anual/Brasil_sat_ref/focos_br_ref_AAAA.zip (anos fechados, desde 2003)
+  histórico: csv/anual/Brasil_sat_ref/focos_br_ref_AAAA.zip (anos fechados, o NIVON lê desde 2010)
 
 Série inpe.focos_ref, entidade = sigla da UF, referência = dia (UTC da passagem), valor = nº de focos.
 Todas as 27 UFs recebem registro em cada dia lido (0 quando não há foco), para a média não confundir
@@ -25,6 +25,8 @@ from calendar import monthrange
 from collections import Counter
 from datetime import date, datetime, timedelta
 
+from nivon.nucleo.periodo import INICIO_HISTORICO
+
 from nivon.fontes.base import ErroFonte, Pedido, obs, periodo_historico
 
 NOME = "inpe_queimadas"
@@ -33,7 +35,7 @@ HOSTS = frozenset({"dataserver-coids.inpe.br"})
 SERIES = frozenset({"inpe.focos_ref"})
 BASE = "https://dataserver-coids.inpe.br/queimadas/queimadas/focos/csv/"
 SATELITE_REF = "AQUA_M-T"
-HISTORICO_MIN = date(2003, 1, 1)
+HISTORICO_MIN = INICIO_HISTORICO
 DIAS_RECENTES = 4
 CSV = ("text/csv", "text/plain", "application/octet-stream")
 ZIP = ("application/zip", "application/octet-stream", "application/x-zip-compressed")
@@ -114,7 +116,7 @@ def alternativas_404(pedido: Pedido, agora: datetime) -> list[Pedido]:
 
 def _registros(contagem: Counter, dias) -> list[dict]:
     registros = []
-    for d in dias:
+    for d in (d for d in dias if d >= HISTORICO_MIN):
         for uf in sorted(UFS.values()):
             focos = contagem.get((d, uf), 0)
             registros.append(obs(fonte=NOME, serie="inpe.focos_ref", entidade=uf, referencia=d, valor=focos,
@@ -212,7 +214,7 @@ def ler_ano(raw: bytes, ano: int, desde: date, ate: date, agora: datetime) -> li
             c[(d, uf)] += 1
     if not c:
         raise ErroFonte(f"INPE {ano}: nenhum foco lido")
-    ini, fim = max(desde, date(ano, 1, 1)), min(ate, date(ano, 12, 31))
+    ini, fim = max(desde, HISTORICO_MIN, date(ano, 1, 1)), min(ate, date(ano, 12, 31))
     return _registros(c, _dias(ini, fim))
 
 

@@ -138,8 +138,9 @@ class CargaHistorica(unittest.TestCase):
         self.assertIn("dataInicio=15/01/2020&dataFim=31/01/2020", jan.url)
         mar = next(p for p in ps if p.chave == f"{EST}_2020-03")
         self.assertIn("dataInicio=01/03/2020&dataFim=10/03/2020", mar.url)
-        with self.assertRaises(ErroFonte):  # antes do início da fonte
-            ana.pedidos(AGORA, {"NIVON_HISTORICO_DESDE": "2009-12-01"})
+        ps = ana.pedidos(AGORA, {"NIVON_HISTORICO_DESDE": "2009-12-01", "NIVON_HISTORICO_ATE": "2010-01-31"})
+        self.assertEqual(len(ps), len(ana.ESTACOES))
+        self.assertTrue(all("dataInicio=01/01/2010" in p.url for p in ps))
 
     def test_mes_sem_leitura_no_historico_nao_falha(self):
         hist = next(p for p in ana.pedidos(AGORA, {"NIVON_HISTORICO_DESDE": "2020-01-01",

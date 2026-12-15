@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS `${PROJECT_ID}.nivon_silver.observacoes` (
   sha256_raw STRING NOT NULL,
   fingerprint STRING NOT NULL
 )
-PARTITION BY data_referencia
+PARTITION BY DATE_TRUNC(data_referencia, MONTH)
 CLUSTER BY fonte, serie, entidade
 OPTIONS (require_partition_filter=TRUE,
   description='NIVON Silver: observações canônicas versionadas; revisões entram como linha nova');

@@ -55,8 +55,8 @@ class Santos(unittest.TestCase):
         h = sa.pedidos(AGORA, {"NIVON_HISTORICO_DESDE": "2025-12-01", "NIVON_HISTORICO_ATE": "2026-01-31"})[0]
         self.assertEqual([x.chave for x in sa.seguintes(h, INDICE_SANTOS, AGORA)],
                          ["mensario_2025-12", "mensario_2026-01"])
-        with self.assertRaises(ErroFonte):
-            sa.pedidos(AGORA, {"NIVON_HISTORICO_DESDE": "2009-12-01"})
+        antigo = sa.pedidos(AGORA, {"NIVON_HISTORICO_DESDE": "2009-12-01"})[0]
+        self.assertEqual(antigo, sa.pedidos(AGORA, {"NIVON_HISTORICO_DESDE": "2010-01-01"})[0])
 
     def test_le_produtos_sentidos_e_partes(self):
         r = por_ent(sa.ler(fl24(), referencia="2026-03-01", agora=AGORA))
