@@ -30,6 +30,17 @@ class Periodo(unittest.TestCase):
                 periodo_historico(env, date(2015, 1, 1), HOJE)
 
 
+    def test_piso_2010(self):
+        f = date(1990, 1, 1)
+        self.assertEqual(periodo_historico({"NIVON_HISTORICO_DESDE": "2005-06-01", "NIVON_HISTORICO_ATE": "2011-01-01"}, f, HOJE),
+                         (date(2010, 1, 1), date(2011, 1, 1)))                       # início cortado em 2010
+        self.assertEqual(periodo_historico({"NIVON_HISTORICO_DESDE": "2010-01-01", "NIVON_HISTORICO_ATE": "2010-01-01"}, f, HOJE),
+                         (date(2010, 1, 1), date(2010, 1, 1)))                       # o próprio dia do piso vale
+        with self.assertRaisesRegex(ErroFonte, "antes de 2010"):
+            periodo_historico({"NIVON_HISTORICO_DESDE": "2000-01-01", "NIVON_HISTORICO_ATE": "2009-12-31"}, f, HOJE)
+        with self.assertRaisesRegex(ErroFonte, "ATE fora do intervalo"):            # ATE < DESDE: mensagem certa
+            periodo_historico({"NIVON_HISTORICO_DESDE": "2015-01-01", "NIVON_HISTORICO_ATE": "2009-06-01"}, f, HOJE)
+
 class Secex(unittest.TestCase):
     def test_um_pedido_por_ano_ate_o_limite(self):
         ps = comexstat.pedidos(AGORA, {"NIVON_HISTORICO_DESDE": "2015-03", "NIVON_HISTORICO_ATE": "2016-06-30"})
@@ -39,11 +50,18 @@ class Secex(unittest.TestCase):
 
 class Bcb(unittest.TestCase):
     def test_ptax_e_selic_por_ano(self):
-        ps = bcb.pedidos(AGORA, {"NIVON_HISTORICO_DESDE": "2009-06-01", "NIVON_HISTORICO_ATE": "2011-03-31"})
+        ps = bcb.pedidos(AGORA, {"NIVON_HISTORICO_DESDE": "2010-06-01", "NIVON_HISTORICO_ATE": "2011-03-31"})
         chaves = [p.chave for p in ps]
         self.assertEqual(chaves, ["ptax_2010", "selic_meta_2010", "ptax_2011", "selic_meta_2011"])
-        self.assertIn("@dataInicial='01-01-2010'", ps[0].url)
+        self.assertIn("@dataInicial='06-01-2010'", ps[0].url)
         self.assertIn("dataInicial=01/01/2011&dataFinal=31/03/2011", ps[-1].url)
+
+    def test_piso_2010_corta_o_inicio_e_recusa_periodo_todo_antes(self):
+        from nivon.fontes.base import ErroFonte
+        ps = bcb.pedidos(AGORA, {"NIVON_HISTORICO_DESDE": "1998-06-01", "NIVON_HISTORICO_ATE": "2010-03-31"})
+        self.assertEqual([p.chave for p in ps], ["ptax_2010", "selic_meta_2010"])
+        with self.assertRaises(ErroFonte):
+            bcb.pedidos(AGORA, {"NIVON_HISTORICO_DESDE": "1998-06-01", "NIVON_HISTORICO_ATE": "2000-03-31"})
         for p in ps:
             self.assertTrue(urlsplit(p.url).hostname in bcb.HOSTS)
 

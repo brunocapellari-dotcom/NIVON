@@ -22,7 +22,7 @@ def planejar_historico(*, fonte, inicio, fim, max_anos=10):
         raise ErroBackfill("fonte sem historico segmentado")
     if type(inicio) is not int or type(fim) is not int or type(max_anos) is not int:
         raise ErroBackfill("anos devem ser inteiros")
-    menor = 2021 if fonte=="BR_CCEE_PLD" else 2010
+    menor = 2021 if fonte=="BR_CCEE_PLD" else 2010  # piso do histórico do NIVON (15/12/2026)
     if not menor<=inicio<=fim<=date.today().year or not 1<=fim-inicio+1<=max_anos<=20:
         raise ErroBackfill("janela historica acima do limite")
     return [{"fonte":fonte,"ano":ano,

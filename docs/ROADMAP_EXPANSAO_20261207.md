@@ -68,7 +68,7 @@ Fora de alcance gratuito: Argus, CRU, ICIS, índice Baltic (pagos). A alternativ
 
 Saídas:
 - consenso de previsão (ECMWF + GFS + CPTEC) por polo produtor, com faixa de incerteza;
-- anomalia de chuva contra a normal 1991–2020;
+- anomalia de chuva contra a média de referência 2010–2024;
 - graus-dia;
 - risco climático por fase da cultura.
 

@@ -182,7 +182,7 @@ else
   if [[ -n "$a" && "$a" < "2017-03" ]]; then echo "ANP biocombustíveis já tem histórico desde $a"
   else H anp_biocombustiveis 2017-01-01 "$(date +%F)" || FALHARAM+=("anp_biocombustiveis (histórico)"); fi
   i="$(primeiro_mes IBGE_SIDRA_SAFRA_ESTOQUES_MT)"
-  if [[ -n "$i" && "$i" == "2010-01" ]]; then echo "IBGE SIDRA já tem histórico desde $i"
+  if [[ -n "$i" && "$i" < "2010-03" ]]; then echo "IBGE SIDRA já tem histórico desde $i"
   else H ibge_sidra 2010-01-01 "$(date +%F)" || FALHARAM+=("ibge_sidra (histórico)"); fi
   # Exportação por porto (Comex Stat por URF) desde 2010, em faixas de 5 anos (teto de linhas por carga).
   u="$(primeiro_mes_serie SECEX_COMEXSTAT_EXPORTACAO secex.exportacao_porto_t)"
@@ -193,7 +193,7 @@ else
     done
   fi
   v="$(primeiro_mes ABIOVE_BALANCO_MENSAL_COMPLEXO_SOJA)"
-  if [[ -n "$v" && "$v" == "2010-01" ]]; then echo "ABIOVE já tem histórico desde $v"
+  if [[ -n "$v" && "$v" < "2010-03" ]]; then echo "ABIOVE já tem histórico desde $v"
   else H abiove 2010-01-01 "$(date +%F)" || FALHARAM+=("abiove (histórico)"); fi
   # WASDE como publicado em cada mês (ESMIS, XML desde jul/2010), em faixas de 2 anos (~25 edições).
   x="$(primeiro_mes USDA_WASDE_VINTAGE)"
@@ -337,7 +337,7 @@ else
       if (( cargas_inpe == 0 )); then echo "Queimadas: $a só com dias isolados sem arquivo; nada a recarregar"; fi
     fi
   fi
-  # Chuva e solo desde 2010 (reanálise ERA5), para a referência 2010-2020 do relatório de Clima.
+  # Chuva e solo desde 2010 (reanálise ERA5), para a média de referência 2010-2024 do relatório de Clima.
   # Por ano, só as cidades sem o ano completo; anos seguidos com as mesmas cidades vão juntos até
   # 25 cidade-anos e 13 cidades por execução (~25 MB no staging: acima disso o MERGE passa do teto).
   # A Open-Meteo tem cota por hora e por dia: execução recusada por cota falha na hora com o motivo
@@ -431,5 +431,10 @@ echo "PDFs no Cloud Shell: $D"
 echo "Boletim completo (login do dono): https://storage.cloud.google.com/$B/boletim/teste/ultimo.pdf"
 echo "Boletim do dia (automático, 06:40 Brasília): https://storage.cloud.google.com/$B/boletim/ultimo.pdf"
 for a in "${AVISOS[@]}"; do echo "AVISO: $a"; done
-if ((${#FALHARAM[@]})); then echo "TERMINOU COM FALHA EM: ${FALHARAM[*]} (erro de cada uma logo abaixo do nome, nas etapas 4 e 5)"; exit 1; fi
+if ((${#FALHARAM[@]})); then
+  echo "TERMINOU COM FALHA EM: ${FALHARAM[*]} (erro de cada uma logo abaixo do nome, nas etapas 4 e 5)"
+  echo "Nada a fazer aqui: as falhas ficam em saude_fontes e a rotina 'Manutenção do NIVON' (02:40 e 14:40)"
+  echo "reproduz, corrige e abre uma PR por item; o que depender de você chega como BLOQUEADO no relatório dela."
+  exit 1
+fi
 echo PRONTO

@@ -4,7 +4,7 @@ CREATE TABLE IF NOT EXISTS `nivon-data.nivon_core.saude_fontes` (
   execucao_id STRING NOT NULL,   -- CLOUD_RUN_EXECUTION
   fonte STRING NOT NULL,         -- ptax | antt_ferrovia | conab | selic | ana | cepea | imea
   status STRING NOT NULL,        -- OK | FALHA
-  etapa_falha STRING,            -- "n:modulo" da primeira etapa com erro
+  etapa_falha STRING,            -- coletor: "n:modulo" da 1ª etapa com erro; boletim: "edicao:<motivo>"
   codigo_saida INT64,
   inicio TIMESTAMP NOT NULL,
   fim TIMESTAMP,

@@ -66,6 +66,23 @@ class Gerar(unittest.TestCase):
                      gravar=gravar, registrar=lambda r, **k: saude.extend(r), agora=lambda: AGORA)
         return cod, gravados, saude
 
+    def test_falha_da_consulta_registra_motivo_na_saude(self):
+        class BadRequest(Exception):
+            pass
+
+        def falha(*a):
+            raise BadRequest("Query exceeded limit for bytes billed")
+        saude = []
+        cod = e.main(["--data", "2026-12-15"], env=ENV, consultar=falha, ultimas=lambda p: {},
+                     gravar=lambda b, a: list(a), registrar=lambda r, **k: saude.extend(r), agora=lambda: AGORA)
+        self.assertEqual(cod, 1)
+        self.assertEqual((saude[0]["status"], saude[0]["etapa_falha"]), ("FALHA", "edicao:BadRequest"))
+
+    def test_limite_cobre_janela_longa_da_tabela(self):
+        # 15/12/2026: estimativa da janela de ~6 anos = 570 MB > 500 MB antigos; a tabela inteira tem ~1,6 GB
+        self.assertGreaterEqual(e.LIMITE_BYTES, 1_600_000_000)
+        self.assertLessEqual(e.LIMITE_BYTES, 5_000_000_000)  # teto de custo: ~US$ 0,03 por consulta
+
     def test_modo_teste_gera_todos_os_relatorios_fora_do_boletim_do_dia(self):
         sab = date(2026, 12, 5)  # sábado: a grade normal não teria relatório nenhum
         obs = [o("clima.chuva_7d", sab, "35.2", "Sorriso"), o("dolar_fechamento.usd_brl_17h", sab, "5.6", "BRL=X")]
@@ -384,8 +401,8 @@ class Tabelas(unittest.TestCase):
         obs.append(o("clima.acum_15d", self.D, "20", "pergamino_ar", nome="Pergamino (BA, Arg.)"))  # vai p/ sexta
         from nivon.terminal import boletim
         itens = boletim.montar(self.D, obs, fontes_ok_hoje={"clima"}, modo="interno", modulos=["clima"])
-        linhas = [("campo_novo_do_parecis", self.D.replace(year=a), 150.0) for a in range(2010, 2021)]
-        linhas += [("clima.umidade_solo", "campo_novo_do_parecis", self.D.replace(year=a), 30.0) for a in range(2010, 2021)]
+        linhas = [("campo_novo_do_parecis", self.D.replace(year=a), 150.0) for a in range(2010, 2025)]
+        linhas += [("clima.umidade_solo", "campo_novo_do_parecis", self.D.replace(year=a), 30.0) for a in range(2010, 2025)]
         linhas += [("clima.acum_15d", "campo_novo_do_parecis", self.D.replace(year=self.D.year - 1), 88.4),
                    ("clima.umidade_solo", "campo_novo_do_parecis", self.D.replace(year=self.D.year - 1), 25.0)]
         e.anexar_normais(itens, lambda: e.normais_clima(linhas, self.D))
@@ -402,18 +419,21 @@ class Tabelas(unittest.TestCase):
                       "<td class='v'>30%</td></tr>", html)
         self.assertIn("<tr class='rgc'><td colspan='13'>PR, SC e RS</td></tr>", html)
         self.assertNotIn("Pergamino", html)  # clima da Argentina fica no relatório de sexta
-        self.assertIn("2010–2020 (11 anos)", html)
+        self.assertIn("2010–2024 (15 anos)", html)
         self.assertIn("<td class='v'>Em 2025</td>", html)
         # mapa: cada cidade colorida pelo % do normal, nome curto e valor ao lado; sem normal, sem mapa
-        self.assertIn("Mato Grosso: chuva em % da referência histórica (2010–2020, mesmos 15 dias)", html)
+        self.assertIn("Mato Grosso: chuva em % do normal (2010–2024, mesmos 15 dias)", html)
         self.assertIn("fill='#ef8a62'", html)  # 50% do normal -> faixa 50 a 80%
         self.assertIn("C. N. Parecis <tspan font-weight='800' fill='#1d2a24'>50%</tspan>", html)
         self.assertNotIn("🗺️", e.render_html(boletim.montar(self.D, obs, fontes_ok_hoje={"clima"}, modo="interno",
                                                              modulos=["clima"]), self.D, repeticao=False,
                                                gerado_em=AGORA))
-        # histórico parcial (9 anos) não vira "normal"
-        parcial = [x for x in linhas if (x[1] if len(x) == 3 else x[2]).year <= 2018 or (x[1] if len(x) == 3 else x[2]).year == 2025]
+        # histórico parcial (12 de 15 anos) não vira "normal"; 13 anos já vira
+        ano = lambda x: (x[1] if len(x) == 3 else x[2]).year  # noqa: E731
+        parcial = [x for x in linhas if ano(x) <= 2021]
         self.assertNotIn("anos_passado", e.normais_clima(parcial, self.D).get("campo_novo_do_parecis", {}))
+        treze = [x for x in linhas if ano(x) <= 2022]
+        self.assertEqual(e.normais_clima(treze, self.D)["campo_novo_do_parecis"]["anos_passado"], (2010, 2022, 13))
         self.assertNotIn("Mín–máx", html)
         # alertas: 9 dias secos (07/12 a 15/12), solo abaixo de 20%, chuva forte de 60 mm
         self.assertIn("Campo Novo do Parecis (9 dias, 07/12–15/12)", html)
@@ -422,15 +442,15 @@ class Tabelas(unittest.TestCase):
         self.assertIn("<table class='cal'>", html)
         self.assertNotIn("campo_novo", html)
 
-    def test_normal_exige_dez_anos_e_ignora_o_ano_atual(self):
+    def test_normal_exige_13_anos_e_ignora_o_ano_atual(self):
         d = date(2026, 12, 7)
-        poucos = [("sorriso", d.replace(year=a), 100.0) for a in range(2010, 2019)]  # 9 anos
+        poucos = [("sorriso", d.replace(year=a), 100.0) for a in range(2010, 2022)]  # 12 anos de 15
         self.assertEqual(e.normais_clima(poucos, d), {})
         fora = [("sorriso", d, 999.0)] + [("sorriso", d.replace(year=a) + timedelta(days=15), 30.0)
-                                          for a in range(2010, 2021)]
+                                          for a in range(2005, 2026)]   # fora da janela 2010-2024 não entra
         n = e.normais_clima(fora, d)["sorriso"]
         self.assertEqual(n["futuro"], 30.0)
-        self.assertEqual(n["anos_futuro"], (2010, 2020, 11))
+        self.assertEqual(n["anos_futuro"], (2010, 2024, 15))
         self.assertNotIn("passado", n)
 
     def test_portos_paranagua_santos_e_total_ponderado(self):

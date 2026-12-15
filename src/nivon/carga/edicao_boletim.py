@@ -35,7 +35,11 @@ from nivon.terminal import boletim
 
 SP = ZoneInfo("America/Sao_Paulo")
 JANELA_DIAS = 400  # séries mensais (Conab, Secex, ANTT) precisam de ~1 ano para variação
-LIMITE_BYTES = 500_000_000
+# Teto por consulta. O BigQuery compara com a ESTIMATIVA (que ignora o clustering), e a janela longa (~6 anos
+# para médias de 5 anos) lê o JSON de todas as partições: 15/12/2026 a estimativa passou de 500 MB para 570 MB
+# com a carga do Mercado Interno e o boletim caiu. 2 GB cobre a tabela inteira hoje (~1,6 GB) a ~US$ 0,01 por
+# consulta; o teste test_limite_cobre_janela_longa_da_tabela marca o teto antes de a tabela crescer além disso.
+LIMITE_BYTES = 2_000_000_000
 PREFIXO = "boletim"
 URL_GCS = "https://storage.cloud.google.com"
 # Resumo de Mercado da especificação = cotações + notícias, num relatório só.
@@ -293,8 +297,10 @@ def anexar_queimadas(itens: list[dict], consultar, ano: int) -> None:
         i["queimadas"] = dados
 
 
-NORMAL_ANOS = (2010, 2020)  # referência histórica do NIVON
-NORMAL_MIN_ANOS = 10  # de 11: tolera só um ano ausente
+# Média de referência 2010-2024 (decisão do Bruno em 15/12/2026: histórico só de 2010 em diante). Não é a normal
+# OMM 1991-2020: o relatório sempre mostra os anos usados ao lado do "% do normal".
+NORMAL_ANOS = (2010, 2024)
+NORMAL_MIN_ANOS = 13  # de 15: carga parcial do histórico não vira referência
 
 
 def _datas_normal(d: date) -> dict[date, tuple[int, str]]:
@@ -368,7 +374,7 @@ def consultar_normais_clima(projeto, dataset, d: date, *, cliente=None, sdk=None
 
 
 def anexar_normais(itens: list[dict], consultar) -> None:
-    """Normal climatológica nas cidades do Clima MT. Falha = relatório sem comparação (nunca sem boletim)."""
+    """Média de referência 2010-2024 (NORMAL_ANOS) nas cidades do Clima MT. Falha = relatório sem comparação (nunca sem boletim)."""
     alvo = [i for i in itens if i["item"] in ("clima.acum_15d", "clima.previsao_15d", "clima.umidade_solo")
             and i.get("entidade")]
     if not alvo:
@@ -2804,7 +2810,7 @@ def main(argv=None, *, env=None, consultar=consultar_observacoes, ultimas=ultima
                                                else dados["boletim"]["modulos"][m])["itens"], dados)}
                     | {fb for s, meta in config.series(dados).items() if (fb := meta.get("fallback"))}
                     | {lim for s, meta in config.series(dados).items() if (lim := meta.get("limite"))})
-    status, codigo, gravados, resumo = "FALHA", 1, [], {}
+    status, codigo, gravados, resumo, motivo = "FALHA", 1, [], {}, "sem_valor"
     try:
         obs = consultar(projeto, dataset, d, series, janelas_longas(series, dados)) if series else []
         try:
@@ -2866,14 +2872,16 @@ def main(argv=None, *, env=None, consultar=consultar_observacoes, ultimas=ultima
         # Edição de dia útil sem nenhum valor é falha (fica visível em saude_fontes), mas o arquivo é gravado.
         if (com_valor or not itens) and not erro_pdf and not erro_email:
             status, codigo = "OK", 0
+        motivo = "pdf" if erro_pdf else "email" if erro_email else motivo
     except Exception as exc:
+        motivo = type(exc).__name__[:40]
         print(json.dumps({"erro": type(exc).__name__, "detalhe": str(exc)[:300]}))
     print(json.dumps({"boletim": resumo, "arquivos": gravados, "status": status}))
     if a.todos_modulos:
         return codigo  # teste não entra em saude_fontes (não é a edição do dia)
     execucao_id = env.get("CLOUD_RUN_EXECUTION") or t0.strftime("local-%Y%m%dT%H%M%SZ")
     try:
-        registrar([{"fonte": "boletim", "status": status, "etapa_falha": None if codigo == 0 else "edicao",
+        registrar([{"fonte": "boletim", "status": status, "etapa_falha": None if codigo == 0 else f"edicao:{motivo}",
                     "codigo_saida": codigo, "inicio": t0.isoformat(), "fim": agora().isoformat(),
                     "duracao_s": round((agora() - t0).total_seconds(), 3)}],
                   execucao_id=execucao_id, revisao=env.get("NIVON_REVISAO", "desconhecida"), projeto=projeto)

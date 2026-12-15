@@ -181,7 +181,7 @@
         "enso"
       ],
       "intervalo_h": 24,
-      "backfill_desde": "1950-01-01",
+      "backfill_desde": "2010-01-01",
       "segredos": [],
       "series": {
         "oni": {

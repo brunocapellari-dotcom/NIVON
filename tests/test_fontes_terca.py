@@ -367,6 +367,29 @@ ESPERADO MN MANUTENÇÃO - - - 9,00 10,00 14/12/26 0:00 14/12 19/12 MANUTENÇÃO
         with self.assertRaises(ErroFonte):
             lineup_portos.ler_texto_itaqui("outro documento", AGORA)
 
+    def test_itaqui_data_antes_do_titulo(self):  # layout da EMAP desde 15/12/2026
+        texto = "02/12/2026\n" + self.ITAQUI.replace("Programação - LINE UP\n02/12/2026\n", "Programação - LINE UP\n")
+        navios, data_pdf, _ = lineup_portos.ler_texto_itaqui(texto, AGORA)
+        self.assertEqual((data_pdf.isoformat(), len(navios)), ("2026-12-02", 4))
+
+    def test_itaqui_modo_layout_sem_titulo_cai_para_plain(self):  # PDF de 15/12/2026: texto girado some no layout
+        pdf = Pedido("itaqui_mapa", "https://www.portodoitaqui.com.br/_files/arquivos/x.pdf", ("application/pdf",),
+                     contexto={"porto": "itaqui", "origem": "oficial"})
+        # ordem do modo plain: data antes do título, números com espaço solto ("32, 24") contam como não lidos
+        plain = ("02/12/2026\nProgramação - LINE UP\n" + self.ITAQUI.split("\n", 2)[2]
+                 + "FUNDEADO 9000009 QUEBRADO 229,00 32, 24 80.499 12,22 10,79 11/12/26 5:18 16/1 2 18/12 D UREIA 10.000 W\n")
+        modos = []
+
+        def texto(raw, modo="layout"):
+            modos.append(modo)
+            return "Operação Operação" if modo == "layout" else plain
+        with patch.object(lineup_portos, "_texto_pdf", side_effect=texto):
+            regs = lineup_portos.normalizar(pdf, b"%PDF", AGORA)
+        self.assertEqual(modos, ["layout", "plain"])
+        disp = next(r for r in regs if "consulta_disponivel" in r["identidade"])
+        self.assertTrue(str(disp["publicacao"]).startswith("2026-12-02"))
+        self.assertEqual(disp["campos"]["linhas_nao_lidas"], 1)
+
     def test_itaqui_parcelas_somam_linhas_fora_do_padrao_contadas_e_data_do_pdf(self):
         texto = self.ITAQUI + (
             "ESPERADO 9000007 PARCELA 190,00 32,00 50.000 7,00 12,00 7/12/26 6:00 8/12 9/12 C SOJA 40.000 A T\n"

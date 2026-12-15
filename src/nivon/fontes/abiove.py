@@ -80,7 +80,7 @@ def _corpo(ano_inicial: int) -> bytes:
 
 def pedidos(agora: datetime, env=None) -> list[Pedido]:
     """Diário: ano anterior e corrente (a ABIOVE revisa e troca reportado por ajustado ao fechar o ano).
-    Carga histórica: NIVON_HISTORICO_DESDE (desde 2010)."""
+    Carga histórica: NIVON_HISTORICO_DESDE (fonte desde 2007; o NIVON carrega de 2010 em diante)."""
     hist = periodo_historico(env, HISTORICO_MIN, agora.date())
     ano = hist[0].year if hist else agora.year - 1
     return [Pedido(f"balanco_desde_{ano}", URL, ("application/json", "text/plain"), metodo="POST",
