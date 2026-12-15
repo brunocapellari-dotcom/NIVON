@@ -401,8 +401,8 @@ class Tabelas(unittest.TestCase):
         obs.append(o("clima.acum_15d", self.D, "20", "pergamino_ar", nome="Pergamino (BA, Arg.)"))  # vai p/ sexta
         from nivon.terminal import boletim
         itens = boletim.montar(self.D, obs, fontes_ok_hoje={"clima"}, modo="interno", modulos=["clima"])
-        linhas = [("campo_novo_do_parecis", self.D.replace(year=a), 150.0) for a in range(1991, 2021)]
-        linhas += [("clima.umidade_solo", "campo_novo_do_parecis", self.D.replace(year=a), 30.0) for a in range(1991, 2021)]
+        linhas = [("campo_novo_do_parecis", self.D.replace(year=a), 150.0) for a in range(2010, 2025)]
+        linhas += [("clima.umidade_solo", "campo_novo_do_parecis", self.D.replace(year=a), 30.0) for a in range(2010, 2025)]
         linhas += [("clima.acum_15d", "campo_novo_do_parecis", self.D.replace(year=self.D.year - 1), 88.4),
                    ("clima.umidade_solo", "campo_novo_do_parecis", self.D.replace(year=self.D.year - 1), 25.0)]
         e.anexar_normais(itens, lambda: e.normais_clima(linhas, self.D))
@@ -419,10 +419,10 @@ class Tabelas(unittest.TestCase):
                       "<td class='v'>30%</td></tr>", html)
         self.assertIn("<tr class='rgc'><td colspan='13'>PR, SC e RS</td></tr>", html)
         self.assertNotIn("Pergamino", html)  # clima da Argentina fica no relatório de sexta
-        self.assertIn("1991–2020 (30 anos)", html)
+        self.assertIn("2010–2024 (15 anos)", html)
         self.assertIn("<td class='v'>Em 2025</td>", html)
         # mapa: cada cidade colorida pelo % do normal, nome curto e valor ao lado; sem normal, sem mapa
-        self.assertIn("Mato Grosso: chuva em % do normal (1991–2020, mesmos 15 dias)", html)
+        self.assertIn("Mato Grosso: chuva em % do normal (2010–2024, mesmos 15 dias)", html)
         self.assertIn("fill='#ef8a62'", html)  # 50% do normal -> faixa 50 a 80%
         self.assertIn("C. N. Parecis <tspan font-weight='800' fill='#1d2a24'>50%</tspan>", html)
         self.assertNotIn("🗺️", e.render_html(boletim.montar(self.D, obs, fontes_ok_hoje={"clima"}, modo="interno",
@@ -441,13 +441,13 @@ class Tabelas(unittest.TestCase):
 
     def test_normal_exige_dez_anos_e_ignora_o_ano_atual(self):
         d = date(2026, 12, 7)
-        poucos = [("sorriso", d.replace(year=a), 100.0) for a in range(1991, 2000)]  # 9 anos
+        poucos = [("sorriso", d.replace(year=a), 100.0) for a in range(2010, 2022)]  # 12 anos de 15
         self.assertEqual(e.normais_clima(poucos, d), {})
         fora = [("sorriso", d, 999.0)] + [("sorriso", d.replace(year=a) + timedelta(days=15), 30.0)
-                                          for a in range(1991, 2021)]
+                                          for a in range(2005, 2026)]   # fora da janela 2010-2024 não entra
         n = e.normais_clima(fora, d)["sorriso"]
         self.assertEqual(n["futuro"], 30.0)
-        self.assertEqual(n["anos_futuro"], (1991, 2020, 30))
+        self.assertEqual(n["anos_futuro"], (2010, 2024, 15))
         self.assertNotIn("passado", n)
 
     def test_portos_paranagua_santos_e_total_ponderado(self):

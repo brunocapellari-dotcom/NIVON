@@ -297,8 +297,10 @@ def anexar_queimadas(itens: list[dict], consultar, ano: int) -> None:
         i["queimadas"] = dados
 
 
-NORMAL_ANOS = (1991, 2020)  # normal climatológica padrão (OMM)
-NORMAL_MIN_ANOS = 25  # de 30: carga parcial do histórico não vira normal
+# Média de referência 2010-2024 (decisão do Bruno em 15/12/2026: histórico só de 2010 em diante). Não é a normal
+# OMM 1991-2020: o relatório sempre mostra os anos usados ao lado do "% do normal".
+NORMAL_ANOS = (2010, 2024)
+NORMAL_MIN_ANOS = 13  # de 15: carga parcial do histórico não vira referência
 
 
 def _datas_normal(d: date) -> dict[date, tuple[int, str]]:

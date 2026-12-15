@@ -182,8 +182,8 @@ else
   if [[ -n "$a" && "$a" < "2017-03" ]]; then echo "ANP biocombustíveis já tem histórico desde $a"
   else H anp_biocombustiveis 2017-01-01 "$(date +%F)" || FALHARAM+=("anp_biocombustiveis (histórico)"); fi
   i="$(primeiro_mes IBGE_SIDRA_SAFRA_ESTOQUES_MT)"
-  if [[ -n "$i" && "$i" < "2007-03" ]]; then echo "IBGE SIDRA já tem histórico desde $i"
-  else H ibge_sidra 2006-09-01 "$(date +%F)" || FALHARAM+=("ibge_sidra (histórico)"); fi
+  if [[ -n "$i" && "$i" < "2010-03" ]]; then echo "IBGE SIDRA já tem histórico desde $i"
+  else H ibge_sidra 2010-01-01 "$(date +%F)" || FALHARAM+=("ibge_sidra (histórico)"); fi
   # Exportação por porto (Comex Stat por URF) desde 2010, em faixas de 5 anos (teto de linhas por carga).
   u="$(primeiro_mes_serie SECEX_COMEXSTAT_EXPORTACAO secex.exportacao_porto_t)"
   if [[ -n "$u" && "$u" < "2010-03" ]]; then echo "Exportação por porto já tem histórico desde $u"
@@ -193,8 +193,8 @@ else
     done
   fi
   v="$(primeiro_mes ABIOVE_BALANCO_MENSAL_COMPLEXO_SOJA)"
-  if [[ -n "$v" && "$v" < "2007-03" ]]; then echo "ABIOVE já tem histórico desde $v"
-  else H abiove 2007-01-01 "$(date +%F)" || FALHARAM+=("abiove (histórico)"); fi
+  if [[ -n "$v" && "$v" < "2010-03" ]]; then echo "ABIOVE já tem histórico desde $v"
+  else H abiove 2010-01-01 "$(date +%F)" || FALHARAM+=("abiove (histórico)"); fi
   # WASDE como publicado em cada mês (ESMIS, XML desde jul/2010), em faixas de 2 anos (~25 edições).
   x="$(primeiro_mes USDA_WASDE_VINTAGE)"
   if [[ -n "$x" && "$x" < "2010-08" ]]; then echo "WASDE já tem histórico desde $x"
@@ -336,14 +336,14 @@ else
       if (( cargas_inpe == 0 )); then echo "Queimadas: $a só com dias isolados sem arquivo; nada a recarregar"; fi
     fi
   fi
-  # Chuva e solo desde 1991 (reanálise ERA5), para a normal 1991-2020 do relatório de Clima.
+  # Chuva e solo desde 2010 (reanálise ERA5), para a média de referência 2010-2024 do relatório de Clima.
   # Por ano, só as cidades sem o ano completo; anos seguidos com as mesmas cidades vão juntos até
   # 25 cidade-anos e 13 cidades por execução (~25 MB no staging: acima disso o MERGE passa do teto).
   # A Open-Meteo tem cota por hora e por dia: execução recusada por cota falha na hora com o motivo
   # e entra na próxima rodada (pode levar 2 dias para fechar tudo).
   clima_fim="$(date -d "$(date +%Y-%m-01) -1 day" +%F)"; clima_ano="${clima_fim%%-*}"  # fim do mês anterior
   todas="$(PYTHONPATH=src python3 -c 'from nivon.fontes.clima_open_meteo import MUNICIPIOS; print(" ".join(MUNICIPIOS))')"
-  completos="$(bq query -q --nouse_legacy_sql --format=csv --max_rows=5000 "SELECT JSON_VALUE(campos,'$.entidade') AS e, EXTRACT(YEAR FROM data_referencia) AS a FROM \`$T\` WHERE data_referencia BETWEEN '1991-01-01' AND '$clima_fim' AND JSON_VALUE(campos,'$.serie') = 'clima.acum_15d' GROUP BY e, a HAVING COUNT(DISTINCT data_referencia) >= 0.98 * (DATE_DIFF(LEAST(DATE(a, 12, 31), DATE '$clima_fim'), DATE(a, 1, 1), DAY) + 1)" | tr -d '\r' | tail -n +2 || true)"
+  completos="$(bq query -q --nouse_legacy_sql --format=csv --max_rows=5000 "SELECT JSON_VALUE(campos,'$.entidade') AS e, EXTRACT(YEAR FROM data_referencia) AS a FROM \`$T\` WHERE data_referencia BETWEEN '2010-01-01' AND '$clima_fim' AND JSON_VALUE(campos,'$.serie') = 'clima.acum_15d' GROUP BY e, a HAVING COUNT(DISTINCT data_referencia) >= 0.98 * (DATE_DIFF(LEAST(DATE(a, 12, 31), DATE '$clima_fim'), DATE(a, 1, 1), DAY) + 1)" | tr -d '\r' | tail -n +2 || true)"
   # Orçamento por rodada (~75 cidade-anos cabe na cota horária). Grupo que falha é pulado (entra em
   # FALHARAM e na próxima rodada); 2 falhas seguidas = cota esgotada, e o resto fica para a próxima.
   pendentes=0; grupo=""; g_ini=""; g_fim=""; g_anos=0; clima_orcamento=75; clima_parou=""
@@ -371,7 +371,7 @@ else
       fi
     done
   }
-  for ano in $(seq 1991 "$clima_ano"); do
+  for ano in $(seq 2010 "$clima_ano"); do
     fim="$ano-12-31"; (( ano == clima_ano )) && fim="$clima_fim"
     faltam=""; for c in $todas; do grep -qx "$c,$ano" <<<"$completos" || faltam+="${faltam:+ }$c"; done
     if [[ -z "$faltam" ]]; then carregar_grupo; grupo=""; continue; fi
@@ -383,9 +383,9 @@ else
   carregar_grupo
   if (( pendentes )); then
     resto=$(( clima_faltam - clima_feitos ))
-    (( resto > 0 )) && AVISOS+=("Clima: histórico incompleto, faltam $resto cidade-anos (1991-$clima_ano); rode a rodada de novo amanhã")
+    (( resto > 0 )) && AVISOS+=("Clima: histórico incompleto, faltam $resto cidade-anos (2010-$clima_ano); rode a rodada de novo amanhã")
   else
-    echo "Clima: histórico 1991-$clima_ano completo nas $(wc -w <<<"$todas") cidades"
+    echo "Clima: histórico 2010-$clima_ano completo nas $(wc -w <<<"$todas") cidades"
   fi
 fi
 

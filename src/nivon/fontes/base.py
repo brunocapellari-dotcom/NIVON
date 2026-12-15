@@ -175,6 +175,10 @@ def _json_puro(v):
     return v
 
 
+# Histórico só de 2010 em diante (decisão do Bruno em 15/12/2026): pedido mais antigo começa em 2010.
+PISO_HISTORICO = date(2010, 1, 1)
+
+
 def periodo_historico(env, minimo: date, hoje: date) -> tuple[date, date] | None:
     """Carga histórica única (treino da IA / médias de anos): NIVON_HISTORICO_DESDE e, opcional,
     NIVON_HISTORICO_ATE (AAAA-MM-DD ou AAAA-MM). Fora dela: None (coleta diária normal).
@@ -196,6 +200,9 @@ def periodo_historico(env, minimo: date, hoje: date) -> tuple[date, date] | None
     ate = data(env["NIVON_HISTORICO_ATE"], "NIVON_HISTORICO_ATE") if env.get("NIVON_HISTORICO_ATE") else hoje
     if desde < minimo:
         raise ErroFonte(f"NIVON_HISTORICO_DESDE antes de {minimo.isoformat()} (início da fonte)")
+    if ate < PISO_HISTORICO:
+        raise ErroFonte(f"período inteiro antes de {PISO_HISTORICO.isoformat()} (piso do histórico do NIVON)")
+    desde = max(desde, PISO_HISTORICO)
     if ate > hoje or ate < desde:
         raise ErroFonte("NIVON_HISTORICO_ATE fora do intervalo")
     return desde, ate

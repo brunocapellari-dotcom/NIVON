@@ -39,11 +39,18 @@ class Secex(unittest.TestCase):
 
 class Bcb(unittest.TestCase):
     def test_ptax_e_selic_por_ano(self):
-        ps = bcb.pedidos(AGORA, {"NIVON_HISTORICO_DESDE": "1998-06-01", "NIVON_HISTORICO_ATE": "2000-03-31"})
+        ps = bcb.pedidos(AGORA, {"NIVON_HISTORICO_DESDE": "2010-06-01", "NIVON_HISTORICO_ATE": "2011-03-31"})
         chaves = [p.chave for p in ps]
-        self.assertEqual(chaves, ["ptax_1998", "ptax_1999", "selic_meta_1999", "ptax_2000", "selic_meta_2000"])
-        self.assertIn("@dataInicial='06-01-1998'", ps[0].url)
-        self.assertIn("dataInicial=01/01/2000&dataFinal=31/03/2000", ps[-1].url)
+        self.assertEqual(chaves, ["ptax_2010", "selic_meta_2010", "ptax_2011", "selic_meta_2011"])
+        self.assertIn("@dataInicial='06-01-2010'", ps[0].url)
+        self.assertIn("dataInicial=01/01/2011&dataFinal=31/03/2011", ps[-1].url)
+
+    def test_piso_2010_corta_o_inicio_e_recusa_periodo_todo_antes(self):
+        from nivon.fontes.base import ErroFonte
+        ps = bcb.pedidos(AGORA, {"NIVON_HISTORICO_DESDE": "1998-06-01", "NIVON_HISTORICO_ATE": "2010-03-31"})
+        self.assertEqual([p.chave for p in ps], ["ptax_2010", "selic_meta_2010"])
+        with self.assertRaises(ErroFonte):
+            bcb.pedidos(AGORA, {"NIVON_HISTORICO_DESDE": "1998-06-01", "NIVON_HISTORICO_ATE": "2000-03-31"})
         for p in ps:
             self.assertTrue(urlsplit(p.url).hostname in bcb.HOSTS)
 
