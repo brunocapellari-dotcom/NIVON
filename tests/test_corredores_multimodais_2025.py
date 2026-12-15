@@ -1,6 +1,6 @@
 import unittest
 from types import SimpleNamespace
-from nivon.corredores_multimodais_2025 import montar_relatorio,consultar
+from nivon.experimental.corredores_multimodais_2025 import montar_relatorio,consultar
 from nivon.transporte_multimodal import ErroTransporte
 
 def rod():

@@ -2,7 +2,7 @@
 import json
 import unittest
 from types import SimpleNamespace
-from nivon.diagnostico_terminal_cloudrun import diagnosticar, descobrir_recursos_existentes, ErroDiagnostico
+from nivon.experimental.diagnostico_terminal_cloudrun import diagnosticar, descobrir_recursos_existentes, ErroDiagnostico
 
 SA="terminal-readonly@nivon-data.iam.gserviceaccount.com"
 

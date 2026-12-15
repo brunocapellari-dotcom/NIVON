@@ -119,7 +119,7 @@ def montar_lote(pasta: str | Path, ano: int) -> tuple[list[dict], dict]:
 def gravar_bigquery(pasta: str | Path, anos: list[int], destino: DestinoBQ, *,
                     habilitar_escrita=False, permitir_criar_tabela=False,
                     cliente=None, sdk=None) -> list[dict]:
-    if not anos or len(set(anos)) != len(anos) or any(type(a) is not int for a in anos):
+    if not anos or len(set(anos)) != len(anos) or any(type(a) is not int or a < 2010 for a in anos):
         raise ErroTransporte("anos invalidos")
     lotes = [montar_lote(pasta, ano) for ano in sorted(anos)]
     if not habilitar_escrita:

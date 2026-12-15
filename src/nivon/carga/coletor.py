@@ -104,10 +104,16 @@ def main(argv=None, *, env=None, runner=subprocess.run, registrar=registrar_saud
          consultar_ultimas=ultimas_execucoes_ok, agora=lambda: datetime.now(timezone.utc)):
     env = os.environ if env is None else env
     p = argparse.ArgumentParser(description="NIVON coletor (Cloud Run Job)")
-    p.add_argument("--fontes", default=env.get("NIVON_COLETOR_FONTES", ",".join(FONTES)))
+    p.add_argument("--fontes", default=env.get("NIVON_COLETOR_FONTES"))
     p.add_argument("--plano", action="store_true", help="só lista as etapas, sem rede")
     p.add_argument("--forcar", action="store_true", help="ignora o intervalo de cada fonte")
     a = p.parse_args(argv)
+    historico = bool(env.get("NIVON_HISTORICO_DESDE"))
+    if historico and a.fontes is None:
+        # carga histórica é pontual: fontes sempre explícitas, nunca o coletor inteiro
+        raise SystemExit("HISTORICO_EXIGE_FONTES: defina NIVON_COLETOR_FONTES ou --fontes")
+    if a.fontes is None:
+        a.fontes = ",".join(FONTES)
     nomes = [f.strip() for f in a.fontes.split(",") if f.strip()]
     if not nomes or len(set(nomes)) != len(nomes) or any(n not in FONTES for n in nomes):
         raise SystemExit("FONTES_INVALIDAS:" + a.fontes)
@@ -131,7 +137,10 @@ def main(argv=None, *, env=None, runner=subprocess.run, registrar=registrar_saud
         if not EXECUCAO.fullmatch(execucao_id):
             return 3
         vencidas = nomes
-        if not a.forcar:
+        if historico:
+            print(json.dumps({"carga_historica": {"desde": env.get("NIVON_HISTORICO_DESDE"),
+                                                  "ate": env.get("NIVON_HISTORICO_ATE"), "fontes": nomes}}))
+        if not (a.forcar or historico):  # carga histórica ignora o intervalo da fonte
             try:
                 vencidas = fontes_vencidas(nomes, consultar_ultimas(projeto), agora())
             except Exception as exc:  # consulta indisponível nunca bloqueia a coleta

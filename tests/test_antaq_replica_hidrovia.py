@@ -1,5 +1,5 @@
 import unittest
-from nivon.antaq_replica_hidrovia import (
+from nivon.experimental.antaq_replica_hidrovia import (
     ErroReplicaANTAQ, nome_normalizado, validar_linhas, resumo_2025, serializar_resumo,
 )
 

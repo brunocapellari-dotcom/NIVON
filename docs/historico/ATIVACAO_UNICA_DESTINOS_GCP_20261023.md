@@ -6,7 +6,7 @@ Data: 23/10/2026. Evidência real do workflow `NIVON - Verificar Conexao Google 
 
 Criado `src/nivon/bootstrap_tabelas_gcp.py`, orquestração curta das rotinas existentes:
 
-- `preflight_gcp_fontes.verificar_nuvem` — tabela canônica `nivon_observacoes`, `data_referencia DATE` com partição diária/filtro obrigatório e clustering.
+- `preflight_gcp_fontes.verificar_nuvem` — tabela canônica `nivon_observacoes`, `data_referencia DATE` com partição mensal (atualização em dezembro de 2026), filtro obrigatório e clustering.
 - `agro_staging_bigquery.verificar_ou_criar_tabela` — `agro_publicacoes_staging`, particionada pela data de coleta, com `data_referencia` opcional para IMEA/CONAB e estado de quarentena.
 
 Nenhum contrato SQL adicional é criado. Ambas as operações usam o projeto/dataset GCP já existentes, não criam Storage, contas de serviço, usuários nem projetos. Em modo somente leitura, informa se cada tabela falta. Em `--aplicar`, exige autorização e executa somente a criação das tabelas ausentes, conferindo seus schemas. Se a primeira tabela existir e a segunda falhar, a repetição é idempotente, sem `DROP` ou alteração destrutiva.
