@@ -76,6 +76,11 @@ def _dec(v: str, campo: str, ident: str) -> Decimal:
     return d
 
 
+def _canon(d: Decimal) -> Decimal:
+    """Forma canônica em `campos` ("500" e "500,0" = 500): mudança só de escrita na Conab não vira versão nova."""
+    return d.quantize(Decimal(1)) if d == d.to_integral_value() else d.normalize()
+
+
 def _coordenada(ln: dict, uf: str) -> tuple[Decimal | None, Decimal | None]:
     """Coordenada dentro da caixa da UF; ilegível ou fora dela (erro de cadastro) vira ausente."""
     try:
@@ -114,7 +119,10 @@ def ler(raw: bytes) -> list[dict]:
     leitor = csv.DictReader(io.StringIO(txt.lstrip("﻿")), fieldnames=COLUNAS, delimiter=";")
     cab = [c.strip() for c in next(leitor.reader, [])]
     if cab not in LAYOUTS:
-        raise ErroFonte(f"Conab armazéns: colunas mudaram {cab}")
+        # sem repetir o conteúdo: se a Conab tirar o cabeçalho, a 1ª linha (nome/e-mail de pessoa física) iria ao log
+        difere = [i for i, c in enumerate(cab) if i >= len(COLUNAS_2026_12) or c != COLUNAS_2026_12[i]]
+        raise ErroFonte(f"Conab armazéns: colunas mudaram ({len(cab)} colunas, esperadas {len(COLUNAS)}; "
+                        f"posições diferentes do layout 12/2026: {difere[:16]})")
     return list(leitor)
 
 
@@ -158,7 +166,10 @@ def normalizar(pedido: Pedido, raw: bytes, agora: datetime) -> list[dict]:
                  "tipo": _texto(ln["dsc_tipo_armazem"]), "especie": _texto(ln["dsc_especie_armazem"]),
                  "entidade_tipo": _texto(ln["dsc_tipo_entidade"]),
                  "pessoa": "pessoa física" if pessoa == PF else "pessoa jurídica",
-                 "capacidade_recepcao_t": recep, "capacidade_expedicao_t": exped,
+                 # capacidade estática também em campos: revisão do valor no mês vira versão nova (fingerprint)
+                 "capacidade_estatica_t": _canon(cap),
+                 "capacidade_recepcao_t": _canon(recep), "capacidade_expedicao_t": _canon(exped),
+                 "unidade_recepcao_expedicao": "t/h",   # vazão (a Conab declara t/h); a chave _t foi mantida
                  "origem": "Conab, Portal de Informações: ArmazensCadastrados.txt (SICARM)"}
         regs.append(obs(fonte=NOME, serie="conab.armazem_capacidade_t", entidade=ident, referencia=ref,
                         valor=cap, unidade="t", natureza="INFORMADO", extra=extra))

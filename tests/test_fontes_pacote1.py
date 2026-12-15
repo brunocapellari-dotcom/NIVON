@@ -56,7 +56,7 @@ class Enso(unittest.TestCase):
         self.assertEqual(regs[0]["referencia"], "2025-12-01")
         for ruim in (antigo.replace(b"-1.10", b"-9.10"),            # fora de faixa antes do piso
                      antigo.replace(b"JFM 1950", b"DJF 1950"),     # duplicada antes do piso
-                     antigo.replace(b"NDJ 2009", b"NDJ 1949")):    # fora de ordem antes do piso
+                     antigo.replace(b"NDJ 2009", b"NDJ 1949")):    # anterior ao início da série (1950)
             with self.assertRaises(ErroFonte):
                 enso_noaa.ler_oni(ruim + ONI.split(b"\n", 1)[1], AGORA)
         with self.assertRaises(ErroFonte):                         # só estações antes do piso

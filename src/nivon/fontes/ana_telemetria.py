@@ -20,6 +20,7 @@ fecha com nível - limite é recusada.
 from __future__ import annotations
 
 import re
+import unicodedata
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from zoneinfo import ZoneInfo
@@ -49,7 +50,7 @@ FAIXA_CM = (Decimal(-500), Decimal(3500))
 PAUSA_S = 2
 # Pedido lento: baixar() leva até ~178 s (4 x 40 s + esperas). Depois disso nenhum pedido novo começa,
 # para a etapa gravar o que veio antes do teto de 900 s do coletor (estourar perderia tudo).
-PRAZO_S = 600
+PRAZO_S = 450
 _LINHA = re.compile(r"<DadosHidrometereologicos\b[^>]*>(.*?)</DadosHidrometereologicos>", re.S)
 # Sem linhas, o serviço devolve uma ErrorTable com o motivo (ex.: "Sem dados para esta estação ...").
 _ERRO = re.compile(r"<ErrorTable\b[^>]*>.*?<Error>([^<]*)</Error>", re.S)
@@ -206,7 +207,9 @@ def ler(raw: bytes, estacao: str, *, vazio_ok: bool = False) -> dict[date, tuple
         raise ErroFonte(f"ANA telemetria {estacao}: resposta não é a tabela esperada")
     linhas = _LINHA.findall(texto)
     if not linhas and (erro := _ERRO.search(texto)):
-        motivo = " ".join(erro.group(1).split())[:160]
+        # texto externo: sem controle/formatação (ANSI, bidi, zero-width), espaços juntos, tamanho limitado
+        motivo = " ".join("".join(ch for ch in erro.group(1)
+                                  if unicodedata.category(ch) not in ("Cc", "Cf")).split())[:160]
         # "Sem dados" num mês do histórico = mês sem transmissão; qualquer outro erro sempre falha
         if vazio_ok and motivo.lower().startswith("sem dados"):
             return {}

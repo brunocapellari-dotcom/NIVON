@@ -97,8 +97,8 @@ class RespostaSemLinhas(unittest.TestCase):
 
     def test_prazo_deixa_o_ultimo_pedido_terminar_antes_do_teto_da_etapa(self):
         from nivon.carga import coletor
-        # pior caso de um pedido em baixar(): 4 tentativas de 40 s + esperas 3+6+9 s
-        pior_pedido = 4 * 40 + 3 + 6 + 9
+        # pior caso de um pedido em baixar(): 4 tentativas de 40 s + 3 esperas de 429 com Retry-After de 60 s
+        pior_pedido = 4 * 40 + 3 * 60
         self.assertGreater(ana.PRAZO_S, 0)
         self.assertLessEqual(ana.PRAZO_S + pior_pedido + 60, coletor.TIMEOUT_ETAPA_S)  # 60 s para a carga
 

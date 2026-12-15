@@ -113,3 +113,12 @@ class Armazens(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Canonico(unittest.TestCase):
+    def test_mesma_capacidade_escrita_diferente_tem_a_mesma_forma_em_campos(self):
+        from decimal import Decimal
+        from nivon.fontes import conab_armazens as c
+        self.assertEqual(str(c._canon(c._dec("500", "x", "i"))), str(c._canon(c._dec("500,0", "x", "i"))))
+        self.assertEqual(str(c._canon(c._dec("12,50", "x", "i"))), "12.5")
+        self.assertNotEqual(c._canon(Decimal("10000")), c._canon(Decimal("12000")))   # revisão real muda campos
