@@ -26,6 +26,13 @@ def planilha(titulo="Soja | INDICADOR DA SOJA CEPEA/ESALQ - PARANAGUÁ", dias=30
 
 
 class Leitura(unittest.TestCase):
+    def test_cepea_descarta_dias_anteriores_ao_inicio(self):
+        linhas = planilha()
+        linhas[4:4] = [["31/12/2009", "99,00", "20,50"], ["01/01/2010", "100,00", "20,50"]]
+        regs = h.registros_cepea(linhas, sha256="x", arquivo="a.xls", agora=AGORA)
+        self.assertEqual(len(regs), 31)
+        self.assertEqual(regs[0]["referencia"], "2010-01-01")
+
     def test_soja_paranagua_mesma_identidade_do_coletor_diario(self):
         regs = h.registros_cepea(planilha(), sha256="x", arquivo="a.xls", agora=AGORA)
         self.assertEqual(len(regs), 30)
@@ -87,12 +94,12 @@ URL_CBOT = "https://query1.finance.yahoo.com/v8/finance/chart/ZS%3DF?period1=1&p
 
 
 class Carga(unittest.TestCase):
-    def rodar(self, arquivos, carregar, cbot=lambda a, b: (URL_CBOT, cbot_json())):
+    def rodar(self, arquivos, carregar, cbot=lambda a, b: (URL_CBOT, cbot_json()), **marcas):
         abrir_original = h.LEITORES["cepea"]
         h.LEITORES["cepea"] = (lambda raw: planilha() if raw == b"ok" else planilha("x | y"),) + abrir_original[1:]
         try:
             return h.executar(base="/tmp/x", projeto="p", dataset="d", bucket="b", agora=AGORA,
-                              ler=lambda b: arquivos, carregar=carregar, preflight=PRE, cbot=cbot)
+                              ler=lambda b: arquivos, carregar=carregar, preflight=PRE, cbot=cbot, **marcas)
         finally:
             h.LEITORES["cepea"] = abrir_original
 
@@ -140,6 +147,84 @@ class Carga(unittest.TestCase):
             self.assertEqual(r["status"], "PARCIAL")
             self.assertEqual([v["dataset_id"] for v in vistos], [h.DATASET])          # soja carregada, prêmio não
             self.assertIn("entrada/historico/cepea/soja.xls#premio", r["falhas"])
+
+    @staticmethod
+    def chave(raw, sufixo=""):
+        import hashlib
+        return f"p.d/v{h.VERSAO_LEITOR}/{hashlib.sha256(raw).hexdigest()}{sufixo}"
+
+    def test_planilha_ja_carregada_nao_recarrega_e_nova_fica_marcada(self):
+        marcados, carregados = [], []
+        abrir_original = h.LEITORES["cepea"]
+        h.LEITORES["cepea"] = (lambda raw: planilha("Dólar | Dólar", cab=("Data", "À vista R$"),
+                                                    valor=lambda n: "5,10"),) + abrir_original[1:]
+        try:
+            r = h.executar(base="/tmp/x", projeto="p", dataset="d", bucket="b", agora=AGORA, preflight=PRE,
+                           ler=lambda b: [("entrada/cepea/velha.xls", b"v"), ("entrada/cepea/nova.xls", b"n")],
+                           carregar=lambda **k: carregados.append(k["origem"]) or {"ok": 1},
+                           feitos=lambda b: {self.chave(b"v")},
+                           marcar=lambda b, chave, nome: marcados.append((chave, nome)))
+        finally:
+            h.LEITORES["cepea"] = abrir_original
+        self.assertEqual((r["status"], r["arquivos"], r["ja_carregados"]), ("OK", 1, 1))
+        self.assertEqual(marcados, [(self.chave(b"n"), "entrada/cepea/nova.xls")])
+        self.assertEqual(len(carregados), 1)
+
+    def test_marca_de_outro_destino_ou_versao_do_leitor_nao_vale(self):
+        carregados = []
+        import hashlib
+        sha = hashlib.sha256(b"ok").hexdigest()
+        r = self.rodar([("entrada/historico/cepea/soja.xls", b"ok")], lambda **k: carregados.append(1) or {"ok": 1},
+                       feitos=lambda b: {f"p.outro/v{h.VERSAO_LEITOR}/{sha}", f"p.d/v{h.VERSAO_LEITOR - 1}/{sha}"})
+        self.assertEqual((r["status"], len(carregados)), ("OK", 2))
+
+    def test_carga_que_falha_nao_marca(self):
+        from nivon.fontes.base import ErroFonte as E
+        marcados = []
+
+        def falha(**k):
+            raise E("MERGE BigQuery não confirmado")
+        r = self.rodar([("entrada/historico/cepea/soja.xls", b"ok")], falha,
+                       marcar=lambda b, chave, nome: marcados.append(chave))
+        self.assertEqual((r["status"], marcados), ("FALHA", []))
+
+    def test_premio_que_falha_marca_so_pendencia_e_proxima_rodada_refaz_so_o_premio(self):
+        from nivon.fontes.base import ErroFonte as E
+        marcados, vistos = [], []
+
+        def fora(a, b):
+            raise E("falha ao baixar ZS=F: HTTP 503")
+        r = self.rodar([("entrada/historico/cepea/soja.xls", b"ok")], lambda **k: vistos.append(k) or {"ok": 1},
+                       cbot=fora, marcar=lambda b, chave, nome: marcados.append(chave))
+        self.assertEqual((r["status"], marcados), ("PARCIAL", [self.chave(b"ok", ".sem_premio")]))
+        vistos.clear()
+        r = self.rodar([("entrada/historico/cepea/soja.xls", b"ok")], lambda **k: vistos.append(k) or {"ok": 1},
+                       feitos=lambda b: set(marcados), marcar=lambda b, chave, nome: marcados.append(chave))
+        self.assertEqual(r["status"], "OK")
+        self.assertEqual([v["dataset_id"] for v in vistos], [h.DATASET_PREMIO])   # planilha não é recarregada
+        self.assertEqual(marcados[-1], self.chave(b"ok"))
+
+    def test_planilha_corrigida_com_mesmo_nome_carrega_e_marca_o_sha_novo(self):
+        marcados = []
+        r = self.rodar([("entrada/historico/cepea/soja.xls", b"ok")], lambda **k: {"ok": 1},
+                       feitos=lambda b: {self.chave(b"versao_antiga")},
+                       marcar=lambda b, chave, nome: marcados.append(chave))
+        self.assertEqual((r["status"], marcados[-1]), ("OK", self.chave(b"ok")))
+
+    def test_falha_ao_marcar_nao_derruba_a_rodada(self):
+        def quebra(b, chave, nome):
+            raise RuntimeError("503 GCS")
+        r = self.rodar([("entrada/historico/cepea/soja.xls", b"ok")], lambda **k: {"ok": 1}, marcar=quebra)
+        self.assertEqual((r["status"], r["arquivos"]), ("PARCIAL", 2))
+        self.assertIn("entrada/historico/cepea/soja.xls#marca", r["falhas"])
+
+    def test_orcamento_de_tempo_adia_o_resto_e_a_rodada_sai_parcial(self):
+        tempos = iter([0, 0, 700, 700])
+        r = h.executar(base="/tmp/x", projeto="p", dataset="d", bucket="b", agora=AGORA, preflight=PRE,
+                       ler=lambda b: [("outra/a.csv", b"a"), ("outra/b.csv", b"b")],
+                       carregar=lambda **k: self.fail("não carrega"), relogio=lambda: next(tempos))
+        self.assertEqual((r["status"], r["adiados"], r["n_adiados"]), ("PARCIAL", ["outra/b.csv"], 1))
+        self.assertIn("adiados", r["falhas"])
 
     def test_outros_indicadores_nao_buscam_cbot(self):
         abrir_original = h.LEITORES["cepea"]
@@ -277,6 +362,16 @@ class Imea(unittest.TestCase):
         self.assertEqual((regs[-1]["campos"]["serie"], regs[-1]["natureza"]), ("imea.safra_area", "ESTIMADO"))
         self.assertEqual(resumo["status_desconhecidos"], {"Rótulo novo": 1})
 
+    def test_imea_descarta_dias_anteriores_ao_inicio(self):
+        linhas = imea_linhas()
+        epoch = date(1899, 12, 30)
+        antiga = list(linhas[1])
+        antiga[5] = str((date(2009, 12, 31) - epoch).days)
+        limite = list(linhas[1])
+        limite[5] = str((date(2010, 1, 1) - epoch).days)
+        regs = h.registros_imea([linhas[0], antiga, limite], sha256="x", arquivo="a.xls", agora=AGORA)
+        self.assertEqual([r["referencia"] for r in regs], ["2010-01-01"])
+
     def test_mesma_identidade_do_coletor_diario_e_series_proprias(self):
         regs = {r["identidade"]: r for r in h.registros_imea(imea_linhas(), sha256="s", arquivo="1.xls", agora=AGORA)}
         self.assertEqual(regs["imea.soja_sorriso|sorriso|2024-01-08"]["valor"], "110.46")       # 2 casas, como a API
@@ -327,16 +422,19 @@ class Imea(unittest.TestCase):
             h.linhas_xls = orig
 
     def test_arquivo_so_com_cabecalho_nao_e_falha_e_carga_no_dataset_proprio(self):
-        vistos, original = [], h.LEITORES["imea"]
+        vistos, marcados, original = [], [], h.LEITORES["imea"]
         h.LEITORES["imea"] = (lambda raw: [list(CAB_IMEA)] if raw == b"vazio" else imea_linhas(),) + original[1:]
         try:
             r = h.executar(base="/tmp/x", projeto="p", dataset="d", bucket="b", agora=AGORA, preflight=PRE,
                            ler=lambda b: [("entrada/historico/imea/1.xls", b"x"), ("entrada/historico/imea/3.xls", b"vazio")],
                            carregar=lambda **k: vistos.append(k) or {"ok": 1},
-                           cbot=lambda a, b: self.fail("IMEA não busca CBOT"))
+                           cbot=lambda a, b: self.fail("IMEA não busca CBOT"),
+                           marcar=lambda b, chave, nome: marcados.append(nome))
         finally:
             h.LEITORES["imea"] = original
         self.assertEqual((r["status"], r["vazios"]), ("OK", ["entrada/historico/imea/3.xls"]))
+        # vazio (só cabeçalho ou tudo antes de 2010) também fica marcado: não é reaberto a cada rodada
+        self.assertEqual(sorted(marcados), ["entrada/historico/imea/1.xls", "entrada/historico/imea/3.xls"])
         self.assertEqual([(v["dataset_id"], v["tipo"]) for v in vistos], [(h.DATASET_IMEA, "application/octet-stream")])
 
 

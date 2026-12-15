@@ -332,7 +332,9 @@ def ler_texto_itaqui(texto: str, agora: datetime) -> tuple[list[dict], date, int
     """Texto do PDF "Programação - LINE UP" da EMAP -> (navios na fila, data do PDF, linhas de navio não
     lidas). None = PDF desatualizado. Mesmo navio e produto em mais de uma linha (2ª atracação = parcela)
     conta um navio com as toneladas somadas; navio atracado sai só da operação em que está no cais."""
-    m = re.search(r"Programa\w+ - LINE UP\s+(\d{2})/(\d{2})/(\d{4})", texto)
+    # a EMAP já pôs a data depois do título e, desde 15/12/2026, antes dele (linha acima)
+    m = (re.search(r"Programa\w+ - LINE UP\s+(\d{2})/(\d{2})/(\d{4})", texto)
+         or re.search(r"(\d{2})/(\d{2})/(\d{4})\s+Programa\w+ - LINE UP", texto))
     if not m:
         raise ErroFonte("Itaqui: cabeçalho 'Programação - LINE UP' com data ausente no PDF")
     d, mes, a = map(int, m.groups())
@@ -420,14 +422,14 @@ def ler_texto_sfs(texto: str, agora: datetime) -> list[dict] | None:
     return [n for nome, n in fila.items() if nome not in fora]  # atracado/desatracado sai da fila
 
 
-def _texto_pdf(raw: bytes) -> str:
+def _texto_pdf(raw: bytes, modo: str = "layout") -> str:
     import pypdf  # extra "pdf" da imagem do coletor
 
     try:
         leitor = pypdf.PdfReader(io.BytesIO(raw))
         if len(leitor.pages) > SFS_PAGINAS_MAX:
             raise ErroFonte("PDF com páginas demais")
-        return "\n".join(p.extract_text(extraction_mode="layout") for p in leitor.pages)
+        return "\n".join(p.extract_text(extraction_mode=modo) for p in leitor.pages)
     except pypdf.errors.PdfReadError as exc:
         raise ErroFonte(f"PDF inválido: {exc}") from exc
 
@@ -453,7 +455,10 @@ def normalizar(pedido: Pedido, raw: bytes, agora: datetime) -> list[dict]:
     elif porto == "itaqui" and pedido.contexto.get("indice"):
         return []  # página inicial: só leva ao PDF (seguintes)
     elif porto == "itaqui":
-        lido = ler_texto_itaqui(_texto_pdf(raw), agora)
+        texto = _texto_pdf(raw)
+        if "LINE UP" not in texto:  # PDF da EMAP de 15/12/2026: texto girado some no modo layout
+            texto = _texto_pdf(raw, "plain")
+        lido = ler_texto_itaqui(texto, agora)
         navios, publicado, nao_lidas = lido if lido else (None, None, 0)
     elif porto == "sao_francisco_do_sul":
         navios = ler_texto_sfs(_texto_pdf(raw), agora)

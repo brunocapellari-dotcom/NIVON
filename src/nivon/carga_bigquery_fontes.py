@@ -9,7 +9,10 @@ import re
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from hashlib import sha256
+from tempfile import TemporaryFile
 from uuid import uuid4
+
+from .nucleo.periodo import observacao_anterior_ao_inicio
 
 PROJECT=re.compile(r"^[a-z][a-z0-9-]{4,61}[a-z0-9]$")
 DATASET=re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,255}$")
@@ -42,7 +45,7 @@ def planejar_carga(*,arquivo,project_id,dataset_id,max_bytes_billed=LIMITE_MERGE
     path=Path(arquivo)
     if path.is_symlink() or not path.is_file() or path.suffix!=".jsonl" or not 1<=path.stat().st_size<=MAX_BYTES:
         raise ErroCargaBigQuery("arquivo ausente, symlink ou acima do limite")
-    n=0
+    n=descartadas=0
     seen=set()
     meses={}
     datasets=set()
@@ -61,6 +64,16 @@ def planejar_carga(*,arquivo,project_id,dataset_id,max_bytes_billed=LIMITE_MERGE
                 raise ErroCargaBigQuery("contrato de colunas incompleto")
             if not all(isinstance(obj[k],str) and SHA.fullmatch(obj[k]) for k in ("fingerprint","snapshot_id")):
                 raise ErroCargaBigQuery("fingerprint/snapshot invalido")
+            ref_txt = obj["referencia"]
+            if not isinstance(ref_txt, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", ref_txt):
+                raise ErroCargaBigQuery("datas de referencia/publicacao/coleta invalidas")
+            try:
+                ref = date.fromisoformat(ref_txt)
+            except ValueError as exc:
+                raise ErroCargaBigQuery("datas de referencia/publicacao/coleta invalidas") from exc
+            if observacao_anterior_ao_inicio(obj):
+                descartadas += 1
+                continue
             key=(obj["dataset_id"],obj["identidade"],obj["fingerprint"])
             if key in seen:
                 raise ErroCargaBigQuery("duplicacao em lote")
@@ -69,9 +82,6 @@ def planejar_carga(*,arquivo,project_id,dataset_id,max_bytes_billed=LIMITE_MERGE
             if obj["natureza"] not in ("OBSERVADO","INFORMADO","ESTIMADO","PROJETADO","INFERIDO"):
                 raise ErroCargaBigQuery("natureza invalida")
             try:
-                if not isinstance(obj["referencia"],str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}",obj["referencia"]):
-                    raise ValueError("data_referencia requer YYYY-MM-DD")
-                ref=date.fromisoformat(obj["referencia"])
                 m=meses.setdefault(ref.strftime('%Y-%m'),[ref,ref])
                 m[0],m[1]=min(m[0],ref),max(m[1],ref)
                 if menor_referencia is None or ref<menor_referencia:
@@ -90,7 +100,8 @@ def planejar_carga(*,arquivo,project_id,dataset_id,max_bytes_billed=LIMITE_MERGE
             except (ValueError, TypeError, AttributeError, KeyError) as exc:
                 raise ErroCargaBigQuery("datas de referencia/publicacao/coleta invalidas") from exc
     return {"tabela":f"{project_id}.{dataset_id}.nivon_observacoes",
-         "projeto":project_id,"dataset":dataset_id,"linhas":n,
+         "projeto":project_id,"dataset":dataset_id,"linhas":n-descartadas,
+         "linhas_anteriores_ao_inicio":descartadas,
          "referencia_inicio":menor_referencia.isoformat() if menor_referencia else None,
          "referencia_fim":maior_referencia.isoformat() if maior_referencia else None,
          "meses_referencia":[[k,v[0].isoformat(),v[1].isoformat()] for k,v in sorted(meses.items())],
@@ -105,6 +116,8 @@ def executar_carga(*,arquivo,project_id,dataset_id,executar=False,
                     max_bytes_billed=max_bytes_billed)
     if executar is not True:
         raise PermissionError("BIGQUERY_UPLOAD_OFF")
+    if not p["linhas"]:
+        return {**p, "linhas_enviadas": 0, "dados_publicados": False, "status": "SEM_DADO_NO_PERIODO"}
     # Import tardio evita dependencia GCP em coletores/testes offline.
     try:
         from google.cloud import bigquery
@@ -132,7 +145,16 @@ def executar_carga(*,arquivo,project_id,dataset_id,executar=False,
     )
     try:
         with open(arquivo,"rb") as fp:
-            cli.load_table_from_file(fp,staging,job_config=job_config).result(timeout=150)
+            if p["linhas_anteriores_ao_inicio"]:
+                with TemporaryFile() as filtrado:
+                    for linha in fp:
+                        obj = json.loads(linha)
+                        if not observacao_anterior_ao_inicio(obj):
+                            filtrado.write(linha)
+                    filtrado.seek(0)
+                    cli.load_table_from_file(filtrado,staging,job_config=job_config).result(timeout=150)
+            else:
+                cli.load_table_from_file(fp,staging,job_config=job_config).result(timeout=150)
         inseridos = COLS + ("data_referencia","data_publicacao","data_coleta")
         colunas = ", ".join(inseridos)
         valores = (["S."+k for k in COLS] + [
@@ -182,9 +204,9 @@ def executar_carga(*,arquivo,project_id,dataset_id,executar=False,
             cli.query(sql,job_config=cfg).result(timeout=150)
 
         def em_dias(de,ate,estimado,faturavel):
-            # Mês sozinho acima do teto: a tabela é particionada por dia, então divide a janela ao
-            # meio até caber (no limite, um dia). Cada MERGE continua abaixo do teto; só um dia
-            # sozinho acima dele bloqueia a carga.
+            # Subjanelas reduzem as linhas de origem elegíveis ao MERGE. A partição
+            # mensal do destino ainda pode ser lida inteira. O dry-run mantém o
+            # limite de custo e bloqueia a carga se nem a menor janela couber.
             if faturavel<=p["max_bytes_billed"]:
                 return [(de,ate,estimado)]
             if de>=ate and faturavel<=teto_dia:

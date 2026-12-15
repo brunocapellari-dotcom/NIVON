@@ -140,7 +140,7 @@ def _referencia(linha):
             year = int(str(_escalar(linha["ano"])))
         except (TypeError, ValueError) as exc:
             raise ErroFontesSetoriais("ano não numérico") from exc
-        if not 1990 <= year <= date.today().year:
+        if not 2010 <= year <= date.today().year:
             raise ErroFontesSetoriais("ano fora da faixa")
         return f"{year}-12-31", "FIM_ANO_CONVENCIONAL"
     raise ErroFontesSetoriais("sem período conhecido")
@@ -158,7 +158,7 @@ def _parametros(dataset, *, produto=None, ano=None, uf=None, trimestre=None,
     if uf is not None and (not isinstance(uf, str) or not re.fullmatch(r"[A-Z]{2}", uf)):
         raise ErroFontesSetoriais("UF deve ter 2 letras maiúsculas")
     if dataset in {"pecuaria_municipal", "producao_anual"}:
-        if type(ano) is not int or not 2000 <= ano <= date.today().year:
+        if type(ano) is not int or not 2010 <= ano <= date.today().year:
             raise ErroFontesSetoriais("ano IBGE inválido")
         if trimestre is not None or inicio or fim:
             raise ErroFontesSetoriais("parâmetros de frequência diferentes")

@@ -34,7 +34,9 @@ class FakeClient:
                             ("data_publicacao","TIMESTAMP"))]
         return types.SimpleNamespace(schema=schema)
     def load_table_from_file(self, fileobj, table, job_config=None):
-        self.stage_bytes=len(fileobj.read())
+        payload = fileobj.read()
+        self.stage_bytes=len(payload)
+        self.referencias_stage = [json.loads(linha)["referencia"] for linha in payload.splitlines()]
         assert self.stage_bytes>0 and "._nivon_stage_" in table
         return FakeJob()
     def query(self, sql, job_config=None):
@@ -134,7 +136,7 @@ class BigQueryMERGETest(unittest.TestCase):
             base={"dataset_id":"X_HIST","fingerprint":"a"*64,"competencia":None,"publicacao":None,
                   "coletado_em":"2026-12-07T10:00:00+00:00","unidade":"t","valor":"1",
                   "campos":{},"snapshot_id":"b"*64,"natureza":"INFORMADO"}
-            refs=("2007-03-01","2007-11-30","2010-05-01","2026-09-01")
+            refs=("2009-12-31","2010-01-01","2010-05-01","2026-09-01")
             p.write_text("".join(json.dumps({**base,"identidade":f"s|{r}","referencia":r})+"\n"
                                  for r in refs),encoding="utf-8")
             client=FakeClient()
@@ -142,15 +144,25 @@ class BigQueryMERGETest(unittest.TestCase):
                 result=executar_carga(arquivo=p,project_id="nivon-data",
                   dataset_id="agro",executar=True,client=client)
             # um MERGE por ano com dado, janela do 1º ao último dia com dado naquele ano
-            self.assertEqual(result["janelas_merge"],["2007-03-01..2007-11-30","2010-05-01..2010-05-01",
-                                                      "2026-09-01..2026-09-01"])
-            self.assertEqual(len(client.queries),6)
+            self.assertEqual(result["janelas_merge"],["2010-01-01..2010-05-01","2026-09-01..2026-09-01"])
+            self.assertEqual(client.referencias_stage, list(refs[1:]))
+            self.assertEqual(result["linhas_anteriores_ao_inicio"], 1)
+            self.assertEqual(len(client.queries),4)
             janela={q.name:q.value for q in client.queries[1].query_parameters}
             self.assertEqual(janela["datasets"],["X_HIST"])
             self.assertIn("T.dataset_id IN UNNEST(@datasets)",client.sql)
             self.assertIn("WHERE CAST(referencia AS DATE) BETWEEN @ref_inicio AND @ref_fim) S",client.sql)
-            self.assertEqual(result["bytes_estimados"],3*1024)
+            self.assertEqual(result["bytes_estimados"],2*1024)
             self.assertTrue(client.deleted)
+
+            p.write_text(p.read_text(encoding="utf-8").splitlines()[0] + "\n", encoding="utf-8")
+            sem_dados = FakeClient()
+            result = executar_carga(arquivo=p, project_id="nivon-data", dataset_id="agro",
+                                     executar=True, client=sem_dados)
+            self.assertEqual(result["status"], "SEM_DADO_NO_PERIODO")
+            self.assertEqual(result["linhas_enviadas"], 0)
+            self.assertEqual(sem_dados.stage_bytes, 0)
+            self.assertFalse(sem_dados.queries)
 
     def test_ano_acima_do_teto_desce_para_meses(self):
         # caso real de 07/12/2026: só 2026 da tabela passava de 50 MB num MERGE

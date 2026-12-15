@@ -24,6 +24,7 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
+from nivon.nucleo.periodo import INICIO_HISTORICO
 from nivon.fontes.base import ErroFonte, Pedido, decimal, obs, periodo_historico
 
 NOME = "ana_telemetria"
@@ -43,7 +44,7 @@ SP = ZoneInfo("America/Sao_Paulo")
 JANELA_DIAS = 10
 # Carga histórica: telemetria desde 2010 (mês sem transmissão vem vazio e não é falha). Serve às
 # curvas do relatório de Rios (faixa histórica, média e anos anteriores).
-HISTORICO_MIN = date(2010, 1, 1)
+HISTORICO_MIN = INICIO_HISTORICO  # piso do NIVON
 FAIXA_CM = (Decimal(-500), Decimal(3500))
 PAUSA_S = 2
 _LINHA = re.compile(r"<DadosHidrometereologicos\b[^>]*>(.*?)</DadosHidrometereologicos>", re.S)

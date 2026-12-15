@@ -28,9 +28,10 @@ class Secex(unittest.TestCase):
         anos = [json.loads(p.corpo)["period"] for p in ps if p.contexto["tipo"] == "exportacao"]
         self.assertEqual(anos[0], {"from": "2015-01", "to": "2015-12"})
         self.assertEqual(len(anos), 12)
-        for ruim in ("1990-01", "jan/2015"):
-            with self.assertRaises(ErroFonte):
-                comexstat.pedidos(AGORA, {"NIVON_HISTORICO_DESDE": ruim})
+        ps = comexstat.pedidos(AGORA, {"NIVON_HISTORICO_DESDE": "1990-01", "NIVON_HISTORICO_ATE": "2010-12"})
+        self.assertEqual(json.loads(next(p.corpo for p in ps if p.contexto["tipo"] == "exportacao"))["period"]["from"], "2010-01")
+        with self.assertRaises(ErroFonte):
+            comexstat.pedidos(AGORA, {"NIVON_HISTORICO_DESDE": "jan/2015"})
 
     def test_soma_ncms_media_diaria_e_publicacao(self):
         p = [p for p in comexstat.pedidos(AGORA) if p.metodo == "POST"][0]
@@ -365,6 +366,29 @@ ESPERADO MN MANUTENÇÃO - - - 9,00 10,00 14/12/26 0:00 14/12 19/12 MANUTENÇÃO
             lineup_portos.ler_texto_itaqui("Programação - LINE UP\n02/12/2026\nsem navios", AGORA)
         with self.assertRaises(ErroFonte):
             lineup_portos.ler_texto_itaqui("outro documento", AGORA)
+
+    def test_itaqui_data_antes_do_titulo(self):  # layout da EMAP desde 15/12/2026
+        texto = "02/12/2026\n" + self.ITAQUI.replace("Programação - LINE UP\n02/12/2026\n", "Programação - LINE UP\n")
+        navios, data_pdf, _ = lineup_portos.ler_texto_itaqui(texto, AGORA)
+        self.assertEqual((data_pdf.isoformat(), len(navios)), ("2026-12-02", 4))
+
+    def test_itaqui_modo_layout_sem_titulo_cai_para_plain(self):  # PDF de 15/12/2026: texto girado some no layout
+        pdf = Pedido("itaqui_mapa", "https://www.portodoitaqui.com.br/_files/arquivos/x.pdf", ("application/pdf",),
+                     contexto={"porto": "itaqui", "origem": "oficial"})
+        # ordem do modo plain: data antes do título, números com espaço solto ("32, 24") contam como não lidos
+        plain = ("02/12/2026\nProgramação - LINE UP\n" + self.ITAQUI.split("\n", 2)[2]
+                 + "FUNDEADO 9000009 QUEBRADO 229,00 32, 24 80.499 12,22 10,79 11/12/26 5:18 16/1 2 18/12 D UREIA 10.000 W\n")
+        modos = []
+
+        def texto(raw, modo="layout"):
+            modos.append(modo)
+            return "Operação Operação" if modo == "layout" else plain
+        with patch.object(lineup_portos, "_texto_pdf", side_effect=texto):
+            regs = lineup_portos.normalizar(pdf, b"%PDF", AGORA)
+        self.assertEqual(modos, ["layout", "plain"])
+        disp = next(r for r in regs if "consulta_disponivel" in r["identidade"])
+        self.assertTrue(str(disp["publicacao"]).startswith("2026-12-02"))
+        self.assertEqual(disp["campos"]["linhas_nao_lidas"], 1)
 
     def test_itaqui_parcelas_somam_linhas_fora_do_padrao_contadas_e_data_do_pdf(self):
         texto = self.ITAQUI + (

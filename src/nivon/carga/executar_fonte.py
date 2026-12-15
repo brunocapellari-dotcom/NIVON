@@ -23,6 +23,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from nivon.carga import cadeia_observacoes, contrato_observacoes
 from nivon.fontes.base import ErroFonte, baixar
+from nivon.nucleo.periodo import observacao_anterior_ao_inicio
 
 ADAPTADORES = {
     "mercado": "nivon.fontes.mercado_yahoo",
@@ -100,6 +101,10 @@ def envelope(nome: str, agora: datetime, respostas: list[dict]) -> bytes:
                       ensure_ascii=False, sort_keys=True).encode()
 
 
+def _no_periodo(registros):
+    return [r for r in registros if not observacao_anterior_ao_inicio(r)]
+
+
 def coletar(mod, *, agora: datetime, env=None, abridor=None, espera=None) -> dict:
     """Baixa e normaliza todos os pedidos. Não toca a nuvem."""
     env = os.environ if env is None else env
@@ -129,7 +134,7 @@ def coletar(mod, *, agora: datetime, env=None, abridor=None, espera=None) -> dic
         primeiro = False
         try:
             raw, mime = baixar(p, mod.HOSTS, abridor=abridor, **extra)
-            novos_regs = mod.normalizar(p, raw, agora)
+            novos_regs = _no_periodo(mod.normalizar(p, raw, agora))
             if getattr(mod, "DEDUPLICAR", False):  # mesma observação em mais de um arquivo: vale a 1ª leitura
                 novos_regs = [r for r in novos_regs if r["identidade"] not in vistos and not vistos.add(r["identidade"])]
             # Adaptador pode guardar só as entradas usadas de um arquivo enorme (bytes originais de cada
@@ -168,10 +173,10 @@ def coletar(mod, *, agora: datetime, env=None, abridor=None, espera=None) -> dic
     if hasattr(mod, "consolidar") and getattr(mod, "CONSOLIDAR_POR_RESPOSTA", False):
         # consolidação só olha dentro de cada arquivo (ex.: B3, um pregão por ZIP): o RAW segue
         # divisível em lotes abaixo do teto
-        blocos = [(resp, mod.consolidar(regs, agora)) for resp, regs in blocos]
+        blocos = [(resp, _no_periodo(mod.consolidar(regs, agora))) for resp, regs in blocos]
         registros = [r for _, regs in blocos for r in regs]
     elif hasattr(mod, "consolidar"):
-        registros = mod.consolidar(registros, agora)
+        registros = _no_periodo(mod.consolidar(registros, agora))
         blocos = None  # registros cruzam respostas: uma carga só
     # Contrato de qualidade (pandera) antes de gravar qualquer coisa: registro inválido não entra,
     # os demais seguem e a fonte sai PARCIAL com o motivo.
