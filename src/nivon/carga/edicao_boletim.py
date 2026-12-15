@@ -374,7 +374,7 @@ def consultar_normais_clima(projeto, dataset, d: date, *, cliente=None, sdk=None
 
 
 def anexar_normais(itens: list[dict], consultar) -> None:
-    """Normal climatológica nas cidades do Clima MT. Falha = relatório sem comparação (nunca sem boletim)."""
+    """Média de referência 2010-2024 (NORMAL_ANOS) nas cidades do Clima MT. Falha = relatório sem comparação (nunca sem boletim)."""
     alvo = [i for i in itens if i["item"] in ("clima.acum_15d", "clima.previsao_15d", "clima.umidade_solo")
             and i.get("entidade")]
     if not alvo:

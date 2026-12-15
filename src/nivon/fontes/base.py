@@ -200,6 +200,8 @@ def periodo_historico(env, minimo: date, hoje: date) -> tuple[date, date] | None
     ate = data(env["NIVON_HISTORICO_ATE"], "NIVON_HISTORICO_ATE") if env.get("NIVON_HISTORICO_ATE") else hoje
     if desde < minimo:
         raise ErroFonte(f"NIVON_HISTORICO_DESDE antes de {minimo.isoformat()} (início da fonte)")
+    if ate > hoje or ate < desde:
+        raise ErroFonte("NIVON_HISTORICO_ATE fora do intervalo")
     if ate < PISO_HISTORICO:
         raise ErroFonte(f"período inteiro antes de {PISO_HISTORICO.isoformat()} (piso do histórico do NIVON)")
     desde = max(desde, PISO_HISTORICO)

@@ -428,9 +428,12 @@ class Tabelas(unittest.TestCase):
         self.assertNotIn("🗺️", e.render_html(boletim.montar(self.D, obs, fontes_ok_hoje={"clima"}, modo="interno",
                                                              modulos=["clima"]), self.D, repeticao=False,
                                                gerado_em=AGORA))
-        # histórico parcial (10 anos) não vira "normal"
-        parcial = [x for x in linhas if (x[1] if len(x) == 3 else x[2]).year <= 2000 or (x[1] if len(x) == 3 else x[2]).year == 2025]
+        # histórico parcial (12 de 15 anos) não vira "normal"; 13 anos já vira
+        ano = lambda x: (x[1] if len(x) == 3 else x[2]).year  # noqa: E731
+        parcial = [x for x in linhas if ano(x) <= 2021]
         self.assertNotIn("anos_passado", e.normais_clima(parcial, self.D).get("campo_novo_do_parecis", {}))
+        treze = [x for x in linhas if ano(x) <= 2022]
+        self.assertEqual(e.normais_clima(treze, self.D)["campo_novo_do_parecis"]["anos_passado"], (2010, 2022, 13))
         self.assertNotIn("Mín–máx", html)
         # alertas: 9 dias secos (07/12 a 15/12), solo abaixo de 20%, chuva forte de 60 mm
         self.assertIn("Campo Novo do Parecis (9 dias, 07/12–15/12)", html)
@@ -439,7 +442,7 @@ class Tabelas(unittest.TestCase):
         self.assertIn("<table class='cal'>", html)
         self.assertNotIn("campo_novo", html)
 
-    def test_normal_exige_dez_anos_e_ignora_o_ano_atual(self):
+    def test_normal_exige_13_anos_e_ignora_o_ano_atual(self):
         d = date(2026, 12, 7)
         poucos = [("sorriso", d.replace(year=a), 100.0) for a in range(2010, 2022)]  # 12 anos de 15
         self.assertEqual(e.normais_clima(poucos, d), {})
