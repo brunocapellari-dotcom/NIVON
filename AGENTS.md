@@ -126,17 +126,18 @@ Avaliação e motivos: `docs/AVALIACAO_EQUIPE_AGENTES_2026-12-15.md`. A ficha de
 | `analista-estatistico` | Perguntas sobre os dados, comentário do dia | BigQuery só leitura, Python | Calcular | Gravar | Resposta com fonte, data e natureza |
 
 **Regras do ciclo** (valem para sessão e rotina):
-1. **Um item por vez.** Pegue o primeiro item do `PLAN.md` cujo dono é você e cujas dependências estão ✅. Falha de fonte vem antes de melhoria.
+1. **Corrigir tudo o que falhou, um item por PR** (pedido do Bruno em 15/12/2026). Falha de fonte, teste quebrado e check vermelho vêm antes de melhoria; depois, o primeiro item do `PLAN.md` com dependências ✅. Cada item tem sua branch e sua PR; nunca misture dois itens na mesma PR.
 2. **Causa raiz antes de correção:** reproduzir, escrever o teste que falha, aplicar a menor correção e rodar a suíte inteira.
 3. **Revisão independente obrigatória:** o subagente revisor do que foi tocado e depois `@codex review`. Correção repetida vira teste, tipo ou regra no checklist, por PR; nunca edição direta de regra.
 4. **Limites:**
    - no máximo 2 tentativas por item; depois, `BLOQUEADO` na issue;
-   - no máximo 3 PRs automáticas abertas;
+   - no máximo 5 itens por execução e 8 PRs automáticas abertas;
    - parar após 3 execuções seguidas sem progresso.
 5. **Retomada:** o estado fica na issue (`EM ANDAMENTO`, `PRONTO PARA REVISÃO`, `BLOQUEADO`, com o próximo passo). Quem retoma lê a issue e a PR, não a conversa.
 6. **Escalar ao Bruno:** merge, deploy, IAM, gasto, exclusão de dado, permissão, publicação externa, fonte com direito de uso desconhecido, ou dúvida de arquitetura. Escreva uma linha: o que decidir e a recomendação.
 7. **Paralelismo:** só entre issues com arquivos disjuntos; código em paralelo usa worktree isolado.
 8. **Nada de terceiros sem portão:** SkillSpector, leitura integral, aprovação do Bruno e registro com commit fixado.
+9. **Codex como executor, não só revisor:** o Claude delega ao Codex comentando `@codex <tarefa>` na PR da branch de trabalho (hoje a #352), com objetivo, arquivos, regras deste arquivo e o comando da suíte. Bons candidatos: tarefa bem delimitada, com teste claro, que não toca arquivo de outro item em andamento. O Codex entrega PR; o Claude revisa como qualquer outra (suíte + revisor do que foi tocado). No máximo 2 delegações por execução. Toda PR automática do Claude recebe `@codex review`.
 
 ## Review guidelines
 
