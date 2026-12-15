@@ -35,7 +35,7 @@ from nivon.terminal import boletim
 
 SP = ZoneInfo("America/Sao_Paulo")
 JANELA_DIAS = 400  # séries mensais (Conab, Secex, ANTT) precisam de ~1 ano para variação
-# Teto por consulta. O BigQuery compara com a ESTIMATA (que ignora o clustering), e a janela longa (~6 anos
+# Teto por consulta. O BigQuery compara com a ESTIMATIVA (que ignora o clustering), e a janela longa (~6 anos
 # para médias de 5 anos) lê o JSON de todas as partições: 15/12/2026 a estimativa passou de 500 MB para 570 MB
 # com a carga do Mercado Interno e o boletim caiu. 2 GB cobre a tabela inteira hoje (~1,6 GB) a ~US$ 0,01 por
 # consulta; o teste test_limite_cobre_janela_longa_da_tabela marca o teto antes de a tabela crescer além disso.
