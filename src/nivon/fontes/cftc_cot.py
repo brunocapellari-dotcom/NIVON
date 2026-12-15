@@ -16,6 +16,7 @@ import json
 from datetime import date, datetime, timedelta
 from urllib.parse import quote
 
+from nivon.nucleo.periodo import INICIO_HISTORICO
 from nivon.fontes.base import ErroFonte, Pedido, obs, periodo_historico
 
 NOME = "cftc"
@@ -35,7 +36,7 @@ MERCADOS = {
     "083731": ("cafe", "Café arábica ICE"),
 }
 JANELA_DIAS = 35  # ~5 relatórios: cobre revisões e semana com feriado
-HISTORICO_MIN = date(2010, 1, 1)
+HISTORICO_MIN = INICIO_HISTORICO  # piso do NIVON
 CAMPOS = ("cftc_contract_market_code", "report_date_as_yyyy_mm_dd", "futonly_or_combined", "open_interest_all",
           "m_money_positions_long_all", "m_money_positions_short_all", "m_money_positions_spread",
           "change_in_m_money_long_all", "change_in_m_money_short_all", "contract_units")

@@ -380,16 +380,19 @@ class Imea(unittest.TestCase):
             h.linhas_xls = orig
 
     def test_arquivo_so_com_cabecalho_nao_e_falha_e_carga_no_dataset_proprio(self):
-        vistos, original = [], h.LEITORES["imea"]
+        vistos, marcados, original = [], [], h.LEITORES["imea"]
         h.LEITORES["imea"] = (lambda raw: [list(CAB_IMEA)] if raw == b"vazio" else imea_linhas(),) + original[1:]
         try:
             r = h.executar(base="/tmp/x", projeto="p", dataset="d", bucket="b", agora=AGORA, preflight=PRE,
                            ler=lambda b: [("entrada/historico/imea/1.xls", b"x"), ("entrada/historico/imea/3.xls", b"vazio")],
                            carregar=lambda **k: vistos.append(k) or {"ok": 1},
-                           cbot=lambda a, b: self.fail("IMEA não busca CBOT"))
+                           cbot=lambda a, b: self.fail("IMEA não busca CBOT"),
+                           marcar=lambda b, chave, nome: marcados.append(nome))
         finally:
             h.LEITORES["imea"] = original
         self.assertEqual((r["status"], r["vazios"]), ("OK", ["entrada/historico/imea/3.xls"]))
+        # vazio (só cabeçalho ou tudo antes de 2010) também fica marcado: não é reaberto a cada rodada
+        self.assertEqual(sorted(marcados), ["entrada/historico/imea/1.xls", "entrada/historico/imea/3.xls"])
         self.assertEqual([(v["dataset_id"], v["tipo"]) for v in vistos], [(h.DATASET_IMEA, "application/octet-stream")])
 
 

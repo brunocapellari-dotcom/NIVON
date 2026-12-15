@@ -463,8 +463,9 @@ def executar(*, base, projeto, dataset, bucket, agora=None, ler=None, carregar=N
         try:
             regs = montar(linhas, sha256=sha, arquivo=nome.rsplit("/", 1)[-1], agora=agora)
             series = Counter(r["campos"]["serie"] for r in regs)
-            if not regs:   # exportação só com cabeçalho (o IMEA quebra em arquivos de 65.536 linhas)
+            if not regs:   # só cabeçalho (o IMEA quebra em arquivos de 65.536 linhas) ou tudo antes de 2010
                 vazios.append(nome)
+                marca(chave, nome)   # mesmo sha + mesma versão do leitor = continua vazio: não reabrir a cada rodada
                 continue
             if not so_premio:
                 r = (carregar or cadeia_observacoes.carregar)(

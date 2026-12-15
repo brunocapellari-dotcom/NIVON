@@ -129,7 +129,7 @@ def load_gcp(path:Path)->dict:
     from uuid import uuid4
     client=bigquery.Client(project=PROJECT)
     table=client.get_table(TARGET)
-    if table.time_partitioning is None or table.time_partitioning.field!="reference_date" or table.time_partitioning.type_!="MONTH" or        not table.require_partition_filter or set(x.name for x in table.schema)!=set(COLUMNS):
+    if table.time_partitioning is None or table.time_partitioning.field!="reference_date" or table.time_partitioning.type_ not in ("DAY","MONTH") or        not table.require_partition_filter or set(x.name for x in table.schema)!=set(COLUMNS):
         raise FonteBCPBloqueada("BQ_PTAX_SCHEMA_INVALID")
     rows=[row for row in (json.loads(x) for x in path.read_text(encoding="utf8").splitlines())
           if not anterior_ao_inicio(row.get("reference_date"))]

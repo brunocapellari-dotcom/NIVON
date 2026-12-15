@@ -60,6 +60,7 @@ class Bcb(unittest.TestCase):
         from nivon.fontes.base import ErroFonte
         ps = bcb.pedidos(AGORA, {"NIVON_HISTORICO_DESDE": "1998-06-01", "NIVON_HISTORICO_ATE": "2010-03-31"})
         self.assertEqual([p.chave for p in ps], ["ptax_2010", "selic_meta_2010"])
+        self.assertIn("@dataInicial='01-01-2010'", ps[0].url)
         with self.assertRaises(ErroFonte):
             bcb.pedidos(AGORA, {"NIVON_HISTORICO_DESDE": "1998-06-01", "NIVON_HISTORICO_ATE": "2000-03-31"})
         for p in ps:

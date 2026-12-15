@@ -63,7 +63,7 @@ SOLO = "soil_moisture_9_to_27cm"  # m³/m³, camada de raiz
 ARQUIVO = "https://archive-api.open-meteo.com/v1/archive"
 SOLO_ARQUIVO = "soil_moisture_7_to_28cm"
 HORA_BOLETIM = "06:00"  # umidade do dia = leitura das 06h (hora do boletim)
-HISTORICO_MIN = date(1991, 1, 1)  # início do ERA5 na API; o NIVON só carrega de 2010 em diante (base.PISO_HISTORICO)
+HISTORICO_MIN = INICIO_HISTORICO  # ERA5 vai até 1940; o NIVON só carrega de 2010 em diante
 ATRASO_ARQUIVO = 6
 PAUSA_S = 61  # carga histórica: 1 ano x 21 locais pesa ~550 chamadas no limite (600/min) da Open-Meteo
 LOTE_ARQUIVO = 20  # locais por pedido da carga histórica (abaixo do limite por minuto)
