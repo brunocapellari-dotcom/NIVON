@@ -430,5 +430,10 @@ echo "PDFs no Cloud Shell: $D"
 echo "Boletim completo (login do dono): https://storage.cloud.google.com/$B/boletim/teste/ultimo.pdf"
 echo "Boletim do dia (automático, 06:40 Brasília): https://storage.cloud.google.com/$B/boletim/ultimo.pdf"
 for a in "${AVISOS[@]}"; do echo "AVISO: $a"; done
-if ((${#FALHARAM[@]})); then echo "TERMINOU COM FALHA EM: ${FALHARAM[*]} (erro de cada uma logo abaixo do nome, nas etapas 4 e 5)"; exit 1; fi
+if ((${#FALHARAM[@]})); then
+  echo "TERMINOU COM FALHA EM: ${FALHARAM[*]} (erro de cada uma logo abaixo do nome, nas etapas 4 e 5)"
+  echo "Nada a fazer aqui: as falhas ficam em saude_fontes e a rotina 'Manutenção do NIVON' (02:40 e 14:40)"
+  echo "reproduz, corrige e abre uma PR por item; o que depender de você chega como BLOQUEADO no relatório dela."
+  exit 1
+fi
 echo PRONTO
