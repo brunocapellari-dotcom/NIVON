@@ -490,3 +490,27 @@ class EscapeSafra(unittest.TestCase):
         t = "".join(html_)
         self.assertIn("safra 2026/27&lt;b&gt;x&lt;/b&gt;&amp;", t)
         self.assertNotIn("<b>x</b>", t)
+
+
+class EmpateNosComentarios(unittest.TestCase):
+    """Comentário por regra com empate cita todos os empatados (no arredondamento mostrado), nunca o primeiro."""
+
+    def test_extremo_cita_todos_os_empatados(self):
+        self.assertEqual(e._extremo([(3.04, "B"), (3.01, "A"), (1, "C")], True, 1), (3.04, "B e A"))
+        self.assertEqual(e._extremo([(5, "X"), (5, "Y"), (5, "Z"), (9, "W")], False, 0), (5, "X, Y e Z"))
+        self.assertIsNone(e._extremo([]))
+
+    def test_clima_e_fluxo_com_empate(self):
+        t = e._regra_clima("clima.grade_acum_15d", [(80.2, "Sinop"), (79.9, "Sorriso"), (10.0, "Cuiabá")])
+        self.assertIn("Maior acumulado em 15 dias: Sinop e Sorriso (80 mm)", t)
+        import html as h_
+        ref = date(2026, 11, 1)
+        lista = [{"item": "antt_mdfe.saida_t", "entidade": f"MT|{n}", "valor": 2000000, "data_referencia": ref,
+                  "detalhe": {"produto": p}} for n, p in (("1201", "Soja"), ("1005", "Milho"))]
+        self.assertIn("Maior volume com origem em MT: Soja e Milho (2.000 mil t).", e._tabela_fluxo(lista, h_.escape))
+
+    def test_diesel_e_mercado_com_empate(self):
+        por = {("anp.diesel_s10_cidade", c): {"variacao_pct": v} for c, v in
+               (("MT|SINOP", "1.02"), ("MT|SORRISO", "0.98"), ("MT|CUIABA", "-0.5"))}
+        t = e._comentario_diesel(por, [], ["MT|SINOP", "MT|SORRISO", "MT|CUIABA"])
+        self.assertIn("Maior alta entre os polos: Sinop (MT) e Sorriso (MT), +1,0%.", t)

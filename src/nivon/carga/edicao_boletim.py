@@ -1264,7 +1264,7 @@ def _regra_clima(serie: str, vals: list[tuple[float, str]]) -> str:
     """Comentário do bloco de clima por regra fixa (sem IA, sem causa): extremos entre as cidades da tabela."""
     if len(vals) < 2:
         return ""
-    lo, hi = min(vals), max(vals)
+    lo, hi = _extremo(vals, False, 0), _extremo(vals, True, 0)
     n = lambda x: _num_br(Decimal(round(x)), 0)  # noqa: E731
     if n(lo[0]) == n(hi[0]):  # todas iguais no arredondamento: não há extremo a apontar
         return ""
@@ -1618,9 +1618,9 @@ def _bloco_focos(fogo: list[dict], e) -> str:
     frases = [f"Brasil: {n0(tot['ult7'])} focos nos últimos 7 dias"
               + (f", {_num_br(Decimal(round(100 * tot['ult7'] / med['media7'])), 0)}% da média das mesmas datas"
                  if med["media7"] else "") + "."]
-    maior = max(ufs.items(), key=lambda kv: kv[1]["ult7"])
-    if maior[1]["ult7"] > 0:
-        frases.append(f"Mais focos: {maior[0]} ({n0(maior[1]['ult7'])}).")
+    maior = _extremo([(x["ult7"], u) for u, x in ufs.items()], True, 0)
+    if maior and maior[0] > 0:
+        frases.append(f"Mais focos: {maior[1]} ({n0(maior[0])}).")
     return (f"<section class='cartao clm qp'><h3>Focos de incêndio nos últimos 7 dias ({ini7:%d/%m}–{fim:%d/%m})</h3>"
             f"<div class='mapas mg'><div class='mp'>{mapa}{mapa_clima.legenda(mapa_clima.FOCOS, 'focos por UF')}"
             f"</div><div class='mp'><table class='clima cid'>{''.join(linhas)}</table></div></div>"
@@ -1832,13 +1832,13 @@ def _tabela_portos(lista: list[dict], e) -> str:
     frases = []
     com_vol = [(v, p) for p, v in vol.items() if v]
     if com_vol:
-        v, p = max(com_vol)
-        frases.append(f"Maior volume na fila: {nomes[p]}, {_num_br(v / 1000, 0)} mil t.")
+        v, quem = _extremo([(v / 1000, nomes[p]) for v, p in com_vol], True, 0)
+        frases.append(f"Maior volume na fila: {quem}, {_num_br(v, 0)} mil t.")
     esperas = [(Decimal(esp), nomes[p], rot) for p, (_, linhas) in todos.items() for _, rot, _, _, esp, _ in linhas or []
                if esp is not None]
     if esperas:
-        esp, p, rot = max(esperas)
-        frases.append(f"Maior espera média: {rot.lower()} em {p}, {_num_br(esp, 1)} dias.")
+        esp, quem = _extremo([(esp, f"{rot.lower()} em {p}") for esp, p, rot in esperas], True, 1)
+        frases.append(f"Maior espera média: {quem}, {_num_br(esp, 1)} dias.")
     sem = [nomes[p] for p, (_, linhas) in todos.items() if not linhas]
     if sem:
         frases.append(f"Sem line-up nesta coleta: {', '.join(sem)}.")
@@ -2136,10 +2136,11 @@ def _comentario_conab(nome_op: str, valores: dict[str, tuple], brasil: tuple | N
             f += f" e {_pp_txt(float(brasil[0]) - float(brasil[2]))} contra a média de 5 anos"
         frases.append(f + ".")
     difs = sorted((float(a) - float(b), uf) for uf, (a, b) in valores.items() if a is not None and b is not None)
-    if difs and difs[-1][0] > 0:
-        frases.append(f"Maior avanço sobre a safra anterior: {difs[-1][1]} ({_pp_txt(difs[-1][0])}).")
-    if difs and difs[0][0] < 0:
-        frases.append(f"Maior atraso: {difs[0][1]} ({_pp_txt(difs[0][0])}).")
+    hi, lo = _extremo(difs, True, 1), _extremo(difs, False, 1)
+    if hi and round(hi[0], 1) > 0:
+        frases.append(f"Maior avanço sobre a safra anterior: {hi[1]} ({_pp_txt(hi[0])}).")
+    if lo and round(lo[0], 1) < 0:
+        frases.append(f"Maior atraso: {lo[1]} ({_pp_txt(lo[0])}).")
     return " ".join(frases)
 
 
@@ -2658,9 +2659,10 @@ def _barras_contribuicao(itens: list[tuple[str, dict]], ref: date, e) -> tuple[s
              "<table class='ctb'>" + "".join(linhas) + "</table></section>")
     pos = [(v, n) for v, n in difs if v > 0]
     neg = [(v, n) for v, n in difs if v < 0]
+    hi, lo = _extremo(pos, True, 0), _extremo(neg, False, 0)
     analise = " ".join(x for x in (
-        f"Maior aumento no acumulado do ano: {pos[0][1]} (+{_num_br(pos[0][0], 0)} mil t)." if pos else "",
-        f"Maior recuo: {neg[-1][1]} (−{_num_br(abs(neg[-1][0]), 0)} mil t)." if neg else "") if x)
+        f"Maior aumento no acumulado do ano: {hi[1]} (+{_num_br(hi[0], 0)} mil t)." if hi else "",
+        f"Maior recuo: {lo[1]} (−{_num_br(abs(lo[0]), 0)} mil t)." if lo else "") if x)
     return html_, analise
 
 
@@ -2756,8 +2758,8 @@ def _tabela_safra_int(lista: list[dict], e) -> str:
                           f"<td class='c'>{pct(ant)}</td><td class='c'>{av}</td></tr>")
         com = ""
         if avancos:
-            m = max(avancos)
-            com = f"Maior avanço na semana: {m[1]}, {_pp(m[0])}" if m[0] > 0 else ""  # _pp já termina em ponto
+            m = _extremo(avancos, True, 0)
+            com = f"Maior avanço na semana: {m[1]}, {_pp(m[0])}" if round(m[0]) > 0 else ""  # _pp já termina em ponto
         partes.append(f"<section class='cartao'><h3>Argentina — avanço<span class='h3d'>{ref:%d/%m/%Y}</span></h3>"
                       "<table class='tab sint'><tr class='c2'><td>Cultura</td><td></td><td class='c'>Atual</td>"
                       "<td class='c'>Anterior</td><td class='c'>Avanço</td></tr>" + "".join(linhas) + "</table>"
@@ -2812,10 +2814,10 @@ def _tabela_exportacao(lista: list[dict], e) -> str:
                  if ("anec.embarque_mensal", p) in por
                  and por[("anec.embarque_mensal", p)]["data_referencia"] == ref]
         anec.append(_quadro_mensal(itens, ref, "ANEC — mês e acumulado (mil t)", e))
-        maior = max(((_d(i["valor"]), n) for n, i in itens if n != "Total"), default=None)
+        maior = _extremo([(_d(i["valor"]) / 1000, n) for n, i in itens if n != "Total"], True, 0)
         if maior:
             anec.append(_comentario(f"Maior volume ANEC em {_mes_ano(ref)}: {maior[1]} "
-                                    f"({_num_br(maior[0] / 1000, 0)} mil t)."))
+                                    f"({_num_br(maior[0], 0)} mil t)."))
         anec.append("<p class='nota'>Embarques do mês segundo a ANEC (mês corrente inclui navios programados: "
                     "projetado). ANEC e Secex têm metodologias diferentes; não somar.</p>")
 
@@ -2905,7 +2907,7 @@ def _importacao_fertilizantes(lista: list[dict], por: dict, e=html.escape) -> st
                       for (c, n), cor in zip(cotas, _COR_FERT))
         partes.append(f"<section class='cartao'><h3>Composição do volume importado — {_mc(ref)}</h3>"
                       f"<div class='plw'><div class='pilha lg'>{seg}</div></div><div class='lgc'>{leg}</div></section>")
-        if len(cotas) >= 3:
+        if len(cotas) >= 3 and round(float(cotas[1][0]), 1) != round(float(cotas[2][0]), 1):
             dois = cotas[:2]
             analise.append(f"{dois[0][1]} e {dois[1][1]} somam {_num_br(dois[0][0] + dois[1][0], 1)}% do volume "
                            "entre os produtos listados.")
@@ -2950,6 +2952,19 @@ def _nome_cidade(ent: str) -> str:
     return f"{_ACENTOS_CIDADE.get(m) or m.title()} ({uf})"
 
 
+def _extremo(pares, maior: bool = True, casas: int = 1):
+    """Extremo de [(valor, nome)] para os comentários por regra. Compara pelo valor arredondado como aparece no
+    texto (``casas``) e devolve (valor, "A, B e C") com TODOS os empatados — nunca escolhe o primeiro da lista."""
+    pares = [(v, n) for v, n in pares if v is not None]
+    if not pares:
+        return None
+    r = lambda v: round(float(v), casas)  # noqa: E731
+    alvo = (max if maior else min)(r(v) for v, _ in pares)
+    sel = [(v, n) for v, n in pares if r(v) == alvo]
+    nomes = list(dict.fromkeys(str(n) for _, n in sel))
+    return sel[0][0], (nomes[0] if len(nomes) == 1 else ", ".join(nomes[:-1]) + " e " + nomes[-1])
+
+
 def _comentario(texto: str, titulo: str = "Comentário") -> str:
     """Caixa de comentário/análise do pacote visual. Só recebe texto de regra determinística e factual
     (maior variação, posição contra a média): nada de IA, nada de causa. Sem texto, sem caixa."""
@@ -2990,11 +3005,12 @@ def _comentario_diesel(por: dict, ufs: list[str], cidades: list[str]) -> str:
     var = [(_d(i["variacao_pct"]), c) for c in cidades
            if (i := por.get(("anp.diesel_s10_cidade", c))) and i.get("variacao_pct") is not None]
     if len(var) >= 2:
-        hi, lo = max(var), min(var)
-        if hi[0] > 0:
-            frases.append(f"Maior alta entre os polos: {_nome_cidade(hi[1])}, {_pct_txt_sinal(hi[0])}.")
-        if lo[0] < 0:
-            frases.append(f"Maior queda: {_nome_cidade(lo[1])}, {_pct_txt_sinal(lo[0])}.")
+        var = [(v, _nome_cidade(c)) for v, c in var]
+        hi, lo = _extremo(var, True, 1), _extremo(var, False, 1)
+        if round(hi[0], 1) > 0:
+            frases.append(f"Maior alta entre os polos: {hi[1]}, {_pct_txt_sinal(hi[0])}.")
+        if round(lo[0], 1) < 0:
+            frases.append(f"Maior queda: {lo[1]}, {_pct_txt_sinal(lo[0])}.")
     return " ".join(frases)
 
 
@@ -3111,10 +3127,10 @@ def _tabela_fluxo(lista: list[dict], e) -> str:
                 pct = float(_d(dentro["valor"]) / _d(i["valor"]) * 100)
                 barras.append((e(nome), [(pct / 100, "#286143", ""), ], f"<b>{_num_br(_d(round(pct, 1)), 1)}%</b>"))
                 frases.append(f"{nome.lower()} {_num_br(_d(round(pct, 1)), 1)}%")
-        if doo:
-            maior = doo[0]
-            frases.insert(0, f"Maior volume com origem em {uf}: {(maior.get('detalhe') or {}).get('produto') or maior['entidade']} "
-                             f"({_mil(maior['valor'])} mil t).")
+        maior = _extremo([(_d(i["valor"]) / 1000, (i.get("detalhe") or {}).get("produto") or i["entidade"])
+                          for i in doo], True, 0)
+        if maior:
+            frases.insert(0, f"Maior volume com origem em {uf}: {maior[1]} ({_num_br(maior[0], 0)} mil t).")
     if linhas:
         partes.append(f"<div class='faixa'>Movimentação mensal<span class='fx-d'>MDF-e · origem "
                       f"{', '.join(UFS_ORIGEM)} · {_mes_ano(ref)} · mil t</span></div>"
@@ -3480,10 +3496,11 @@ def _analise_mercado(mercado: list[dict]) -> str:
     vs.sort()
     pct = lambda v: f"{'+' if v > 0 else '−'}{_num_br(abs(v))}%"  # noqa: E731  (2 casas, como a tabela)
     frases = []
-    if vs[-1][0] > 0:
-        frases.append(f"Maior alta: {vs[-1][1]}, {pct(vs[-1][0])}.")
-    if vs[0][0] < 0:
-        frases.append(f"Maior queda: {vs[0][1]}, {pct(vs[0][0])}.")
+    hi, lo = _extremo(vs, True, 2), _extremo(vs, False, 2)
+    if round(hi[0], 2) > 0:
+        frases.append(f"Maior alta: {hi[1]}, {pct(hi[0])}.")
+    if round(lo[0], 2) < 0:
+        frases.append(f"Maior queda: {lo[1]}, {pct(lo[0])}.")
     altas, quedas = sum(1 for v, _ in vs if v > 0), sum(1 for v, _ in vs if v < 0)
     frases.append(f"Das {len(vs)} cotações com variação, {altas} {'subiu' if altas == 1 else 'subiram'} e "
                   f"{quedas} {'caiu' if quedas == 1 else 'caíram'}.")
