@@ -4,6 +4,7 @@ O pacote define LAYOUT e VISUAL; dados e regras de dado continuam os do reposit�
 a apresentação: cabeçalho repetido, rodapé, tokens, texto mínimo de 7,5 pt e os blocos de cada relatório."""
 import unittest
 from datetime import date, datetime, timezone
+from decimal import Decimal
 
 from nivon.carga import edicao_boletim as e
 
@@ -408,6 +409,18 @@ class ResumoMercado(unittest.TestCase):
         paginas, menor, _ = r
         self.assertEqual(paginas, 1)
         self.assertGreaterEqual(round(menor, 1), 7.5)
+
+
+class SacaPadronizada(unittest.TestCase):
+    def test_saca_60_kg_em_todas_as_linhas_do_mercado(self):
+        import html as h_
+        d = date(2026, 12, 15)
+        for un in ("R$/sc", "R$/sc 60 kg", "US$/sc"):
+            i = {"item": "imea.soja_sorriso", "rotulo": "Soja Sorriso (MT)", "valor": Decimal("118.4"), "unidade": un,
+                 "data_referencia": d, "natureza": "OBSERVADO"}
+            linha = e._linha_cot(i, h_.escape, d, False)
+            self.assertIn("/sc 60 kg</td>", linha)
+            self.assertNotIn("/sc</td>", linha)
 
 
 class PrevisaoTempo(unittest.TestCase):

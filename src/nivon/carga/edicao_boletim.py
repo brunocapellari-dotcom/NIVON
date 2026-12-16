@@ -3472,7 +3472,8 @@ def _linha_cot(i: dict, e, dia, contrato: bool) -> str:
     etq = f"<span class='etq'>{e(i['etiqueta'])}</span>" if i.get("etiqueta") else ""
     cls = " ".join(c for c in ("c2" if i["item"].endswith("_c2") else "", "sd" if i["valor"] is None else "") if c)
     num, un = _partes(i["valor"], i.get("unidade"))
-    un = {"centavos de R$/lp": "centavos/lp"}.get(un, un)
+    # saca padronizada em todas as linhas (as fontes do repositório cotam soja, milho e café em saca de 60 kg)
+    un = {"centavos de R$/lp": "centavos/lp", "R$/sc": "R$/sc 60 kg", "US$/sc": "US$/sc 60 kg"}.get(un, un)
     nome, ct = _rotulo_cot(i)
     if not contrato and ct:
         nome = f"{nome} · {ct}"
