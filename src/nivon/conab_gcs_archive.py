@@ -81,7 +81,7 @@ def preparar_lote(*,banco:str|Path,raw_dir:str|Path,bucket:str)->dict:
             ev=folder/EVIDENCE_FILE
             _privado(raw,diretorio=False)
             _privado(ev,diretorio=False)
-            if raw.stat().st_size>MAX_BYTES or ev.stat().st_size>100_000:
+            if raw.stat().st_size>MAX_BYTES or ev.stat().st_size>MAX_EVIDENCIA:
                 raise ErroArquivoConabGCS("arquivo muito grande")
             meta=json.loads(ev.read_text(encoding="utf-8"))
             if (meta.get("bytes_sha256")!=digest or
@@ -108,7 +108,7 @@ def preparar_lote(*,banco:str|Path,raw_dir:str|Path,bucket:str)->dict:
 
 
 def _guardar(bucket,uri:str,data:bytes,*,sha:str,mime:str,metadata:dict,
-             precondition_failed=None):
+             precondition_failed=None,aceitar_existente=None):
     prefix=f"gs://{bucket.name}/"
     if not uri.startswith(prefix):
         raise ErroArquivoConabGCS("URI fora do bucket")
@@ -124,8 +124,19 @@ def _guardar(bucket,uri:str,data:bytes,*,sha:str,mime:str,metadata:dict,
             raise
         # Somente "precondition failed" autorizado para replay da mesma versão.
         blob.reload()
-        if (blob.metadata or {}).get("sha256")!=sha:
-            raise ErroArquivoConabGCS("objeto existente diverge da versao original") from exc
+        atual=(blob.metadata or {}).get("sha256")
+        if atual!=sha:
+            if aceitar_existente is None:
+                raise ErroArquivoConabGCS("objeto existente diverge da versao original") from exc
+            # Evidência de uma nova captura da mesma versão (carimbo de tempo novo): a 1ª gravada
+            # fica (imutável) se seus bytes conferem e ela descreve o mesmo RAW.
+            if (getattr(blob,"size",None) or 0)>MAX_EVIDENCIA:
+                raise ErroArquivoConabGCS("objeto existente diverge da versao original") from exc
+            existente=blob.download_as_bytes()
+            if (len(existente)>MAX_EVIDENCIA or sha256(existente).hexdigest()!=atual
+                    or not aceitar_existente(existente)):
+                raise ErroArquivoConabGCS("objeto existente diverge da versao original") from exc
+            return {"uri":uri,"sha256":atual,"bytes":len(existente),"preexistente":True}
     blob.reload()
     if (blob.metadata or {}).get("sha256")!=sha:
         raise ErroArquivoConabGCS("GCS nao reteve o SHA esperado")
@@ -134,6 +145,20 @@ def _guardar(bucket,uri:str,data:bytes,*,sha:str,mime:str,metadata:dict,
     if sha256(retornado).hexdigest()!=sha or len(retornado)!=len(data):
         raise ErroArquivoConabGCS("readback GCS nao confirmou os bytes")
     return {"uri":uri,"sha256":sha,"bytes":len(data)}
+
+
+MAX_EVIDENCIA=100_000
+
+
+def _mesma_versao(evidencia:bytes,item:dict)->bool:
+    """Evidência já arquivada descreve o mesmo RAW (SHA) da mesma edição."""
+    try:
+        meta=json.loads(evidencia.decode("utf-8"))
+    except (UnicodeDecodeError,ValueError):
+        return False
+    return (isinstance(meta,dict) and meta.get("bytes_sha256")==item["sha256_raw"]
+            and meta.get("id_edicao")==item["id_edicao"]
+            and meta.get("url_anexo")==item["url_origem"])
 
 
 def arquivar_lote(*,banco:str|Path,raw_dir:str|Path,bucket:str,
@@ -169,7 +194,8 @@ def arquivar_lote(*,banco:str|Path,raw_dir:str|Path,bucket:str,
             metadata=meta,precondition_failed=precondition_failed)
         ev_item=_guardar(destino,item["uri_evidencia"],evidencia,
             sha=sha256(evidencia).hexdigest(),mime="application/json",
-            metadata=meta,precondition_failed=precondition_failed)
+            metadata=meta,precondition_failed=precondition_failed,
+            aceitar_existente=lambda b,i=item:_mesma_versao(b,i))
         salvos.append({"id_edicao":item["id_edicao"],
                        "raw":raw_item,"evidencia":ev_item,
                        "observacoes":item["observacoes"]})

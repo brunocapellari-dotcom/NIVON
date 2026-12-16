@@ -70,6 +70,19 @@ class Bcb(unittest.TestCase):
         self.assertEqual([p.chave for p in bcb.pedidos(AGORA, {})], ["ptax", "selic_meta", "focus"])
         self.assertFalse(any(p.chave == "focus" for p in bcb.pedidos(AGORA, {"NIVON_HISTORICO_DESDE": "2020-01"})))
 
+    def test_selic_diaria_por_janela_de_datas(self):
+        # /dados/ultimos/N do SGS devolve HTTP 304 sem corpo a GET sem cabeçalho condicional
+        # (visto em 16/12/2026, intermitente desde 12/12); a janela por datas responde 200.
+        p = next(p for p in bcb.pedidos(AGORA, {}) if p.chave == "selic_meta")
+        url = urlsplit(p.url)
+        self.assertEqual(url.hostname, "api.bcb.gov.br")
+        self.assertNotIn("/ultimos/", url.path)
+        self.assertEqual(url.path, "/dados/serie/bcdata.sgs.432/dados")
+        q = parse_qs(url.query)
+        self.assertEqual(q["formato"], ["json"])
+        self.assertEqual(q["dataInicial"], ["14/11/2026"])
+        self.assertEqual(q["dataFinal"], ["04/12/2026"])
+
 
 def resposta_arquivo(ini: date, fim: date, chuva_dia=1.0, solo=0.25):
     dias = [(ini + timedelta(days=k)).isoformat() for k in range((fim - ini).days + 1)]
