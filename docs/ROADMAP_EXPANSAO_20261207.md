@@ -352,3 +352,19 @@ ANP: licença CC BY-ND aceita pelo Bruno para uso em produto (07/12), com atribu
 Indicadores: critérios de validação do ChatGPT aceitos com ajustes (Diebold-Mariano com HAC para horizontes sobrepostos; limiares congelados antes do teste). Bloqueios de dado: histórico HidroWeb das 4 estações para o River Risk e snapshots de line-up para o Port Pressure. **Nenhum indicador homologado.**
 
 IVO: 17 eventos com hipótese direcional aceita para teste; plano safra 2025 fora do escopo (crédito rural); embargo de carne fora (pecuária). Risco de vazamento nas vintages da Conab sem data de divulgação. **IVO não homologado.**
+
+### 7.12 Homologação do relatório de inteligência integrada (ChatGPT v2, 15/12/2026; homologado em 16/12/2026)
+
+Matriz completa, evidências do BigQuery e provas de conceito em `docs/HOMOLOGACAO_INTELIGENCIA_INTEGRADA_2026-12-16.md`.
+- **VIÁVEL:** P0-01 (fichas `freight_index`), P0-02 (`fuel_transmission`), P1-01 (`river_risk`), P1-07.
+- **PARCIAL:** P0-03 (ficha nova `pressao_agrologistica`, com P0-04 como insumo), P0-04, P0-05 (`basis_parity`), P1-03, P1-04, P1-06, P1-08, P1-09, P1-10.
+- **INVIÁVEL AGORA:** P1-05 (`port_pressure`).
+- **BLOQUEADO:** P0-06 como ranking (ficha nova `remuneracao_km_rota`; metodologia aprovada) e P1-02.
+- **Dependências de dados, antes dos indicadores:**
+  - coletor IMEA de comercialização e colheita parado desde 2023;
+  - históricos IMEA sem 2024–2025;
+  - PDF de fretes até jul/2026;
+  - backfill do CBOT;
+  - distância das 3 rotas novas e pedágio estadual.
+- **Custo:** nenhum adicional.
+

@@ -31,3 +31,9 @@ Limiares propostos a homologar; somente dados publicados até a origem; sem vaza
 ## Homologação da pesquisa complementar (Claude, 07/12/2026)
 
 Critério aceito para as 4 estações aprovadas (16030000, 15400000, 17730000, 17900000), com as secas de 2023 e 2024 avaliadas separadamente. **Bloqueio de dado:** o treino 2010–21 precisa da série diária consistida do HidroWeb (`src/nivon/ana_hidrowebservice.py`); `ana_telemetria` só traz os últimos 10 dias. Antes do backtest, carregar o histórico das 4 estações. Alerta operacional só com rótulos independentes (boletins de restrição); cota não é calado. **Não homologado.**
+
+## Homologação contra o BigQuery (Claude, 16/12/2026)
+
+**VIÁVEL** (P1-01): cotas diárias das 4 estações desde 2010 e frete Sinop→Miritituba e Sapezal→Porto Velho mensal desde 2022. Cruzamento descritivo contemporâneo e defasado; limites oficiais só desde 30/11/2026. Cota não é calado.
+
+Detalhes e consultas: `docs/HOMOLOGACAO_INTELIGENCIA_INTEGRADA_2026-12-16.md` (relatório de inteligência integrada, P1-01).

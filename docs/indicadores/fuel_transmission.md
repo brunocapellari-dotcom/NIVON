@@ -31,3 +31,9 @@ Limiares propostos a homologar; somente dados publicados até a origem; sem vaza
 ## Homologação da pesquisa complementar (Claude, 07/12/2026)
 
 Critério aceito. ANP revenda semanal (`anp`), Brent, PTAX e frete Conab já são coletados. O teste incremental (MAE do frete ≥ 10% menor que o modelo sem diesel) é o critério certo para dizer que há repasse; associação não é causalidade. **Não homologado.**
+
+## Homologação contra o BigQuery (Claude, 16/12/2026)
+
+**VIÁVEL** como divergência descritiva. Diesel S10 MT semanal desde jan/2023; 42 pares mensais com o frete do Bruno. Correlação das variações mensais: entre −0,16 e +0,15 nas 4 rotas (sem defasagem e com 1 mês). A sazonalidade da safra domina, e não há associação mensal detectável. Não atribuir causa; regressão com sazonalidade só se superar a referência ingênua.
+
+Detalhes e consultas: `docs/HOMOLOGACAO_INTELIGENCIA_INTEGRADA_2026-12-16.md` (relatório de inteligência integrada, P0-02).

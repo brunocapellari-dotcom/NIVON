@@ -31,3 +31,9 @@ Limiares propostos a homologar; somente dados publicados até a origem; sem vaza
 ## Homologação da pesquisa complementar (Claude, 07/12/2026)
 
 Critério aceito, com bloqueio real: o NIVON só tem line-ups desde o início da coleta, sem snapshots históricos. O teste é prospectivo e só começa a valer com 100 origens por porto e horizonte. Até lá o indicador publica só fatos rotulados, sem escore. **Não homologado.**
+
+## Homologação contra o BigQuery (Claude, 16/12/2026)
+
+**INVIÁVEL AGORA** (P1-05): snapshots de line-up só desde 04/12/2026. Reavaliar com 3 meses de histórico acumulado.
+
+Detalhes e consultas: `docs/HOMOLOGACAO_INTELIGENCIA_INTEGRADA_2026-12-16.md` (relatório de inteligência integrada, P1-05).

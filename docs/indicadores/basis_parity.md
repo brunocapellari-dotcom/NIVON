@@ -31,3 +31,9 @@ Limiares propostos a homologar; somente dados publicados até a origem; sem vaza
 ## Homologação da pesquisa complementar (Claude, 07/12/2026)
 
 Critério aceito com ajustes. (1) Com origem diária e horizonte de 5 pregões, os erros se sobrepõem: comparar com a baseline pelo teste de Diebold-Mariano com variância HAC, não só pela razão de MASE. (2) A referência IMEA/CEPEA é `uso_interno_ia`: serve para validação interna, não para publicar o erro. (3) Os limiares (MASE ≤ 0,90; direção ≥ 55%) ficam congelados antes de abrir o período de teste 2024–26. **Não homologado.**
+
+## Homologação contra o BigQuery (Claude, 16/12/2026)
+
+**PARCIAL.** CEPEA soja Paranaguá diário desde 2016 e frete Sorriso→Paranaguá CONAB mensal desde fev/2019. Preço de origem Sorriso insuficiente: IMEA sem 2024–2025; CONAB preço semanal só desde dez/2025. CBOT só desde nov/2026; usar o prêmio CEPEA. Não ranquear destinos sem par de preço comparável.
+
+Detalhes e consultas: `docs/HOMOLOGACAO_INTELIGENCIA_INTEGRADA_2026-12-16.md` (relatório de inteligência integrada, P0-05).
