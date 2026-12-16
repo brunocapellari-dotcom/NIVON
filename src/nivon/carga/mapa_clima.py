@@ -124,7 +124,10 @@ def svg(grade, classes, pontos=()) -> str:
 def legenda(classes, unidade: str) -> str:
     """Barra de cores com as faixas (HTML)."""
     cels = "".join(f"<span class='fx' style='background:{c}'></span>" for _, c, _ in classes)
-    rot = "".join(f"<span>{html.escape(r)}</span>" for _, _, r in classes)
+    # rótulo = limite no início de cada faixa (10, 25, 50...): números curtos, sem "100–150" colado no vizinho
+    lim = lambda v: f"{v:g}".replace(".", ",")  # noqa: E731
+    rot = "".join(f"<span class='tk'>{html.escape(lim(classes[k - 1][0]) if k else ('' if r.startswith('<') else r))}"
+                  "</span>" for k, (_, _, r) in enumerate(classes))
     return f"<div class='escala'><div class='cores'>{cels}</div><div class='rots'>{rot}</div>" \
            f"<div class='un'>{html.escape(unidade)}</div></div>"
 

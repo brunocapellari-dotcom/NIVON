@@ -490,9 +490,49 @@ class PrevisaoTempo(unittest.TestCase):
         self.assertEqual(e._regra_clima("clima.grade_acum_15d", vals),
                          "Maior acumulado em 15 dias: Sapezal (175 mm); menor: Luís Eduardo Magalhães (BA) (9 mm).")
         self.assertEqual(e._regra_clima("clima.grade_tmax_7d", [(30.2, "Sapezal"), (33.4, "Querência")]),
-                         "Máximas médias entre 30 °C e 33 °C nas cidades acompanhadas; mais alta em Querência.")
+                         "Máximas médias estimadas (grade 1°) entre 30 °C e 33 °C nas cidades acompanhadas; "
+                         "mais alta em Querência.")
         self.assertEqual(e._regra_clima("clima.grade_previsao_15d", [(40.0, "A"), (40.2, "B")]), "")
         self.assertEqual(e._regra_clima("clima.grade_ur_7d", [(40.0, "A")]), "")
+
+    @staticmethod
+    def _bloco(serie, valor_por_lat):
+        import html as h_
+        grade = [(la + 0.5, lo, valor_por_lat(la)) for la in range(-35, 6) for lo in range(-75, -33)]
+        lista = [{"item": serie, "detalhe": {"grade": grade}}]
+        return e._blocos_grade(lista, [("MT", ["sorriso", "rondonopolis"])],
+                               {"sorriso": "Sorriso", "rondonopolis": "Rondonópolis"},
+                               lambda *a, **k: None, h_.escape, 2025)
+
+    def test_valor_implausivel_da_grade_vira_traco_e_sai_do_comentario(self):
+        h = self._bloco("clima.grade_tmax_7d", lambda la: 61.0 if la > -14 else 31.0)  # Sorriso ~ -12,5
+        self.assertIn("<td class='nm'>Sorriso</td><td class='v'>—</td>", h)
+        self.assertNotIn("61°", h)
+        self.assertNotIn("Máximas médias", h)   # sobra 1 cidade plausível: sem extremo, sem caixa
+        h = self._bloco("clima.grade_ur_7d", lambda la: 140.0 if la > -14 else 45.0)
+        self.assertIn("<td class='nm'>Sorriso</td><td class='v'>—</td>", h)
+        h = self._bloco("clima.grade_tmax_7d", lambda la: 33.0 if la > -14 else 31.0)
+        self.assertIn("Máximas médias estimadas (grade 1°) entre 31 °C e 33 °C", h)
+
+    def test_coluna_de_normal_vazia_tem_nota_junto_da_tabela(self):
+        h = self._bloco("clima.grade_acum_15d", lambda la: 40.0)
+        self.assertIn("<p class='sub2'>% normal: média histórica ainda não carregada.</p>", h)
+
+    def test_nome_da_cidade_com_acento_e_preposicao_minuscula(self):
+        self.assertEqual(e._nome_municipio({"entidade": "rondonopolis"}), "Rondonópolis")
+        self.assertEqual(e._nome_municipio({"entidade": "chapeco"}), "Chapecó (SC)")
+        self.assertEqual(e._nome_municipio({"entidade": "sao_felix_do_araguaia"}), "Sao Felix do Araguaia")
+
+    def test_oni_negativo_com_sinal_de_menos(self):
+        t = e._linha_enso({"valor": Decimal("-0.6"), "data_referencia": date(2026, 10, 1)})
+        self.assertIn("anomalia ONI −0,60 °C", t)
+
+    def test_escala_de_chuva_com_limites_curtos(self):
+        from nivon.carga import mapa_clima
+        leg = mapa_clima.legenda(mapa_clima.CHUVA, "mm")
+        self.assertNotIn("100–150", leg)
+        for t in (">10<", ">25<", ">150<", ">300<"):
+            self.assertIn(t, leg)
 
     def test_siglas_do_mapa_de_focos_legiveis_no_pdf(self):
         from nivon.carga import mapa_clima

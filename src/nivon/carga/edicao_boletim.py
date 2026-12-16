@@ -805,7 +805,7 @@ figure.mapa figcaption span{display:block;color:var(--nivon-texto-2);font-size:.
         ".lgc span{display:inline-block;margin-right:12pt}.lgc i{display:inline-block;width:9pt;height:8pt;"
         "margin-right:3pt;vertical-align:-1pt}"
         # previsão do tempo: um cartão por variável (mapa | tabela | comentário); dois por página no PDF
-        ".cartao.clm{break-inside:avoid}.cartao.clm .mapas.mg>.mp:first-child{width:47%}.cartao.clm .escala .rots span{white-space:nowrap;letter-spacing:-0.25pt}.cartao.clm .mapas{padding:6pt 8pt 0}.cartao.clm .coment{margin:2pt 8pt 8pt}"
+        ".cartao.clm{break-inside:avoid}.cartao.clm .mapas.mg>.mp:first-child{width:47%}.escala .rots span.tk{text-align:left;white-space:nowrap;margin-left:-1.5pt}.cartao.clm .mapas{padding:6pt 8pt 0}.cartao.clm .coment{margin:6pt 0 0}.cartao.clm .mapas{padding-bottom:8pt}"
         # fluxo rodoviário: números centralizados no quadro por produto
         "table.flx{table-layout:fixed}table.flx td.nm{width:34%}table.flx td.c{text-align:center;"
         "font-variant-numeric:tabular-nums}table.flx td.pr{font-weight:700}"
@@ -1011,6 +1011,35 @@ def _nome(i: dict) -> str:
     return str(det.get("nome") or str(i.get("entidade") or "").replace("_", " ").title())
 
 
+_MINUSCULAS = {"de", "da", "do", "das", "dos", "e"}
+
+
+def _nome_municipio(i: dict) -> str:
+    """Nome da cidade do clima: a tabela com acento da fonte (NOMES), senão detalhe.nome, o nome do mapa
+    (_ROTULO_MAPA); por último a chave com preposições minúsculas ("Lucas do Rio Verde", nunca "Do")."""
+    from nivon.fontes.clima_open_meteo import NOMES
+    det = i.get("detalhe") or {}
+    c = str(i.get("entidade") or "")
+    if c in NOMES:  # tabela canônica da fonte, com acento
+        return NOMES[c]
+    if det.get("nome"):
+        return str(det["nome"])
+    if c in _ROTULO_MAPA and "." not in _ROTULO_MAPA[c][0]:
+        return _ROTULO_MAPA[c][0]
+    return " ".join(p if k and p in _MINUSCULAS else p.capitalize() for k, p in enumerate(c.split("_")) if p)
+
+
+# faixas plausíveis: valor da grade fora delas (erro de leitura/interpolação) vira "—" e não entra no comentário
+_PLAUSIVEL = {"temperatura": (-10.0, 50.0), "umidade": (0.0, 100.0)}
+
+
+def _plausivel(x, tipo: str):
+    if x is None:
+        return None
+    lo, hi = _PLAUSIVEL[tipo]
+    return float(x) if lo <= float(x) <= hi else None
+
+
 # Clima MT: cidades por macrorregião (divisão do IMEA), na ordem de exibição
 REGIOES_MT = (("Médio-Norte", ("sorriso", "sinop", "lucas_do_rio_verde", "nova_mutum", "diamantino")),
               ("Oeste", ("sapezal", "campo_novo_do_parecis")),
@@ -1050,8 +1079,8 @@ def _linha_enso(i: dict | None) -> str:
     else:
         forca = ("fraco" if a < 1 else "moderado" if a < Decimal("1.5") else "forte" if a < 2 else "muito forte")
         fase = f"{'El Niño' if v > 0 else 'La Niña'} {forca}"
-    sinal = "+" if v > 0 else ""
-    return (f"<b>ENSO (NOAA): {fase}</b>, anomalia ONI {sinal}{_num_br(v, 2)} °C no trimestre "
+    sinal = "+" if v > 0 else "−" if v < 0 else ""
+    return (f"<b>ENSO (NOAA): {fase}</b>, anomalia ONI {sinal}{_num_br(abs(v), 2)} °C no trimestre "
             f"{_ESTACOES_ONI[ref.month - 1]} {ref.year}. ")
 
 
@@ -1277,11 +1306,12 @@ def _regra_clima(serie: str, vals: list[tuple[float, str]]) -> str:
         return f"Maior acumulado em 15 dias: {hi[1]} ({n(hi[0])} mm); menor: {lo[1]} ({n(lo[0])} mm)."
     if serie == "clima.grade_previsao_15d":
         return f"Maior chuva prevista em 15 dias: {hi[1]} ({n(hi[0])} mm); menor: {lo[1]} ({n(lo[0])} mm)."
-    if serie == "clima.grade_tmax_7d":
-        return (f"Máximas médias entre {n(lo[0])} °C e {n(hi[0])} °C nas cidades acompanhadas; "
-                f"mais alta em {hi[1]}.")
+    if serie == "clima.grade_tmax_7d":  # lido na grade de 1° interpolada: estimado, não medido na cidade
+        return (f"Máximas médias estimadas (grade 1°) entre {n(lo[0])} °C e {n(hi[0])} °C nas cidades "
+                f"acompanhadas; mais alta em {hi[1]}.")
     if serie == "clima.grade_ur_7d":
-        return f"Menor umidade média do ar: {lo[1]} ({n(lo[0])}%); maior: {hi[1]} ({n(hi[0])}%)."
+        return (f"Umidade média do ar estimada (grade 1°): menor em {lo[1]} ({n(lo[0])}%); "
+                f"maior em {hi[1]} ({n(hi[0])}%).")
     return f"Menor umidade do solo: {lo[1]} ({n(lo[0])}%); maior: {hi[1]} ({n(hi[0])}%)."
 
 
@@ -1303,10 +1333,13 @@ def _blocos_grade(lista: list[dict], regioes, nomes: dict, v, e, ano_ant: int | 
         if serie in ("clima.grade_acum_15d", "clima.grade_previsao_15d", "clima.grade_umidade_solo"):
             x = v({"clima.grade_acum_15d": "clima.acum_15d", "clima.grade_previsao_15d": "clima.previsao_15d",
                    "clima.grade_umidade_solo": "clima.umidade_solo"}[serie], c)
+            if serie == "clima.grade_umidade_solo":
+                return _plausivel(x, "umidade")
             return None if x is None else float(x)
         if c not in MUNICIPIOS or c.endswith("_ar"):
             return None
-        return mapa_clima.valor_em(grade, *MUNICIPIOS[c])
+        tipo = "temperatura" if serie == "clima.grade_tmax_7d" else "umidade"
+        return _plausivel(mapa_clima.valor_em(grade, *MUNICIPIOS[c]), tipo)
 
     for k, (serie, titulo, classes, unidade) in enumerate(_MAPAS_GRADE):
         grade = grades.get(serie)
@@ -1335,8 +1368,8 @@ def _blocos_grade(lista: list[dict], regioes, nomes: dict, v, e, ano_ant: int | 
             def cels(c, classes=classes, grade=grade):
                 if c not in MUNICIPIOS or c.endswith("_ar"):
                     return ("—", "—")
-                mx = mapa_clima.valor_em(grade, *MUNICIPIOS[c])
-                mn = mapa_clima.valor_em(tmin, *MUNICIPIOS[c]) if tmin else None
+                mx = _plausivel(mapa_clima.valor_em(grade, *MUNICIPIOS[c]), "temperatura")
+                mn = _plausivel(mapa_clima.valor_em(tmin, *MUNICIPIOS[c]), "temperatura") if tmin else None
                 return (_chip(classes, mx, n0(mx, "°")), n0(mn, "°"))
         elif serie == "clima.grade_ur_7d":
             cab = ("Média", "Mínima")
@@ -1344,17 +1377,17 @@ def _blocos_grade(lista: list[dict], regioes, nomes: dict, v, e, ano_ant: int | 
             def cels(c, classes=classes, grade=grade):
                 if c not in MUNICIPIOS or c.endswith("_ar"):
                     return ("—", "—")
-                md = mapa_clima.valor_em(grade, *MUNICIPIOS[c])
-                mn = mapa_clima.valor_em(ur_min, *MUNICIPIOS[c]) if ur_min else None
+                md = _plausivel(mapa_clima.valor_em(grade, *MUNICIPIOS[c]), "umidade")
+                mn = _plausivel(mapa_clima.valor_em(ur_min, *MUNICIPIOS[c]), "umidade") if ur_min else None
                 return (_chip(classes, md, n0(md, "%")), n0(mn, "%"))
         else:
             cab = ("Hoje", f"Em {ap}", "Normal")
 
             def cels(c, classes=classes):
                 i = v("clima.umidade_solo", c, item=True) or {}
-                x = v("clima.umidade_solo", c)
-                return (_chip(classes, None if x is None else float(x), n0(None if x is None else float(x), "%")),
-                        n0(i.get("ano_anterior"), "%"), n0((i.get("normal") or {}).get("mm"), "%"))
+                x = _plausivel(v("clima.umidade_solo", c), "umidade")
+                return (_chip(classes, x, n0(x, "%")), n0(_plausivel(i.get("ano_anterior"), "umidade"), "%"),
+                        n0(_plausivel((i.get("normal") or {}).get("mm"), "umidade"), "%"))
         linhas = ["<tr class='c2'><td class='nm'>Cidade</td>" + "".join(f"<td class='v'>{h}</td>" for h in cab)
                   + "</tr>"]
         for regiao, membros in regioes:
@@ -1364,11 +1397,22 @@ def _blocos_grade(lista: list[dict], regioes, nomes: dict, v, e, ano_ant: int | 
             linhas += [f"<tr><td class='nm'>{e(nomes[c])}</td>" + "".join(f"<td class='v'>{x}</td>" for x in cels(c))
                        + "</tr>" for c in membros]
         vals = [(x, nomes[c]) for _, m in regioes for c in m if (x := num(c, serie, grade)) is not None]
+        # coluna da média histórica toda vazia: diz por quê, junto da própria tabela (visível no PDF)
+        cidades = [c for _, m in regioes for c in m]
+        sem_normal = ""
+        if serie in ("clima.grade_acum_15d", "clima.grade_previsao_15d") and cidades and not any(
+                _pct_normal(v(serie.replace("grade_", ""), c, item=True)) is not None for c in cidades):
+            sem_normal = "<p class='sub2'>% normal: média histórica ainda não carregada.</p>"
+        elif serie == "clima.grade_umidade_solo" and cidades and not any(
+                ((v("clima.umidade_solo", c, item=True) or {}).get("normal") or {}).get("mm") is not None
+                for c in cidades):
+            sem_normal = "<p class='sub2'>Normal: média histórica ainda não carregada.</p>"
         quebra = " qp" if k in (1, 3) else ""  # pacote: 2 blocos por página (chuva prevista e UR abrem página)
         out.append(f"<section class='cartao clm{quebra}'><h3>{titulo}</h3><div class='mapas mg'><div class='mp'>"
                    f"{mapa_clima.svg(grade, classes, pontos)}{mapa_clima.legenda(classes, unidade)}</div>"
-                   f"<div class='mp'><table class='clima cid'>{''.join(linhas)}</table></div></div>"
-                   f"{_comentario(_regra_clima(serie, vals))}</section>")
+                   f"<div class='mp'><table class='clima cid'>{''.join(linhas)}</table>{sem_normal}"
+                   f"{_comentario(_regra_clima(serie, vals))}</div></div></section>")  # comentário sob a tabela:
+        # cabe ao lado do mapa e mantém dois blocos por página
     if not out:
         return ""
     return ("<p class='nclima'>Mapas: grade de 1° da Open-Meteo interpolada dentro do Brasil (pontos pretos = cidades "
@@ -1642,7 +1686,7 @@ def _tabela_clima(lista: list[dict], e) -> str:
     lista = [i for i in lista if i["item"] not in ("enso.oni", "inpe.focos_ref") and i not in grades]
     por = {(i["item"], i["entidade"]): i for i in lista}
     lista = [i for i in lista if i["entidade"] not in _FORA_DO_CLIMA]
-    nomes = {i["entidade"]: _nome(i) for i in lista if i["entidade"] is not None}
+    nomes = {i["entidade"]: _nome_municipio(i) for i in lista if i["entidade"] is not None}
 
     def v(serie, c, item=False):
         i = por.get((serie, c))
