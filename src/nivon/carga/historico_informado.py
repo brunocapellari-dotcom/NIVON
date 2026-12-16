@@ -395,9 +395,8 @@ LEITORES = {"cepea": (lambda raw: linhas_xls(raw), registros_cepea, "application
 DATASETS = {"cepea": DATASET, "imea": DATASET_IMEA}
 
 
-# Descoberta automática: o Bruno larga a planilha na RAIZ do bucket privado. Só objetos de nível raiz são
-# lidos (listagem com delimiter="/" e, por defesa, nenhum nome com "/"): arquivo em qualquer subpasta nunca é
-# lido (SEG-007, auditoria 15/12/2026). As áreas que o próprio sistema grava continuam excluídas. O assunto é
+# Descoberta automática: o Bruno larga a planilha na RAIZ do bucket privado ou em entrada/ (e subpastas).
+# Só essas duas áreas são listadas e baixadas; qualquer outra pasta nunca é lida (SEG-007, auditoria 15/12/2026). As áreas que o próprio sistema grava continuam excluídas. O assunto é
 # decidido pelo CONTEÚDO (título CEPEA ou cabeçalho do datahub IMEA), não pelo nome do arquivo.
 PREFIXOS_SISTEMA = ("nivon/", "boletim/")
 PREFIXO_ENTRADA = "entrada/"   # área de envio do Bruno (além da raiz)

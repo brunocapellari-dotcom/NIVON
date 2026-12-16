@@ -1,4 +1,4 @@
-"""Históricos enviados (raiz do bucket privado, reconhecidos pelo conteúdo): leitura estrita da planilha CEPEA e carga.
+"""Históricos enviados (raiz ou entrada/ do bucket privado, reconhecidos pelo conteúdo): leitura estrita da planilha CEPEA e carga.
 
 Linhas SINTÉTICAS no layout da exportação "consulta" do site do CEPEA (nenhum preço real versionado)."""
 import hashlib
