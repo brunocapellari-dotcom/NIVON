@@ -124,3 +124,52 @@ class Diesel(unittest.TestCase):
     def test_sem_variacao_sem_comentario(self):
         self.assertEqual(e._comentario(""), "")
         self.assertEqual(e._comentario_diesel({}, [], []), "")
+
+
+class Fretes(unittest.TestCase):
+    D = date(2026, 12, 15)  # terça
+
+    def itens(self, com_historico=True):
+        from nivon.terminal import boletim
+        obs = [dict(_obs("imea.frete_graos", date(2026, 12, 12), "160", "sorriso_rondonopolis"), natureza="INFORMADO"),
+               dict(_obs("imea.frete_graos", date(2026, 12, 12), "400", "sorriso_paranagua"), natureza="INFORMADO")]
+        if com_historico:
+            for chave, base in (("sorriso|rondonopolis", 150), ("sorriso|santos_guaruja", 360),
+                                ("sorriso|araguari_uberaba", 300), ("sinop|itaituba", 250), ("sapezal|porto_velho", 220),
+                                ("sorriso|itaituba", 280)):
+                for ano in range(2022, 2027):
+                    for mes in range(1, 13 if ano < 2026 else 8):
+                        obs.append(dict(_obs("fretes_informados.frete_historico", date(ano, mes, 1),
+                                             str(base + mes + (ano - 2022) * 5), chave), natureza="INFORMADO"))
+        return boletim.montar(self.D, obs, fontes_ok_hoje={"imea", "fretes_informados"}, modo="interno",
+                              modulos=["fretes"])
+
+    def test_nove_rotas_fixas_na_ordem_com_traco_sem_dado(self):
+        from nivon.nucleo import referencias
+        h = e.render_html(self.itens(com_historico=False), self.D, repeticao=False, gerado_em=AGORA,
+                          relatorio="Fretes Rodoviários", distribuicao=True)
+        tabela = h.split("<h3>Cotações e comparativos</h3>")[1].split("</table>")[0]
+        self.assertEqual(tabela.count("<tr>"), len(referencias.ROTAS_PRIORITARIAS))
+        destinos = ["Rondonópolis", "Dom Aquino", "Itiquira", "Alto Araguaia", "Uberaba", "Paranaguá",
+                    "Santos/Guarujá", "Miritituba (Itaituba/PA)", "Porto Velho"]
+        pos = [tabela.index(f"<td class='dst'>{x}</td>") for x in destinos]
+        self.assertEqual(pos, sorted(pos))
+        self.assertIn("<td class='dst'>Dom Aquino</td><td class='c pr'>—</td>", tabela)  # sem dado: traço, não zero
+        self.assertNotIn(">0,00<", tabela)
+        self.assertNotIn("MDF-e", h)
+
+    def test_tres_paginas_com_sazonalidade_e_historico_por_origem(self):
+        h = e.render_html(self.itens(), self.D, repeticao=False, gerado_em=AGORA, relatorio="Fretes Rodoviários",
+                          distribuicao=True)
+        for bloco in ("Corredores prioritários", "Sazonalidade — histórico próprio", "Análise de fretes",
+                      "Comportamento ao longo do ano", "Histórico de preços por origem", "Média 22–25"):
+            self.assertIn(bloco, h)
+        # análise só com fato da tabela: atual contra a média do mês
+        self.assertIn("Abaixo da média: Sorriso → Rondonópolis (−", h)
+        r = pdf_de(h)
+        if r is None:
+            self.skipTest("WeasyPrint ausente")
+        paginas, menor, textos = r
+        self.assertEqual(paginas, 3)
+        self.assertIn("HISTÓRICO DE PREÇOS POR ORIGEM", textos[2])
+        self.assertGreaterEqual(round(menor, 1), 7.5)

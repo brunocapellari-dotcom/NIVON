@@ -265,14 +265,13 @@ class Relatorio(unittest.TestCase):
         itens = boletim.montar(self.D, obs, fontes_ok_hoje={"imea", "fretes_informados", "antt_mdfe"},
                                modo="interno", modulos=["fretes"])
         html = e.render_html(itens, self.D, repeticao=False, gerado_em=AGORA)
-        self.assertIn("Origem Sorriso (MT)", html)
-        self.assertIn("Média Dez 23–25", html)
+        self.assertIn("vs. média dez. 23–25", html)
         self.assertIn("150,00", html)                         # atual IMEA
-        self.assertIn("atual +25,0%", html)                   # 150 contra dez/25 (120)
-        self.assertIn("atual +36,4%", html)                   # 150 contra média 110
-        self.assertIn("tabela Jul/26: 130,00", html)
-        self.assertIn("MDF-e Out/26", html)
-        self.assertIn(">228<", html)                          # mil t na rota
+        self.assertIn("<td class='c up'>+25,0%</td>", html)   # 150 contra dez/25 (120)
+        self.assertIn("<td class='c up'>+36,4%</td>", html)   # 150 contra média 110
+        self.assertIn("<td class='c'>130,00</td>", html)      # histórico por origem: último mês (jul/26)
+        self.assertNotIn("MDF-e Out", html)                   # volume MDF-e fora da tabela de preço (pacote 16/12)
+        self.assertNotIn(">228<", html)
         self.assertLess(html.index("Rondonópolis"), html.index("Miritituba (Itaituba/PA)"))
         self.assertNotIn("ainda não carregada", html)
 
@@ -283,8 +282,8 @@ class Relatorio(unittest.TestCase):
         itens = boletim.montar(self.D, obs, fontes_ok_hoje={"imea", "antt_mdfe"}, modo="interno", modulos=["fretes"])
         html = e.render_html(itens, self.D, repeticao=False, gerado_em=AGORA)
         self.assertIn("Tabela de fretes informada ainda não carregada", html)
-        self.assertIn(">&lt;1<", html)
         self.assertNotIn("><1<", html)
+        self.assertEqual(html.count("<td class='c'>—</td><td class='c'>—</td></tr>"), 9)  # 9 rotas, sem base
 
 
 if __name__ == "__main__":

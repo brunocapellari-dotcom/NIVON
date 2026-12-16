@@ -20,6 +20,7 @@ from __future__ import annotations
 import argparse
 import html
 import json
+import math
 import os
 import re
 import statistics
@@ -518,6 +519,7 @@ header{position:running(cab);margin:0}
 .grade{grid-template-columns:1fr 1fr}
 .cartao,tr,.nt-lista li{break-inside:avoid}.faixa{break-after:avoid}
 .cartao{box-shadow:none}.rol{overflow:visible}
+.faixa.pg{break-before:page}
 .grade.um>.cartao:nth-child(2n+1):not(:first-child){break-before:page}
 .rg{display:table;width:100%;table-layout:fixed}.rg-t,.rg-g{display:table-cell;vertical-align:top}.rg-t{width:37%}
 .rg-t table.tab{font-size:8.5pt}.rg-t table.tab td{padding:3px 4px}
@@ -688,6 +690,7 @@ header .dt b{display:block;color:#fff;font-size:11pt}
 .grade{display:grid;grid-template-columns:1fr;gap:8pt}
 @media(min-width:640px){.grade{grid-template-columns:1fr 1fr}}
 .cartao{background:#fff;border-radius:5pt;border:1px solid var(--nivon-borda);overflow:hidden}
+section.cartao+section.cartao{margin-top:6pt}.grade>section.cartao+section.cartao{margin-top:0}
 .cartao h3{margin:0;padding:4pt 9pt;font-size:10pt;text-transform:uppercase;color:#fff;background:var(--nivon-secundaria)}
 .cartao.ouro h3{background:var(--nivon-primaria);border-left:4pt solid var(--nivon-dourado)}
 table{width:100%;border-collapse:collapse;font-size:.93rem}
@@ -761,6 +764,10 @@ figure.mapa figcaption span{display:block;color:var(--nivon-texto-2);font-size:.
         "table.dsl td{padding:2.2pt 5pt}table.dsl td.c{text-align:center;font-variant-numeric:tabular-nums}"
         "table.dsl td.pr{font-weight:700}table.dsl tr.n1 td{font-size:9pt;border-bottom:0}"
         ".cols.dsl{margin-top:4pt}"
+        # fretes: destino alinhado à direita (como no pacote), números centralizados; página nova por bloco
+        "table.frt td.c{text-align:center;font-variant-numeric:tabular-nums}table.frt td.pr{font-weight:700}"
+        "table.frt td.dst{text-align:right;font-weight:700}table.frt td{padding:3pt 6pt}"
+        "table.frt.hst{table-layout:fixed}table.frt.hst td:first-child{width:40%}table.frt.hst tr.c2 td.v{text-align:center}"
         "table.cot .ref{font-size:.68rem;font-weight:400}")
 
 
@@ -2525,15 +2532,97 @@ def _tabela_fluxo(lista: list[dict], e) -> str:
     return "".join(partes)
 
 
-def _tabela_fretes(lista: list[dict], e) -> str:
-    """Fretes por origem: atual (IMEA) x mesmo mês do ano anterior x média do mês (tabela do Bruno) e
-    o volume rodoviário da rota no último mês do MDF-e."""
-    from nivon.carga.fretes_informados import DESTINO_TIA_TIUB, NOMES_DESTINO, ORIGENS, ROTAS_IMEA
+# rota prioritária (config/fretes_rotas.yaml) -> chave origem|destino do histórico e do IMEA, quando difere do id
+_CHAVE_ROTA = {"sorriso_santos": ("sorriso", "santos_guaruja"), "sinop_miritituba": ("sinop", "itaituba")}
+# gráficos de sazonalidade: pág. 1 (corredores principais) e pág. 2 (demais corredores do histórico próprio)
+_SAZONAL_PG1 = (("sorriso", "rondonopolis"), ("sorriso", "santos_guaruja"))
+_SAZONAL_PG2 = (("sorriso", "araguari_uberaba"), ("sinop", "itaituba"), ("sapezal", "porto_velho"),
+                ("sorriso", "itaituba"))
+COR_SAZONAL = (("ant", "#507E9F", 1.4), ("media", "#C9A633", 1.4), ("atual", "#286143", 2.6))
+
+
+def _passo_eixo(lo: float, hi: float, n: int = 4) -> float:
+    bruto = (hi - lo) / n or 1
+    mag = 10 ** math.floor(math.log10(bruto))
+    return next(m * mag for m in (1, 2, 2.5, 5, 10) if m * mag >= bruto)
+
+
+def grafico_sazonal(h: dict, ano: int, aria: str) -> str:
+    """Frete mensal jan–dez: ano anterior, média dos anos completos anteriores e ano atual (até o último mês
+    com dado; buraco fica buraco). Texto em 10 unidades num SVG de 340: ~8 pt na meia coluna do A4."""
+    anos_media = sorted({k.year for k in h if k.year < ano})
+    linhas = {"ant": {k.month: float(v) for k, v in h.items() if k.year == ano - 1},
+              "atual": {k.month: float(v) for k, v in h.items() if k.year == ano}, "media": {}}
+    for m in range(1, 13):
+        vals = [float(h[k]) for k in h if k.month == m and k.year in anos_media]
+        if len(vals) >= 2:
+            linhas["media"][m] = sum(vals) / len(vals)
+    valores = [v for ln in linhas.values() for v in ln.values()]
+    if not valores or not linhas["atual"] and not linhas["ant"]:
+        return ""
+    passo = _passo_eixo(min(valores), max(valores))
+    lo, hi = math.floor(min(valores) / passo) * passo, math.ceil(max(valores) / passo) * passo
+    if hi == lo:
+        hi = lo + passo
+    W, H, L, R, T, B = 340, 170, 34, 8, 8, 148
+    x = lambda m: L + (m - 1) * (W - L - R) / 11  # noqa: E731
+    y = lambda v: B - (v - lo) * (B - T) / (hi - lo)  # noqa: E731
+    t = _SVG_TXT
+    g = [f"<svg class='graf' xmlns='http://www.w3.org/2000/svg' viewBox='0 0 {W} {H}' width='{W}' height='{H}' "
+         f"role='img' aria-label='{html.escape(aria, quote=True)}'>"]
+    v = lo
+    while v <= hi + 1e-9:
+        g.append(f"<line x1='{L}' x2='{W - R}' y1='{y(v):.1f}' y2='{y(v):.1f}' stroke='#e6ece7'/>"
+                 f"<text x='{L - 5}' y='{y(v) + 3:.1f}' text-anchor='end' {t} font-size='10' fill='#586B60'>"
+                 f"{_num_br(Decimal(str(v)), 0)}</text>")
+        v += passo
+    for m in range(1, 13):
+        g.append(f"<text x='{x(m):.1f}' y='{H - 6}' text-anchor='middle' {t} font-size='10' fill='#586B60'>"
+                 f"{_MES_CURTO[m - 1].title()}</text>")
+    for chave, cor, larg in COR_SAZONAL:
+        ln = linhas[chave]
+        pts = [(x(m), y(ln[m])) if m in ln else None for m in range(1, 13)]
+        g.append(f"<path d='{grafico_rios._caminho(pts)}' fill='none' stroke='{cor}' stroke-width='{larg}' "
+                 "stroke-linejoin='round'/>")
+        g.extend(f"<circle cx='{px:.1f}' cy='{py:.1f}' r='{2.4 if chave == 'atual' else 1.8}' fill='{cor}'/>"
+                 for p in pts if p for px, py in (p,))
+    g.append("</svg>")
+    rot = {"ant": str(ano - 1), "atual": str(ano),
+           "media": (f"Média {str(anos_media[0])[2:]}–{str(anos_media[-1])[2:]}" if len(anos_media) >= 2 else "")}
+    leg = "".join(f"<span><i style='background:{cor};height:{3 if c == 'atual' else 2}px'></i>{rot[c]}</span>"
+                  for c, cor, _ in COR_SAZONAL if linhas[c] and rot[c])
+    return "".join(g) + f"<div class='leg'>{leg}</div>"
+
+
+def _nome_destino(dest: str) -> str:
+    from nivon.carga.fretes_informados import NOMES_DESTINO
     from nivon.fontes.antt_mdfe import DESTINOS_BOLETIM
+    return NOMES_DESTINO.get(dest) or DESTINOS_BOLETIM.get(dest, (dest.replace("_", " ").title(),))[0]
+
+
+def _var_frete(atual, base) -> tuple[str, Decimal | None]:
+    """(célula, variação) do frete atual contra uma base; sem atual ou sem base: "—" (nunca zero)."""
+    if atual is None or base is None or not base:
+        return "<td class='c'>—</td>", None
+    var = boletim._variacao(atual, base)
+    if var is None:
+        return "<td class='c'>—</td>", None
+    cls = "up" if var > 0 else "dn" if var < 0 else "nt"
+    return f"<td class='c {cls}'>{_pct_txt_sinal(var)}</td>", var
+
+
+def _tabela_fretes(lista: list[dict], e) -> str:
+    """Fretes Rodoviários (pacote visual de 16/12, 3 páginas): pág. 1 = as 9 rotas prioritárias fixas
+    (config/fretes_rotas.yaml; "—" sem cotação) com o frete atual contra o mesmo mês do ano anterior e a média do
+    mês, mais a sazonalidade dos dois corredores principais; pág. 2 = sazonalidade dos demais corredores do
+    histórico próprio; pág. 3 = histórico por origem. O volume MDF-e não entra na tabela de preço."""
+    from nivon.carga.fretes_informados import DESTINO_TIA_TIUB, ORIGENS, ROTAS_IMEA
+    from nivon.fontes.antt_mdfe import DESTINOS_BOLETIM
+    from nivon.nucleo import referencias
     if not lista:
         return _secao("Fretes", "🚚", ["—"], ["<tr><td>sem dado</td></tr>"])
     d = lista[0]["data_edicao"]
-    atual, hist, vol = {}, {}, {}
+    atual, hist = {}, {}
     for i in lista:
         if i["valor"] is None or not i.get("entidade"):
             continue
@@ -2541,54 +2630,83 @@ def _tabela_fretes(lista: list[dict], e) -> str:
             atual[ROTAS_IMEA[str(i["entidade"])]] = i
         elif i["item"] == "fretes_informados.frete_historico":
             hist[tuple(str(i["entidade"]).split("|", 1))] = dict(i.get("historico") or [])
-        elif i["item"] == "antt_mdfe.rota_t":
-            vol[tuple(str(i["entidade"]).split("|", 1))] = i
-    ref_vol = max((i["data_referencia"] for i in vol.values()), default=None)
     anos = sorted({k.year for h in hist.values() for k in h if k.month == d.month and k.year < d.year})
-    media_rot = f"Média {_MES_CURTO[d.month - 1].title()} {str(anos[0])[2:]}–{str(anos[-1])[2:]}" if len(anos) >= 2 \
-        else "Média do mês"
-    cab = ["Destino", "Atual", _mc(d.replace(year=d.year - 1, day=1)), media_rot,
-           f"MDF-e {_mc(ref_vol)}" if ref_vol else "MDF-e"]
-    rotas = set(atual) | set(hist)
-    ordem_dest = list(DESTINOS_BOLETIM)
-    if "araguari" in ordem_dest:  # corredor TIA/TIUB logo depois de Araguari
-        ordem_dest.insert(ordem_dest.index("araguari") + 1, DESTINO_TIA_TIUB)
-    partes = []
-    for origem in [x for x in ORIGENS if any(r[0] == x for r in rotas)]:
-        linhas = []
-        for dest in sorted({r[1] for r in rotas if r[0] == origem},
-                           key=lambda x: ordem_dest.index(x) if x in ordem_dest else 99):
-            r = (origem, dest)
-            h = hist.get(r, {})
-            ant = h.get(date(d.year - 1, d.month, 1))
-            vals = [v for k, v in h.items() if k.month == d.month and k.year < d.year]
-            media = sum(vals) / len(vals) if len(vals) >= 2 else None
-            a = atual.get(r)
-            ult = max(h) if h else None
-            sub = f"<br><span class='ref'>tabela {_mc(ult)}: {_num_br(h[ult])}</span>" if ult else ""
-            cel_atual = (f"{_num_br(a['valor'])}<br><span class='ref'>{a['data_referencia']:%d/%m}</span>" if a
-                         else "—")
-            def comp(base):
-                if base is None:
-                    return "—"
-                var = boletim._variacao(a["valor"], base) if a else None
-                return f"{_num_br(base)}{_var_pct(var)}"
-            # corredor agregado (TIA/TIUB) não tem volume MDF-e de um município só
-            v = None if dest == DESTINO_TIA_TIUB else vol.get(r)
-            nome = NOMES_DESTINO.get(dest) or DESTINOS_BOLETIM.get(dest, (dest,))[0]
-            linhas.append(f"<tr><td>{e(nome)}{sub}</td><td class='v'>{cel_atual}</td>"
-                          f"<td class='v'>{comp(ant)}</td><td class='v'>{comp(media)}</td>"
-                          f"<td class='v'>{('&lt;1' if _d(v['valor']) < 1000 else _mil(v['valor'])) if v else '—'}</td></tr>")
-        partes.append(_secao(f"Origem {ORIGENS[origem]} (MT)", "📍", cab, linhas, ""))
-    if not hist:
+    mes = _MES_CURTO[d.month - 1]
+    rot_media = (f"vs. média {mes}. {str(anos[0])[2:]}–{str(anos[-1])[2:]}" if len(anos) >= 2 else
+                 f"vs. média {mes}.")
+    rotas_cfg = referencias.fretes()["rotas"]
+    linhas, comparacoes = [], []
+    for rid in referencias.ROTAS_PRIORITARIAS:
+        origem, dest = _CHAVE_ROTA.get(rid) or tuple(rid.split("_", 1))
+        h, a = hist.get((origem, dest), {}), atual.get((origem, dest))
+        vals = [v for k, v in h.items() if k.month == d.month and k.year < d.year]
+        media = sum(vals) / len(vals) if len(vals) >= 2 else None
+        v_atual = a["valor"] if a else None
+        c_ant, _ = _var_frete(v_atual, h.get(date(d.year - 1, d.month, 1)))
+        c_med, var_med = _var_frete(v_atual, media)
+        nome_o = str(rotas_cfg[rid]["origem"]).split("/")[0]
+        nome_d = _nome_destino(dest) if dest in DESTINOS_BOLETIM else str(rotas_cfg[rid]["destino"]).split("/")[0]
+        if var_med is not None:
+            comparacoes.append((var_med, f"{nome_o} → {nome_d}"))
+        quando = f"<span class='ref'> {a['data_referencia']:%d/%m}</span>" if a else ""
+        linhas.append(f"<tr><td>{e(nome_o)}</td><td class='dst'>{e(nome_d)}</td>"
+                      f"<td class='c pr'>{_num_br(_d(v_atual)) if a else '—'}{quando}</td>{c_ant}{c_med}</tr>")
+    tabela = ("<section class='cartao'><h3>Cotações e comparativos</h3><table class='tab frt'>"
+              f"<tr class='c2'><td>Origem</td><td class='dst'>Destino</td><td class='c'>Atual (R$/t)</td>"
+              f"<td class='c'>vs. {mes}/{str(d.year - 1)[2:]}</td><td class='c'>{e(rot_media)}</td></tr>"
+              + "".join(linhas) + "</table></section>")
+    acima = [f"{r} ({_pct_txt_sinal(v)})" for v, r in sorted(comparacoes, reverse=True) if v > 0]
+    abaixo = [f"{r} ({_pct_txt_sinal(v)})" for v, r in sorted(comparacoes) if v < 0]
+    analise = " ".join(x for x in (
+        f"Frete atual acima da média de {_MESES_LONGOS[d.month - 1]}: {', '.join(acima)}." if acima else "",
+        f"Abaixo da média: {', '.join(abaixo)}." if abaixo else "") if x)
+    partes = [f"<div class='faixa'>Corredores prioritários<span class='fx-d'>R$/t · sem cotação = —</span></div>",
+              tabela]
+
+    def bloco_graficos(chaves):
+        blocos = []
+        for o, dd in chaves:
+            g = grafico_sazonal(hist.get((o, dd)) or {}, d.year, f"Frete mensal {o} → {dd}")
+            if g:
+                blocos.append(f"<div class='mp'><h4 class='sub'>{e(ORIGENS.get(o, o))} → "
+                              f"{e(_nome_destino(dd))}</h4>{g}</div>")
+        return "".join("<div class='mapas'>" + "".join(blocos[k:k + 2]) + "</div>" for k in range(0, len(blocos), 2))
+
+    pg1 = bloco_graficos(_SAZONAL_PG1)
+    if pg1:
+        partes.append(f"<div class='faixa'>Sazonalidade — histórico próprio</div>{pg1}")
+    partes.append(_comentario(analise, "Análise de fretes"))
+    pg2 = bloco_graficos(_SAZONAL_PG2)
+    if pg2:
+        partes.append(f"<div class='faixa pg'>Comportamento ao longo do ano</div>{pg2}")
+    if hist:
+        ult = max(k for h in hist.values() for k in h)
+        cab = ["Destino", _mc(date(d.year - 1, d.month, 1)), f"Média {mes}.", _mc(ult)]
+        ordem_dest = list(DESTINOS_BOLETIM)
+        if "araguari" in ordem_dest:  # corredor TIA/TIUB logo depois de Araguari
+            ordem_dest.insert(ordem_dest.index("araguari") + 1, DESTINO_TIA_TIUB)
+        tabs = []
+        for origem in [x for x in ORIGENS if any(r[0] == x for r in hist)]:
+            ls = []
+            for dest in sorted({r[1] for r in hist if r[0] == origem},
+                               key=lambda x: ordem_dest.index(x) if x in ordem_dest else 99):
+                h = hist[(origem, dest)]
+                vals = [v for k, v in h.items() if k.month == d.month and k.year < d.year]
+                media = sum(vals) / len(vals) if len(vals) >= 2 else None
+                cel = [h.get(date(d.year - 1, d.month, 1)), media, h.get(ult)]
+                ls.append(f"<tr><td>{e(_nome_destino(dest))}</td>"
+                          + "".join(f"<td class='c'>{'—' if v is None else _num_br(_d(v))}</td>" for v in cel) + "</tr>")
+            tabs.append(_secao(ORIGENS[origem], "", cab, ls).replace("<table class='tab'>",
+                                                                       "<table class='tab frt hst'>"))
+        partes.append("<div class='faixa pg'>Histórico de preços por origem<span class='fx-d'>R$/t · tabela de fretes "
+                      "informada</span></div>" + "".join(tabs))
+    else:
         partes.insert(0, "<p class='aviso'>Tabela de fretes informada ainda não carregada (PDF em "
                          "raiz ou entrada/ do bucket): sem mesmo mês do ano anterior nem média.</p>")
     partes.append("<p class='nota'>Atual: frete de grãos IMEA (R$/t, data da publicação), só nas rotas que o IMEA "
                   "publica. Mesmo mês do ano anterior e média do mês: tabela de fretes informada (média mensal, "
-                  "R$/t); embaixo, a variação do frete atual contra cada base. “tabela” = último mês informado. "
-                  "MDF-e: toneladas de soja, milho e farelo declaradas da origem ao destino no mês (mil t; piso, "
-                  "ANTT; o mês mais recente ainda pode ser completado). Miritituba = Itaituba (PA). TIA/TIUB: corredor "
-                  "Araguari/Uberaba informado em conjunto, sem divisão entre as duas cidades.</p>")
+                  "R$/t). Miritituba = Itaituba (PA). TIA/TIUB: corredor Araguari/Uberaba informado em conjunto, "
+                  "sem divisão entre as duas cidades (não preenche a rota Sorriso → Uberaba).</p>")
     return "".join(partes)
 
 
@@ -2622,7 +2740,7 @@ SUBTITULO = {"mercado": "Inteligência de mercado e agronegócio",
              "portos": "Programação de navios nos portos",
              "exportacao": "Exportações do agronegócio e importação de fertilizantes",
              "combustiveis": "Preços médios de revenda",
-             "fretes": "Fretes rodoviários de grãos",
+             "fretes": "Cotações recentes e sazonalidade histórica",
              "safra_brasil": "Avanço do plantio e da colheita",
              "safra_eua_argentina": "Lavouras, vendas e embarques — EUA e Argentina",
              "fluxo_rodoviario": "Cargas rodoviárias com origem em Mato Grosso",
