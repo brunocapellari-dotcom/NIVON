@@ -86,6 +86,62 @@ class LeituraPdf(unittest.TestCase):
         with self.assertRaises(ErroFonte):
             f.ler_palavras(PALAVRAS[4:])                                   # sem linha de anos
 
+    @staticmethod
+    def _com_tiub(palavras, rotulo=("/", "TIUB")):
+        """Cabeçalho "TIA / TIUB": insere os tokens depois de cada TIA do cabeçalho (sintético)."""
+        out = []
+        for x in palavras:
+            out.append(x)
+            if x["text"] == "TIA":
+                out += [w(t, x["x0"] + 6 + 2 * k, x["top"]) for k, t in enumerate(rotulo)]
+        return out
+
+    def _regs(self, palavras):
+        linhas = f.ler_palavras(palavras)
+        return {r["identidade"]: r for r in f.registros(linhas, sha256="x" * 64, arquivo="t.pdf", agora=AGORA)}
+
+    SORRISO_TIA = {"Sorriso - MT": {"TIA": ["150.00", "160.00", "170.00"]}}
+
+    def test_tia_isolado_e_araguari(self):
+        regs = self._regs(ANOS + bloco("JANEIRO", 105, ["2022", "2023", "2024"], self.SORRISO_TIA))
+        s = "fretes_informados.frete_historico"
+        r = regs[f"{s}|sorriso|araguari|2023-01-01"]
+        self.assertEqual((r["valor"], r["campos"]["coluna_pdf"], r["campos"]["destino"]), ("160.00", "TIA", "araguari"))
+        self.assertNotIn("abrangencia", r["campos"])          # fingerprint das linhas TIA já gravadas não muda
+        self.assertEqual(f.destino("sorriso", "TIA"), "araguari")
+
+    def test_tia_tiub_e_corredor_agregado_sem_ratear(self):
+        base = ANOS + bloco("JANEIRO", 105, ["2022", "2023", "2024"], self.SORRISO_TIA)
+        for rotulo in (("/", "TIUB"), ("/TIUB",)):
+            with self.subTest(rotulo=rotulo):
+                regs = self._regs(self._com_tiub(base, rotulo))
+                self.assertEqual(len(regs), 3)                   # um valor por ano: nem rateio nem cópia
+                ents = {r["campos"]["entidade"] for r in regs.values()}
+                self.assertEqual(ents, {"sorriso|araguari_uberaba"})
+                self.assertFalse({"sorriso|araguari", "sorriso|uberaba"} & ents)
+                r = regs["fretes_informados.frete_historico|sorriso|araguari_uberaba|2023-01-01"]
+                self.assertEqual(r["valor"], "160.00")
+                self.assertEqual((r["campos"]["coluna_pdf"], r["campos"]["abrangencia"], r["campos"]["destino_nome"]),
+                                 ("TIA / TIUB", "corredor_agregado", "Araguari/Uberaba (TIA/TIUB)"))
+        colado = [w("TIA/TIUB", x["x0"], x["top"]) if x["text"] == "TIA" else x for x in base]
+        self.assertEqual({r["campos"]["entidade"] for r in self._regs(colado).values()}, {"sorriso|araguari_uberaba"})
+
+    def test_rotulo_desconhecido_depois_de_tia_aborta(self):
+        base = ANOS + bloco("JANEIRO", 105, ["2022", "2023", "2024"], self.SORRISO_TIA)
+        with self.assertRaises(ErroFonte):
+            f.ler_palavras(self._com_tiub(base, ("/", "TXYZ")))
+
+    def test_pvh_mtba_resolve_pela_origem_e_preserva_rotulo(self):
+        regs = self._regs(ANOS + bloco("JANEIRO", 105, ["2022", "2023", "2024"], {
+            "Sinop - MT": {"PVH": ["180.00", "190.00", "200.00"]},
+            "Sapezal - MT": {"PVH": ["90.00", "91.00", "95.00"]}}))
+        s = "fretes_informados.frete_historico"
+        sinop, sapezal = regs[f"{s}|sinop|itaituba|2022-01-01"], regs[f"{s}|sapezal|porto_velho|2022-01-01"]
+        self.assertEqual((sinop["valor"], sinop["campos"]["coluna_pdf"]), ("180.00", "PVH /MTTba"))
+        self.assertEqual((sapezal["valor"], sapezal["campos"]["coluna_pdf"]), ("90.00", "PVH /MTTba"))
+        self.assertEqual(len(regs), 6)                            # nenhum valor duplicado entre os destinos
+        self.assertEqual(f.NOMES_DESTINO["itaituba"], "Miritituba (Itaituba/PA)")  # chave IBGE mantida
+
     def test_ler_pdf_recusa_o_que_nao_e_pdf(self):
         with self.assertRaises(ErroFonte):
             f.ler_pdf(b"<html>")

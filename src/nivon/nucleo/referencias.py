@@ -42,13 +42,22 @@ def cotas_ana(caminho=COTAS) -> dict:
 
 
 VEICULOS = {"carreta_6_eixos", "bitrem_7_eixos", "rodotrem_9_eixos"}
+# rotas prioritárias do boletim (decisão do dono, 16/12/2026): fixas no código para a config não encolher a
+# lista; rotas além destas são aceitas (históricas), nenhuma é descartada
+ROTAS_PRIORITARIAS = ("sorriso_rondonopolis", "sorriso_dom_aquino", "sorriso_itiquira", "sorriso_alto_araguaia",
+                      "sorriso_uberaba", "sorriso_paranagua", "sorriso_santos", "sinop_miritituba",
+                      "sapezal_porto_velho")
 CARROCERIAS = ("cacamba", "graneleiro")
 
 
 def fretes(caminho=FRETES) -> dict:
     d = _ler(caminho)
-    if len(d["rotas"]) != 6:
-        raise ErroReferencia("o boletim exige exatamente 6 rotas")
+    prio = (d.get("rotas_prioritarias") or {}).get("ids")
+    if not isinstance(prio, list) or prio != list(ROTAS_PRIORITARIAS):
+        raise ErroReferencia(f"rotas_prioritarias deve ser exatamente {ROTAS_PRIORITARIAS}")
+    faltam = [x for x in ROTAS_PRIORITARIAS if x not in d["rotas"]]
+    if faltam:
+        raise ErroReferencia(f"rotas prioritárias ausentes: {faltam}")
     if set(d["veiculos_antt"]) != VEICULOS:
         raise ErroReferencia("o piso ANTT cobre exatamente carreta 6, bitrem 7 e rodotrem 9 eixos")
     p = d["piso_antt"]
@@ -68,9 +77,18 @@ def fretes(caminho=FRETES) -> dict:
             raise ErroReferencia(f"{rid}: distância sem fonte, data e classe")
         if r["pedagio_rs_eixo"] is not None and not _fonte_ok(r.get("fonte_pedagio")):
             raise ErroReferencia(f"{rid}: pedágio sem fonte, data e classe")
+        if not r.get("origem") or not r.get("destino"):
+            raise ErroReferencia(f"{rid}: rota sem origem e destino")
         pg = r.get("pedagio")
-        if not isinstance(pg, dict) or not pg.get("trajeto") or not isinstance(pg.get("pracas"), list):
-            raise ErroReferencia(f"{rid}: pedágio sem trajeto e lista de praças")
+        if not isinstance(pg, dict) or not pg.get("trajeto"):
+            raise ErroReferencia(f"{rid}: pedágio sem trajeto")
+        if pg.get("pracas") is None:
+            # trajeto ainda não levantado: praça e tarifa pendentes (nunca lista vazia, que diria "sem praça")
+            if r["pedagio_rs_eixo"] is not None:
+                raise ErroReferencia(f"{rid}: pedágio com valor e praças não levantadas")
+            continue
+        if not isinstance(pg["pracas"], list):
+            raise ErroReferencia(f"{rid}: pedágio sem lista de praças")
         ids = [x["id_sem_parar"] for x in pg["pracas"]]
         if len(ids) != len(set(ids)):
             raise ErroReferencia(f"{rid}: praça de pedágio repetida no trajeto")
