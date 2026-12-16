@@ -806,6 +806,9 @@ figure.mapa figcaption span{display:block;color:var(--nivon-texto-2);font-size:.
         "margin-right:3pt;vertical-align:-1pt}"
         # previsão do tempo: um cartão por variável (mapa | tabela | comentário); dois por página no PDF
         ".cartao.clm{break-inside:avoid}.cartao.clm .mapas.mg>.mp:first-child{width:47%}.cartao.clm .escala .rots span{white-space:nowrap;letter-spacing:-0.25pt}.cartao.clm .mapas{padding:6pt 8pt 0}.cartao.clm .coment{margin:2pt 8pt 8pt}"
+        # fluxo rodoviário: números centralizados no quadro por produto
+        "table.flx{table-layout:fixed}table.flx td.nm{width:34%}table.flx td.c{text-align:center;"
+        "font-variant-numeric:tabular-nums}table.flx td.pr{font-weight:700}"
         # safra internacional: barra de avanço, números centralizados; data à direita no título do cartão
         "table.sint{table-layout:fixed}table.sint td.nm{width:22%}table.sint td.br{width:34%}"
         "table.sint td.c{text-align:center;font-variant-numeric:tabular-nums}table.sint td.pr{font-weight:700}"
@@ -3081,17 +3084,52 @@ def _tabela_fluxo(lista: list[dict], e) -> str:
 
     from nivon.fontes.antt_mdfe import DESTINOS_BOLETIM, ORIGENS_FERT, UFS_ORIGEM
     saidas = [i for i in do_mes if i["item"] == "antt_mdfe.saida_t" and ">" not in str(i["entidade"])]
-    linhas = []
+    internas = {str(i["entidade"]): i for i in validos if i["item"] == "antt_mdfe.saida_t"
+                and i["data_referencia"] == ref and ">" in str(i["entidade"])}
+    linhas, barras, frases = [], [], []
+    a_ant, m_ant = _mc(ref.replace(year=ref.year - 1)), _mc(_mes(ref, 1))
     for uf in UFS_ORIGEM:
         doo = sorted((i for i in saidas if str(i["entidade"]).startswith(f"{uf}|")), key=lambda i: -_d(i["valor"]))
+        if len(UFS_ORIGEM) > 1 and doo:
+            linhas.append(f"<tr class='tot'><td colspan='6'>Origem {uf}</td></tr>")
+        for i in doo:
+            c = i.get("comparacao") or {}
+            det = i.get("detalhe") or {}
+            top = [f"{e(str(p.get('nome', '?')))} {_mil(p['t'])}" for p in (det.get("principais") or [])
+                   if isinstance(p, dict) and p.get("t") is not None and _d(p["t"]) >= 1000][:3]
+            sub = f"<br><span class='ref'>{' · '.join(top)}</span>" if top else ""
+            nome = str(det.get("produto") or i.get("entidade"))
+            var = lambda k, b: (_var_frete(i["valor"], c.get(b))[0]  # noqa: E731
+                                if c.get(b) is not None and _d(c[b]) >= 1000 else "<td class='c'>—</td>")
+            linhas.append(f"<tr><td class='nm'><b>{e(nome)}</b>{sub}</td><td class='c pr'>{_mil(i['valor'])}</td>"
+                          f"<td class='c'>{_mil(c['ano_anterior']) if c.get('ano_anterior') is not None else '—'}</td>"
+                          f"<td class='c'>{_mil(c['mes_anterior']) if c.get('mes_anterior') is not None else '—'}</td>"
+                          f"{var('var_ano_anterior', 'ano_anterior')}{var('var_mes_anterior', 'mes_anterior')}</tr>")
+            ncm = str(i["entidade"]).split("|", 1)[1] if "|" in str(i["entidade"]) else ""
+            dentro = internas.get(f"{uf}>{uf}|{ncm}")
+            if dentro and _d(i["valor"]):
+                pct = float(_d(dentro["valor"]) / _d(i["valor"]) * 100)
+                barras.append((e(nome), [(pct / 100, "#286143", ""), ], f"<b>{_num_br(_d(round(pct, 1)), 1)}%</b>"))
+                frases.append(f"{nome.lower()} {_num_br(_d(round(pct, 1)), 1)}%")
         if doo:
-            linhas.append(f"<tr class='tot'><td colspan='4'>Origem {uf}</td></tr>")
-            linhas += [_linha_fluxo(i, e) for i in doo]
+            maior = doo[0]
+            frases.insert(0, f"Maior volume com origem em {uf}: {(maior.get('detalhe') or {}).get('produto') or maior['entidade']} "
+                             f"({_mil(maior['valor'])} mil t).")
     if linhas:
-        partes.append(_secao(f"Saídas rodoviárias de {', '.join(UFS_ORIGEM)} — {_mes_ano(ref)}", "🚛",
-                             cab("Produto (principais UFs de destino)"), linhas,
-                             "Toneladas com origem no estado, todas as UFs de destino (inclui dentro do próprio "
-                             "estado). Embaixo do produto: principais UFs de destino em mil t."))
+        partes.append(f"<div class='faixa'>Movimentação mensal<span class='fx-d'>MDF-e · origem "
+                      f"{', '.join(UFS_ORIGEM)} · {_mes_ano(ref)} · mil t</span></div>"
+                      "<section class='cartao'><h3>Volume por produto — mil t</h3><table class='tab flx'>"
+                      f"<tr class='c2'><td>Produto (principais UFs de destino)</td><td class='c'>{_mc(ref)}</td>"
+                      f"<td class='c'>{a_ant}</td><td class='c'>{m_ant}</td><td class='c'>Var. anual</td>"
+                      "<td class='c'>Var. mensal</td></tr>" + "".join(linhas) + "</table></section>"
+                      "<p class='nota'>Toneladas com origem no estado, todas as UFs de destino (inclui dentro do próprio "
+                      "estado). Embaixo do produto: principais UFs de destino em mil t.</p>")
+    if barras:
+        uf0 = UFS_ORIGEM[0]
+        partes.append(f"<section class='cartao'><h3>Destino dentro de {uf0} (% do volume do produto)</h3>"
+                      + _barras_h(barras, trilho=True) + "</section>")
+        frases[1:] = [f"Destino dentro de {uf0}: " + ", ".join(frases[1:]) + "."] if len(frases) > 1 else []
+    partes.append(_comentario(" ".join(frases), "Análise de fluxo"))
 
     hubs: dict[str, list[dict]] = {}
     for i in do_mes:

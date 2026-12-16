@@ -457,3 +457,23 @@ class SafraInternacional(unittest.TestCase):
         paginas, menor, _ = r
         self.assertEqual(paginas, 1)
         self.assertGreaterEqual(round(menor, 1), 7.5)
+
+
+class FluxoRodoviario(unittest.TestCase):
+    def test_volume_por_produto_destino_interno_e_analise_por_regra(self):
+        import html as h_
+        ref = date(2026, 11, 1)
+
+        def it(ent, v, **extra):
+            return {"item": "antt_mdfe.saida_t", "entidade": ent, "valor": v, "data_referencia": ref, **extra}
+        lista = [it("MT|1201", 2500000, detalhe={"produto": "Soja", "principais": [{"nome": "MT", "t": 1250000}]},
+                    comparacao={"ano_anterior": 2000000, "mes_anterior": 2500000}),
+                 it("MT>MT|1201", 1250000),
+                 it("MT|1005", 3100000, detalhe={"produto": "Milho"}, comparacao={})]
+        h = e._tabela_fluxo(lista, h_.escape)
+        self.assertIn("Volume por produto — mil t", h)
+        self.assertIn("Destino dentro de MT (% do volume do produto)", h)
+        self.assertIn("<b>50,0%</b>", h)
+        self.assertIn("Maior volume com origem em MT: Milho (3.100 mil t). Destino dentro de MT: soja 50,0%.", h)
+        # sem comparação: traço, nunca zero
+        self.assertIn("<td class='c pr'>3.100</td><td class='c'>—</td><td class='c'>—</td>", h)
