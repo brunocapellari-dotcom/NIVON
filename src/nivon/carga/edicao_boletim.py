@@ -2672,9 +2672,9 @@ def _cel_base(base, var, div: int = 1000) -> str:
         return "<td class='c'>—</td>"
     sub = ""
     if var is not None:
-        v = _d(var)
+        v = round(_d(var), 1)  # arredonda antes de escolher sinal e cor: 0,0% é neutro, nunca "+0,0%" verde
         cls = "up" if v > 0 else "dn" if v < 0 else "nt"
-        sub = f"<br><span class='{cls} vc'>{'+' if v > 0 else ''}{_num_br(v, 1)}%</span>"
+        sub = f"<br><span class='{cls} vc'>{'+' if v > 0 else '−' if v < 0 else ''}{_num_br(abs(v), 1)}%</span>"
     return f"<td class='c'>{_num_br(_d(base) / div, 0)}{sub}</td>"
 
 
@@ -2692,8 +2692,9 @@ def _quadro_mensal(itens: list[tuple[str, dict]], ref: date, titulo: str, e, pre
     for nome, i in itens:
         c = i.get("comparacao") or {}
         cls = " class='tot'" if nome == "Total" else ""
-        rot = f"{e(nome)} · vol." if preco else e(nome)
-        linhas.append(f"<tr{cls}><td class='nm'>{rot}</td><td class='c pr'>{_cel(_d(i['valor']) / 1000, 0)}</td>"
+        rot = f"{e(nome)}<br><span class='ref'>vol. (mil t)</span>" if preco else e(nome)
+        vol = None if i.get("valor") is None else _d(i["valor"]) / 1000  # só preço CIF publicado: "—"
+        linhas.append(f"<tr{cls}><td class='nm'>{rot}</td><td class='c pr'>{_cel(vol, 0)}</td>"
                       + _cel_base(c.get("ano_anterior"), c.get("var_ano_anterior"))
                       + _cel_base(c.get("media_anos"), c.get("var_media"))
                       + _cel_base(c.get("mes_anterior"), c.get("var_mes_anterior"))
@@ -2702,7 +2703,8 @@ def _quadro_mensal(itens: list[tuple[str, dict]], ref: date, titulo: str, e, pre
         p = (preco or {}).get(nome)
         if p:
             cp = p.get("comparacao") or {}
-            linhas.append(f"<tr class='pc'><td class='nm'>preço CIF</td><td class='c pr'>{_cel(_d(p['valor']), 0)}</td>"
+            linhas.append(f"<tr class='pc'><td class='nm'>preço CIF (US$/t)</td>"
+                          f"<td class='c pr'>{_cel(_d(p['valor']), 0)}</td>"
                           + _cel_base(cp.get("ano_anterior"), cp.get("var_ano_anterior"), 1)
                           + "<td class='c'>—</td>"
                           + _cel_base(cp.get("mes_anterior"), cp.get("var_mes_anterior"), 1)
@@ -2727,6 +2729,7 @@ def _barras_contribuicao(itens: list[tuple[str, dict]], ref: date, e) -> tuple[s
     linhas = []
     for v, nome in difs:
         w = float(abs(v) / escala) * 100
+        v = round(v)  # sinal e cor pelo número mostrado (0 = neutro)
         neg = f"<span class='bn' style='width:{w:.1f}%'></span>" if v < 0 else ""
         pos = f"<span class='bp' style='width:{w:.1f}%'></span>" if v > 0 else ""
         cls = "up" if v > 0 else "dn" if v < 0 else "nt"
@@ -2736,8 +2739,8 @@ def _barras_contribuicao(itens: list[tuple[str, dict]], ref: date, e) -> tuple[s
     html_ = ("<section class='cartao'><h3>Contribuição à variação do acumulado (mil t)</h3>"
              f"<p class='sub2'>Diferença entre jan–{mc}/{ref:%y} e jan–{mc}/{ref.replace(year=ref.year - 1):%y}.</p>"
              "<table class='ctb'>" + "".join(linhas) + "</table></section>")
-    pos = [(v, n) for v, n in difs if v > 0]
-    neg = [(v, n) for v, n in difs if v < 0]
+    pos = [(v, n) for v, n in difs if round(v) > 0]
+    neg = [(v, n) for v, n in difs if round(v) < 0]
     hi, lo = _extremo(pos, True, 0), _extremo(neg, False, 0)
     analise = " ".join(x for x in (
         f"Maior aumento no acumulado do ano: {hi[1]} (+{_num_br(hi[0], 0)} mil t)." if hi else "",
@@ -2918,13 +2921,15 @@ def _tabela_exportacao(lista: list[dict], e) -> str:
                 continue
             cels = [soma(prod, ("santos",)), soma(prod, ("paranagua",)), soma(prod, _ARCO_NORTE)]
             total = _d(tot["valor"])
-            resto = total - sum(v for v in cels if v is not None)
-            dados.append((nome, cels + [resto if resto > 0 else None], total))
+            # corredor sem dado: "Demais portos" também fica "—" (não absorve o corredor ausente)
+            resto = None if any(v is None for v in cels) else total - sum(cels)
+            dados.append((nome, cels + [resto if resto is not None and resto >= 0 else None], total))
         escala = max((t for _, _, t in dados), default=0) or 1
         for nome, cels, total in dados:
             seg = "".join(f"<span style='width:{float(v / escala) * 100:.1f}%;background:{cor}'></span>"
                           for v, (_, cor) in zip(cels, _COR_CORREDOR) if v)
-            nums = " / ".join(_cel(v / 1000 if v is not None else None, 0) for v in cels)
+            nums = " · ".join(f"{n} {_cel(v / 1000 if v is not None else None, 0)}"
+                              for v, (n, _) in zip(cels, _COR_CORREDOR))
             barras.append(f"<tr><td class='nm'>{e(nome)}</td><td><div class='pilha'>{seg}</div>"
                           f"<div class='pn'>{nums}</div></td><td class='c pr'>{_cel(total / 1000, 0)}</td></tr>")
         fim = ref + timedelta(days=6)
@@ -2991,13 +2996,16 @@ def _importacao_fertilizantes(lista: list[dict], por: dict, e=html.escape) -> st
             dois = cotas[:2]
             analise.append(f"{dois[0][1]} e {dois[1][1]} somam {_num_br(dois[0][0] + dois[1][0], 1)}% do volume "
                            "entre os produtos listados.")
-    vars_ = [_d((i.get("comparacao") or {}).get("var_ano_anterior")) for i in preco.values()
+    vars_ = [(round(_d((i.get("comparacao") or {}).get("var_ano_anterior")), 1), n) for n, i in preco.items()
              if (i.get("comparacao") or {}).get("var_ano_anterior") is not None]
     if vars_:
-        cont = [(sum(1 for v in vars_ if v > 0), "em alta"), (sum(1 for v in vars_ if v < 0), "em queda"),
-                (sum(1 for v in vars_ if v == 0), "estável" if sum(1 for v in vars_ if v == 0) == 1 else "estáveis")]
-        analise.append("Preço CIF contra o mesmo mês do ano anterior: "
-                       + ", ".join(f"{n} {t}" for n, t in cont if n) + ".")
+        def grupo(nomes, um, varios):
+            return (f"{nomes[0]} {um}" if len(nomes) == 1 else
+                    f"{', '.join(nomes[:-1])} e {nomes[-1]} {varios}") if nomes else ""
+        partes_ = [grupo([n for v, n in vars_ if v > 0], "em alta", "em alta"),
+                   grupo([n for v, n in vars_ if v < 0], "em queda", "em queda"),
+                   grupo([n for v, n in vars_ if v == 0], "estável", "estáveis")]
+        analise.append("Preço CIF contra o mesmo mês do ano anterior: " + "; ".join(x for x in partes_ if x) + ".")
     partes.append(_comentario(" ".join(analise), "Análise de fertilizantes"))
     partes.append("<p class='nota'>Importação do mês fechado (Comex Stat, oficial). NCM: ureia 3102.10.10, KCl "
                   "3104.20.90, MAP 3105.40.00, NPK 3105.20.00, nitrato de amônio 3102.30.00. Preço CIF = valor CIF ÷ "

@@ -595,7 +595,7 @@ class Tabelas(unittest.TestCase):
         html = self.montar(obs, "exportacao")
         self.assertIn("ANEC — semana de 15/11 por corredor (mil t)", html)
         # barra empilhada: Santos / Paranaguá / Arco Norte / demais portos (total menos os corredores)
-        self.assertIn("<div class='pn'>318 / 65 / 154 / 653</div></td><td class='c pr'>1.190</td>", html)
+        self.assertIn("<div class='pn'>Santos 318 · Paranaguá 65 · Arco Norte 154 · Demais portos 653</div></td><td class='c pr'>1.190</td>", html)
         self.assertIn("Atenção: última publicação da ANEC cobre até 21/11", html)  # edição 07/12: 16 dias
         self.assertIn("ANEC — mês e acumulado (mil t)", html)
         self.assertIn("Maior volume ANEC em novembro/26: Soja (4.395 mil t).", html)

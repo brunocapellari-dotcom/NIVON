@@ -185,10 +185,18 @@ class Relatorios(unittest.TestCase):
         html = self.montar(obs, "exportacao")
         # pacote visual 16/12: volume e preço CIF no mesmo quadro; base em cima, variação embaixo
         self.assertIn("Fertilizantes — volume e preço no mesmo quadro", html)
-        self.assertIn("<tr><td class='nm'>Ureia · vol.</td><td class='c pr'>900</td>", html)
-        self.assertIn("<tr class='pc'><td class='nm'>preço CIF</td><td class='c pr'>468</td><td class='c'>—</td>"
+        self.assertIn("<tr><td class='nm'>Ureia<br><span class='ref'>vol. (mil t)</span></td><td class='c pr'>900</td>",
+                      html)
+        self.assertIn("<tr class='pc'><td class='nm'>preço CIF (US$/t)</td><td class='c pr'>468</td><td class='c'>—</td>"
                       "<td class='c'>—</td><td class='c'>450<br><span class='up vc'>+4,0%</span></td>", html)
         self.assertIn("preço médio calculado, não cotação", html)
+
+    def test_fertilizante_so_com_preco_cif_sem_volume_mostra_traco(self):
+        obs = [o("secex.importacao_fert_cif_usd_t", date(2026, 10, 1), "450.00", "ureia")]
+        html = self.montar(obs, "exportacao")   # antes: TypeError em _d(None) / 1000
+        self.assertIn("Fertilizantes — preço CIF", html)
+        self.assertIn("<span class='ref'>vol. (mil t)</span></td><td class='c pr'>—</td>", html)
+        self.assertIn("<td class='nm'>preço CIF (US$/t)</td><td class='c pr'>450</td>", html)
 
 if __name__ == "__main__":
     unittest.main()

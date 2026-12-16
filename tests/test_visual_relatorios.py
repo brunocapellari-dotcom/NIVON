@@ -413,6 +413,30 @@ class EvolucaoPlantio(unittest.TestCase):
 
 
 class ComercioExterior(unittest.TestCase):
+    def test_anec_com_corredor_ausente_nao_infla_demais_portos(self):
+        from nivon.terminal import boletim
+        sem = date(2026, 11, 29)
+        obs = [_obs("anec.embarque_semanal", sem, str(v), f"soja|{p}")
+               for p, v in (("paranagua", 65000), ("santarem", 154000), ("total", 1190000))]   # Santos ausente
+        itens = boletim.montar(D, obs, fontes_ok_hoje=set(), modo="interno", modulos=["exportacao"])
+        h = e.render_html(itens, D, repeticao=False, gerado_em=AGORA, relatorio="Comércio Exterior")
+        self.assertIn("<div class='pn'>Santos — · Paranaguá 65 · Arco Norte 154 · Demais portos —</div>", h)
+        self.assertNotIn("971", h)   # 1190 − 65 − 154 não vira "Demais portos"
+
+    def test_variacao_arredondada_antes_da_cor_e_comentario_com_nomes(self):
+        self.assertEqual(e._cel_base(Decimal(1000), Decimal("0.04")), "<td class='c'>1<br><span class='nt vc'>0,0%</span></td>")
+        self.assertIn("<span class='dn vc'>−2,5%</span>", e._cel_base(Decimal(1000), Decimal("-2.5")))
+        import html as h_
+        ref = date(2026, 10, 1)
+        comp = lambda v: {"var_ano_anterior": v, "ano_anterior": 400}  # noqa: E731
+        lista = [{"item": "secex.importacao_fert_cif_usd_t", "entidade": p, "valor": Decimal(450),
+                  "data_referencia": ref, "comparacao": comp(v)}
+                 for p, v in (("ureia", "0.02"), ("kcl", "0.0"), ("map", "3.1"))]
+        por = {(i["item"], i["entidade"]): i for i in lista}
+        h = e._importacao_fertilizantes(lista, por, h_.escape)
+        self.assertIn("Preço CIF contra o mesmo mês do ano anterior: MAP em alta; Ureia e Cloreto de potássio "
+                      "estáveis.", h)
+
     def test_tres_paginas_secex_anec_fertilizantes_com_barras_e_analise(self):
         from nivon.terminal import boletim
         obs = []
