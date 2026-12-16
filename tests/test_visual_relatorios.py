@@ -332,6 +332,40 @@ class PlantioColheita(unittest.TestCase):
         self.assertIn("Mín–máx (4 safras)", svg)
 
 
+class EvolucaoPlantio(unittest.TestCase):
+    @staticmethod
+    def _evol(passo_sem):
+        from datetime import timedelta
+        out = {}
+        for a in range(2022, 2027):
+            ini = date(a, 9, 15)
+            out[f"{a}/{(a + 1) % 100:02d}"] = [(ini + timedelta(weeks=k), 7 * k) for k in range(0, 15, passo_sem)
+                                               if ini + timedelta(weeks=k) <= date(2026, 12, 6)]
+        return out
+
+    def test_ponto_final_e_o_brasil_do_mapa(self):
+        ev = self._evol(1)
+        g = e.grafico_evolucao(ev, "2026/27", "Plantio", 80, 78, date(2026, 12, 1))
+        self.assertIn(">78,0%</text>", g)   # mesmo número do "Brasil" do mapa, não o da série da consulta
+        self.assertIn("Mín–máx", g)
+        self.assertEqual(g.count("<circle"), 2)  # ponto no fim de cada curva, junto do rótulo
+
+    def test_legenda_so_com_o_que_foi_desenhado(self):
+        ev = self._evol(4)   # safras anteriores com buracos de 4 semanas: sem faixa nem média
+        ev["2026/27"] = self._evol(1)["2026/27"]
+        g = e.grafico_evolucao(ev, "2026/27", "Plantio")
+        self.assertTrue(g)
+        self.assertNotIn("<polygon", g)
+        self.assertNotIn("Mín–máx", g)
+        self.assertNotIn("Média (", g)
+        self.assertIn("Safra 2026/27", g)
+
+    def test_rotulo_de_sc_com_linha_guia(self):
+        m = e.mapa_progresso({"SC": (Decimal(93), Decimal(88)), "PR": (Decimal(60), Decimal(55))}, None,
+                             ("2026/27", "2025/26", "Plantio"))
+        self.assertEqual(m.count("<line"), 1)   # só SC (rótulo fora do estado) ganha a linha guia
+
+
 class ComercioExterior(unittest.TestCase):
     def test_tres_paginas_secex_anec_fertilizantes_com_barras_e_analise(self):
         from nivon.terminal import boletim

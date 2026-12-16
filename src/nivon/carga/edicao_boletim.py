@@ -1956,6 +1956,10 @@ def mapa_progresso(valores: dict[str, tuple], brasil: tuple | None, rotulos: tup
                  f"stroke-width='0.8'/>")
     for uf, (atual, ant) in valores.items():
         x, y = _ROTULO_UF.get(uf, mapa_br.CENTRO.get(uf, (0, 0)))
+        cx, cy = mapa_br.CENTRO.get(uf, (x, y))
+        if abs(x - cx) > 30:  # rótulo fora do estado (SC, faixa estreita): linha guia até o estado
+            p.append(f"<line x1='{x - 17}' y1='{y - 2}' x2='{cx + 6}' y2='{cy}' stroke='#586B60' stroke-width='0.7'/>"
+                     f"<circle cx='{cx + 6}' cy='{cy}' r='1.6' fill='#586B60'/>")
         dica = f"{uf}: {_pct_txt(atual)} ({rotulos[0]}) x {_pct_txt(ant)} ({rotulos[1]})"
         # fonte 11,5 no viewBox de 400: ~7,6 pt com o mapa em meia coluna do PDF (mínimo de 7,5 pt)
         p.append(f"<g><title>{html.escape(dica)}</title>"
@@ -2033,12 +2037,17 @@ def _limpa_safra(pts: list[tuple[date, float]]) -> list[tuple[date, float]]:
     return out
 
 
-def grafico_evolucao(evolucao: dict[str, list], safra: str, operacao: str, ant_publicado=None) -> str:
+def grafico_evolucao(evolucao: dict[str, list], safra: str, operacao: str, ant_publicado=None,
+                     atual_publicado=None, ref: date | None = None) -> str:
     """Linha do % acumulado do total Conab: safra atual, anterior e faixa mín–máx + média das safras anteriores
     (alinhadas pelo calendário da safra atual). Vazio se faltar a safra atual ou histórico suficiente.
-    ant_publicado: % da safra anterior na mesma semana publicado pela Conab (o mesmo do mapa); sem ele, interpola."""
+    ant_publicado: % da safra anterior na mesma semana publicado pela Conab (o mesmo do mapa); sem ele, interpola.
+    atual_publicado/ref: o "Brasil" do mapa (mesmo total Conab) na semana ref — é o ponto final da curva atual,
+    para o gráfico e o mapa mostrarem o mesmo número."""
     ano = _ano_safra(safra)
     atual = _limpa_safra([(dt, float(v)) for dt, v in evolucao.get(safra) or []])
+    if atual_publicado is not None and ref is not None and atual:
+        atual = [(dt, v) for dt, v in atual if dt < ref] + [(ref, float(atual_publicado))]
     if ano is None or len(atual) < 2:
         return ""
     anteriores = []
@@ -2078,6 +2087,8 @@ def grafico_evolucao(evolucao: dict[str, list], safra: str, operacao: str, ant_p
         if k % passo == 0:
             p.append(f"<text x='{X(x):.1f}' y='{T + ph + 11}' text-anchor='middle' {t} font-size='8.6' "
                      f"fill='#586B60'>{x.day:02d}/{_MES_CURTO[x.month - 1]}</text>")
+    if len(faixa) < 2:  # um ponto só não desenha faixa: legenda também sem ela
+        faixa = []
     if faixa:
         topo = " ".join(f"{X(x):.1f},{Y(mx):.1f}" for x, _, mx, _ in faixa)
         base = " ".join(f"{X(x):.1f},{Y(mn):.1f}" for x, mn, _, _ in reversed(faixa))
@@ -2105,14 +2116,18 @@ def grafico_evolucao(evolucao: dict[str, list], safra: str, operacao: str, ant_p
     xr = X(ult[0])
     p.append(f"<line x1='{xr:.1f}' x2='{xr:.1f}' y1='{T}' y2='{T + ph}' stroke='#B8C2BB' stroke-width='0.6' "
              f"stroke-dasharray='2 2'/>")
+    # ponto no fim de cada curva, na altura do valor; o rótulo fica ao lado (só se afasta se colar no outro)
+    pontos = [(Y(ult[1]), COR_ATUAL)] + ([(Y(ant_mesma), COR_ANTERIOR)] if ant_mesma is not None else [])
+    for yp, cor in pontos:
+        p.append(f"<circle cx='{xr:.1f}' cy='{yp:.1f}' r='2.4' fill='{cor}' stroke='#fff' stroke-width='0.8'/>")
     for y, txt, cor in rot:
         p.append(f"<text x='{L + pw + 3}' y='{y + 3:.1f}' {t} font-size='8.6' font-weight='700' fill='{cor}'>"
                  f"{html.escape(txt)}</text>")
     n = len(anteriores)
     ly = T + ph + 27
-    leg = [(f"<rect x='0' y='-7' width='13' height='8' fill='{COR_FAIXA}'/>", f"Mín–máx ({n} safras)"),
-           (f"<line x1='0' x2='13' y1='-3' y2='-3' stroke='{COR_MEDIA}' stroke-width='1.3' stroke-dasharray='4 3'/>",
-            f"Média ({n} safras)"),
+    leg = ([(f"<rect x='0' y='-7' width='13' height='8' fill='{COR_FAIXA}'/>", f"Mín–máx ({n} safras)"),
+            (f"<line x1='0' x2='13' y1='-3' y2='-3' stroke='{COR_MEDIA}' stroke-width='1.3' "
+             f"stroke-dasharray='4 3'/>", f"Média ({n} safras)")] if faixa else []) + [
            (f"<line x1='0' x2='13' y1='-3' y2='-3' stroke='{COR_ANTERIOR}' stroke-width='1.6'/>", f"Safra {s_ant}"),
            (f"<line x1='0' x2='13' y1='-3' y2='-3' stroke='{COR_ATUAL}' stroke-width='2.2'/>", f"Safra {safra}")]
     for k, (marca, txt) in enumerate(leg):
@@ -2191,7 +2206,8 @@ def _tabela_conab(lista: list[dict], e) -> str:
         fig = (f"<figure class='mapa'><figcaption><b>{e(titulo)}</b><span>{e(quando)}</span>"
                f"</figcaption>{mapa_progresso(valores, brasil, rotulos)}</figure>")
         graf = grafico_evolucao((br or {}).get("evolucao") or {}, safra, nome_op,
-                                brasil[1] if brasil else None) if br else ""
+                                brasil[1] if brasil else None, brasil[0] if brasil else None,
+                                br.get("data_referencia")) if br else ""
         if graf:
             graf = (f"<figure class='mapa'><figcaption><b>{e('Evolução — ' + nome_c)}</b>"
                     f"<span>{e(nome_op + (' acumulada' if nome_op.endswith('a') else ' acumulado'))}"
