@@ -18,14 +18,18 @@ from decimal import Decimal
 ANOS_MIN = 3
 DIAS_MIN_ANO = 300  # ano com menos dias de leitura não entra na estatística
 JANELA = 7  # ± dias em torno do dia do ano
-COR_ANO = ("#1f7a45", "#2a78c2", "#c27a1a")  # atual, anterior, dois anos antes (validado p/ daltonismo)
+# atual, anterior, dois anos antes: tokens do pacote visual de 16/12 (verde da marca, azul-acinzentado, dourado);
+# diferem em luminosidade além do matiz (legíveis com daltonismo verde-vermelho)
+COR_ANO = ("#286143", "#507E9F", "#C9A633")
 COR_FAIXA, COR_MEDIA, COR_EXTREMO = "#d7ebdc", "#6b7a70", "#9aa59e"
 REFERENCIAS = (("cota_95", "Cota 95%", "#c0392b"), ("cota_5", "Cota 5%", "#7a5c00"),
                ("cota_inundacao", "Inundação", "#5b2c83"), ("cota_inundacao_severa", "Inundação severa", "#5b2c83"))
 # estilo de texto como atributo (o WeasyPrint não aplica CSS de classe dentro de SVG inline)
-_FONTE = "font-family='DejaVu Sans, Arial, sans-serif'"
-_AX = f"{_FONTE} font-size='10' fill='#5d6b62'"
-_RF = f"{_FONTE} font-size='9.5' fill='#33413a'"
+# Lato (fonts-lato na imagem) com DejaVu de reserva: mesma família do texto do PDF
+FONTE_SVG = "font-family='Lato, DejaVu Sans, Arial, sans-serif'"
+_FONTE = FONTE_SVG
+_AX = f"{_FONTE} font-size='10' fill='#586B60'"
+_RF = f"{_FONTE} font-size='9.5' fill='#20332A'"
 _MESES = ("jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez")
 _INICIO_MES = (0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334)
 
@@ -172,10 +176,10 @@ def svg(serie: dict[date, Decimal], hoje: date, referencias: dict | None = None,
 
 
 CSS = (".graf{display:block;margin:6px 0 2px;width:100%;height:auto}"
-       ".leg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:10.5px;color:#33413a;margin:2px 0 4px}"
+       ".leg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:10.5px;color:#20332A;margin:2px 0 4px}"
        ".leg span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}.leg i{display:inline-block;width:18px}"
        ".leg i.fx{height:9px;border-radius:2px}.leg i.tr{border-top:2px dashed;height:0}"
-       ".leg i.pt{border-top:2px dotted;height:0}.leg .per{color:#6b7a70}")
+       ".leg i.pt{border-top:2px dotted;height:0}.leg .per{color:#586B60}")
 
 
 def ultimos_dias(serie: dict[date, Decimal], hoje: date, n: int = 5) -> list[tuple[date, Decimal]]:

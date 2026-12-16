@@ -12,6 +12,7 @@ import io
 import re
 
 from nivon.carga import mapa_br
+from nivon.carga.grafico_rios import FONTE_SVG
 
 # (limite superior da faixa, cor, rótulo); a última faixa não tem limite
 CHUVA = ((10, "#fbf7ea", "< 10"), (25, "#dcebf5", "10–25"), (50, "#b3d4ea", "25–50"), (75, "#84b8dc", "50–75"),
@@ -28,7 +29,7 @@ FOCOS = ((1, "#f4f4ef", "0"), (10, "#fff3b0", "1–9"), (50, "#fed976", "10–49
          (250, "#fd8d3c", "100–249"), (500, "#f03b20", "250–499"), (1000, "#bd0026", "500–999"),
          (None, "#67000d", "≥ 1.000"))
 ESCALA_PX = 1.5  # pixels da imagem por unidade da malha (400 de largura -> 600 px)
-_TXT = "font-family='DejaVu Sans, Arial, sans-serif'"
+_TXT = FONTE_SVG
 
 
 def cor(classes, v) -> str | None:

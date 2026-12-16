@@ -48,10 +48,12 @@ RELATORIO_DO_MODULO = {"resumo_mercado": "mercado", "noticias": "mercado"}
 NOME_RELATORIO = {"mercado": "Resumo de Mercado"}
 _MODULOS = {
     "resumo_mercado": "Mercado", "noticias": "Notícias", "hidrologia": "Nível dos Rios", "clima": "Previsão do Tempo",
-    "portos": "Line-up", "exportacao": "Exportação", "combustiveis": "Diesel",
-    "fretes": "Fretes", "safra_brasil": "Plantio e Colheita", "safra_eua_argentina": "Safra EUA e Argentina",
-    "fluxo_rodoviario": "Fluxo rodoviário (MDF-e)",
-    "especial_mensal": "Especial mensal",
+    # nomes do pacote visual de 16/12 (cabeçalho, índice e assunto do e-mail)
+    "portos": "Line-up dos Portos", "exportacao": "Comércio Exterior", "combustiveis": "Diesel",
+    "fretes": "Fretes Rodoviários", "safra_brasil": "Plantio e Colheita — Brasil",
+    "safra_eua_argentina": "Safra e Comércio Internacional",
+    "fluxo_rodoviario": "Fluxo Rodoviário",
+    "especial_mensal": "Especial Mensal",
 }
 
 
@@ -500,36 +502,39 @@ _ICONES = {"noticias": "📰", "hidrologia": "🌊", "clima": "🌦️", "portos
 
 
 _PDF_CSS = """
-@page{size:A4;margin:14mm 11mm 15mm;
- @bottom-left{content:"%RODAPE%";font-family:'DejaVu Sans',sans-serif;font-size:7.5pt;color:#7b867d}
- @bottom-center{content:"%CREDITO%";font-family:'DejaVu Sans',sans-serif;font-size:6.5pt;color:#9aa59e}
- @bottom-right{content:"Página " counter(page) " de " counter(pages);font-family:'DejaVu Sans',sans-serif;
-  font-size:7.5pt;color:#7b867d}}
-body{background:#fff;font-family:'DejaVu Sans',sans-serif;font-size:9.5pt}
+@page{size:A4;margin:88pt 21pt 38pt;
+ @top-center{content:element(cab);width:100%;vertical-align:bottom;padding-bottom:9pt}
+ @bottom-left{content:"%RODAPE%";font-family:'Lato','DejaVu Sans',sans-serif;font-size:7.5pt;color:#586B60;
+  border-top:0.6pt solid #C9A633;vertical-align:top;padding-top:5pt;width:42%}
+ @bottom-center{content:"%CREDITO%";font-family:'Lato','DejaVu Sans',sans-serif;font-size:7.5pt;color:#586B60;
+  border-top:0.6pt solid #C9A633;vertical-align:top;padding-top:5pt;width:40%}
+ @bottom-right{content:counter(page) " / " counter(pages);font-family:'Lato','DejaVu Sans',sans-serif;
+  font-size:8pt;font-weight:700;color:#20332A;border-top:0.6pt solid #C9A633;vertical-align:top;padding-top:5pt;
+  text-align:right;width:18%}}
+body{background:#fff;font-family:var(--nivon-fonte);font-size:9pt}
 .pg{max-width:none;padding:0}
-header{border-radius:8px;padding:14px 16px 12px}
-h1{font-size:20pt}
+header{position:running(cab);margin:0}
 .grade{grid-template-columns:1fr 1fr}
-.cartao,tr,.nt-lista li{break-inside:avoid}.faixa{break-after:avoid;font-size:11pt}
-.cartao{box-shadow:none;border:1px solid #e3e6dd}.rol{overflow:visible}
+.cartao,tr,.nt-lista li{break-inside:avoid}.faixa{break-after:avoid}
+.cartao{box-shadow:none}.rol{overflow:visible}
 .grade.um>.cartao:nth-child(2n+1):not(:first-child){break-before:page}
 .rg{display:table;width:100%;table-layout:fixed}.rg-t,.rg-g{display:table-cell;vertical-align:top}.rg-t{width:37%}
-.rg-t table.tab{font-size:8pt}.rg-t table.tab td{padding:3px 4px}
+.rg-t table.tab{font-size:8.5pt}.rg-t table.tab td{padding:3px 4px}
 tr.sd,.cartao.vazio,table.cot.vazio{display:none}
 .cols{display:table;width:100%;table-layout:fixed;border-spacing:0}.cols>.col{display:table-cell;vertical-align:top;width:50%}
-.cols>.col:first-child{padding-right:5px}.cols>.col+.col{padding-left:5px}
-table.cot{font-size:7.6pt;border:1px solid #e3e6dd;margin-bottom:5px}table.cot th{font-size:7pt;padding:3px 6px}
-table.cot td{padding:2px 4px}table.cot tr.c2 td{font-size:7pt}table.cot .bdg{font-size:7pt}table.cot td.u{font-size:6.5pt}
-.nts{display:block;column-count:2;column-gap:10px}.ntc{break-inside:avoid;margin-bottom:6px;border:1px solid #e3e6dd;border-left:3px solid #2f6b3d;padding:4px 7px}
-.ntc h4{font-size:8pt}.ntc .rs{font-size:7.2pt;line-height:1.25}.ntc small{font-size:6.5pt}.ntc .cat{font-size:5.8pt}
-table.cot .ref{font-size:6pt}table.cot td.nm{white-space:nowrap}.faixa{margin:10px 0 6px;padding:5px 12px}.credito{margin-top:4px}
-table.clima,table.cal{font-size:7.4pt}table.clima td,table.cal td{padding:2px 3px}table.cal td.dc{font-size:6.8pt}
-h4.sub{font-size:9pt;margin:8px 0 3px;break-after:avoid}.enso,.alertas li,.alertas p{font-size:8pt}.leg{font-size:6.6pt}
+.cols>.col:first-child{padding-right:4pt}.cols>.col+.col{padding-left:4pt}
+table.cot{font-size:8.5pt;margin-bottom:6pt}table.cot th{font-size:10pt;padding:3pt 6pt}
+table.cot td{padding:1.6pt 4pt}table.cot tr.c2 td{font-size:8pt}table.cot .bdg{font-size:8.5pt}table.cot td.u{font-size:7.5pt}
+.nts{display:block;column-count:2;column-gap:8pt}.ntc{break-inside:avoid;margin-bottom:5pt;padding:4pt 7pt}
+.ntc h4{font-size:9pt}.ntc .rs{font-size:8pt;line-height:1.25}.ntc small{font-size:7.5pt}.ntc .cat{font-size:7.5pt}
+table.cot .ref{font-size:7.5pt}table.cot td.nm{white-space:nowrap}.credito{margin-top:4px}
+table.clima,table.cal{font-size:8pt}table.clima td,table.cal td{padding:2px 3px}table.cal td.dc{font-size:7.5pt}
+h4.sub{font-size:9.5pt;margin:8px 0 3px;break-after:avoid}.enso,.alertas li,.alertas p{font-size:8.5pt}.leg{font-size:7.5pt}
 .graf,table.cal,table.clima{break-inside:avoid}
-table.clima{table-layout:fixed}table.clima col.cn{width:22%}table.clima td.v{text-align:center}table.clima td.gs{border-left:1px solid #cfdac9}table.clima tr:nth-child(even):not(.rgc):not(.c2) td{background:#f6f8f3}table.clima tr.c2 td{white-space:normal;line-height:1.15}table.clima tr.c2 td.v{font-size:.6rem;padding:2px 3px;text-align:center}table.clima td{padding:3px 3px}.nclima{color:#5d6b62;font-size:.7rem;margin:3px 2px 8px;line-height:1.35}.leg i.bl{width:11px;height:11px;border-radius:50%}
+table.clima{table-layout:fixed}table.clima col.cn{width:22%}table.clima td.v{text-align:center}table.clima td.gs{border-left:1px solid var(--nivon-borda)}table.clima tr:nth-child(even):not(.rgc):not(.c2) td{background:var(--nivon-zebra)}table.clima tr.c2 td{white-space:normal;line-height:1.15}table.clima tr.c2 td.v{font-size:7.5pt;padding:2px 3px;text-align:center}table.clima td{padding:3px 3px}.nclima{font-size:7.5pt;margin:3px 2px 8px;line-height:1.35}.leg i.bl{width:11px;height:11px;border-radius:50%}
 .mapas{display:table;width:100%;table-layout:fixed}.mapas>.mp{display:table-cell;width:50%;padding:0 4px 8px 0;vertical-align:top}
-.mapas.mg>.mp:first-child{width:53%;padding-right:8px}.mapas.mg{break-inside:avoid}table.clima.cid{font-size:6.6pt}table.clima.cid td{padding:1px 3px}table.clima.cid td.nm{width:40%;white-space:nowrap;overflow:hidden}.chip{display:inline-block;width:7px;height:7px;border-radius:2px;margin-right:3px;vertical-align:0;border:0.3px solid #9aa39b}.escala{margin:2px 0 0}.escala .cores{display:flex;height:8px}.escala .fx{flex:1}.escala .rots{display:flex}.escala .rots span{flex:1;text-align:center;font-size:5.4pt;color:#33413a}.escala .un{font-size:6pt;color:#5d6b62;text-align:right}
-figure.mapa{break-inside:avoid;padding:5px}figure.mapa figcaption b{font-size:9pt}figure.mapa figcaption span{font-size:6.8pt}
+.mapas.mg>.mp:first-child{width:53%;padding-right:8px}.mapas.mg{break-inside:avoid}table.clima.cid{font-size:7.5pt}table.clima.cid td{padding:1px 3px}table.clima.cid td.nm{width:40%;white-space:nowrap;overflow:hidden}.chip{display:inline-block;width:7px;height:7px;border-radius:2px;margin-right:3px;vertical-align:0;border:0.3px solid #9aa39b}.escala{margin:2px 0 0}.escala .cores{display:flex;height:8px}.escala .fx{flex:1}.escala .rots{display:flex}.escala .rots span{flex:1;text-align:center;font-size:7.5pt;color:var(--nivon-texto)}.escala .un{font-size:7.5pt;color:var(--nivon-texto-2);text-align:right}
+figure.mapa{break-inside:avoid;padding:5px}figure.mapa figcaption b{font-size:9.5pt}figure.mapa figcaption span{font-size:7.5pt}
 """
 # emoji/pictogramas: a fonte do PDF não os tem (sairiam como quadrados)
 _RX_EMOJI = re.compile("[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF\uFE0F\u200D]")
@@ -541,8 +546,9 @@ _RX_ETQ_ATUALIZADO = re.compile(r" ?<span class='etq'>Atualizado em \d{2}/\d{2}<
 
 
 def _distribuicao(pagina: str, rodape: str, credito: str = "") -> str:
+    # crédito vazio vira espaço fixo (\a0): a caixa do rodapé existe e o filete de 0,6 pt sai contínuo
     css = (_PDF_CSS.replace("%RODAPE%", re.sub(r'[^\w ·/,.-]', "", rodape))
-           .replace("%CREDITO%", re.sub(r'[^\w ·/,.-]', "", credito or "")))
+           .replace("%CREDITO%", re.sub(r'[^\w ·/,.-]', "", credito or "") or "\\a0"))
     pagina = _RX_INTERNO.sub("", pagina).replace("</style>", css + "</style>", 1)
     pagina = pagina.replace("<span class='etq'>Reserva: ", "<span class='etq'>")  # jargão operacional
     # "Atualizado em" é aviso operacional (fonte sem coleta nova na hora da geração); a data do dado já aparece
@@ -650,90 +656,102 @@ _LOGO = ("<svg class='logo' xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 
          "<rect x='20' y='18' width='14' height='56' rx='3' fill='#fff'/>"
          "<rect x='40' y='2' width='14' height='72' rx='3' fill='#fff'/>"
          "<path d='M58 2 C80 4 88 24 76 44 C70 30 64 22 58 18 Z' fill='#c9a227'/></g>"
-         "<text x='104' y='66' font-family='DejaVu Sans, Segoe UI, Arial, sans-serif' font-size='50' "
+         "<text x='104' y='66' font-family='Lato, DejaVu Sans, Segoe UI, Arial, sans-serif' font-size='50' "
          "font-weight='800' letter-spacing='3' fill='#fff'>NIVON</text></svg>")
-_CSS = """
-*{box-sizing:border-box}body{margin:0;background:#f6f3e8;color:#1d2a1f;font-family:'Segoe UI',system-ui,sans-serif}
+# Tokens do pacote visual de 16/12 (proposta, não aprovada cor a cor): trocar aqui volta tudo com uma linha.
+_TOKENS = (":root{--nivon-primaria:#153D2B;--nivon-secundaria:#286143;--nivon-dourado:#C9A633;"
+           "--nivon-texto:#20332A;--nivon-texto-2:#586B60;--nivon-superficie:#FFFFFF;--nivon-cab-tabela:#E7EFE7;"
+           "--nivon-zebra:#F1F6F1;--nivon-analise:#EEF4EF;--nivon-borda:#DCE6DD;--nivon-alta:#247443;"
+           "--nivon-queda:#B3363D;--nivon-serie-anterior:#507E9F;--nivon-serie-2-anos:#C9A633;"
+           "--nivon-sem-dado:#A9B7AC;--nivon-agua:#EAF1F3;--nivon-terra:#F1EFE7;"
+           "--nivon-fonte:'Lato','DejaVu Sans','Segoe UI',system-ui,sans-serif}")
+_CSS = _TOKENS + """
+*{box-sizing:border-box}body{margin:0;background:#f4f6f3;color:var(--nivon-texto);font-family:var(--nivon-fonte)}
 .pg{max-width:900px;margin:0 auto;padding:16px}
-header{background:linear-gradient(120deg,#0f2e1d,#1f5132 62%,#2f6b3d);border-bottom:5px solid #c9a227;
- padding:18px 18px 14px;border-radius:12px;color:#fff}
-header .marca{line-height:0;margin:0 0 8px}header .marca .logo{display:block;width:132px;height:40px}
-h1{margin:0;font-size:clamp(1.5rem,5vw,2.3rem);line-height:1.05;font-weight:900;color:#fff;letter-spacing:-.5px}
-h1 span{color:#e5c158;display:block}
-.sub{margin-top:8px;color:#17402a;font-size:.95rem}.sub b{font-weight:600}
-header .sub{color:#dfe9da}header .sub b{color:#fff}.data b{color:#10301f !important}
-.data{display:inline-block;background:#c9a227;color:#10301f !important;font-weight:800;border-radius:6px;padding:3px 10px}
-.faixa{background:linear-gradient(90deg,#17402a,#2f6b3d);color:#fff;font-weight:800;text-transform:uppercase;
- letter-spacing:.4px;padding:9px 14px;border-radius:8px;margin:22px 0 10px;font-size:1.05rem;border-left:7px solid #c9a227}
-.grade{display:grid;grid-template-columns:1fr;gap:10px}
+header{display:table;width:100%;background:var(--nivon-primaria);border-bottom:3pt solid var(--nivon-dourado);
+ border-radius:5pt 5pt 0 0;color:#fff;height:59pt}
+header>div{display:table-cell;vertical-align:middle}
+header .marca{width:1%;line-height:0;padding:6pt 12pt 6pt 14pt}header .marca .logo{display:block;width:112px;height:34px}
+header .tit{border-left:1px solid rgba(255,255,255,.4);padding:6pt 10pt 6pt 12pt}
+h1{margin:0;font-size:20pt;line-height:1.1;font-weight:700;color:#fff}
+h1 span{color:var(--nivon-dourado)}
+header .st{margin:2pt 0 0;color:#dfe9da;font-size:9pt;line-height:1.25}
+header .dt{text-align:right;white-space:nowrap;padding:6pt 14pt 6pt 6pt;font-size:8pt;color:var(--nivon-dourado);font-weight:700}
+header .dt b{display:block;color:#fff;font-size:11pt}
+@media(max-width:520px){header .marca .logo{width:76px;height:23px}header .marca{padding:4pt 8pt}h1{font-size:1.15rem}
+ header .st{font-size:.7rem}header .dt{font-size:.65rem;padding-right:8pt}header .dt b{font-size:.8rem}}
+.sub{margin-top:8px;color:var(--nivon-primaria);font-size:.95rem}.sub b{font-weight:600}
+.faixa{color:var(--nivon-primaria);font-weight:800;text-transform:uppercase;font-size:11.5pt;letter-spacing:.2px;
+ margin:12pt 0 6pt;padding:0 0 2pt;border-bottom:0.6pt solid var(--nivon-borda)}
+.faixa .fx-d{float:right;text-transform:none;font-weight:400;font-size:9pt;color:var(--nivon-texto-2);padding-top:2pt}
+.grade{display:grid;grid-template-columns:1fr;gap:8pt}
 @media(min-width:640px){.grade{grid-template-columns:1fr 1fr}}
-.cartao{background:#fff;border-radius:10px;box-shadow:0 1px 3px rgba(0,0,0,.12);overflow:hidden}
-.cartao h3{margin:0;padding:8px 12px;font-size:.95rem;text-transform:uppercase;color:#fff;
- background:linear-gradient(90deg,#1f5132,#5f8f4e)}
-.cartao.ouro h3{background:linear-gradient(90deg,#6b4a0c,#b8901f)}
+.cartao{background:#fff;border-radius:5pt;border:1px solid var(--nivon-borda);overflow:hidden}
+.cartao h3{margin:0;padding:4pt 9pt;font-size:10pt;text-transform:uppercase;color:#fff;background:var(--nivon-secundaria)}
+.cartao.ouro h3{background:var(--nivon-primaria);border-left:4pt solid var(--nivon-dourado)}
 table{width:100%;border-collapse:collapse;font-size:.93rem}
-td{padding:6px 10px;border-bottom:1px solid #eef0ea;vertical-align:middle}
+td{padding:5px 9px;border-bottom:1px solid var(--nivon-borda);vertical-align:middle}
 td.v{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 td.p{text-align:right;white-space:nowrap;width:1%;font-weight:600}
-td.nm{width:46%}.rot{display:block;font-weight:600;color:#1d2a1f;line-height:1.2}
-tr.c2 td.nm .rot{font-weight:400;color:#5b6b5e}
-.num{display:block;font-size:1.12em;font-weight:800;color:#17402a;line-height:1.15}
-.un{display:block;font-size:.68rem;color:#7b867d;font-weight:400}
-tr.c2 .num{font-size:.95em;font-weight:600;color:#5b6b5e}
-.sd .num{font-size:.8rem;font-weight:400;color:#9aa39b}
-.bdg{display:inline-block;padding:3px 8px;border-radius:12px;font-weight:700;font-size:.78rem}
-.bdg.up{background:#e2f3e5;color:#16702a}.bdg.dn{background:#fde5e5;color:#b71c1c}.bdg.nt{background:#eef0ea;color:#5b6b5e}
-tr.c2 td{color:#5b6b5e;font-size:.85rem}
+td.nm{width:46%}.rot{display:block;font-weight:600;color:var(--nivon-texto);line-height:1.2}
+tr.c2 td.nm .rot{font-weight:400;color:var(--nivon-texto-2)}
+.num{display:block;font-size:1.12em;font-weight:800;color:var(--nivon-primaria);line-height:1.15}
+.un{display:block;font-size:.68rem;color:var(--nivon-texto-2);font-weight:400}
+tr.c2 .num{font-size:.95em;font-weight:600;color:var(--nivon-texto-2)}
+.sd .num{font-size:.8rem;font-weight:400;color:var(--nivon-texto-2)}
+.bdg{display:inline-block;padding:0;font-weight:700;font-size:.8rem}
+.bdg.up{color:var(--nivon-alta)}.bdg.dn{color:var(--nivon-queda)}.bdg.nt{color:var(--nivon-texto-2)}
+tr.c2 td{color:var(--nivon-texto-2);font-size:.85rem}
 .s{display:inline-block;width:18px;height:18px;border-radius:50%;color:#fff;font-size:.62rem;
  text-align:center;line-height:18px;margin-right:4px;vertical-align:1px}
-.up{color:#1b7f2a}.up .s{background:#1b9a3a}.dn{color:#c62828}.dn .s{background:#d32f2f}.nt{color:#666}
+.up{color:var(--nivon-alta)}.up .s{background:var(--nivon-alta)}.dn{color:var(--nivon-queda)}.dn .s{background:var(--nivon-queda)}.nt{color:var(--nivon-texto-2)}
 .etq{display:inline-block;font-size:.72rem;color:#7a5200;background:#fff1c9;padding:1px 6px;border-radius:4px;margin-left:4px}
-.ref{color:#7b867d;font-size:.75rem;white-space:nowrap}.ref.qb{white-space:normal}
-.nota{color:#7b867d;font-size:.75rem;margin:.4rem 10px}
-table.tab{font-size:.8rem}table.tab td{padding:5px 4px}table.tab tr.c2 td{white-space:normal;font-size:.7rem;line-height:1.15;vertical-align:bottom;background:#eef3ea;color:#17402a;font-weight:700}
-table.tab tr:nth-child(even) td{background:#fafbf6}table.tab td.v{font-weight:600}.rol{overflow-x:auto}.vc{font-size:.8em;font-weight:600}tr.tot td{font-weight:700;background:#f6f0da}
-.comp{color:#7b867d;font-size:.75rem}.nota.lim{color:#17402a;font-size:.85rem}
-.nt-lista{list-style:none;margin:0;padding:0}.nt-lista li{padding:8px 12px;border-bottom:1px solid #eef0ea}
-.nt-lista a{color:#17402a;font-weight:700;text-decoration:none}
+.ref{color:var(--nivon-texto-2);font-size:.75rem;white-space:nowrap}.ref.qb{white-space:normal}
+.nota{color:var(--nivon-texto-2);font-size:.75rem;margin:.4rem 10px}
+table.tab{font-size:.8rem}table.tab td{padding:5px 4px}table.tab tr.c2 td{white-space:normal;font-size:8pt;line-height:1.15;vertical-align:bottom;background:var(--nivon-cab-tabela);color:var(--nivon-texto);font-weight:700}
+table.tab tr:nth-child(even) td{background:var(--nivon-zebra)}table.tab td.v{font-weight:600}.rol{overflow-x:auto}.vc{font-size:.8em;font-weight:600}tr.tot td{font-weight:700;background:var(--nivon-cab-tabela)}
+.comp{color:var(--nivon-texto-2);font-size:.75rem}.nota.lim{color:var(--nivon-primaria);font-size:.85rem}
+.nt-lista{list-style:none;margin:0;padding:0}.nt-lista li{padding:8px 12px;border-bottom:1px solid var(--nivon-borda)}
+.nt-lista a{color:var(--nivon-primaria);font-weight:700;text-decoration:none}
 .cat{display:inline-block;font-size:.66rem;font-weight:800;text-transform:uppercase;letter-spacing:.4px;
- color:#fff;background:#2f6b3d;border-radius:4px;padding:1px 6px;margin-right:6px;vertical-align:1px}.nt-lista small{display:block;color:#7b867d;font-size:.75rem}
-.rs{margin:3px 0 2px;color:#3d4a40;font-size:.88rem;line-height:1.35}
+ color:#fff;background:var(--nivon-secundaria);border-radius:4px;padding:1px 6px;margin-right:6px;vertical-align:1px}.nt-lista small{display:block;color:var(--nivon-texto-2);font-size:.75rem}
+.rs{margin:3px 0 2px;color:var(--nivon-texto);font-size:.88rem;line-height:1.35}
 .aviso{background:#fdecea;padding:10px;border-radius:8px;margin-top:12px}
-footer{color:#7b867d;font-size:.78rem;margin:18px 2px}
+footer{color:var(--nivon-texto-2);font-size:.78rem;margin:18px 2px}
 @media(max-width:480px){.pg{padding:8px}table.tab{font-size:.74rem}table.tab td{padding:4px 3px}}
 .enso{background:#fff6e0;border-left:4px solid #c27a1a;padding:7px 12px;margin:6px 0 8px;font-size:.9rem;color:#4a3a12;border-radius:4px}
 .alertas{background:#fff;border:1px solid #f0d9a8;border-radius:6px;padding:6px 12px;margin-bottom:8px}
 .alertas h4{margin:2px 0 4px;color:#8a5a00;font-size:.95rem}.alertas ul{margin:0;padding-left:18px}.alertas li{margin:2px 0;font-size:.85rem}
-.alertas p{margin:2px 0;font-size:.85rem}h4.sub{margin:12px 0 5px;color:#17402a;font-size:.95rem}
+.alertas p{margin:2px 0;font-size:.85rem}h4.sub{margin:12px 0 5px;color:var(--nivon-primaria);font-size:.95rem}
 table.clima,table.cal{width:100%;border-collapse:collapse;background:#fff;font-size:.8rem}
-table.clima td,table.cal td{padding:3px 5px;border-bottom:1px solid #eef0ea}table.clima td.v{text-align:right}
-table.clima tr.c2 td,table.cal tr.c2 td{background:#eef3ea;color:#17402a;font-weight:700;font-size:.72rem;vertical-align:bottom}
-table.clima tr.c2 td.g{text-align:center;border-bottom:1px solid #cfdac9}
-tr.rgc td{background:#17402a;color:#fff;font-weight:800;font-size:.72rem;text-transform:uppercase;letter-spacing:.4px;padding:2px 6px}
+table.clima td,table.cal td{padding:3px 5px;border-bottom:1px solid var(--nivon-borda)}table.clima td.v{text-align:right}
+table.clima tr.c2 td,table.cal tr.c2 td{background:var(--nivon-cab-tabela);color:var(--nivon-primaria);font-weight:700;font-size:.72rem;vertical-align:bottom}
+table.clima tr.c2 td.g{text-align:center;border-bottom:1px solid var(--nivon-borda)}
+tr.rgc td{background:var(--nivon-primaria);color:#fff;font-weight:800;font-size:.72rem;text-transform:uppercase;letter-spacing:.4px;padding:2px 6px}
 table.cal td.dc{text-align:center;width:5.2%;font-size:.72rem;padding:3px 1px;border-left:1px solid #f1f3ee}
 table.cal tr.c2 td.dc{font-weight:600}table.cal tr.c2 td.fs{background:#e0e7dc}table.cal td.v{text-align:right;font-weight:700}
-td.nm{white-space:nowrap}.nrm{font-weight:700}.nrm.ab{color:#b03a2e}.nrm.ac{color:#1f5fa8}.nrm.fa{color:#b03a2e}.nrm.fb{color:#2e7d32}table.clima tr.br td{font-weight:800;border-top:1.5px solid #17402a}
-.leg{color:#5d6b62;font-size:.72rem;margin:4px 2px}.nclima{color:#5d6b62;font-size:.72rem;margin:4px 2px 10px;line-height:1.4}.leg i.bl{width:11px;height:11px;border-radius:50%}.lg{display:inline-block;min-width:18px;text-align:center;border-radius:3px;padding:0 3px;margin:0 1px}
-.graf{background:#fff;border:1px solid #e3e6dd;border-radius:6px;padding:4px}
-.mapas{display:grid;grid-template-columns:1fr;gap:10px}@media(min-width:640px){.mapas{grid-template-columns:1fr 1fr}}.chip{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px;border:1px solid #c9cfc5}.escala .cores{display:flex;height:10px}.escala .fx{flex:1}.escala .rots{display:flex}.escala .rots span{flex:1;text-align:center;font-size:.62rem;color:#33413a}.escala .un{font-size:.66rem;color:#5d6b62;text-align:right}table.clima.cid td.v{text-align:center}
-figure.mapa{margin:0;background:#f4f6f7;border-radius:8px;padding:8px}figure.mapa figcaption b{display:block;color:#13293d;font-size:.95rem}
-figure.mapa figcaption span{display:block;color:#5d6b62;font-size:.72rem;margin-bottom:2px}
+td.nm{white-space:nowrap}.nrm{font-weight:700}.nrm.ab{color:#b03a2e}.nrm.ac{color:#1f5fa8}.nrm.fa{color:#b03a2e}.nrm.fb{color:#2e7d32}table.clima tr.br td{font-weight:800;border-top:1.5px solid var(--nivon-primaria)}
+.leg{color:var(--nivon-texto-2);font-size:.72rem;margin:4px 2px}.nclima{color:var(--nivon-texto-2);font-size:.72rem;margin:4px 2px 10px;line-height:1.4}.leg i.bl{width:11px;height:11px;border-radius:50%}.lg{display:inline-block;min-width:18px;text-align:center;border-radius:3px;padding:0 3px;margin:0 1px}
+.graf{background:#fff;border:1px solid var(--nivon-borda);border-radius:6px;padding:4px}
+.mapas{display:grid;grid-template-columns:1fr;gap:10px}@media(min-width:640px){.mapas{grid-template-columns:1fr 1fr}}.chip{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px;border:1px solid #c9cfc5}.escala .cores{display:flex;height:10px}.escala .fx{flex:1}.escala .rots{display:flex}.escala .rots span{flex:1;text-align:center;font-size:.62rem;color:var(--nivon-texto)}.escala .un{font-size:.66rem;color:var(--nivon-texto-2);text-align:right}table.clima.cid td.v{text-align:center}
+figure.mapa{margin:0;background:var(--nivon-agua);border-radius:8px;padding:8px}figure.mapa figcaption b{display:block;color:var(--nivon-primaria);font-size:.95rem}
+figure.mapa figcaption span{display:block;color:var(--nivon-texto-2);font-size:.72rem;margin-bottom:2px}
 """ + grafico_rios.CSS + (".grade.um{grid-template-columns:1fr}.rg{display:flex;flex-wrap:wrap;align-items:flex-start;gap:4px}"
         ".rg-t{flex:0 0 37%;min-width:230px}.rg-g{flex:1 1 58%;min-width:300px;padding:0 8px 4px 0}"
-        ".credito{color:#9aa59e;font-size:.68rem;text-align:right;margin:14px 2px 0}"
+        ".credito{color:var(--nivon-texto-2);font-size:.72rem;text-align:right;margin:14px 2px 0}"
         # Resumo de Mercado: grupos de cotações em 2 colunas + notícias em cartões
         ".cols{display:grid;grid-template-columns:1fr;gap:10px}@media(min-width:640px){.cols{grid-template-columns:1fr 1fr}}"
-        "table.cot{background:#fff;margin-bottom:8px;border-radius:6px;overflow:hidden;font-size:.84rem}"
-        "table.cot th{background:#17402a;color:#fff;text-align:left;text-transform:uppercase;font-size:.74rem;"
-        "letter-spacing:.4px;padding:5px 8px;border-left:4px solid #c9a227}"
-        "table.cot td{padding:4px 8px}table.cot td.nm{font-weight:600;width:auto}table.cot td.u{color:#7b867d;"
-        "font-size:.72rem;white-space:nowrap;padding-left:2px}table.cot td.v{font-weight:800;color:#17402a}"
+        "table.cot{background:#fff;margin-bottom:8px;border-radius:5pt;overflow:hidden;font-size:.84rem;border:1px solid var(--nivon-borda)}"
+        "table.cot th{background:var(--nivon-secundaria);color:#fff;text-align:left;text-transform:uppercase;font-size:10pt;"
+        "padding:4px 8px}"
+        "table.cot td{padding:4px 8px}table.cot td.nm{font-weight:600;width:auto}table.cot td.u{color:var(--nivon-texto-2);"
+        "font-size:.72rem;white-space:nowrap;padding-left:2px}table.cot td.v{font-weight:800;color:var(--nivon-texto)}"
         "table.cot tr.c2 td{font-size:.8rem}table.cot tr.c2 td.nm{font-weight:400}table.cot tr.c2 td.v{font-weight:600}"
-        "table.cot .bdg{background:none;padding:0;font-size:.8rem}table.cot tr:nth-child(even) td{background:#fafbf6}"
+        "table.cot .bdg{background:none;padding:0;font-size:.8rem}table.cot tr:nth-child(even) td{background:var(--nivon-zebra)}"
         ".nts{display:grid;grid-template-columns:1fr;gap:8px}@media(min-width:640px){.nts{grid-template-columns:1fr 1fr}}"
-        ".ntc{background:#fff;border-radius:6px;border-left:4px solid #2f6b3d;padding:7px 10px}"
-        ".ntc h4{margin:3px 0 2px;font-size:.9rem;line-height:1.25}.ntc h4 a{color:#17402a;text-decoration:none}"
-        ".ntc small{display:block;color:#7b867d;font-size:.72rem}.ntc .rs{font-size:.8rem;margin:2px 0}"
+        ".ntc{background:#fff;border-radius:5pt;border:1px solid var(--nivon-borda);border-left:4px solid var(--nivon-secundaria);padding:7px 10px}"
+        ".ntc h4{margin:3px 0 2px;font-size:.9rem;line-height:1.25}.ntc h4 a{color:var(--nivon-primaria);text-decoration:none}"
+        ".ntc small{display:block;color:var(--nivon-texto-2);font-size:.72rem}.ntc .rs{font-size:.8rem;margin:2px 0}"
         "table.cot .ref{font-size:.68rem;font-weight:400}")
 
 
@@ -892,7 +910,7 @@ REGIOES_OUTRAS = (("Norte (PA)", ("santarem", "miritituba")),
 # clima da Argentina (e EUA) vai no relatório de sexta (Safra EUA/Argentina), não na Previsão do Tempo
 _FORA_DO_CLIMA = ("pergamino_ar", "marcos_juarez_ar", "pehuajo_ar")
 COR_PASSADO, COR_PREVISAO = "#9db7d5", "#2a68ad"  # chuva estimada (passado) x prevista
-_SVG_TXT = "font-family='DejaVu Sans, Arial, sans-serif'"
+_SVG_TXT = grafico_rios.FONTE_SVG
 SECO_MM = 1.0            # dia "sem chuva": menos de 1 mm previsto
 SECO_DIAS = 7            # alerta: 7 dias seguidos ou mais sem chuva na previsão
 SOLO_SECO = 20.0         # alerta: umidade do solo abaixo de 20% do volume
@@ -2548,12 +2566,43 @@ def _url(bucket: str, nome: str, prefixo: str = PREFIXO) -> str:
     return f"{URL_GCS}/{bucket}/{prefixo}/{nome}"
 
 
-def _abertura(titulo: str, d: date, e, subtitulo: str) -> list[str]:
+# Subtítulo do cabeçalho por relatório (pacote visual de 16/12): o que o relatório cobre, sem nome de fonte.
+SUBTITULO = {"mercado": "Inteligência de mercado e agronegócio",
+             "hidrologia": "Cotas diárias nas estações de referência",
+             "clima": "Chuva, temperatura, umidade e focos de calor",
+             "portos": "Programação de navios nos portos",
+             "exportacao": "Exportações do agronegócio e importação de fertilizantes",
+             "combustiveis": "Preços médios de revenda",
+             "fretes": "Fretes rodoviários de grãos",
+             "safra_brasil": "Avanço do plantio e da colheita",
+             "safra_eua_argentina": "Lavouras, vendas e embarques — EUA e Argentina",
+             "fluxo_rodoviario": "Cargas rodoviárias com origem em Mato Grosso",
+             "especial_mensal": "Produção, oferta e demanda, comercialização e logística"}
+_SUB_SEMANA = ("combustiveis", "safra_brasil")  # relatórios semanais: "semana até" a última referência com dado
+
+
+def subtitulo_relatorio(slug: str, lista: list[dict]) -> str:
+    base = SUBTITULO.get(slug, "")
+    if slug in _SUB_SEMANA:
+        ref = max((i["data_referencia"] for i in lista if i.get("valor") is not None and i.get("data_referencia")),
+                  default=None)
+        if ref:
+            base += f" · semana até {ref:%d/%m/%Y}"
+    return base
+
+
+def _cabecalho(e, titulo_html: str, subtitulo: str, data_html: str) -> str:
+    """Faixa verde compacta: logo | título + subtítulo | data. No PDF vira elemento running (todas as páginas)."""
+    st = f"<p class='st'>{e(subtitulo)}</p>" if subtitulo else ""
+    return (f"<header><div class='marca'>{_LOGO}</div><div class='tit'><h1>{titulo_html}</h1>{st}</div>"
+            f"<div class='dt'>{data_html}</div></header>")
+
+
+def _abertura(titulo: str, d: date, e, cab: str, subtitulo: str = "") -> list[str]:
     return ["<!doctype html><html lang='pt-BR'><head><meta charset='utf-8'>",
             "<meta name='viewport' content='width=device-width,initial-scale=1'>",
             f"<title>{e(titulo)}</title><style>{_CSS}</style></head><body><div class='pg'>",
-            f"<header><div class='marca'>{_LOGO}</div><h1>{subtitulo}</h1>",
-            f"<div class='sub'><span class='data'>{e(_data_longa(d))}</span> · uso interno</div></header>"]
+            _cabecalho(e, cab, subtitulo, f"<b>{d:%d/%m/%Y}</b>{e(_SEMANA[d.weekday()])} · uso interno")]
 
 
 def _versao() -> str:
@@ -2675,25 +2724,25 @@ def _noticias(noticias: list[dict], e) -> str:
 
 def render_html(itens: list[dict], d: date, *, repeticao: bool, gerado_em: datetime,
                 relatorio: str | None = None, indice_url: str | None = None, teste: bool = False,
-                distribuicao: bool = False, credito: str = "") -> str:
+                distribuicao: bool = False, credito: str = "", subtitulo: str = "") -> str:
     """distribuicao=True: versão do PDF (cabeçalho com data de divulgação; sem notas, avisos e rodapé).
-    credito: linha discreta no fim do relatório (texto vem do Secret Manager, NIVON_CREDITO)."""
+    credito: linha discreta no fim do relatório (texto vem do Secret Manager, NIVON_CREDITO).
+    subtitulo: linha abaixo do título no cabeçalho (`subtitulo_relatorio`)."""
     e = html.escape  # todo texto vindo de fonte é UNTRUSTED_EXTERNAL
     titulo = f"{relatorio} — {d:%d/%m/%Y}" if relatorio else f"Boletim NIVON — {d:%d/%m/%Y}"
     cab = (e(relatorio) if relatorio
            else "Resumo estratégico <span>do agronegócio</span>")
     if distribuicao:
         divulgacao = gerado_em.astimezone(SP).date()
-        dados = f" · dados de {d:%d/%m/%Y}" if d != divulgacao else ""
+        dados = f"dados de {d:%d/%m/%Y}" if d != divulgacao else ""
         partes = ["<!doctype html><html lang='pt-BR'><head><meta charset='utf-8'>",
                   f"<title>{e(titulo)}</title><style>{_CSS}</style></head><body><div class='pg'>",
-                  f"<header><div class='marca'>{_LOGO}</div><h1>{e(relatorio or 'Boletim do agronegócio')}</h1>",
-                  f"<div class='sub'><span class='data'>Data de divulgação: <b>{divulgacao:%d/%m/%Y}</b></span>{dados}</div>"
-                  "</header>"]
+                  _cabecalho(e, e(relatorio or "Boletim do agronegócio"), subtitulo,
+                             f"<b>{divulgacao:%d/%m/%Y}</b>{dados}")]
         indice_url = None
         teste = repeticao = False
     else:
-        partes = _abertura(titulo, d, e, cab)
+        partes = _abertura(titulo, d, e, cab, subtitulo)
     if indice_url:
         partes.append(f"<p class='sub'><a href='{e(indice_url, quote=True)}'>← Todos os relatórios do dia</a></p>")
     if teste:
@@ -2713,10 +2762,15 @@ def render_html(itens: list[dict], d: date, *, repeticao: bool, gerado_em: datet
     if noticias:
         partes.append(_noticias(noticias, e))
 
+    so_um = bool(relatorio) and len(por_modulo) == 1  # o cabeçalho já tem o nome: sem faixa repetida
+
+    def faixa(modulo: str, nome: str) -> str:
+        return "" if so_um else f"<div class='faixa'>{_ICONES.get(modulo, '📌')} {e(nome)}</div>"
+
     for modulo, lista in por_modulo.items():
         nome = _MODULOS.get(modulo, modulo)
         if modulo in TABELAS:
-            partes.append(f"<div class='faixa'>{_ICONES.get(modulo, '📌')} {e(nome)}</div>")
+            partes.append(faixa(modulo, nome))
             partes.append(TABELAS[modulo](lista, e))
             continue
         ferrovia = [i for i in lista if i["item"] == "antt.tu_terminal"]
@@ -2724,11 +2778,11 @@ def render_html(itens: list[dict], d: date, *, repeticao: bool, gerado_em: datet
             lista = [i for i in lista if i["item"] != "antt.tu_terminal"]
         if any(i.get("historico") is not None for i in lista):
             um = " um" if any(i.get("curva") for i in lista) else ""  # gráfico anual pede largura total
-            partes.append(f"<div class='faixa'>{_ICONES.get(modulo, '📌')} {e(nome)}</div><div class='grade{um}'>")
+            partes.append(f"{faixa(modulo, nome)}<div class='grade{um}'>")
             partes.extend(_cartao_historico(i, e) for i in lista)
             partes.append("</div>")
             continue
-        partes.append(f"<div class='faixa'>{_ICONES.get(modulo, '📌')} {e(nome)}</div><div class='grade'>")
+        partes.append(f"{faixa(modulo, nome)}<div class='grade'>")
         fontes = list(dict.fromkeys(i["fonte"] for i in lista))
         por_pais = len(fontes) > 1 and all(f in PAIS_FONTE for f in fontes)
         for fonte in (fontes if por_pais else [None]):
@@ -2753,7 +2807,7 @@ def render_html(itens: list[dict], d: date, *, repeticao: bool, gerado_em: datet
         partes.append("<p class='aviso'>Nenhum item programado para esta data.</p>")
     if distribuicao:  # PDF: crédito no rodapé da página (não empurra o relatório para outra página)
         partes.append("</div></body></html>")
-        rodape = f"NIVON · {relatorio or 'Boletim'} · {gerado_em.astimezone(SP):%d/%m/%Y}"
+        rodape = "NIVON · Inteligência em Agronegócio e Logística"
         return _distribuicao("\n".join(partes), rodape, credito)
     if credito:
         partes.append(f"<p class='credito'>{e(credito)}</p>")
@@ -2944,7 +2998,9 @@ def main(argv=None, *, env=None, consultar=consultar_observacoes, ultimas=ultima
         cred = credito(env)
         try:
             pdfs, completo = pdf([(slug, render_html(lista, d, repeticao=repeticao, gerado_em=t0, relatorio=nome,
-                                                     distribuicao=True, credito=cred)) for slug, nome, lista in rels])
+                                                     distribuicao=True, credito=cred,
+                                                     subtitulo=subtitulo_relatorio(slug, lista)))
+                                  for slug, nome, lista in rels])
         except Exception as exc:  # HTML sai mesmo assim; a falha do PDF fica no status
             erro_pdf = f"{type(exc).__name__}: {str(exc)[:200]}"
             print(json.dumps({"erro_pdf": erro_pdf}))
@@ -2957,7 +3013,8 @@ def main(argv=None, *, env=None, consultar=consultar_observacoes, ultimas=ultima
                     f"{prefixo}/ultimo.html": (indice, H)}
         for slug, nome, lista in rels:
             pagina = render_html(lista, d, repeticao=repeticao, gerado_em=t0, relatorio=nome,
-                                 indice_url=_url(bucket, "ultimo.html", prefixo), teste=a.todos_modulos, credito=cred)
+                                 indice_url=_url(bucket, "ultimo.html", prefixo), teste=a.todos_modulos, credito=cred,
+                                 subtitulo=subtitulo_relatorio(slug, lista))
             arquivos[f"{prefixo}/{d.isoformat()}/{slug}.html"] = (pagina, H)
             arquivos[f"{prefixo}/{slug}.html"] = (pagina, H)
         P = "application/pdf"

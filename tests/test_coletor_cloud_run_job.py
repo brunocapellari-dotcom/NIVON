@@ -364,6 +364,7 @@ class Artefatos(unittest.TestCase):
         self.assertIn("USER 65532:65532", t)
         self.assertIn("COPY scripts ./scripts", t)
         self.assertIn('"nivon.carga.coletor"', t)
+        self.assertIn("fonts-dejavu-core fonts-lato", t)  # PDF do boletim: Lato com DejaVu de reserva
 
     def test_deploy_privado_sem_iam_amplo(self):
         t = (RAIZ / "scripts/deploy_coletor_job.sh").read_text()

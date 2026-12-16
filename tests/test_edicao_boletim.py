@@ -243,12 +243,12 @@ class Distribuicao(unittest.TestCase):
         with mock.patch.dict(os.environ, {"NIVON_REVISAO": "9d95bbb8abcd"}):
             h = e.render_html([], self.D, repeticao=True, gerado_em=AGORA, relatorio="Fretes",
                               indice_url="https://x/ultimo.html", teste=True, distribuicao=True)
-        self.assertIn("Data de divulgação: <b>07/12/2026</b>", h)
+        self.assertIn("<div class='dt'><b>07/12/2026</b></div></header>", h)  # data de divulgação à direita
         for proibido in ("uso interno", "Uso interno", "versão", "Gerado em", "<footer", "TESTE",
                          "Todos os relatórios", "Sem edição hoje", "class='nota", "class='aviso", "📅"):
             self.assertNotIn(proibido, h)
         self.assertIn("@page", h)
-        self.assertIn("NIVON · Fretes · 07/12/2026", h)
+        self.assertIn('content:"NIVON · Inteligência em Agronegócio e Logística"', h)
 
     def test_notas_de_fonte_saem_e_dado_fica(self):
         pagina = ("<html><head><style>x</style></head><body><p class='nota'>Fonte: ANTT, painel</p>"
@@ -358,7 +358,7 @@ class Credito(unittest.TestCase):
         self.assertIn('@bottom-center{content:"Criado por bFulano/b"', html)
         self.assertNotIn("class='credito'", html)
         self.assertEqual(e._distribuicao("<style></style><b>Soja</b> <span class='etq'>Atualizado em 08/12</span>", "r"),
-                         "<style>" + e._PDF_CSS.replace("%RODAPE%", "r").replace("%CREDITO%", "") + "</style><b>Soja</b>")
+                         "<style>" + e._PDF_CSS.replace("%RODAPE%", "r").replace("%CREDITO%", "\\a0") + "</style><b>Soja</b>")
         web = e.render_html([], date(2026, 12, 4), repeticao=False, gerado_em=AGORA, credito="Criado por Fulano")
         self.assertIn("<p class='credito'>Criado por Fulano</p>", web)
         self.assertNotIn("class='credito'", e.render_html([], date(2026, 12, 4), repeticao=False, gerado_em=AGORA))
