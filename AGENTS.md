@@ -87,6 +87,23 @@ A PR fica em rascunho até os testes passarem.
 - Nomes e mensagens em português, como no restante do código.
 - PR pequena, revisável em minutos.
 
+### Menor mudança completa
+
+Regras adaptadas do Ponytail (github.com/DietrichGebert/ponytail, MIT, commit c01848810e99), só como texto; a skill, os hooks e o plugin não foram instalados (docs/DECISOES.md, 16/12/2026).
+
+- **Escopo antes de escrever:** leia a tarefa e o código tocado; liste tudo o que a mudança precisa alcançar (quem chama, testes, fixtures, config, exportações) e o que ela pode quebrar (dado destruído ou exposto, chamadas que param). Isso é escopo; recurso extra não é.
+- **Escolha a primeira opção que resolve inteiro:** (1) precisa existir? Pule opção e flexibilidade que ninguém pediu e diga em uma linha o que pulou; (2) já existe no NIVON (função, padrão, módulo)? Use do jeito que o código vizinho usa; (3) biblioteca padrão ou recurso da plataforma; (4) dependência já instalada (nunca dependência nova por poucas linhas); (5) uma linha legível; (6) só então, o mínimo de código novo.
+- **Preguiçoso na solução, nunca na entrega:** termine tudo o que a tarefa exige, inclusive quem chama, testes e fixtures que a mudança quebrar.
+- Nada de abstração, wrapper, opção, config ou código "para depois" que ninguém pediu. Apagar vale mais que acrescentar. Mantenha as camadas e convenções existentes.
+- Correção de bug: antes de editar, procure todos os chamadores da função e corrija a causa uma vez, no código compartilhado.
+- Código movido ou unido mantém o tratamento de erro e a validação.
+- Entre opções do mesmo tamanho, fique com a que acerta os casos de borda.
+- Lógica nova não trivial (desvio, laço, parser, dinheiro, segurança, script novo) sai com um teste pequeno.
+- Atalho com limite conhecido leva comentário: `atalho: <o limite>, <quando melhorar>`.
+- Comentário só para o porquê que o código não mostra, em uma linha.
+- **Nunca cortar:** validação de entrada externa, tratamento de erro que evita perda de dado, segurança, acessibilidade, as regras de dado do NIVON (natureza, datas, fonte, ausência ≠ zero) e o que o Bruno pediu.
+- Termine a resposta com uma ou duas linhas: o que ficou de fora ou não foi conferido e o risco que o Bruno precisa saber.
+
 ## 6. Testes
 
 - `unittest`, offline, sem rede e sem credenciais.
