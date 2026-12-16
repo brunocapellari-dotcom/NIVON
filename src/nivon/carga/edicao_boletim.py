@@ -519,7 +519,7 @@ header{position:running(cab);margin:0}
 .grade{grid-template-columns:1fr 1fr}
 .cartao,tr,.nt-lista li{break-inside:avoid}.faixa{break-after:avoid}
 .cartao{box-shadow:none}.rol{overflow:visible}
-.faixa.pg{break-before:page}
+.faixa.qp,.cartao.qp{break-before:page}
 .grade.um>.cartao:nth-child(2n+1):not(:first-child){break-before:page}
 .rg{display:table;width:100%;table-layout:fixed}.rg-t,.rg-g{display:table-cell;vertical-align:top}.rg-t{width:37%}
 .rg-t table.tab{font-size:8.5pt}.rg-t table.tab td{padding:3px 4px}
@@ -804,6 +804,11 @@ figure.mapa figcaption span{display:block;color:var(--nivon-texto-2);font-size:.
         ".pn{font-size:7.5pt;color:var(--nivon-texto-2)}.lgc{margin:4pt 9pt;font-size:8.5pt}"
         ".lgc span{display:inline-block;margin-right:12pt}.lgc i{display:inline-block;width:9pt;height:8pt;"
         "margin-right:3pt;vertical-align:-1pt}"
+        # previsão do tempo: um cartão por variável (mapa | tabela | comentário); dois por página no PDF
+        ".cartao.clm{break-inside:avoid}.cartao.clm .mapas.mg>.mp:first-child{width:47%}.cartao.clm .escala .rots span{white-space:nowrap;letter-spacing:-0.25pt}.cartao.clm .mapas{padding:6pt 8pt 0}.cartao.clm .coment{margin:2pt 8pt 8pt}"
+        # resumo de mercado: cabeçalho de coluna em cada praça, contrato em coluna própria, variação sem seta
+        "table.cot tr.hd td{font-size:7.5pt;font-weight:700;color:var(--nivon-texto);background:var(--nivon-cab-tabela)}"
+        "table.cot td.ct{white-space:nowrap;color:var(--nivon-texto)}"
         # especial mensal: barras horizontais (participação, armazenagem, comercialização), Conab BR | MT
         "table.brh{width:100%;border-collapse:collapse;table-layout:fixed;margin:3pt 0 5pt}"
         "table.brh td{padding:3pt 6pt;font-size:9pt;vertical-align:middle}table.brh td.nm{width:20%;font-weight:700}"
@@ -817,19 +822,20 @@ figure.mapa figcaption span{display:block;color:var(--nivon-texto-2);font-size:.
         "table.cnm tr.n1 td{font-size:9pt;border-bottom:0}")
 
 
-def _seta(i: dict) -> str:
+def _seta(i: dict, seta: bool = True) -> str:
     if str(i.get("unidade") or "").startswith("%") and i.get("valor") is not None \
             and i.get("valor_anterior") is not None:
         pp = i["valor"] - i["valor_anterior"]  # percentual: diferença em pontos, não % sobre %
         cls = "up" if pp > 0 else "dn" if pp < 0 else "nt"
-        seta = "▲ " if pp > 0 else "▼ " if pp < 0 else ""
-        return (f"<span class='bdg {cls}'>{seta}{'+' if pp > 0 else ''}"
+        sinal = ("▲ " if pp > 0 else "▼ " if pp < 0 else "") if seta else ""
+        return (f"<span class='bdg {cls}'>{sinal}{'+' if pp > 0 else ''}"
                 f"{_num_br(pp, 0 if pp == pp.to_integral_value() else 1)} p.p.</span>")
     var = i.get("variacao_pct")
     if var is None:
         return ""
     cls, s = ("up", "▲ ") if var > 0 else ("dn", "▼ ") if var < 0 else ("nt", "")
-    return f"<span class='bdg {cls}'>{s}{'+' if var > 0 else ''}{_num_br(var)}%</span>"
+    s = s if seta else ""
+    return f"<span class='bdg {cls}'>{s}{'+' if var > 0 else '−' if var < 0 else ''}{_num_br(abs(var))}%</span>"
 
 
 _TRADUZ = {"siembra": "plantio", "cosecha": "colheita", "algodao": "algodão", "girassol": "girassol",
@@ -1247,6 +1253,26 @@ def _chip(classes, v, txt) -> str:
     return txt if c is None else f"<span class='chip' style='background:{c}'></span>{txt}"
 
 
+def _regra_clima(serie: str, vals: list[tuple[float, str]]) -> str:
+    """Comentário do bloco de clima por regra fixa (sem IA, sem causa): extremos entre as cidades da tabela."""
+    if len(vals) < 2:
+        return ""
+    lo, hi = min(vals), max(vals)
+    n = lambda x: _num_br(Decimal(round(x)), 0)  # noqa: E731
+    if n(lo[0]) == n(hi[0]):  # todas iguais no arredondamento: não há extremo a apontar
+        return ""
+    if serie == "clima.grade_acum_15d":
+        return f"Maior acumulado em 15 dias: {hi[1]} ({n(hi[0])} mm); menor: {lo[1]} ({n(lo[0])} mm)."
+    if serie == "clima.grade_previsao_15d":
+        return f"Maior chuva prevista em 15 dias: {hi[1]} ({n(hi[0])} mm); menor: {lo[1]} ({n(lo[0])} mm)."
+    if serie == "clima.grade_tmax_7d":
+        return (f"Máximas médias entre {n(lo[0])} °C e {n(hi[0])} °C nas cidades acompanhadas; "
+                f"mais alta em {hi[1]}.")
+    if serie == "clima.grade_ur_7d":
+        return f"Menor umidade média do ar: {lo[1]} ({n(lo[0])}%); maior: {hi[1]} ({n(hi[0])}%)."
+    return f"Menor umidade do solo: {lo[1]} ({n(lo[0])}%); maior: {hi[1]} ({n(hi[0])}%)."
+
+
 def _blocos_grade(lista: list[dict], regioes, nomes: dict, v, e, ano_ant: int | None) -> str:
     """Um bloco por variável: mapa do Brasil em cores (esquerda) e tabela das cidades de referência (direita)."""
     from nivon.fontes.clima_open_meteo import MUNICIPIOS
@@ -1259,7 +1285,18 @@ def _blocos_grade(lista: list[dict], regioes, nomes: dict, v, e, ano_ant: int | 
     ap = str(ano_ant) if ano_ant else "ano ant."
     n0 = lambda x, suf="": "—" if x is None else _num_br(Decimal(round(x)), 0) + suf  # noqa: E731
     out = []
-    for serie, titulo, classes, unidade in _MAPAS_GRADE:
+
+    def num(c, serie, grade):
+        """Valor principal da cidade na variável do bloco (o mesmo da 1ª coluna com cor), para a regra."""
+        if serie in ("clima.grade_acum_15d", "clima.grade_previsao_15d", "clima.grade_umidade_solo"):
+            x = v({"clima.grade_acum_15d": "clima.acum_15d", "clima.grade_previsao_15d": "clima.previsao_15d",
+                   "clima.grade_umidade_solo": "clima.umidade_solo"}[serie], c)
+            return None if x is None else float(x)
+        if c not in MUNICIPIOS or c.endswith("_ar"):
+            return None
+        return mapa_clima.valor_em(grade, *MUNICIPIOS[c])
+
+    for k, (serie, titulo, classes, unidade) in enumerate(_MAPAS_GRADE):
         grade = grades.get(serie)
         if not grade:
             continue
@@ -1314,9 +1351,12 @@ def _blocos_grade(lista: list[dict], regioes, nomes: dict, v, e, ano_ant: int | 
             linhas.append(f"<tr class='rgc'><td colspan='{len(cab) + 1}'>{e(regiao)}</td></tr>")
             linhas += [f"<tr><td class='nm'>{e(nomes[c])}</td>" + "".join(f"<td class='v'>{x}</td>" for x in cels(c))
                        + "</tr>" for c in membros]
-        out.append(f"<h4 class='sub'>{titulo}</h4><div class='mapas mg'><div class='mp'>"
+        vals = [(x, nomes[c]) for _, m in regioes for c in m if (x := num(c, serie, grade)) is not None]
+        quebra = " qp" if k in (1, 3) else ""  # pacote: 2 blocos por página (chuva prevista e UR abrem página)
+        out.append(f"<section class='cartao clm{quebra}'><h3>{titulo}</h3><div class='mapas mg'><div class='mp'>"
                    f"{mapa_clima.svg(grade, classes, pontos)}{mapa_clima.legenda(classes, unidade)}</div>"
-                   f"<div class='mp'><table class='clima cid'>{''.join(linhas)}</table></div></div>")
+                   f"<div class='mp'><table class='clima cid'>{''.join(linhas)}</table></div></div>"
+                   f"{_comentario(_regra_clima(serie, vals))}</section>")
     if not out:
         return ""
     return ("<p class='nclima'>Mapas: grade de 1° da Open-Meteo interpolada dentro do Brasil (pontos pretos = cidades "
@@ -1568,9 +1608,16 @@ def _bloco_focos(fogo: list[dict], e) -> str:
     anos = max((x["anos7"] for x in ufs.values()), default=0)
     ini7 = fim - timedelta(days=6)
     mapa = mapa_clima.svg_uf({u: x["ult7"] for u, x in ufs.items()}, mapa_clima.FOCOS)
-    return (f"<h4 class='sub'>Focos de incêndio nos últimos 7 dias ({ini7:%d/%m}–{fim:%d/%m})</h4>"
+    frases = [f"Brasil: {n0(tot['ult7'])} focos nos últimos 7 dias"
+              + (f", {_num_br(Decimal(round(100 * tot['ult7'] / med['media7'])), 0)}% da média das mesmas datas"
+                 if med["media7"] else "") + "."]
+    maior = max(ufs.items(), key=lambda kv: kv[1]["ult7"])
+    if maior[1]["ult7"] > 0:
+        frases.append(f"Mais focos: {maior[0]} ({n0(maior[1]['ult7'])}).")
+    return (f"<section class='cartao clm qp'><h3>Focos de incêndio nos últimos 7 dias ({ini7:%d/%m}–{fim:%d/%m})</h3>"
             f"<div class='mapas mg'><div class='mp'>{mapa}{mapa_clima.legenda(mapa_clima.FOCOS, 'focos por UF')}"
             f"</div><div class='mp'><table class='clima cid'>{''.join(linhas)}</table></div></div>"
+            f"{_comentario(' '.join(frases))}</section>"
             f"<p class='nclima'>INPE, satélite de referência (AQUA_M-T), o usado para comparar anos. % média: contra "
             f"as mesmas datas nos {anos} anos anteriores; <span class='nrm fa'>vermelho</span> acima de 120%, "
             f"<span class='nrm fb'>verde</span> abaixo de 80%.</p>")
@@ -1794,13 +1841,13 @@ def _tabela_portos(lista: list[dict], e) -> str:
               "toneladas previstas</span></div>", _mapa_portos(vol, nomes), perfil_html,
               _comentario(" ".join(frases), "Análise de line-up")]
     # págs. 2–3: o mesmo quadro de 7 linhas para todos os portos (Sul/Sudeste e Total; Norte/Nordeste)
-    partes.append("<div class='faixa pg'>Detalhamento dos portos — Sul e Sudeste<span class='fx-d'>— = sem dado</span>"
+    partes.append("<div class='faixa qp'>Detalhamento dos portos — Sul e Sudeste<span class='fx-d'>— = sem dado</span>"
                   "</div>")
     partes += [quadro(nome, linhas) for porto, nome, linhas in principais]
     partes.append(quadro("Total Paranaguá + Santos", tot, " tot"))
     sfs = [x for x in outros if x[0] == "sao_francisco_do_sul"]
     partes += [quadro(nome, linhas) for _, nome, linhas in sfs]
-    partes.append("<div class='faixa pg'>Detalhamento dos portos — Norte e Nordeste<span class='fx-d'>— = sem dado"
+    partes.append("<div class='faixa qp'>Detalhamento dos portos — Norte e Nordeste<span class='fx-d'>— = sem dado"
                   "</span></div>")
     partes += [quadro(nome, linhas) for porto, nome, linhas in outros if porto != "sao_francisco_do_sul"]
     partes.append(_sem_lineup(lista, e))
@@ -2347,7 +2394,7 @@ def _tabela_especial(lista: list[dict], e) -> str:
     pg4 = _tabela_portos_mensal(lista, e)
     if pg4:
         paginas.append(("Movimentação portuária", "Santos e Paraná · mil t", pg4))
-    out = [f"<div class='faixa{' pg' if k else ''}'>{e(t)}<span class='fx-d'>{e(d)}</span></div>" + "".join(blocos)
+    out = [f"<div class='faixa{' qp' if k else ''}'>{e(t)}<span class='fx-d'>{e(d)}</span></div>" + "".join(blocos)
            for k, (t, d, blocos) in enumerate(paginas)]
     resto = [i for i in lista if not i["item"].startswith(("conab.levantamento", "conab.area", "abiove.",
                                                            "ibge.capacidade_armazenagem",
@@ -2694,7 +2741,7 @@ def _tabela_exportacao(lista: list[dict], e) -> str:
         paginas.append(fert)
     if not paginas:
         return _secao("Comércio Exterior", "🚢", ["—"], ["<tr><td>sem dado</td></tr>"])
-    return "".join(p if k == 0 else p.replace("<div class='faixa'>", "<div class='faixa pg'>", 1)
+    return "".join(p if k == 0 else p.replace("<div class='faixa'>", "<div class='faixa qp'>", 1)
                    for k, p in enumerate(paginas))
 
 
@@ -3102,7 +3149,7 @@ def _tabela_fretes(lista: list[dict], e) -> str:
     partes.append(_comentario(analise, "Análise de fretes"))
     pg2 = bloco_graficos(_SAZONAL_PG2)
     if pg2:
-        partes.append(f"<div class='faixa pg'>Comportamento ao longo do ano</div>{pg2}")
+        partes.append(f"<div class='faixa qp'>Comportamento ao longo do ano</div>{pg2}")
     if hist:
         ult = max(k for h in hist.values() for k in h)
         cab = ["Destino", _mc(date(d.year - 1, d.month, 1)), f"Média {mes}.", _mc(ult)]
@@ -3122,7 +3169,7 @@ def _tabela_fretes(lista: list[dict], e) -> str:
                           + "".join(f"<td class='c'>{'—' if v is None else _num_br(_d(v))}</td>" for v in cel) + "</tr>")
             tabs.append(_secao(ORIGENS[origem], "", cab, ls).replace("<table class='tab'>",
                                                                        "<table class='tab frt hst'>"))
-        partes.append("<div class='faixa pg'>Histórico de preços por origem<span class='fx-d'>R$/t · tabela de fretes "
+        partes.append("<div class='faixa qp'>Histórico de preços por origem<span class='fx-d'>R$/t · tabela de fretes "
                       "informada</span></div>" + "".join(tabs))
     else:
         partes.insert(0, "<p class='aviso'>Tabela de fretes informada ainda não carregada (PDF em "
@@ -3231,17 +3278,17 @@ def render_indice(rels: list[tuple[str, str, list[dict]]], d: date, *, bucket: s
     return "\n".join(partes)
 
 
-def _rotulo_cot(i: dict) -> str:
-    """Nome curto · contrato (mmm/aa) quando a série tem vencimento (futuros CBOT/ICE/B3)."""
+def _rotulo_cot(i: dict) -> tuple[str, str]:
+    """(nome curto, contrato mmm/aa) — contrato vazio quando a série não tem vencimento (físico, câmbio)."""
     venc = str((i.get("detalhe") or {}).get("vencimento") or "")[:7]
     nome = ROTULO_CURTO.get(i["item"]) or (i["rotulo"].split(" ")[0] if i["item"].endswith(("_c1", "_c2"))
                                            else i["rotulo"])
     if len(venc) == 7 and venc[4] == "-" and venc[5:].isdigit():
-        return f"{nome} · {_MESES[int(venc[5:]) - 1]}/{venc[2:4]}"
-    return nome
+        return nome, f"{_MESES[int(venc[5:]) - 1]}/{venc[2:4]}"
+    return nome, ""
 
 
-def _linha_cot(i: dict, e, dia) -> str:
+def _linha_cot(i: dict, e, dia, contrato: bool) -> str:
     ref, nat = i.get("data_referencia"), i.get("natureza")
     nota = [f"{ref:%d/%m}"] if ref and ref != dia else []
     if nat and nat not in ("OBSERVADO", "INFORMADO"):
@@ -3251,13 +3298,43 @@ def _linha_cot(i: dict, e, dia) -> str:
     cls = " ".join(c for c in ("c2" if i["item"].endswith("_c2") else "", "sd" if i["valor"] is None else "") if c)
     num, un = _partes(i["valor"], i.get("unidade"))
     un = {"centavos de R$/lp": "centavos/lp"}.get(un, un)
-    return (f"<tr{f' class={chr(39)}{cls}{chr(39)}' if cls else ''}><td class='nm'>{e(_rotulo_cot(i))}{nota_h}{etq}</td>"
-            f"<td class='v'>{e(num)}</td><td class='u'>{e(un)}</td><td class='p'>{_seta(i)}</td></tr>")
+    nome, ct = _rotulo_cot(i)
+    if not contrato and ct:
+        nome = f"{nome} · {ct}"
+    cel_ct = f"<td class='ct'>{e(ct)}</td>" if contrato else ""
+    return (f"<tr{f' class={chr(39)}{cls}{chr(39)}' if cls else ''}><td class='nm'>{e(nome)}{nota_h}{etq}</td>{cel_ct}"
+            f"<td class='v'>{e(num)}</td><td class='u'>{e(un)}</td><td class='p'>{_seta(i, seta=False)}</td></tr>")
+
+
+def _analise_mercado(mercado: list[dict]) -> str:
+    """Análise por regra fixa (sem IA, sem causa): maior alta e maior queda do dia entre as cotações com
+    variação, e o dólar."""
+    vs = []
+    for i in mercado:
+        v = i.get("variacao_pct")
+        if v is None or i["valor"] is None or i["item"].endswith("_c2") or str(i.get("unidade") or "").startswith("%"):
+            continue
+        nome, ct = _rotulo_cot(i)
+        vs.append((_d(v), nome + (f" ({ct})" if ct else "")))
+    if not vs:
+        return ""
+    vs.sort()
+    pct = lambda v: f"{'+' if v > 0 else '−'}{_num_br(abs(v))}%"  # noqa: E731  (2 casas, como a tabela)
+    frases = []
+    if vs[-1][0] > 0:
+        frases.append(f"Maior alta: {vs[-1][1]}, {pct(vs[-1][0])}.")
+    if vs[0][0] < 0:
+        frases.append(f"Maior queda: {vs[0][1]}, {pct(vs[0][0])}.")
+    altas, quedas = sum(1 for v, _ in vs if v > 0), sum(1 for v, _ in vs if v < 0)
+    frases.append(f"Das {len(vs)} cotações com variação, {altas} {'subiu' if altas == 1 else 'subiram'} e "
+                  f"{quedas} {'caiu' if quedas == 1 else 'caíram'}.")
+    return " ".join(frases)
 
 
 def _cotacoes(mercado: list[dict], e) -> str:
-    """Bloco de cotações do Resumo de Mercado: duas colunas de grupos compactos (nome · contrato | valor |
-    unidade | variação); data entre parênteses só quando a referência difere do fechamento do dia."""
+    """Bloco de cotações do Resumo de Mercado (pacote visual): duas colunas de tabelas por praça com cabeçalho
+    (Produto | Contrato | Preço | Unid. | Var.); contrato só nas praças de futuros; data ao lado do nome só quando a
+    referência difere do fechamento do dia."""
     refs = [i["data_referencia"] for i in mercado if i["item"].startswith("cbot.") and i["data_referencia"]]
     dia = max(refs) if refs else max((i["data_referencia"] for i in mercado if i["data_referencia"]), default=None)
     usados: set[int] = set()
@@ -3278,11 +3355,15 @@ def _cotacoes(mercado: list[dict], e) -> str:
             if not sel:
                 continue
             vazio = all(i["valor"] is None for i in sel)
-            corpo += (f"<table class='cot{' vazio' if vazio else ''}'><tr class='gr'><th colspan='4'>{e(nome)}</th></tr>"
-                      + "".join(_linha_cot(i, e, dia) for i in sel) + "</table>")
+            contrato = any(_rotulo_cot(i)[1] for i in sel)
+            n = 5 if contrato else 4
+            cab = ("<tr class='hd'><td>Produto</td>" + ("<td class='ct'>Contrato</td>" if contrato else "")
+                   + "<td class='v'>Preço</td><td class='u'>Unid.</td><td class='p'>Var.</td></tr>")
+            corpo += (f"<table class='cot{' vazio' if vazio else ''}'><tr class='gr'><th colspan='{n}'>{e(nome)}</th>"
+                      f"</tr>{cab}" + "".join(_linha_cot(i, e, dia, contrato) for i in sel) + "</table>")
         html_cols.append(f"<div class='col'>{corpo}</div>")
-    quando = f" de {dia:%d/%m/%Y}" if dia else ""
-    return (f"<div class='faixa'>📈 Cotações — fechamentos e referências{quando}</div>"
+    quando = f"Fechamentos e referências de {dia:%d/%m/%Y}" if dia else "Fechamentos e referências"
+    return (f"<div class='faixa'>📈 Cotações<span class='fx-d'>{quando}</span></div>"
             f"<div class='cols'>{''.join(html_cols)}</div>")
 
 
@@ -3352,6 +3433,8 @@ def render_html(itens: list[dict], d: date, *, repeticao: bool, gerado_em: datet
     noticias = por_modulo.pop("noticias", [])
     if noticias:
         partes.append(_noticias(noticias, e))
+    if mercado:
+        partes.append(_comentario(_analise_mercado(mercado), "Análise de mercado"))
 
     so_um = bool(relatorio) and len(por_modulo) == 1  # o cabeçalho já tem o nome: sem faixa repetida
 

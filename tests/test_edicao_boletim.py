@@ -138,9 +138,10 @@ class Gerar(unittest.TestCase):
         clima = arq["boletim/clima.html"][0]
         self.assertNotIn("Sinop", html)  # clima fica no relatório próprio
         self.assertIn("Todos os relatórios do dia", html)
-        self.assertIn("<td class='nm'>Soja · jan/27</td>", html)  # contrato pelo vencimento
+        self.assertIn("<td class='nm'>Soja</td><td class='ct'>jan/27</td>", html)  # contrato pelo vencimento, coluna própria
+        self.assertIn("<td>Produto</td><td class='ct'>Contrato</td><td class='v'>Preço</td>", html)
         self.assertIn("<td class='v'>5,6782</td><td class='u'>R$ por US$</td>", html)
-        self.assertIn("Cotações — fechamentos e referências de 07/12/2026", html)
+        self.assertIn("Cotações<span class='fx-d'>Fechamentos e referências de 07/12/2026</span>", html)
         self.assertIn("<td class='v'>1.060,75</td><td class='u'>¢/bu</td>", html)
         self.assertIn("<title>Resumo de Mercado — 07/12/2026</title>", html)
         self.assertIn("<div class='ntc'>", html)  # notícias em cartões
@@ -207,10 +208,10 @@ class Safra(unittest.TestCase):
     def test_resumo_de_mercado_rotulos_e_noticia(self):
         seg = date(2026, 12, 7)
         i = {"item": "b3.etanol", "rotulo": "Etanol B3", "detalhe": {"vencimento": "2026-12-30"}}
-        self.assertEqual(e._rotulo_cot(i), "Etanol · dez/26")
+        self.assertEqual(e._rotulo_cot(i), ("Etanol", "dez/26"))
         self.assertEqual(e._rotulo_cot({"item": "cbot.soja_c2", "rotulo": "Soja CBOT 2º",
-                                        "detalhe": {"vencimento": "2027-03"}}), "Soja · mar/27")
-        self.assertEqual(e._rotulo_cot({"item": "x.y", "rotulo": "Brent", "detalhe": {}}), "Brent")
+                                        "detalhe": {"vencimento": "2027-03"}}), ("Soja", "mar/27"))
+        self.assertEqual(e._rotulo_cot({"item": "x.y", "rotulo": "Brent", "detalhe": {}}), ("Brent", ""))
         longo = "palavra " * 60
         self.assertLessEqual(len(e._curto(longo, e.RESUMO_MAX)), e.RESUMO_MAX + 1)
         self.assertTrue(e._curto(longo, e.RESUMO_MAX).endswith("…"))

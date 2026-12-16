@@ -141,7 +141,8 @@ def svg_uf(valores: dict[str, float | None], classes) -> str:
     for uf in valores:
         x, y = mapa_br.CENTRO.get(uf, (None, None))
         if x is not None and uf not in ("DF", "SE", "AL", "PB", "RN", "ES", "RJ"):
-            p.append(f"<text x='{x:.1f}' y='{y + 3:.1f}' text-anchor='middle' {_TXT} font-size='8.5' "
+            # fonte 12,5 no viewBox de 400: ~7,7 pt com o mapa em 47% da largura do PDF (mínimo de 7,5 pt)
+            p.append(f"<text x='{x:.1f}' y='{y + 4:.1f}' text-anchor='middle' {_TXT} font-size='12.5' "
                      f"font-weight='700' fill='#1d2a24' fill-opacity='0.75'>{uf}</text>")
     p.append("</svg>")
     return "".join(p)

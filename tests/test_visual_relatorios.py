@@ -330,7 +330,7 @@ class ComercioExterior(unittest.TestCase):
         self.assertIn("Maior volume ANEC em novembro/26: Milho (8.058 mil t).", h)
         self.assertIn("Composição do volume importado — Nov/26", h)
         self.assertIn("Ureia e Cloreto de potássio somam 83,3% do volume entre os produtos listados.", h)
-        self.assertEqual(h.count("<div class='faixa pg'>"), 2)
+        self.assertEqual(h.count("<div class='faixa qp'>"), 2)
         self.assertNotIn("Comex Stat", h)  # notas de fonte só no HTML
         r = pdf_de(h)
         if r is None:
@@ -377,7 +377,7 @@ class EspecialMensal(unittest.TestCase):
         # ferrovia: terminal sem linha coletada é falta de dado, nunca "sem movimento"
         self.assertIn("<tr><td>Itiquira (MT)</td><td class='v sd'>sem dado</td>", h)
         self.assertNotIn("sem movimento", h)
-        self.assertEqual(h.count("<div class='faixa pg'>"), 3)
+        self.assertEqual(h.count("<div class='faixa qp'>"), 3)
         r = pdf_de(h)
         if r is None:
             self.skipTest("WeasyPrint ausente")
@@ -385,3 +385,43 @@ class EspecialMensal(unittest.TestCase):
         self.assertEqual(paginas, 4)
         self.assertGreaterEqual(round(menor, 1), 7.5)
         self.assertIn("MOVIMENTAÇÃO PORTUÁRIA", textos[3])
+
+
+class ResumoMercado(unittest.TestCase):
+    def test_colunas_do_pacote_variacao_sem_seta_e_analise_por_regra(self):
+        from nivon.terminal import boletim
+        obs = [_obs("cbot.soja_c1", D, "1060.75", vencimento="2027-01"),
+               _obs("cbot.soja_c1", date(2026, 12, 4), "1050"),
+               _obs("cbot.milho_c1", D, "440", vencimento="2027-03"),
+               _obs("cbot.milho_c1", date(2026, 12, 4), "452")]
+        itens = boletim.montar(D, obs, fontes_ok_hoje={"cbot"}, modo="interno", modulos=["resumo_mercado"])
+        h = e.render_html(itens, D, repeticao=False, gerado_em=AGORA, relatorio="Resumo de Mercado",
+                          distribuicao=True)
+        self.assertIn("<span class='fx-d'>Fechamentos e referências de 07/12/2026</span>", h)
+        self.assertNotIn("▲", h)
+        self.assertIn("<span class='bdg dn'>−2,65%</span>", h)
+        self.assertIn("Maior alta: Soja (jan/27), +1,02%. Maior queda: Milho (mar/27), −2,65%. Das 2 cotações com "
+                      "variação, 1 subiu e 1 caiu.", h)
+        r = pdf_de(h)
+        if r is None:
+            self.skipTest("WeasyPrint ausente")
+        paginas, menor, _ = r
+        self.assertEqual(paginas, 1)
+        self.assertGreaterEqual(round(menor, 1), 7.5)
+
+
+class PrevisaoTempo(unittest.TestCase):
+    def test_comentario_por_regra_nos_extremos_e_sem_caixa_quando_tudo_igual(self):
+        vals = [(78.0, "Sorriso"), (175.0, "Sapezal"), (9.0, "Luís Eduardo Magalhães (BA)")]
+        self.assertEqual(e._regra_clima("clima.grade_acum_15d", vals),
+                         "Maior acumulado em 15 dias: Sapezal (175 mm); menor: Luís Eduardo Magalhães (BA) (9 mm).")
+        self.assertEqual(e._regra_clima("clima.grade_tmax_7d", [(30.2, "Sapezal"), (33.4, "Querência")]),
+                         "Máximas médias entre 30 °C e 33 °C nas cidades acompanhadas; mais alta em Querência.")
+        self.assertEqual(e._regra_clima("clima.grade_previsao_15d", [(40.0, "A"), (40.2, "B")]), "")
+        self.assertEqual(e._regra_clima("clima.grade_ur_7d", [(40.0, "A")]), "")
+
+    def test_siglas_do_mapa_de_focos_legiveis_no_pdf(self):
+        from nivon.carga import mapa_clima
+        svg = mapa_clima.svg_uf({"MT": 100.0, "PA": 20.0}, mapa_clima.FOCOS)
+        self.assertIn("font-size='12.5'", svg)  # ~7,7 pt com o mapa em 47% da largura
+        self.assertIn("Lato", svg)
