@@ -11,6 +11,11 @@ ENV = {"NIVON_BOLETIM_HABILITADO": "true", "NIVON_BQ_PROJECT": "nivon-data",
        "NIVON_BQ_DATASET": "nivon_raw", "NIVON_GCS_BUCKET": "bucket-teste"}
 
 
+def enviado(env, d, pdfs, completo, **kw):
+    """E-mail entregue (stub). Sem ele o envio real cai em NAO_CONFIGURADO, que desde a ED-07 não é entrega."""
+    return {"status": "ENVIADO", "anexos": len(pdfs)}
+
+
 def o(serie, d, valor, entidade=None, **campos):
     return {"serie": serie, "entidade": entidade, "data_referencia": d, "valor": valor,
             "natureza": "OBSERVADO", "campos": campos}
@@ -63,7 +68,7 @@ class Gerar(unittest.TestCase):
             return [f"gs://{bucket}/{k}" for k in arquivos]
 
         cod = e.main(argv or [], env=env, consultar=lambda *a: obs, ultimas=lambda p: {"mercado": AGORA},
-                     gravar=gravar, registrar=lambda r, **k: saude.extend(r), agora=lambda: AGORA)
+                     gravar=gravar, registrar=lambda r, **k: saude.extend(r), agora=lambda: AGORA, email=enviado)
         return cod, gravados, saude
 
     def test_falha_da_consulta_registra_motivo_na_saude(self):
@@ -102,7 +107,7 @@ class Gerar(unittest.TestCase):
         gravados = {}
         cod = e.main([], env=ENV, consultar=lambda *a: [o("dolar_fechamento.usd_brl_17h", date(2026, 12, 24), "5.6", "BRL=X")],
                      ultimas=lambda p: {"mercado": natal}, gravar=lambda b, a: gravados.update(a) or list(a),
-                     registrar=lambda r, **k: None, agora=lambda: natal)
+                     registrar=lambda r, **k: None, agora=lambda: natal, email=enviado)
         self.assertEqual(cod, 0)
         self.assertIn("boletim/2026-12-24.html", gravados)
         self.assertIn("Sem edição hoje", gravados["boletim/mercado.html"][0])
@@ -146,7 +151,9 @@ class Gerar(unittest.TestCase):
         self.assertNotIn("javascript:", html)
         self.assertIn("boletim/2026-12-07.txt", arq)
         self.assertEqual(saude[0]["fonte"], "boletim")
-        self.assertEqual(saude[0]["status"], "OK")
+        # poucos itens com valor na fixture: gravado e entregue, mas abaixo do mínimo de cobertura (ED-07)
+        self.assertEqual(saude[0]["status"], "PARCIAL")
+        self.assertTrue(saude[0]["etapa_falha"].startswith("cobertura:"), saude[0]["etapa_falha"])
         # cepea sem coleta fresca: sai como contingência, nunca como dado do dia
         self.assertIn("sem dado", html)
         self.assertIn("boletim/hidrologia.html", arq)
@@ -224,8 +231,7 @@ class Distribuicao(unittest.TestCase):
                o("clima.chuva_7d", self.D, "35.2", "Sorriso")]
         gravados = {}
         kw = {"pdf": pdf} if pdf else {}
-        if email:
-            kw["email"] = email
+        kw["email"] = email or enviado
         cod = e.main([], env=ENV, consultar=lambda *a: obs, ultimas=lambda p: {"mercado": AGORA},
                      gravar=lambda b, a: gravados.update(a) or list(a), registrar=lambda r, **k: None,
                      agora=lambda: AGORA, **kw)
@@ -705,3 +711,97 @@ class MapasGrade(unittest.TestCase):
         self.assertEqual(mc.cor(mc.TEMPERATURA, 36.0), "#d73027")
         self.assertIsNone(mc.valor_em(g, 0.0, -40.0))
 
+
+
+class ContratoMinimo(unittest.TestCase):
+    """ED-07: OK só com edição completa e entregue; PARCIAL abaixo da cobertura mínima; e-mail não enviado não é entrega."""
+
+    @staticmethod
+    def it(valor):
+        return {"valor": None if valor is None else Decimal(valor)}
+
+    def test_um_de_doze_itens_com_valor_e_parcial(self):
+        rels = [("mercado", "Resumo de Mercado", [self.it("1")] * 10),
+                ("fretes", "Fretes", [self.it("1")] + [self.it(None)] * 11)]
+        itens = [i for _, _, lista in rels for i in lista]
+        self.assertEqual(e.situacao_final(itens, rels, erro_pdf=None, erro_email=None, entrega="ENVIADO"),
+                         ("PARCIAL", 0, "cobertura:1/12 rel=fretes"))
+
+    def test_total_do_dia_abaixo_do_minimo_e_parcial_e_completo_e_ok(self):
+        rels = [("a", "A", [self.it("1")] * 6 + [self.it(None)] * 4),
+                ("b", "B", [self.it("1")] * 7 + [self.it(None)] * 3)]  # 13/20 = 65% < 70%; nenhum < 50%
+        itens = [i for _, _, lista in rels for i in lista]
+        self.assertEqual(e.situacao_final(itens, rels, erro_pdf=None, erro_email=None, entrega="ENVIADO"),
+                         ("PARCIAL", 0, "cobertura:13/20 total"))
+        rels = [("a", "A", [self.it("1")] * 10)]
+        self.assertEqual(e.situacao_final(rels[0][2], rels, erro_pdf=None, erro_email=None, entrega="ENVIADO"),
+                         ("OK", 0, None))
+
+    def test_email_sem_envio_nao_conta_como_entregue(self):
+        rels = [("a", "A", [self.it("1")] * 10)]
+        for entrega in ("NAO_CONFIGURADO", "SEM_PDF"):
+            self.assertEqual(e.situacao_final(rels[0][2], rels, erro_pdf=None, erro_email=None, entrega=entrega),
+                             ("FALHA", 1, f"entrega:{entrega}"))
+        # job real sem os segredos do e-mail: boletim gravado, mas a saúde mostra que não houve entrega
+        gravados, saude = {}, []
+        seg = date(2026, 12, 7)
+        cod = e.main([], env=ENV, consultar=lambda *a: [o("dolar_fechamento.usd_brl_17h", seg, "5.6", "BRL=X")],
+                     ultimas=lambda p: {"mercado": AGORA}, gravar=lambda b, a: gravados.update(a) or list(a),
+                     registrar=lambda r, **k: saude.extend(r), agora=lambda: AGORA)
+        self.assertEqual(cod, 1)
+        self.assertIn("boletim/ultimo.pdf", gravados)
+        self.assertEqual((saude[0]["status"], saude[0]["etapa_falha"]), ("FALHA", "entrega:NAO_CONFIGURADO"))
+
+    def test_parcial_ainda_envia_o_email_e_grava(self):
+        chamadas, saude = [], []
+        seg = date(2026, 12, 7)
+
+        def envia(env, d, pdfs, completo, **kw):
+            chamadas.append(d)
+            return {"status": "ENVIADO", "anexos": len(pdfs)}
+        cod = e.main([], env=ENV, consultar=lambda *a: [o("dolar_fechamento.usd_brl_17h", seg, "5.6", "BRL=X")],
+                     ultimas=lambda p: {"mercado": AGORA}, gravar=lambda b, a: list(a),
+                     registrar=lambda r, **k: saude.extend(r), agora=lambda: AGORA, email=envia)
+        self.assertEqual(cod, 0)  # sem nova tentativa do Cloud Run (que reenviaria o e-mail)
+        self.assertEqual(chamadas, [seg])
+        self.assertEqual(saude[0]["status"], "PARCIAL")
+        self.assertRegex(saude[0]["etapa_falha"], r"^cobertura:\d+/\d+ (rel=\w+|total)$")
+
+
+class FrescorPelaSerie(unittest.TestCase):
+    """ED-02: execução OK sem dado novo não torna a fonte fresca; fonte mensal não é julgada como diária."""
+    D = date(2026, 12, 16)
+    T = datetime(2026, 12, 16, 9, 40, tzinfo=timezone.utc)
+
+    def test_serie_antiga_com_execucao_ok_sem_dado_novo_nao_e_fresca(self):
+        # cbot diária parada há 10 dias, mas o coletor "mercado" rodou OK há 1 h
+        obs = [o("cbot.soja_c1", self.D - timedelta(days=n), "1000", "ZSF27.CBT") for n in range(10, 30)]
+        ult = {"mercado": self.T - timedelta(hours=1)}
+        self.assertIn("cbot", e.fontes_frescas(ult, self.T))  # só a execução: regra antiga diria fresca
+        frescas = e.fontes_frescas(ult, self.T, obs=obs, d=self.D)
+        self.assertNotIn("cbot", frescas)
+        self.assertIn("ice", frescas)  # sem observação para decidir: mantém a regra da execução
+
+    def test_serie_diaria_em_dia_continua_fresca(self):
+        obs = [o("cbot.soja_c1", self.D - timedelta(days=n), "1000", "ZSF27.CBT") for n in range(0, 20)]
+        frescas = e.fontes_frescas({"mercado": self.T - timedelta(hours=1)}, self.T, obs=obs, d=self.D)
+        self.assertIn("cbot", frescas)
+
+    def test_fonte_mensal_com_referencia_do_mes_passado_e_fresca(self):
+        ult = {"secex": self.T - timedelta(hours=3)}
+        meses = [date(2026, m, 1) for m in range(1, 12)]  # jan..nov/2026; edição de 16/12
+        obs = [o("secex.exportacao_t", m, "1000", "soja") for m in meses]
+        self.assertIn("secex", e.fontes_frescas(ult, self.T, obs=obs, d=self.D))
+        # uma referência só: a marca mensal do catálogo (comparar_anos) dá a cadência, nunca diária
+        self.assertIn("secex", e.fontes_frescas(ult, self.T, obs=[o("secex.exportacao_t", date(2026, 11, 1), "1", "soja")],
+                                                d=self.D))
+        # mensal parada desde agosto (mais de 2 publicações perdidas): não é fresca
+        velhas = [o("secex.exportacao_t", date(2026, m, 1), "1000", "soja") for m in range(1, 9)]
+        self.assertNotIn("secex", e.fontes_frescas(ult, self.T, obs=velhas, d=self.D))
+
+    def test_cadencia_e_atraso(self):
+        self.assertEqual(e.cadencia_dias([date(2026, 12, d) for d in (1, 2, 3, 4, 7, 8)]), 1.0)
+        self.assertIsNone(e.cadencia_dias([date(2026, 12, 1)]))
+        self.assertEqual(e.cadencia_dias([date(2026, 12, 1)], {"comparar_anos": 5}), 31.0)
+        self.assertEqual(e.atraso_maximo_dias(1), 5)
+        self.assertEqual(e.atraso_maximo_dias(7), 17.5)
