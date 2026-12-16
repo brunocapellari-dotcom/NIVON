@@ -165,15 +165,20 @@ def gravar_lote(*, banco, diretorio_bruto, dataset_id, origem, raw, tipo,
             metadados = _METADADOS_COLETA
             if dataset_id in _CARGAS_DE_ARQUIVO:
                 metadados = metadados | _METADADOS_ARQUIVO
-            texto_fingerprint = texto
-            if dataset_id in _CARGAS_DE_ARQUIVO or metadados.intersection(campos):
-                conteudo = {k: v for k, v in campos.items() if k not in metadados}
-                # Valor e natureza são colunas do ledger, fora de campos.
-                texto_fingerprint = json.dumps(
-                    [conteudo, None if row.get("valor") is None else str(row["valor"]),
-                     row.get("unidade"), row["natureza"]],
-                    sort_keys=True, ensure_ascii=False, allow_nan=False, separators=(",", ":"),
-                )
+            # Fingerprint = campos sem metadados voláteis + valor + unidade + natureza
+            # (colunas do ledger, fora de campos). Fórmula única para todo dataset:
+            # antes, sem metadados de coleta em campos, só o JSON de campos entrava e
+            # uma revisão de valor/unidade/natureza colidia com a versão antiga no
+            # MERGE (dataset_id, identidade, fingerprint) e se perdia (ED-03).
+            # Efeito: datasets que já tinham data_coleta/coletado_em em campos ou são
+            # cargas de arquivo mantêm o fingerprint; os demais ganham uma versão
+            # extra (mesmo conteúdo) na primeira recoleta de cada identidade.
+            conteudo = {k: v for k, v in campos.items() if k not in metadados}
+            texto_fingerprint = json.dumps(
+                [conteudo, None if row.get("valor") is None else str(row["valor"]),
+                 row.get("unidade"), row["natureza"]],
+                sort_keys=True, ensure_ascii=False, allow_nan=False, separators=(",", ":"),
+            )
             fingerprint = hashlib.sha256((identidade+"|"+referencia+"|"+texto_fingerprint).encode()).hexdigest()
             cur=db.execute("""INSERT OR IGNORE INTO observacoes
               (dataset_id,identidade,fingerprint,referencia,competencia,publicacao,coletado_em,unidade,valor,campos_json,snapshot_id,natureza)
