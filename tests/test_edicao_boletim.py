@@ -478,7 +478,9 @@ class Tabelas(unittest.TestCase):
                                     "<td class='c'>Toneladas previstas</td><td class='c'>Espera média (dias)</td>"), 4)
         par = html[html.index("<h3>Paranaguá</h3>"):html.index("<h3>Santos</h3>")]
         self.assertEqual(par.count("<tr><td>"), 7)
-        self.assertIn("<tr><td>Açúcar</td><td class='c'>Exp.</td><td class='c'>—</td>", par)  # sem dado: traço
+        # line-up do porto coletado e açúcar fora dele: nenhum navio = 0 (revisão 16/12; "—" só para sem dado)
+        self.assertIn("<tr><td>Açúcar</td><td class='c'>Exp.</td><td class='c'>0</td><td class='c'>0</td>"
+                      "<td class='c'>—</td></tr>", par)
         self.assertIn("<tr><td>Soja</td><td class='c'>Exp.</td><td class='c'>2</td><td class='c'>100</td>"
                       "<td class='c'>10,0</td></tr>", par)
         self.assertIn("<tr><td>Fertilizante</td><td class='c'>Imp.</td>", par)

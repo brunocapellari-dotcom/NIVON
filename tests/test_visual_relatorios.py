@@ -205,6 +205,32 @@ class LineUp(unittest.TestCase):
         self.assertGreaterEqual(round(menor, 1), 7.5)
 
 
+    def test_zero_publicado_no_mapa_e_produto_ausente_do_line_up_e_zero(self):
+        import re
+        from nivon.terminal import boletim
+        obs = []
+        for porto, t in (("paranagua", 360000), ("santos", 0)):
+            ent = f"{porto}|exportacao|soja"
+            obs += [_obs("portos.navios", self.D, 6 if t else 0, ent), _obs("portos.tonelagem", self.D, t, ent)]
+        itens = boletim.montar(self.D, obs, fontes_ok_hoje={"portos"}, modo="interno", modulos=["portos"])
+        h = e.render_html(itens, self.D, repeticao=False, gerado_em=AGORA, relatorio="Line-up dos Portos",
+                          distribuicao=True)
+        self.assertIn(">0 mil t</tspan>", h)            # zero publicado: "0 mil t", não "sem dado"
+        self.assertIn(">sem line-up</tspan>", h)        # porto sem coleta: só ele fica vazio
+        self.assertIn("Mapa só com line-up publicado", h)
+        # Paranaguá coletado e milho fora do line-up: 0 navios / 0 t; espera sem navio = "—"
+        self.assertIn("<tr><td>Milho</td><td class='c'>Exp.</td><td class='c'>0</td><td class='c'>0</td>"
+                      "<td class='c'>—</td></tr>", h)
+        # Paranaguá e São Francisco do Sul: círculos deslocados não se sobrepõem
+        mapa = e._mapa_portos({"paranagua": Decimal(900000), "sao_francisco_do_sul": Decimal(900000)},
+                              {"paranagua": "Paranaguá", "sao_francisco_do_sul": "São Francisco do Sul"})
+        c = [tuple(map(float, m)) for m in re.findall(
+            r"<circle cx='([\d.-]+)' cy='([\d.-]+)' r='([\d.]+)' fill='#286143'", mapa)]
+        self.assertEqual(len(c), 2)
+        (x1, y1, r1), (x2, y2, r2) = c
+        self.assertGreater(((x1 - x2) ** 2 + (y1 - y2) ** 2) ** 0.5, r1 + r2)
+
+
 class Rios(unittest.TestCase):
     D = date(2026, 12, 15)
 

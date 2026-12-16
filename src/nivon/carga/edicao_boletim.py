@@ -1761,15 +1761,19 @@ _PAINEIS_PORTOS = (("Norte e Nordeste", (-62.5, -41.0, 1.0, -6.0), 60,
                     {"itacoatiara": "b", "santarem": "a", "vila_do_conde": "a", "itaqui": "b"}),
                    ("Sul e Sudeste", (-51.5, -43.0, -21.5, -28.5), 40,
                     {"santos": "d", "paranagua": "e", "sao_francisco_do_sul": "d"}))
+# portos vizinhos no mapa (Paranaguá x São Francisco do Sul, ~80 km): o círculo sai do ponto real em direção
+# oposta, com linha guia até a posição verdadeira (deslocamento em unidades de texto do painel)
+_DESLOCA_PORTO = {"paranagua": (-10, -12), "sao_francisco_do_sul": (12, 14)}
 _SIGLA_FLUXO = {"exportacao": "Exp.", "importacao": "Imp."}
 
 
 def _mapa_portos(vol: dict[str, Decimal], nomes: dict[str, str]) -> str:
     """Dois painéis (N/NE e S/SE) com círculo de área proporcional às toneladas na fila de cada porto.
-    Porto sem line-up nesta coleta: ponto vazio (ausência não vira círculo pequeno)."""
-    if not any(vol.values()):
+    Porto sem line-up nesta coleta: ponto vazio (ausência não vira círculo pequeno). Zero publicado = "0 mil t"
+    com o raio mínimo. O mapa é só line-up publicado (fila de navios): programação ANEC fica na tabela."""
+    if all(v is None for v in vol.values()):
         return ""
-    vmax = float(max(v for v in vol.values() if v is not None))
+    vmax = float(max(v for v in vol.values() if v is not None)) or 1.0
     t = _SVG_TXT
     figs = []
     for titulo, caixa, largura, lados in _PAINEIS_PORTOS:
@@ -1784,16 +1788,24 @@ def _mapa_portos(vol: dict[str, Decimal], nomes: dict[str, str]) -> str:
               for d in mapa_br.CONTORNO.values()]
         for porto, lado in lados.items():
             x, y = mapa_br.projetar(*_COORD_PORTO[porto])
+            guia = ""
+            if porto in _DESLOCA_PORTO:
+                ddx, ddy = _DESLOCA_PORTO[porto]
+                guia = (f"<line x1='{x:.2f}' y1='{y:.2f}' x2='{x + ddx / k:.2f}' y2='{y + ddy / k:.2f}' "
+                        f"stroke='#586B60' stroke-width='{0.8 / k:.2f}'/><circle cx='{x:.2f}' cy='{y:.2f}' "
+                        f"r='{1.6 / k:.2f}' fill='#586B60'/>")
+                x, y = x + ddx / k, y + ddy / k
             v = vol.get(porto)
-            r = (3 + 10 * math.sqrt(float(v) / vmax)) / k if v else 3.5 / k
-            marca = (f"<circle cx='{x:.2f}' cy='{y:.2f}' r='{r:.2f}' fill='#286143' fill-opacity='0.85' "
-                     f"stroke='#fff' stroke-width='{1.2 / k:.2f}'/>" if v else
-                     f"<circle cx='{x:.2f}' cy='{y:.2f}' r='{r:.2f}' fill='#fff' stroke='#586B60' "
-                     f"stroke-width='{1.2 / k:.2f}'/>")
+            tem = v is not None
+            r = (3 + 10 * math.sqrt(float(v) / vmax)) / k if tem else 3.5 / k
+            marca = guia + (f"<circle cx='{x:.2f}' cy='{y:.2f}' r='{r:.2f}' fill='#286143' fill-opacity='0.85' "
+                            f"stroke='#fff' stroke-width='{1.2 / k:.2f}'/>" if tem else
+                            f"<circle cx='{x:.2f}' cy='{y:.2f}' r='{r:.2f}' fill='#fff' stroke='#586B60' "
+                            f"stroke-width='{1.2 / k:.2f}'/>")
             # rótulo em duas linhas: nome e toneladas na fila (ou "sem dado")
             dx, dy, anc = {"d": (r * k + 5, -1, "start"), "e": (-r * k - 5, -1, "end"),
                            "a": (0, -r * k - 15, "middle"), "b": (0, r * k + 11, "middle")}[lado]
-            seg = f"{_num_br(Decimal(v) / 1000, 0)} mil t" if v else "sem dado"
+            seg = f"{_num_br(Decimal(v) / 1000, 0)} mil t" if tem else "sem line-up"
             tx = x + dx / k
             p.append(f"{marca}<text x='{tx:.2f}' y='{y + dy / k:.2f}' text-anchor='{anc}' {t} "
                      f"font-size='{9.5 / k:.2f}' fill='#20332A'><tspan font-weight='700'>"
@@ -1802,8 +1814,9 @@ def _mapa_portos(vol: dict[str, Decimal], nomes: dict[str, str]) -> str:
         p.append("</svg>")
         figs.append(f"<div class='mp' style='width:{largura}%'><figure class='mapa'>{''.join(p)}<figcaption>"
                     f"<span>{titulo}</span></figcaption></figure></div>")
-    return ("<div class='mapas lup'>" + "".join(figs) + "</div><p class='lgb'>Círculo proporcional às toneladas "
-            "na fila · círculo vazio = porto sem line-up nesta coleta</p>")
+    return ("<div class='mapas lup'>" + "".join(figs) + "</div><p class='lgb'>Mapa só com line-up publicado: "
+            "círculo proporcional às toneladas na fila · círculo vazio = sem line-up nesta coleta (programação "
+            "ANEC desses portos em “Portos sem line-up público”)</p>")
 
 
 def _tabela_portos(lista: list[dict], e) -> str:
@@ -1850,9 +1863,11 @@ def _tabela_portos(lista: list[dict], e) -> str:
             return (f"<section class='cartao{cls}'><h3>{e(nome)}</h3><table class='tab lup'><tr><td>sem line-up "
                     "nesta coleta</td></tr></table></section>")
         vazio = False
-        corpo = "".join(f"<tr><td>{rot}</td><td class='c'>{_SIGLA_FLUXO[fluxo]}</td><td class='c'>{_cel(n)}</td>"
-                        f"<td class='c'>{_cel(t)}</td><td class='c'>{_cel(esp, 1)}</td></tr>"
-                        for fluxo, rot, n, t, esp, _ in linhas)
+        # line-up do porto coletado e o produto não aparece nele: nenhum navio = 0 ("—" fica só para sem dado)
+        zero = lambda n, t: (0, 0) if n is None and t is None else (n, t)  # noqa: E731
+        corpo = "".join(f"<tr><td>{rot}</td><td class='c'>{_SIGLA_FLUXO[fluxo]}</td><td class='c'>{_cel(zn)}</td>"
+                        f"<td class='c'>{_cel(zt)}</td><td class='c'>{_cel(esp, 1)}</td></tr>"
+                        for fluxo, rot, n, t, esp, _ in linhas for zn, zt in [zero(n, t)])
         sub = " <span class='h3s'>sem line-up nesta coleta</span>" if vazio else ""
         return (f"<section class='cartao{cls}'><h3>{e(nome)}{sub}</h3><table class='tab lup'><tr class='c2'>"
                 "<td>Produto</td><td class='c'>Fluxo</td><td class='c'>Navios na fila</td>"
@@ -1864,9 +1879,8 @@ def _tabela_portos(lista: list[dict], e) -> str:
     for porto, (nome, linhas) in todos.items():
         exp = sum((Decimal(t) for f, _, _, t, _, _ in linhas or [] if f == "exportacao" and t is not None), Decimal(0))
         imp = sum((Decimal(t) for f, _, _, t, _, _ in linhas or [] if f == "importacao" and t is not None), Decimal(0))
-        tem = any(t is not None for *_, t, _, _ in [(x[0], x[1], x[2], x[3], x[4], x[5]) for x in linhas or []])
-        vol[porto] = (exp + imp) if tem else None
-        if tem and exp + imp > 0:
+        vol[porto] = (exp + imp) if linhas else None  # line-up coletado: soma (0 se nenhum navio); sem: None
+        if linhas and exp + imp > 0:
             pe = round(100 * exp / (exp + imp))
             perfil.append((nome, pe, 100 - pe))
     nomes = {p: n.replace(" (agência)", " (ag.)") for p, (n, _) in todos.items()}
@@ -1879,7 +1893,7 @@ def _tabela_portos(lista: list[dict], e) -> str:
                    "<p class='lgb'><i class='exp'></i>Exportação <i class='imp'></i>Importação</p>"
                    f"<table class='perfil'>{barras}</table></section>") if perfil else ""
     frases = []
-    com_vol = [(v, p) for p, v in vol.items() if v]
+    com_vol = [(v, p) for p, v in vol.items() if v]  # maior volume: só portos com carga na fila
     if com_vol:
         v, quem = _extremo([(v / 1000, nomes[p]) for v, p in com_vol], True, 0)
         frases.append(f"Maior volume na fila: {quem}, {_num_br(v, 0)} mil t.")
