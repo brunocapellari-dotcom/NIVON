@@ -22,6 +22,7 @@ import html
 import json
 import os
 import re
+import statistics
 import sys
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
@@ -62,17 +63,76 @@ def data_edicao(hoje: date, feriados=frozenset()) -> tuple[date, bool]:
     return d, d != hoje
 
 
-def fontes_frescas(ultimas: dict, agora: datetime, dados=None) -> set[str]:
-    """Fontes do catálogo cujos coletores tiveram execução OK dentro do próprio intervalo.
+# Frescor pela série (ED-02). O catálogo não tem cadência de publicação por fonte/série: `intervalo_h` é o
+# intervalo do COLETOR (Secex roda a cada 24 h, mas publica uma vez por mês), então não serve de cadência.
+# A cadência de cada série é derivada das próprias observações que o boletim já consultou (sem consulta extra):
+# mediana dos intervalos, em dias, entre datas de referência distintas na janela. Série marcada como mensal no
+# catálogo (`comparar_anos` ou `serie_mensal`) tem cadência de pelo menos CADENCIA_MENSAL_DIAS, para que uma
+# fonte mensal nunca seja julgada como diária. Atraso aceito = max(cadência x ATRASO_FATOR_CADENCIA,
+# cadência + ATRASO_FOLGA_DIAS): diária -> 5 dias (cobre fim de semana + feriado); semanal -> 17,5 dias;
+# mensal -> 77,5 dias (mês M publicado ao longo do mês M+1, conferido até a publicação de M+1).
+ATRASO_FATOR_CADENCIA = 2.5
+ATRASO_FOLGA_DIAS = 4
+CADENCIA_MENSAL_DIAS = 31
+
+
+def cadencia_dias(datas, meta: dict | None = None) -> float | None:
+    """Cadência típica (dias) de uma série pelas datas de referência; None se não dá para decidir."""
+    distintas = sorted(set(datas))
+    intervalos = [(b - a).days for a, b in zip(distintas, distintas[1:])]
+    cad = float(statistics.median(intervalos)) if intervalos else None
+    if (meta or {}).get("comparar_anos") or (meta or {}).get("serie_mensal"):
+        cad = max(cad or 0.0, float(CADENCIA_MENSAL_DIAS))
+    return cad
+
+
+def atraso_maximo_dias(cadencia: float) -> float:
+    return max(cadencia * ATRASO_FATOR_CADENCIA, cadencia + ATRASO_FOLGA_DIAS)
+
+
+def fontes_em_dia(obs: list[dict], d: date, dados) -> dict[str, bool]:
+    """{fonte: alguma série dela usada na edição tem a referência mais recente dentro do atraso da cadência}.
+
+    Só entram fontes decidíveis (série com cadência conhecida); fonte sem observação na edição, ou só com
+    séries de uma data (cadência desconhecida), fica fora e segue a regra da execução OK (comportamento antigo).
+    Regra "alguma série" (a referência mais recente das séries da fonte): uma série sazonal parada (ex.: crop
+    progress na entressafra) não derruba a fonte inteira enquanto outra série dela segue publicando."""
+    meta = config.series(dados)
+    datas: dict[str, list[date]] = {}
+    for o in obs:
+        if (o.get("serie") in meta and o.get("valor") is not None and o.get("data_referencia") is not None
+                and o["data_referencia"] <= d and o.get("situacao", "VALIDO") == "VALIDO"):
+            datas.setdefault(o["serie"], []).append(o["data_referencia"])
+    out: dict[str, bool] = {}
+    for serie, ds in datas.items():
+        cad = cadencia_dias(ds, meta[serie])
+        if cad is None:
+            continue
+        fonte = meta[serie]["fonte"]
+        out[fonte] = out.get(fonte, False) or (d - max(ds)).days <= atraso_maximo_dias(cad)
+    return out
+
+
+def fontes_frescas(ultimas: dict, agora: datetime, dados=None, obs: list[dict] | None = None,
+                   d: date | None = None) -> set[str]:
+    """Fontes do catálogo cujos coletores tiveram execução OK dentro do próprio intervalo e cujas séries
+    da edição estão em dia com a própria cadência.
 
     O coletor só roda fonte vencida; "não rodou hoje" não é falha se a última coleta OK
-    ainda está dentro do intervalo (mesma regra de coletor.fontes_vencidas).
+    ainda está dentro do intervalo (mesma regra de coletor.fontes_vencidas). Uma execução OK que não trouxe
+    dado novo não basta: com `obs` (as observações da própria edição) e `d`, a fonte também precisa ter a
+    referência mais recente dentro do atraso da cadência (fontes_em_dia). Sem `obs`/`d`, ou fonte sem dado
+    para decidir, vale só a execução (comportamento anterior).
     """
     dados = dados or config.carregar()
     ok_registro = {n for n, ult in ultimas.items()
                    if n in FONTES and ult is not None and agora - ult < FONTES[n].intervalo + FOLGA}
-    return {fid for fid, f in dados["fontes"].items()
-            if f.get("coletor") and any(c in ok_registro for c in f["coletor"])}
+    executou = {fid for fid, f in dados["fontes"].items()
+                if f.get("coletor") and any(c in ok_registro for c in f["coletor"])}
+    if obs is None or d is None:
+        return executou
+    em_dia = fontes_em_dia(obs, d, dados)
+    return {fid for fid in executou if em_dia.get(fid, True)}
 
 
 def janelas_longas(series: list[str], dados) -> dict[str, int]:
@@ -2775,6 +2835,46 @@ def anexar_curvas_diesel(itens: list[dict], consultar) -> None:
         print(json.dumps({"aviso": "CURVAS_DIESEL_INDISPONIVEIS", "erro": type(exc).__name__}))
 
 
+# Contrato mínimo da edição (ED-07). Cobertura = fração de itens com valor (o "sem dado" de um item conta
+# contra; valor em contingência, "Atualizado em DD/MM", conta a favor: o dado existe, só é antigo).
+# PARCIAL quando algum relatório do dia fica abaixo de MIN_COBERTURA_RELATORIO ou o dia todo abaixo de
+# MIN_COBERTURA_TOTAL. PARCIAL sai com código 0: o boletim é gravado e o e-mail é enviado (o dono quer receber,
+# e o job tem 1 nova tentativa no Cloud Run, que reenviaria o e-mail), mas o status em saude_fontes mostra o
+# motivo, ex.: "cobertura:3/12 rel=fretes".
+MIN_COBERTURA_RELATORIO = 0.5
+MIN_COBERTURA_TOTAL = 0.7
+ENTREGUE = "ENVIADO"  # único status de entrega_email.enviar que significa e-mail entregue
+
+
+def cobertura_insuficiente(rels: list[tuple[str, str, list[dict]]]) -> str | None:
+    """Motivo "cobertura:<com valor>/<itens> rel=<relatório>" (pior relatório) ou "... total"; None se cumpre."""
+    pior = None
+    for slug, _, lista in rels:
+        n, v = len(lista), sum(1 for i in lista if i["valor"] is not None)
+        if n and v / n < MIN_COBERTURA_RELATORIO and (pior is None or v / n < pior[0]):
+            pior = (v / n, f"cobertura:{v}/{n} rel={slug}")
+    if pior:
+        return pior[1]
+    n = sum(len(lista) for _, _, lista in rels)
+    v = sum(1 for _, _, lista in rels for i in lista if i["valor"] is not None)
+    return f"cobertura:{v}/{n} total" if n and v / n < MIN_COBERTURA_TOTAL else None
+
+
+def situacao_final(itens: list[dict], rels, *, erro_pdf, erro_email, entrega: str) -> tuple[str, int, str | None]:
+    """(status, código de saída, etapa_falha) da edição: OK (completa e entregue), PARCIAL (gravada e entregue,
+    abaixo do mínimo de cobertura) ou FALHA. E-mail não configurado ou sem PDF nunca conta como entregue."""
+    if erro_pdf:
+        return "FALHA", 1, "edicao:pdf"
+    if erro_email:
+        return "FALHA", 1, "edicao:email"
+    if not any(i["valor"] is not None for i in itens):  # dia útil sem nenhum valor (o arquivo é gravado)
+        return "FALHA", 1, "edicao:sem_valor" if itens else "edicao:sem_itens"
+    if entrega != ENTREGUE:
+        return "FALHA", 1, f"entrega:{entrega}"
+    motivo = cobertura_insuficiente(rels)
+    return ("PARCIAL", 0, motivo) if motivo else ("OK", 0, None)
+
+
 def main(argv=None, *, env=None, consultar=consultar_observacoes, ultimas=ultimas_execucoes_ok,
          gravar=gravar_gcs, registrar=registrar_saude, agora=lambda: datetime.now(timezone.utc), pdf=gerar_pdfs,
          email=entrega_email.enviar, curvas=consultar_curvas_rios, normais=consultar_normais_clima,
@@ -2810,11 +2910,15 @@ def main(argv=None, *, env=None, consultar=consultar_observacoes, ultimas=ultima
                                                else dados["boletim"]["modulos"][m])["itens"], dados)}
                     | {fb for s, meta in config.series(dados).items() if (fb := meta.get("fallback"))}
                     | {lim for s, meta in config.series(dados).items() if (lim := meta.get("limite"))})
-    status, codigo, gravados, resumo, motivo = "FALHA", 1, [], {}, "sem_valor"
+    status, codigo, gravados, resumo, etapa = "FALHA", 1, [], {}, "edicao:sem_valor"
     try:
         obs = consultar(projeto, dataset, d, series, janelas_longas(series, dados)) if series else []
         try:
-            frescas = fontes_frescas(ultimas(projeto), t0, dados)
+            ult = ultimas(projeto)
+            frescas = fontes_frescas(ult, t0, dados, obs=obs, d=d)
+            paradas = sorted(fontes_frescas(ult, t0, dados) - frescas)
+            if paradas:  # execução OK, mas a série não avançou dentro da cadência: sai como contingência
+                print(json.dumps({"aviso": "FONTE_SEM_DADO_NOVO", "fontes": paradas}))
         except Exception as exc:  # sem saúde: tudo sai como contingência, nunca como dado fresco
             print(json.dumps({"aviso": "SAUDE_INDISPONIVEL", "erro": type(exc).__name__}))
             frescas = set()
@@ -2869,19 +2973,18 @@ def main(argv=None, *, env=None, consultar=consultar_observacoes, ultimas=ultima
                   "contingencia": sum(1 for i in itens if i["contingencia"]), "observacoes": len(obs),
                   "relatorios": [slug for slug, _, _ in rels], "pdfs": len(pdfs), "erro_pdf": erro_pdf,
                   "email": entrega["status"], "email_anexos": entrega["anexos"], "erro_email": erro_email}
-        # Edição de dia útil sem nenhum valor é falha (fica visível em saude_fontes), mas o arquivo é gravado.
-        if (com_valor or not itens) and not erro_pdf and not erro_email:
-            status, codigo = "OK", 0
-        motivo = "pdf" if erro_pdf else "email" if erro_email else motivo
+        status, codigo, etapa = situacao_final(itens, rels, erro_pdf=erro_pdf, erro_email=erro_email,
+                                               entrega=entrega["status"])
+        resumo["entregue"], resumo["etapa"] = entrega["status"] == ENTREGUE, etapa
     except Exception as exc:
-        motivo = type(exc).__name__[:40]
+        etapa = f"edicao:{type(exc).__name__[:40]}"
         print(json.dumps({"erro": type(exc).__name__, "detalhe": str(exc)[:300]}))
     print(json.dumps({"boletim": resumo, "arquivos": gravados, "status": status}))
     if a.todos_modulos:
         return codigo  # teste não entra em saude_fontes (não é a edição do dia)
     execucao_id = env.get("CLOUD_RUN_EXECUTION") or t0.strftime("local-%Y%m%dT%H%M%SZ")
     try:
-        registrar([{"fonte": "boletim", "status": status, "etapa_falha": None if codigo == 0 else f"edicao:{motivo}",
+        registrar([{"fonte": "boletim", "status": status, "etapa_falha": etapa,
                     "codigo_saida": codigo, "inicio": t0.isoformat(), "fim": agora().isoformat(),
                     "duracao_s": round((agora() - t0).total_seconds(), 3)}],
                   execucao_id=execucao_id, revisao=env.get("NIVON_REVISAO", "desconhecida"), projeto=projeto)
