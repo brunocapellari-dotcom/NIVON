@@ -16,6 +16,7 @@ como todo RAW do NIVON (prova da coleta, SHA exato); o arquivo já é público n
 Série conab.armazem_capacidade_t (t, INFORMADO: declarado ao cadastro), entidade = identificação do
 armazém, referência = 1º dia do mês da coleta (retrato mensal do cadastro). Sem data de coleta no
 extra: coletas repetidas no mesmo mês geram o mesmo registro (o MERGE não duplica).
+Recepção/expedição em branco ficam ausentes (null), nunca 0: ausência não é zero.
 Colunas conferidas (fail-closed); capacidade fora de faixa ou identificação repetida derruba o arquivo
 inteiro. Coordenada ilegível ou fora da UF (erro de cadastro: 3 em ~6 mil em 12/2026) fica ausente, com
 diagnóstico no log; mais de 1% assim derruba o arquivo.
@@ -76,8 +77,15 @@ def _dec(v: str, campo: str, ident: str) -> Decimal:
     return d
 
 
-def _canon(d: Decimal) -> Decimal:
+def _dec_opcional(v: str, campo: str, ident: str) -> Decimal | None:
+    """Campo em branco é ausência (None), nunca zero (ED-10, auditoria 15/12/2026); presente é validado."""
+    return None if not (v or "").strip() else _dec(v, campo, ident)
+
+
+def _canon(d: Decimal | None) -> Decimal | None:
     """Forma canônica em `campos` ("500" e "500,0" = 500): mudança só de escrita na Conab não vira versão nova."""
+    if d is None:
+        return None
     return d.quantize(Decimal(1)) if d == d.to_integral_value() else d.normalize()
 
 
@@ -156,9 +164,9 @@ def normalizar(pedido: Pedido, raw: bytes, agora: datetime) -> list[dict]:
         if pessoa not in (PF, PJ):
             raise ErroFonte(f"Conab armazéns: tipo de pessoa desconhecido {pessoa!r} ({ident})")
         nome = _nome_pj(ln["nome_armazenador"]) if pessoa == PJ else "Armazém de produtor (pessoa física)"
-        recep = _dec(ln["qtd_capacidade_recepcao(t)"] or "0", "recepção", ident)
-        exped = _dec(ln["qtd_capacidade_expedicao(t)"] or "0", "expedição", ident)
-        if not (0 <= recep <= MAX_CAPACIDADE and 0 <= exped <= MAX_CAPACIDADE):
+        recep = _dec_opcional(ln["qtd_capacidade_recepcao(t)"], "recepção", ident)
+        exped = _dec_opcional(ln["qtd_capacidade_expedicao(t)"], "expedição", ident)
+        if any(x is not None and not 0 <= x <= MAX_CAPACIDADE for x in (recep, exped)):
             raise ErroFonte(f"Conab armazéns: recepção/expedição fora de faixa ({ident})")
         municipio = re.sub(r"-[A-Z]{2}$", "", _texto(ln["nom_municipio"]))
         extra = {"nome": nome, "municipio": municipio, "cod_ibge": cod, "uf": uf,

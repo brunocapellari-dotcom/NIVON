@@ -9,6 +9,7 @@ from __future__ import annotations
 import fnmatch
 import json
 import os
+import re
 from functools import lru_cache
 from pathlib import Path
 
@@ -17,6 +18,9 @@ CATALOGO = RAIZ / "config" / "fontes.yaml"
 MODOS = ("interno", "externo")
 DIREITOS = ("aberto_oficial", "autorizado", "uso_interno_ia", "informado_bruno")
 SITUACOES = ("ativa", "em_construcao", "pendente")
+# Nunca exibíveis no modo externo: licença sem redistribuição e dados próprios do dono (fretes de
+# transportadoras, planilhas enviadas por ele; SEG-007, auditoria 15/12/2026).
+NUNCA_EXTERNO = ("uso_interno_ia", "informado_bruno")
 DIAS = ("seg", "ter", "qua", "qui", "sex", "sab", "dom")
 
 
@@ -54,6 +58,19 @@ def series(dados: dict | None = None) -> dict[str, dict]:
     return out
 
 
+def series_intermediarias(dados: dict | None = None) -> dict[str, dict]:
+    """Séries que o coletor grava no BigQuery só para derivar séries do catálogo (curva por vencimento,
+    contrato, data de publicação, item de notícia). Fora de `series()`: o boletim nunca as expande."""
+    dados = dados or carregar()
+    return {f"{fid}.{sid}": {**s, "fonte": fid, "direito_uso": fonte["direito_uso"], "situacao": fonte["situacao"]}
+            for fid, fonte in dados["fontes"].items() for sid, s in (fonte.get("series_intermediarias") or {}).items()}
+
+
+def series_descontinuadas(dados: dict | None = None) -> dict[str, dict]:
+    """Séries que existem no BigQuery, mas sem coletor atual (dados antigos preservados)."""
+    return dict((dados or carregar()).get("series_descontinuadas") or {})
+
+
 def expandir(padroes: list[str], dados: dict | None = None) -> list[str]:
     todas = series(dados)
     out = []
@@ -68,14 +85,18 @@ def expandir(padroes: list[str], dados: dict | None = None) -> list[str]:
 def exibivel(serie_id: str, modo: str, dados: dict | None = None) -> bool:
     dados = dados or carregar()
     direito = series(dados)[serie_id]["direito_uso"]
-    return modo == "interno" or direito in dados["direitos_exibiveis_externo"]
+    if modo == "interno":
+        return True
+    return direito not in NUNCA_EXTERNO and direito in dados["direitos_exibiveis_externo"]
 
 
 def validar(dados: dict) -> None:
     if dados.get("modo_distribuicao") not in MODOS:
         raise ErroCatalogo("modo_distribuicao deve ser 'interno' ou 'externo'")
-    if "uso_interno_ia" in dados.get("direitos_exibiveis_externo", []):
-        raise ErroCatalogo("uso_interno_ia nunca é exibível no modo externo")
+    exib = dados.get("direitos_exibiveis_externo", [])
+    for direito in NUNCA_EXTERNO:
+        if direito in exib:
+            raise ErroCatalogo(f"{direito} nunca é exibível no modo externo")
     for fid, f in dados["fontes"].items():
         if f["direito_uso"] not in DIREITOS:
             raise ErroCatalogo(f"{fid}: direito_uso inválido")
@@ -84,6 +105,7 @@ def validar(dados: dict) -> None:
         if f["situacao"] == "ativa" and not f.get("coletor"):
             raise ErroCatalogo(f"{fid}: fonte ativa sem coletor")
     todas = series(dados)
+    _validar_intermediarias_e_descontinuadas(dados, todas)
     for sid, s in todas.items():
         fb = s.get("fallback")
         if fb is None:
@@ -102,6 +124,31 @@ def validar(dados: dict) -> None:
         expandir(m["itens"], dados)
     expandir(bol["especial_mensal"]["itens"], dados)
     feriados(dados)
+
+
+def _validar_intermediarias_e_descontinuadas(dados: dict, todas: dict) -> None:
+    from datetime import date
+    inter = series_intermediarias(dados)
+    for sid, s in inter.items():
+        fid = s["fonte"]
+        if sid in todas:
+            raise ErroCatalogo(f"{sid}: intermediária repetida em series")
+        if "unidade" not in s or not s.get("rotulo"):
+            raise ErroCatalogo(f"{sid}: intermediária sem unidade/rotulo")
+        alimenta = s.get("alimenta")
+        if not alimenta or any(f"{fid}.{a}" not in todas for a in alimenta):
+            raise ErroCatalogo(f"{sid}: 'alimenta' deve listar séries da mesma fonte")
+    for sid, s in series_descontinuadas(dados).items():
+        if not re.fullmatch(r"[a-z0-9_]+\.[a-z0-9_]+", sid):
+            raise ErroCatalogo(f"series_descontinuadas: id inválido {sid!r}")
+        if sid in todas or sid in inter:
+            raise ErroCatalogo(f"{sid}: descontinuada, mas ainda no catálogo ativo")
+        if "unidade" not in s or not s.get("rotulo") or not s.get("nota"):
+            raise ErroCatalogo(f"{sid}: descontinuada sem unidade/rotulo/nota")
+        try:
+            date.fromisoformat(s.get("desde") or "")
+        except (TypeError, ValueError) as exc:
+            raise ErroCatalogo(f"{sid}: descontinuada sem data 'desde' válida") from exc
 
 
 def feriados(dados: dict | None = None) -> frozenset:

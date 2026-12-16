@@ -12,9 +12,9 @@ CAB = ";".join(c.COLUNAS)
 
 
 def linha(ident="56.0000.0001-1", uf="MT", lat="-12,5", lon="-55.7", cap="10000,0", pessoa="PESSOA JURÍDICA",
-          nome="ARMAZEM TESTE LTDA", mun="SORRISO-MT", cod="5107925"):
-    return ";".join([ident, "GRANEL SÓLIDO", "BATERIA DE SILOS", "PRIVADA", pessoa, mun, cod, uf, cap, "100",
-                     "120", lat, lon, nome, "RUA FICTICIA 1", "contato@exemplo.invalid"])
+          nome="ARMAZEM TESTE LTDA", mun="SORRISO-MT", cod="5107925", exped="100", recep="120"):
+    return ";".join([ident, "GRANEL SÓLIDO", "BATERIA DE SILOS", "PRIVADA", pessoa, mun, cod, uf, cap, exped,
+                     recep, lat, lon, nome, "RUA FICTICIA 1", "contato@exemplo.invalid"])
 
 
 # cabeçalho publicado pela Conab a partir de 12/2026 (mesmas 16 colunas, na mesma ordem, nomes novos)
@@ -107,8 +107,27 @@ class Armazens(unittest.TestCase):
             norm(b"outra;coluna\r\n1;2\r\n")                                  # colunas mudaram
         with self.assertRaises(ErroFonte):                                    # layout novo com coluna a menos
             norm(arquivo([], cab=";".join(CAB_2026_12[:-1])))
+        for ruim in ({"recep": "-1"}, {"exped": "9000000"}, {"recep": "abc"}, {"exped": "NaN"}):
+            with self.assertRaises(ErroFonte, msg=str(ruim)):                 # presente: validado na faixa
+                norm(arquivo([linha(ident="56.0000.9999-9", **ruim)]))
         with redirect_stderr(io.StringIO()), self.assertRaises(ErroFonte):    # mais de 1% sem coordenada
             norm(arquivo([linha(ident=f"56.9999.{i:04d}-0", lat="0", lon="0") for i in range(20)]))
+
+
+    def test_recepcao_expedicao_em_branco_sao_ausentes_nao_zero(self):
+        """ED-10: em branco vira null nos campos (ausência não é zero); presente segue como antes."""
+        extra = [linha(ident="56.0000.9101-0", recep=""), linha(ident="56.0000.9102-0", exped="  "),
+                 linha(ident="56.0000.9103-0", recep="", exped=""), linha(ident="56.0000.9104-0", recep="0")]
+        regs = {r["campos"]["entidade"]: r for r in norm(arquivo(extra))}
+        a, b, ambos, zero = (regs[f"56.0000.910{i}-0"]["campos"] for i in range(1, 5))
+        self.assertIsNone(a["capacidade_recepcao_t"])
+        self.assertEqual(a["capacidade_expedicao_t"], "100")
+        self.assertIsNone(b["capacidade_expedicao_t"])
+        self.assertEqual(b["capacidade_recepcao_t"], "120")
+        self.assertEqual((ambos["capacidade_recepcao_t"], ambos["capacidade_expedicao_t"]), (None, None))
+        self.assertEqual(zero["capacidade_recepcao_t"], "0")              # zero declarado continua zero
+        self.assertEqual(regs["56.0000.9101-0"]["valor"], "10000.0")       # capacidade estática intacta
+        self.assertEqual(regs["56.0000.9101-0"]["identidade"].split("|")[0], "conab.armazem_capacidade_t")
 
 
 if __name__ == "__main__":
@@ -122,3 +141,7 @@ class Canonico(unittest.TestCase):
         self.assertEqual(str(c._canon(c._dec("500", "x", "i"))), str(c._canon(c._dec("500,0", "x", "i"))))
         self.assertEqual(str(c._canon(c._dec("12,50", "x", "i"))), "12.5")
         self.assertNotEqual(c._canon(Decimal("10000")), c._canon(Decimal("12000")))   # revisão real muda campos
+        self.assertIsNone(c._canon(None))
+        self.assertIsNone(c._dec_opcional("", "x", "i"))
+        self.assertIsNone(c._dec_opcional(" ", "x", "i"))
+        self.assertEqual(str(c._canon(c._dec_opcional("120,0", "x", "i"))), "120")

@@ -1,11 +1,10 @@
 {
   "versao": 1,
   "modo_distribuicao": "interno",
-  "_doc": "Catálogo único do NIVON (JSON válido como YAML 1.2). modo_distribuicao: interno exibe tudo; externo oculta direito_uso=uso_interno_ia. situacao: ativa (no coletor) | em_construcao (código existe) | pendente (sem código).",
+  "_doc": "Catálogo único do NIVON (JSON válido como YAML 1.2). modo_distribuicao: interno exibe tudo; externo oculta direito_uso=uso_interno_ia e informado_bruno (dados próprios do dono, SEG-007). situacao: ativa (no coletor) | em_construcao (código existe) | pendente (sem código). series_intermediarias (por fonte): gravadas no BigQuery pelo coletor só para derivar séries do boletim; nunca entram no boletim. series_descontinuadas: existem no BigQuery, sem coletor atual.",
   "direitos_exibiveis_externo": [
     "aberto_oficial",
-    "autorizado",
-    "informado_bruno"
+    "autorizado"
   ],
   "fontes": {
     "bcb": {
@@ -97,6 +96,35 @@
           "rotulo": "Trigo CBOT 2º"
         }
       },
+      "series_intermediarias": {
+        "soja_contrato": {
+          "unidade": "US¢/bu",
+          "rotulo": "Soja CBOT por vencimento",
+          "alimenta": [
+            "soja_c1",
+            "soja_c2"
+          ],
+          "nota": "Contrato com vencimento (um registro por contrato listado); consolidar() escolhe 1º e 2º = vencimentos mais próximos com negócio na última sessão."
+        },
+        "milho_contrato": {
+          "unidade": "US¢/bu",
+          "rotulo": "Milho CBOT por vencimento",
+          "alimenta": [
+            "milho_c1",
+            "milho_c2"
+          ],
+          "nota": "Contrato com vencimento (um registro por contrato listado); consolidar() escolhe 1º e 2º = vencimentos mais próximos com negócio na última sessão."
+        },
+        "trigo_contrato": {
+          "unidade": "US¢/bu",
+          "rotulo": "Trigo CBOT por vencimento",
+          "alimenta": [
+            "trigo_c1",
+            "trigo_c2"
+          ],
+          "nota": "Contrato com vencimento (um registro por contrato listado); consolidar() escolhe 1º e 2º = vencimentos mais próximos com negócio na última sessão."
+        }
+      },
       "nota": "Yahoo não autoriza redistribuição; 2º contrato exige código do vencimento e regra de rolagem"
     },
     "ice": {
@@ -133,6 +161,35 @@
         "acucar_c2": {
           "unidade": "US¢/lb",
           "rotulo": "Açúcar ICE 2º"
+        }
+      },
+      "series_intermediarias": {
+        "cafe_contrato": {
+          "unidade": "US¢/lb",
+          "rotulo": "Café ICE por vencimento",
+          "alimenta": [
+            "cafe_c1",
+            "cafe_c2"
+          ],
+          "nota": "Contrato com vencimento (um registro por contrato listado); consolidar() escolhe 1º e 2º = vencimentos mais próximos com negócio na última sessão."
+        },
+        "algodao_contrato": {
+          "unidade": "US¢/lb",
+          "rotulo": "Algodão ICE por vencimento",
+          "alimenta": [
+            "algodao_c1",
+            "algodao_c2"
+          ],
+          "nota": "Contrato com vencimento (um registro por contrato listado); consolidar() escolhe 1º e 2º = vencimentos mais próximos com negócio na última sessão."
+        },
+        "acucar_contrato": {
+          "unidade": "US¢/lb",
+          "rotulo": "Açúcar ICE por vencimento",
+          "alimenta": [
+            "acucar_c1",
+            "acucar_c2"
+          ],
+          "nota": "Contrato com vencimento (um registro por contrato listado); consolidar() escolhe 1º e 2º = vencimentos mais próximos com negócio na última sessão."
         }
       },
       "nota": "idem CBOT"
@@ -265,6 +322,48 @@
         "soja_b3": {
           "unidade": "US$/sc",
           "rotulo": "Soja B3 (vencimento mais próximo)"
+        }
+      },
+      "series_intermediarias": {
+        "di_curva": {
+          "unidade": "% a.a.",
+          "rotulo": "DI1: curva por vencimento",
+          "alimenta": [
+            "di_futuro"
+          ],
+          "nota": "Curva por vencimento (ajuste do pregão, um registro por contrato); consolidar() escolhe o contrato DI1 com mais posições em aberto."
+        },
+        "etanol_curva": {
+          "unidade": "R$/m³",
+          "rotulo": "Etanol B3: curva por vencimento",
+          "alimenta": [
+            "etanol"
+          ],
+          "nota": "Curva por vencimento (ajuste do pregão, um registro por contrato); consolidar() escolhe o vencimento mais próximo ainda não vencido."
+        },
+        "milho_b3_curva": {
+          "unidade": "R$/sc",
+          "rotulo": "Milho B3: curva por vencimento",
+          "alimenta": [
+            "milho_b3"
+          ],
+          "nota": "Curva por vencimento (ajuste do pregão, um registro por contrato); consolidar() escolhe o vencimento mais próximo ainda não vencido."
+        },
+        "cafe_b3_curva": {
+          "unidade": "US$/sc",
+          "rotulo": "Café arábica B3: curva por vencimento",
+          "alimenta": [
+            "cafe_b3"
+          ],
+          "nota": "Curva por vencimento (ajuste do pregão, um registro por contrato); consolidar() escolhe o vencimento mais próximo ainda não vencido."
+        },
+        "soja_b3_curva": {
+          "unidade": "US$/sc",
+          "rotulo": "Soja B3: curva por vencimento",
+          "alimenta": [
+            "soja_b3"
+          ],
+          "nota": "Curva por vencimento (ajuste do pregão, um registro por contrato); consolidar() escolhe o vencimento mais próximo ainda não vencido."
         }
       }
     },
@@ -473,6 +572,16 @@
         "manchetes": {
           "unidade": null,
           "rotulo": "Top 8 manchetes"
+        }
+      },
+      "series_intermediarias": {
+        "item": {
+          "unidade": "sentimento",
+          "rotulo": "Item de RSS (título + link) com sentimento léxico",
+          "alimenta": [
+            "manchetes"
+          ],
+          "nota": "natureza INFERIDO (léxico lexico_v1); conteúdo UNTRUSTED_EXTERNAL. consolidar() escolhe as 8 manchetes."
         }
       },
       "nota": "só título + link; sem histórico público. Safras: 7 feeds oficiais por produto (milho, soja, fertilizantes, clima, açúcar e etanol, algodão, trigo), contam como um veículo. Reserva do Notícias Agrícolas no boletim."
@@ -769,6 +878,24 @@
           "unidade": "US$ FOB",
           "rotulo": "Exportação mensal por porto (URF de despacho, SH4, US$ FOB)"
         }
+      },
+      "series_intermediarias": {
+        "atualizacao": {
+          "unidade": "evento",
+          "rotulo": "Data de atualização do Comex Stat (mês coberto)",
+          "alimenta": [
+            "media_diaria_embarque",
+            "exportacao_t",
+            "exportacao_usd",
+            "importacao_fert_t",
+            "importacao_fert_cif_usd_t",
+            "exportacao_municipio_t",
+            "exportacao_municipio_usd",
+            "exportacao_porto_t",
+            "exportacao_porto_usd"
+          ],
+          "nota": "Sem valor (null). consolidar() propaga a data de publicação do Comex Stat para data_publicacao das séries do mesmo mês."
+        }
       }
     },
     "anec": {
@@ -968,6 +1095,20 @@
         "wasde_produtividade": {
           "unidade": "t/ha",
           "rotulo": "WASDE produtividade"
+        }
+      },
+      "series_intermediarias": {
+        "esr_divulgacao": {
+          "unidade": "evento",
+          "rotulo": "Data de divulgação do Export Sales (ESR) por produto e safra",
+          "alimenta": [
+            "export_sales",
+            "embarques_semana",
+            "compromissos_safra",
+            "vendas_pendentes",
+            "vendas_proxima_safra"
+          ],
+          "nota": "Sem valor (null). consolidar() usa releaseTimeStamp como data_publicacao só da semana mais recente da safra; semanas anteriores ficam sem data (nunca inventada)."
         }
       },
       "nota": "ESR e PSD com chave api.data.gov (agrobr-usda-api-key). Crop Progress sem chave desde 10/12/2026: ZIP semanal do NASS no arquivo público ESMIS (esmis.nal.usda.gov, publicação CropProg), linha nacional; trigo separado em inverno/primavera."
@@ -1261,6 +1402,92 @@
         }
       },
       "nota": "08/12/2026: terminais privados sem line-up público (Itacoatiara/Hermasa, Tubarão/Vale). PortWatch (FMI/Oxford, API ArcGIS aberta, citar a fonte) mede o realizado com ~10 dias de defasagem, não o line-up. Cobertura AIS parcial no Amazonas (Itacoatiara 2025: 3,9 Mt contra ~6 Mt no Comex). Granel em Itaqui, Tubarão e Vila do Conde inclui minério/bauxita. Tudo ESTIMADO."
+    }
+  },
+  "series_descontinuadas": {
+    "clima.chuva_15d": {
+      "unidade": "mm",
+      "rotulo": "Chuva acumulada 15 dias",
+      "desde": "2026-12-04",
+      "nota": "Retirada do coletor clima em 04/12/2026 (commit b187c202); substituída por clima.acum_15d. Dados já gravados permanecem."
+    },
+    "clima.dias_secos_7d": {
+      "unidade": "dias",
+      "rotulo": "Dias secos (<2 mm) nos próximos 7 dias",
+      "desde": "2026-12-04",
+      "nota": "Retirada do coletor clima em 04/12/2026 (commit b187c202), sem série substituta. Dados já gravados permanecem."
+    },
+    "deral.colhida": {
+      "unidade": "%",
+      "rotulo": "Área colhida PR",
+      "desde": "2026-12-04",
+      "nota": "Coletor deral (DERAL/SEAB-PR, planilha PC.xls) descontinuado em 04/12/2026 (commit f68c09bb, a pedido do Bruno: sem uso no boletim). Dados já gravados no BigQuery permanecem; código no histórico do Git."
+    },
+    "deral.cond_boa": {
+      "unidade": "%",
+      "rotulo": "Condição boa PR",
+      "desde": "2026-12-04",
+      "nota": "Coletor deral (DERAL/SEAB-PR, planilha PC.xls) descontinuado em 04/12/2026 (commit f68c09bb, a pedido do Bruno: sem uso no boletim). Dados já gravados no BigQuery permanecem; código no histórico do Git."
+    },
+    "deral.cond_media": {
+      "unidade": "%",
+      "rotulo": "Condição média PR",
+      "desde": "2026-12-04",
+      "nota": "Coletor deral (DERAL/SEAB-PR, planilha PC.xls) descontinuado em 04/12/2026 (commit f68c09bb, a pedido do Bruno: sem uso no boletim). Dados já gravados no BigQuery permanecem; código no histórico do Git."
+    },
+    "deral.cond_ruim": {
+      "unidade": "%",
+      "rotulo": "Condição ruim PR",
+      "desde": "2026-12-04",
+      "nota": "Coletor deral (DERAL/SEAB-PR, planilha PC.xls) descontinuado em 04/12/2026 (commit f68c09bb, a pedido do Bruno: sem uso no boletim). Dados já gravados no BigQuery permanecem; código no histórico do Git."
+    },
+    "deral.fase_des_vegetativo": {
+      "unidade": "%",
+      "rotulo": "Fase desenvolvimento vegetativo PR",
+      "desde": "2026-12-04",
+      "nota": "Coletor deral (DERAL/SEAB-PR, planilha PC.xls) descontinuado em 04/12/2026 (commit f68c09bb, a pedido do Bruno: sem uso no boletim). Dados já gravados no BigQuery permanecem; código no histórico do Git."
+    },
+    "deral.fase_floracao": {
+      "unidade": "%",
+      "rotulo": "Fase floração PR",
+      "desde": "2026-12-04",
+      "nota": "Coletor deral (DERAL/SEAB-PR, planilha PC.xls) descontinuado em 04/12/2026 (commit f68c09bb, a pedido do Bruno: sem uso no boletim). Dados já gravados no BigQuery permanecem; código no histórico do Git."
+    },
+    "deral.fase_frutificacao": {
+      "unidade": "%",
+      "rotulo": "Fase frutificação PR",
+      "desde": "2026-12-04",
+      "nota": "Coletor deral (DERAL/SEAB-PR, planilha PC.xls) descontinuado em 04/12/2026 (commit f68c09bb, a pedido do Bruno: sem uso no boletim). Dados já gravados no BigQuery permanecem; código no histórico do Git."
+    },
+    "deral.fase_germinacao": {
+      "unidade": "%",
+      "rotulo": "Fase germinação PR",
+      "desde": "2026-12-04",
+      "nota": "Coletor deral (DERAL/SEAB-PR, planilha PC.xls) descontinuado em 04/12/2026 (commit f68c09bb, a pedido do Bruno: sem uso no boletim). Dados já gravados no BigQuery permanecem; código no histórico do Git."
+    },
+    "deral.fase_maturacao": {
+      "unidade": "%",
+      "rotulo": "Fase maturação PR",
+      "desde": "2026-12-04",
+      "nota": "Coletor deral (DERAL/SEAB-PR, planilha PC.xls) descontinuado em 04/12/2026 (commit f68c09bb, a pedido do Bruno: sem uso no boletim). Dados já gravados no BigQuery permanecem; código no histórico do Git."
+    },
+    "deral.plantada": {
+      "unidade": "%",
+      "rotulo": "Área plantada PR",
+      "desde": "2026-12-04",
+      "nota": "Coletor deral (DERAL/SEAB-PR, planilha PC.xls) descontinuado em 04/12/2026 (commit f68c09bb, a pedido do Bruno: sem uso no boletim). Dados já gravados no BigQuery permanecem; código no histórico do Git."
+    },
+    "fretes.pedagio_t": {
+      "unidade": "R$/t",
+      "rotulo": "Pedágio por tonelada (por veículo)",
+      "desde": "2026-12-04",
+      "nota": "Coletor fretes (piso ANTT e pedágio por veículo) descontinuado em 04/12/2026 (commit f68c09bb): fretes passaram a vir do arquivo enviado pelo Bruno (fretes_informados). Dados já gravados permanecem."
+    },
+    "fretes.piso_antt": {
+      "unidade": "R$/t",
+      "rotulo": "Piso mínimo ANTT (carreta 6, bitrem 7, rodotrem 9 eixos)",
+      "desde": "2026-12-04",
+      "nota": "Coletor fretes (piso ANTT e pedágio por veículo) descontinuado em 04/12/2026 (commit f68c09bb): fretes passaram a vir do arquivo enviado pelo Bruno (fretes_informados). Dados já gravados permanecem."
     }
   },
   "boletim": {

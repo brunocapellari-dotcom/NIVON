@@ -1,7 +1,7 @@
 """Fretes informados pelo Bruno: histórico mensal (PDF "MT Históricos") -> nivon_observacoes.
 
 O arquivo é dado privado do Bruno: NUNCA vai para o GitHub (repositório público). Ele fica em
-qualquer pasta do bucket privado fora de nivon/ e boletim/ (ex.: entrada/fretes/); este módulo só traz o código que o lê.
+na raiz ou em entrada/ do bucket privado (ex.: entrada/fretes/; SEG-007); este módulo só traz o código que o lê.
 
 Formato esperado (planilha Excel exportada em PDF, uma página): para cada mês (JANEIRO..DEZEMBRO),
 um cabeçalho com grupos de colunas por ano (2022, 2023, ... e "Média") e, em cada grupo, os destinos

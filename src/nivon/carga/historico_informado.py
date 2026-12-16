@@ -395,21 +395,34 @@ LEITORES = {"cepea": (lambda raw: linhas_xls(raw), registros_cepea, "application
 DATASETS = {"cepea": DATASET, "imea": DATASET_IMEA}
 
 
-# Descoberta automática: o Bruno pode largar a planilha em qualquer pasta do bucket (ex.: entrada/cepea/,
-# entrada/imea/). Só ficam de fora as áreas que o próprio sistema grava. O assunto é decidido pelo
-# CONTEÚDO (título CEPEA ou cabeçalho do datahub IMEA), não pelo nome da pasta.
+# Descoberta automática: o Bruno larga a planilha na RAIZ do bucket privado. Só objetos de nível raiz são
+# lidos (listagem com delimiter="/" e, por defesa, nenhum nome com "/"): arquivo em qualquer subpasta nunca é
+# lido (SEG-007, auditoria 15/12/2026). As áreas que o próprio sistema grava continuam excluídas. O assunto é
+# decidido pelo CONTEÚDO (título CEPEA ou cabeçalho do datahub IMEA), não pelo nome do arquivo.
 PREFIXOS_SISTEMA = ("nivon/", "boletim/")
+PREFIXO_ENTRADA = "entrada/"   # área de envio do Bruno (além da raiz)
 EXT_HISTORICO = (".xls", ".xlsx", ".zip")
 DICAS = ("cepea", "imea", "historico")   # caminho com estas palavras: formato não reconhecido é falha visível
 
 
-def objetos_entrada(bucket: str, extensoes: tuple[str, ...], limite: int):
-    """(nome, bytes | None) dos objetos enviados pelo Bruno; None = acima do limite (não baixa)."""
-    from google.cloud import storage
-    for b in storage.Client().list_blobs(bucket):
-        if b.name.endswith("/") or b.name.startswith(PREFIXOS_SISTEMA) or not b.name.lower().endswith(extensoes):
+def objetos_entrada(bucket: str, extensoes: tuple[str, ...], limite: int, *, cliente=None):
+    """(nome, bytes | None) dos objetos enviados pelo Bruno; None = acima do limite (não baixa).
+
+    Lista só a raiz do bucket e a área de entrada (`entrada/`, inclusive subpastas como entrada/fretes/).
+    Nenhuma outra pasta é lida nem baixada (SEG-007); as áreas do sistema ficam sempre fora.
+    """
+    if cliente is None:
+        from google.cloud import storage
+        cliente = storage.Client()
+    vistos = set()
+    for b in [*cliente.list_blobs(bucket, delimiter="/"), *cliente.list_blobs(bucket, prefix=PREFIXO_ENTRADA)]:
+        n = b.name
+        permitido = "/" not in n or (n.startswith(PREFIXO_ENTRADA) and not n.endswith("/"))
+        if (n in vistos or not permitido or n.startswith(PREFIXOS_SISTEMA)
+                or not n.lower().endswith(extensoes)):
             continue
-        yield b.name, (None if (b.size or 0) > limite else b.download_as_bytes())
+        vistos.add(n)
+        yield n, (None if (b.size or 0) > limite else b.download_as_bytes())
 
 
 def _arquivos_gcs(bucket: str):
