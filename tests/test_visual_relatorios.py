@@ -170,7 +170,7 @@ class Fretes(unittest.TestCase):
         self.assertIn("<td class='v'>Média dez. 2022–2025</td>", h)
         # sazonalidade: a linha é a tabela informada até o último mês; a cotação IMEA é ponto separado
         self.assertIn("2026 (tabela até Jul/26)", h)
-        self.assertIn("Cotação atual IMEA (12/12)", h)
+        self.assertIn("Cotação atual (12/12)", h)
         # TIA/TIUB nunca preenche Sorriso → Uberaba, mesmo com o histórico araguari_uberaba carregado
         tabela = h.split("<h3>Cotações e comparativos</h3>")[1].split("</table>")[0]
         self.assertIn("<td class='dst'>Uberaba</td><td class='c pr'>—</td><td class='c'>—</td><td class='c'>—</td>",
@@ -505,18 +505,34 @@ class EspecialMensal(unittest.TestCase):
                       "da produção estimada de soja e milho em Mato Grosso.", h)
         self.assertIn("Estoque final / consumo mundial (%)", h)
         self.assertIn("<b>30,0%</b>", h)
-        self.assertIn("Comercialização de Mato Grosso — IMEA · Nov/26", h)
+        self.assertIn("Comercialização de Mato Grosso — Nov/26", h)   # sem nome da fonte (regra de 09/12)
+        self.assertNotIn("IMEA", h)
+        # WASDE: título diz que é estimativa/projeção do USDA, com unidade padronizada em mil t
+        self.assertIn("Soja — estimativa USDA · mil t (exceto onde indicado) · WASDE/PSD 12/2026", h)
+        self.assertIn("Razão calculada pelo NIVON sobre projeções do USDA", h)
+        self.assertIn("<td class='v'>120.000</td>", h)
+        # faixa só cita o que tem bloco: sem ABIOVE/indústria quando não há esmagamento
+        self.assertIn("Comercialização e ferrovia<span class='fx-d'>ANTT</span>", h)
+        self.assertNotIn("ABIOVE", h)
+        # ferrovia em mil t, sem coluna de variação vazia
+        self.assertIn("Ferrovia: grãos por terminal de origem (mil t)", h)
+        self.assertIn("soja 1.000 · milho 500", h)
+        self.assertNotIn("vs mês ant.", h)
+        # nota da Conab sem "variação embaixo" quando não há variação
+        self.assertNotIn("Embaixo, a variação contra a safra anterior", h)
         # ferrovia: terminal sem linha coletada é falta de dado, nunca "sem movimento"
-        self.assertIn("<tr><td>Itiquira (MT)</td><td class='v sd'>sem dado</td>", h)
+        self.assertIn("<tr><td>Itiquira (MT)</td><td class='v sd'>sem dado</td></tr>", h)
         self.assertNotIn("sem movimento", h)
-        self.assertEqual(h.count("<div class='faixa qp'>"), 3)
+        # WASDE (curto) não abre página sozinho: só comercialização e portos abrem página
+        self.assertEqual(h.count("<div class='faixa qp'>"), 2)
         r = pdf_de(h)
         if r is None:
             self.skipTest("WeasyPrint ausente")
         paginas, menor, textos = r
-        self.assertEqual(paginas, 4)
+        self.assertEqual(paginas, 3)
         self.assertGreaterEqual(round(menor, 1), 7.5)
-        self.assertIn("MOVIMENTAÇÃO PORTUÁRIA", textos[3])
+        self.assertIn("OFERTA MUNDIAL DE GRÃOS", textos[0])
+        self.assertIn("MOVIMENTAÇÃO PORTUÁRIA", textos[2])
 
 
 class ResumoMercado(unittest.TestCase):
@@ -708,3 +724,36 @@ class EmpateNosComentarios(unittest.TestCase):
                (("MT|SINOP", "1.02"), ("MT|SORRISO", "0.98"), ("MT|CUIABA", "-0.5"))}
         t = e._comentario_diesel(por, [], ["MT|SINOP", "MT|SORRISO", "MT|CUIABA"])
         self.assertIn("Maior alta entre os polos: Sinop (MT) e Sorriso (MT), +1,0%.", t)
+
+
+class SemNomeDeFontePrivada(unittest.TestCase):
+    """Regra do dono (09/12): nada de "CEPEA"/"IMEA" escrito no relatório. Vale para o HTML de distribuição
+    (o que vira PDF) de todos os relatórios."""
+
+    def test_imea_e_cepea_nao_aparecem_no_html_de_distribuicao(self):
+        import re
+        from nivon.terminal import boletim
+        d = date(2026, 12, 15)
+        obs = [_obs("imea.soja_sorriso", d, "118.4", "sorriso"), _obs("cepea.soja_paranagua", d, "142.3", "paranagua"),
+               _obs("imea.milho_sorriso", d, "52.1", "sorriso"),
+               dict(_obs("imea.frete_graos", date(2026, 12, 12), "160", "sorriso_rondonopolis"), natureza="INFORMADO"),
+               dict(_obs("fretes_informados.frete_historico", date(2026, 7, 1), "150", "sorriso|rondonopolis"),
+                    natureza="INFORMADO"),
+               _obs("imea.comercializacao", date(2026, 11, 1), "35", "soja|2026/27"),
+               _obs("antt.tu_terminal", date(2026, 10, 1), "1500000", "rondonopolis")]
+        itens = boletim.montar(d, obs, fontes_ok_hoje={"imea", "cepea", "fretes_informados", "antt"},
+                               modo="interno")
+        rels = e.relatorios(itens)
+        self.assertTrue(rels)
+        vistos = 0
+        for slug, nome, lista in rels:
+            h = e.render_html(lista, d, repeticao=False, gerado_em=AGORA, relatorio=nome, distribuicao=True)
+            texto = re.sub(r"<style.*?</style>|<[^>]+>", " ", h, flags=re.DOTALL)
+            if slug == "especial_mensal":
+                self.assertIn("Comercialização de Mato Grosso", texto)   # o bloco existe, sem a fonte no título
+            for proibido in ("IMEA", "CEPEA", "Imea", "Cepea"):
+                self.assertNotIn(proibido, texto, f"{slug}: '{proibido}' escrito no relatório")
+            vistos += 1
+        slugs = {slug for slug, _, _ in rels}
+        self.assertTrue({"mercado", "fretes", "especial_mensal"} <= slugs, slugs)
+        self.assertGreaterEqual(vistos, 3)

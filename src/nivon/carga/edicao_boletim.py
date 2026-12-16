@@ -2321,24 +2321,28 @@ def _tabela_ferrovia(lista: list[dict], e) -> str:
             linhas.append(f"<tr><td>{e(nome)}</td><td class='v sd'>sem dado</td><td class='p'></td></tr>")
             continue
         comp = (i.get("detalhe") or {}).get("por_produto") or {}
-        txt = " · ".join(f"{_PRODUTO.get(k, k)} {_valor(Decimal(v), 't')}" for k, v in comp.items() if Decimal(v))
+        txt = " · ".join(f"{_PRODUTO.get(k, k)} {_mil_t(v)}" for k, v in comp.items() if Decimal(v))
         aviso = (f" <span class='ref'>({i['data_referencia']:%m/%Y})</span>"
                  if ref and i["data_referencia"] and i["data_referencia"] != ref else "")
         linhas.append(f"<tr><td>{e(nome)}{aviso}<br><span class='comp'>{e(txt)}</span></td>"
-                      f"<td class='v'>{_valor(i['valor'], 't')}</td><td class='p'>{_seta(i)}</td></tr>")
-    titulo = "Ferrovia: grãos por terminal de origem" + (f" — {ref:%m/%Y}" if ref else "")
-    return _secao(e(titulo), "🚆", ["Terminal", "Toneladas", "vs mês ant."], linhas,
+                      f"<td class='v'>{_mil_t(i['valor'])}</td><td class='p'>{_seta(i)}</td></tr>")
+    # coluna de variação só quando alguma linha tem variação (senão é coluna vazia espremida)
+    if not any(_seta(i) for i in lista if i.get("valor") is not None):
+        linhas = [re.sub(r"<td class='p'>[^<]*</td></tr>$", "</tr>", x) for x in linhas]
+        cab = ["Terminal", "Mil t"]
+    else:
+        cab = ["Terminal", "Mil t", "vs mês ant."]
+    titulo = "Ferrovia: grãos por terminal de origem (mil t)" + (f" — {ref:%m/%Y}" if ref else "")
+    return _secao(e(titulo), "🚆", cab, linhas,
                   "ANTT/SIADE: toneladas úteis de soja, milho, farelo e açúcar que saíram de cada terminal no mês, "
                   "para qualquer destino (dado mensal da concessionária).")
 
 
 def _mi(v, unidade) -> str:
-    """mil t -> mi t, mil ha -> mi ha (uma casa); t/ha com duas casas."""
+    """WASDE no Especial: mil t e mil ha sem casas (unidade padronizada do relatório); t/ha com duas casas."""
     if v is None:
         return "—"
     v = Decimal(v)
-    if unidade in ("mil t", "mil ha"):
-        return _num_br(v / 1000, 1)
     return _num_br(v, 2 if unidade == "t/ha" else 0)
 
 
@@ -2347,7 +2351,7 @@ _CONAB_CULTURAS = (("soja", "Soja"), ("milho", "Milho (total)"), ("milho_1", "Mi
 _WASDE_CULTURAS = (("soja", "Soja"), ("milho", "Milho"), ("trigo", "Trigo"))
 _WASDE_LINHAS = (("producao", "Produção"), ("exportacao", "Exportação"), ("importacao", "Importação"),
                  ("esmagamento", "Esmagamento"), ("consumo_domestico", "Consumo"), ("estoque_final", "Estoque final"),
-                 ("area_colhida", "Área colhida (mi ha)"), ("produtividade", "Produtividade (t/ha)"))
+                 ("area_colhida", "Área colhida (mil ha)"), ("produtividade", "Produtividade (t/ha)"))
 _WASDE_PAISES = (("eua", "EUA"), ("brasil", "Brasil"), ("argentina", "Argentina"), ("mundo", "Mundo"))
 
 
@@ -2427,8 +2431,19 @@ def _tabela_especial(lista: list[dict], e) -> str:
     if pg1:
         pg1.append(_comentario(" ".join(analise1), "Análise de produção e armazenagem"))
         paginas.append(("Produção e armazenagem", "Conab e IBGE", pg1))
-    wasde = {(i["item"].removeprefix("usda.wasde_"), *str(i["entidade"]).split("|")[:2]): i
-             for i in lista if i["item"].startswith("usda.wasde_") and i["entidade"]}
+    wasde = {}
+    for i in sorted((i for i in lista if i["item"].startswith("usda.wasde_") and i["entidade"]),
+                    key=lambda i: str(i["entidade"])):   # ano-safra mais recente vence (3ª parte da entidade)
+        wasde[(i["item"].removeprefix("usda.wasde_"), *str(i["entidade"]).split("|")[:2])] = i
+
+    def safra_usda(itens_):
+        """'projeção USDA, safra 2026/27' (ano-safra PSD da entidade; natureza do dado: projeção/estimativa)."""
+        anos = {p_[2] for i in itens_ if len(p_ := str(i["entidade"]).split("|")) > 2 and p_[2].isdigit()}
+        tipo = "projeção" if any(i.get("natureza") == "PROJETADO" for i in itens_) else "estimativa"
+        if len(anos) != 1:
+            return f"{tipo} USDA"
+        a = int(next(iter(anos)))
+        return f"{tipo} USDA, safra {a}/{(a + 1) % 100:02d}"
     pg2, ec = [], []
     for cult, nome in _WASDE_CULTURAS:
         linhas = []
@@ -2439,18 +2454,21 @@ def _tabela_especial(lista: list[dict], e) -> str:
             linhas.append(f"<tr><td>{rot}</td>" + "".join(
                 f"<td class='v'>{_mi(v['valor'] if v else None, (v or {}).get('unidade'))}</td>" for v in vals) + "</tr>")
         if linhas:
-            ref = max((i["data_referencia"] for k, i in wasde.items() if k[1] == cult and i["data_referencia"]),
-                      default=None)
-            pg2.append(_secao(e(f"{nome} — milhões t (exceto onde indicado)") + (f" · {ref:%m/%Y}" if ref else ""),
+            da_cult = [i for k, i in wasde.items() if k[1] == cult]
+            ref = max((i["data_referencia"] for i in da_cult if i["data_referencia"]), default=None)
+            pg2.append(_secao(e(f"{nome} — {safra_usda(da_cult)} · mil t (exceto onde indicado)")
+                              + e(f" · WASDE/PSD {ref:%m/%Y}" if ref else " · WASDE/PSD"),
                               "", ["Indicador", *[p for _, p in _WASDE_PAISES]], linhas))
         est, con = wasde.get(("estoque_final", cult, "mundo")), wasde.get(("consumo_domestico", cult, "mundo"))
         if est and con and est["valor"] is not None and con["valor"] and est.get("unidade") == con.get("unidade"):
             ec.append((nome, _d(est["valor"]) / _d(con["valor"]) * 100))
     if ec:
         escala = max(v for _, v in ec) or 1
-        pg2.append("<section class='cartao'><h3>Estoque final / consumo mundial (%)</h3>"
+        usados = [i for k, i in wasde.items() if k[0] in ("estoque_final", "consumo_domestico") and k[2] == "mundo"]
+        pg2.append(f"<section class='cartao'><h3>{e('Estoque final / consumo mundial (%) — ' + safra_usda(usados))}</h3>"
                    + _barras_h([(e(n), [(float(v / escala), "#286143", "")], f"<b>{_num_br(v, 1)}%</b>")
-                                for n, v in ec], trilho=True) + "</section>")
+                                for n, v in ec], trilho=True)
+                   + "<p class='sub2'>Razão calculada pelo NIVON sobre projeções do USDA (WASDE/PSD).</p></section>")
     if not wasde and any(i["item"].startswith("usda.wasde_") for i in lista):
         pg2.append("<p class='leg'>WASDE: sem dado.</p>")
     if pg2:
@@ -2470,18 +2488,25 @@ def _tabela_especial(lista: list[dict], e) -> str:
                       for i, cor in zip(safras, ("#286143", "#C9A633"))]
             linhas.append((e(nome), barras, ""))
         ref = max(refs)
-        pg3.append(f"<section class='cartao'><h3>Comercialização de Mato Grosso — IMEA · {_mc(ref)}</h3>"
+        # sem nome de fonte de preço/comercialização escrito no relatório (pedido do dono, 09/12)
+        pg3.append(f"<section class='cartao'><h3>Comercialização de Mato Grosso — {_mc(ref)}</h3>"
                    + _barras_h(linhas) + "</section>")
-    pg3.extend(_tabela_esmagamento(lista))
+    esm = _tabela_esmagamento(lista)
+    pg3.extend(esm)
     ferrovia = [i for i in lista if i["item"] == "antt.tu_terminal"]
     if ferrovia:
         pg3.append(_tabela_ferrovia(ferrovia, e))
-    if pg3:
-        paginas.append(("Comercialização, indústria e ferrovia", "IMEA, ABIOVE e ANTT", pg3))
+    if pg3:  # título e fontes da faixa só com os blocos que existem
+        nomes3 = [n for n, ok in (("Comercialização", com), ("indústria", esm), ("ferrovia", ferrovia)) if ok]
+        titulo3 = (", ".join(nomes3[:-1]) + " e " + nomes3[-1]) if len(nomes3) > 1 else nomes3[0]
+        fontes3 = [f for f, ok in (("ABIOVE", esm), ("ANTT", ferrovia)) if ok]
+        paginas.append((titulo3[0].upper() + titulo3[1:], " e ".join(fontes3), pg3))
     pg4 = _tabela_portos_mensal(lista, e)
     if pg4:
         paginas.append(("Movimentação portuária", "Santos e Paraná · mil t", pg4))
-    out = [f"<div class='faixa{' qp' if k else ''}'>{e(t)}<span class='fx-d'>{e(d)}</span></div>" + "".join(blocos)
+    # WASDE curto (poucas linhas) não abre página sozinho: segue logo abaixo da página anterior
+    out = [f"<div class='faixa{' qp' if k and t != 'Oferta mundial de grãos' else ''}'>{e(t)}"
+           + (f"<span class='fx-d'>{e(d)}</span>" if d else "") + "</div>" + "".join(blocos)
            for k, (t, d, blocos) in enumerate(paginas)]
     resto = [i for i in lista if not i["item"].startswith(("conab.levantamento", "conab.area", "abiove.",
                                                            "ibge.capacidade_armazenagem",
@@ -2552,14 +2577,15 @@ def _tabelas_conab_safra(lista: list[dict], e) -> list[str]:
             linhas.append(f"<tr><td class='nm'>{nome}</td>{''.join(cel)}</tr>")
     if not linhas:
         return []
+    com_var = any("<br><span" in x for x in linhas)
     cab = "".join(f"<td class='c{' gs' if k == 3 else ''}'>{c}</td>"
                   for k, c in enumerate(("Área", "Produtiv.", "Produção") * 2))
     return [f"<section class='cartao'><h3>{e(f'Conab — safra {safra}, Brasil e Mato Grosso')}"
             + (f" · {ref:%m/%Y}" if ref else "") + "</h3><table class='tab cnm'>"
             "<tr class='c2 n1'><td></td><td colspan='3' class='c'>Brasil</td><td colspan='3' class='c gs'>Mato Grosso"
             f"</td></tr><tr class='c2'><td>Cultura</td>{cab}</tr>" + "".join(linhas) + "</table>"
-            "<p class='sub2'>Área: mil ha · produtividade: kg/ha · produção: mil t. Embaixo, a variação contra a "
-            "safra anterior.</p></section>",
+            "<p class='sub2'>Área: mil ha · produtividade: kg/ha · produção: mil t."
+            + (" Embaixo, a variação contra a safra anterior." if com_var else "") + "</p></section>",
             "<p class='nota'>Levantamento mensal da Conab (estimativa).</p>"]
 
 
@@ -2618,15 +2644,15 @@ def _tabela_armazenagem(lista: list[dict]) -> tuple[list[str], str]:
         refs.add(c["data_referencia"])
         cap_t = Decimal(str(c["valor"]))
         prod_t = (Decimal(str(sj["valor"])) + Decimal(str(mi["valor"]))) * 1000  # Conab em mil t
-        dados.append((nome, cap_t / 1_000_000, prod_t / 1_000_000, (cap_t / prod_t * 100) if prod_t else None))
+        dados.append((nome, cap_t / 1000, prod_t / 1000, (cap_t / prod_t * 100) if prod_t else None))
     if not dados:
         return [], ""
     r = max(refs)
     escala = max(max(c, p) for _, c, p, _ in dados) or 1
-    linhas = [(n, [(float(c / escala), "#286143", _num_br(c, 1)), (float(p / escala), "#C9A633", _num_br(p, 1))],
+    linhas = [(n, [(float(c / escala), "#286143", _num_br(c, 0)), (float(p / escala), "#C9A633", _num_br(p, 0))],
                f"<b class='gr'>{'—' if pct is None else _num_br(pct, 0) + '%'}</b><br><span class='ref'>cap./prod."
                "</span>") for n, c, p, pct in dados]
-    html_ = [f"<section class='cartao'><h3>Armazenagem × produção de soja e milho — safra {html.escape(safra)} (milhões t)</h3>"
+    html_ = [f"<section class='cartao'><h3>Armazenagem × produção de soja e milho — safra {html.escape(safra)} (mil t)</h3>"
              "<div class='lgc'><span><i style='background:#286143'></i>Capacidade estática (IBGE, "
              f"{r:%m/%Y})</span><span><i style='background:#C9A633'></i>Produção estimada (Conab)</span></div>"
              + _barras_h(linhas) + "</section>",
@@ -3352,7 +3378,7 @@ def grafico_sazonal(h: dict, ano: int, aria: str, cotacao: dict | None = None) -
                   for c, cor, _ in COR_SAZONAL if linhas[c] and rot[c])
     if ponto:
         leg += ("<span><svg width='10' height='10' viewBox='0 0 10 10'><path d='M5 1L9 5L5 9L1 5Z' fill='#fff' "
-                f"stroke='#153D2B' stroke-width='1.5'/></svg>Cotação atual IMEA ({ponto[2]:%d/%m})</span>")
+                f"stroke='#153D2B' stroke-width='1.5'/></svg>Cotação atual ({ponto[2]:%d/%m})</span>")
     return "".join(g) + f"<div class='leg'>{leg}</div>"
 
 

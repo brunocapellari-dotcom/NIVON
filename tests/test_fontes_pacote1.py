@@ -166,10 +166,10 @@ class Relatorios(unittest.TestCase):
                o("conab.levantamento", date(2026, 11, 1), "50000.0", "soja|mt|2026/27"),
                o("conab.levantamento", date(2026, 11, 1), "52000.0", "milho|mt|2026/27")]
         html = self.montar(obs, "especial_mensal")
-        # barras: capacidade 62,0 x produção 102,0 mi t e a razão capacidade/produção (sem coluna de "déficit")
+        # barras: capacidade 62.000 x produção 102.000 mil t e a razão capacidade/produção (sem coluna de "déficit")
         self.assertIn("Armazenagem × produção de soja e milho — safra 2026/27", html)
-        self.assertIn("<div class='bv'>62,0</div>", html)
-        self.assertIn("<div class='bv'>102,0</div>", html)
+        self.assertIn("<div class='bv'>62.000</div>", html)   # mil t (unidade padronizada do Especial)
+        self.assertIn("<div class='bv'>102.000</div>", html)
         self.assertIn("<b class='gr'>61%</b>", html)
         self.assertIn("A capacidade estática equivale a 61% da produção estimada de soja e milho em Mato Grosso.",
                       html)
