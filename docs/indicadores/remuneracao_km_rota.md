@@ -18,7 +18,7 @@ Entre as 9 rotas prioritárias, qual remunera melhor o transportador por km efet
 - Distância: `config/fretes_rotas.yaml`, preenchida em 6 de 9 rotas. Faltam Dom Aquino, Itiquira e Alto Araguaia.
 - Pedágio: praças de concessão por rota no mesmo arquivo. Rodovias estaduais sem cobertura em 8 rotas. Só tarifa vigente, sem histórico.
 - Carga e veículo: coeficientes ANTT por eixos no arquivo; carga líquida usual, nunca o PBTC.
-- Regra de pedágio no frete do PDF: **desconhecida (pergunta ao Bruno)**.
+- Regra de pedágio no frete do PDF: **o frete informado já inclui o pedágio** (decisão do Bruno, 16/12/2026). O transportador suporta o pedágio: receita após pedágio = F × carga − pedágio da rota, deduzido uma única vez, sem reembolso adicional. Fretes CONAB e IMEA não herdam essa regra, que precisa ser confirmada por fonte.
 
 ## Aceite
 Cálculo manual de uma rota conferido; testes de ausência, de reembolso e de pedágio incluso; divisão por zero impedida. Comparar só rotas com mesma origem, veículo, carga e período. Tarifa atual sobre frete passado só como cenário contrafactual, em separado. Rota com distância ou pedágio não verificados fica fora do ranking.
