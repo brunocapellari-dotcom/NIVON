@@ -757,3 +757,19 @@ class SemNomeDeFontePrivada(unittest.TestCase):
         slugs = {slug for slug, _, _ in rels}
         self.assertTrue({"mercado", "fretes", "especial_mensal"} <= slugs, slugs)
         self.assertGreaterEqual(vistos, 3)
+
+class FluxoHubs(unittest.TestCase):
+    def test_nome_do_hub_com_acento_base_em_cima_e_explicacao_no_pdf(self):
+        import html as h_
+        ref = date(2026, 11, 1)
+        lista = [{"item": "antt_mdfe.chegada_t", "entidade": "santos_guaruja|1201", "valor": 900000,
+                  "data_referencia": ref, "detalhe": {"produto": "Soja"},
+                  "comparacao": {"ano_anterior": 774000, "var_ano_anterior": Decimal("16.3")}}]
+        h = e._tabela_fluxo(lista, h_.escape)
+        self.assertIn("Santos/Guarujá (SP) — chegadas", h)
+        self.assertNotIn("santos_guaruja —", h)
+        # mesma ordem do Comércio Exterior: base (mil t) em cima, variação embaixo
+        self.assertIn("<td class='v'>774<br><span class='up vc'>+16,3%</span></td>", h)
+        self.assertIn("<p class='sub2'>Chegadas e fertilizantes: em cada mês de comparação", h)
+        d = e._distribuicao("<html><head><style></style></head><body>" + h + "</body></html>", "")
+        self.assertIn("a base em mil t em cima e a variação embaixo", d)   # explicação sai no PDF (não é 'nota')

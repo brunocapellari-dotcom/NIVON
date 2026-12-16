@@ -2682,15 +2682,6 @@ def _mc(d: date) -> str:
     return f"{_MES_CURTO[d.month - 1].title()}/{d:%y}"
 
 
-def _pct_cel(var, base=None) -> str:
-    """Variação % com o valor de comparação (mil t) embaixo; '—' sem base."""
-    if var is None:
-        return "—"
-    cls = "up" if var > 0 else "dn" if var < 0 else "nt"
-    sub = f"<br><span class='ref'>{_num_br(_d(base) / 1000, 0)}</span>" if base is not None else ""
-    return f"<span class='{cls} vc'>{'+' if var > 0 else ''}{_num_br(var, 1)}%</span>{sub}"
-
-
 def _cel_base(base, var, div: int = 1000) -> str:
     """Célula do quadro mensal (pacote visual): valor-base em cima (mil t ou US$/t) e, embaixo, a variação do
     período atual contra ele (verde alta, vermelho queda). '—' sem base; sem variação, só o valor."""
@@ -3189,15 +3180,28 @@ def _linha_fluxo(i: dict, e, cls: str = "") -> str:
     sub = f"<br><span class='ref qb'>{' · '.join(top)}</span>" if top else ""
     return (f"<tr{cls}><td>{e(str(det.get('produto') or i.get('entidade')))}{sub}</td>"
             f"<td class='v'>{_mil(i['valor'])}</td>"
-            f"<td class='v'>{_pct_fluxo(c.get('var_ano_anterior'), c.get('ano_anterior'))}</td>"
-            f"<td class='v'>{_pct_fluxo(c.get('var_mes_anterior'), c.get('mes_anterior'))}</td></tr>")
+            f"{_pct_fluxo(c.get('var_ano_anterior'), c.get('ano_anterior'))}"
+            f"{_pct_fluxo(c.get('var_mes_anterior'), c.get('mes_anterior'))}</tr>")
 
 
 def _pct_fluxo(var, base) -> str:
-    """Base abaixo de 1 mil t (terminal novo, rota esporádica) não gera % comparável."""
+    """Mesma ordem do Comércio Exterior: base (mil t) em cima, variação embaixo. Base abaixo de 1 mil t
+    (terminal novo, rota esporádica) não gera % comparável."""
     if base is not None and _d(base) < 1000:
-        return "<span class='ref'>base &lt;1</span>"
-    return _pct_cel(var, base)
+        return "<td class='v'><span class='ref'>base &lt;1</span></td>"
+    return _cel_base(base, var).replace("<td class='c'>", "<td class='v'>", 1)  # alinhado ao cabeçalho
+
+
+def _nome_hub(hub: str, det: dict) -> str:
+    """Nome do terminal/porto de chegada: detalhe.nome; sem ele, a tabela com acento do recorte (nunca a chave
+    crua, tipo SANTOS_GUARUJA)."""
+    from nivon.fontes.antt_mdfe import DESTINOS_BOLETIM
+    if det.get("nome"):
+        return str(det["nome"])
+    if hub in DESTINOS_BOLETIM:
+        nome, uf = DESTINOS_BOLETIM[hub][:2]
+        return f"{nome} ({uf})"
+    return " ".join(p if k and p in _MINUSCULAS else p.capitalize() for k, p in enumerate(hub.split("_")) if p)
 
 
 def _tabela_fluxo(lista: list[dict], e) -> str:
@@ -3209,7 +3213,7 @@ def _tabela_fluxo(lista: list[dict], e) -> str:
         return _secao("Fluxo rodoviário (MDF-e)", "🚛", ["—"], ["<tr><td>sem dado</td></tr>"])
     ref = max(i["data_referencia"] for i in validos)
     do_mes = [i for i in validos if i["data_referencia"] == ref and _d(i["valor"]) >= 1000]
-    cab = lambda primeira: [primeira, "Mil t", _mc(ref.replace(year=ref.year - 1)), _mc(_mes(ref, 1))]
+    cab = lambda primeira: [primeira, "Mil t", _mc(ref.replace(year=ref.year - 1)), _mc(_mes(ref, 1))]  # noqa: E731
     partes = []
 
     from nivon.fontes.antt_mdfe import DESTINOS_BOLETIM, ORIGENS_FERT, UFS_ORIGEM
@@ -3251,9 +3255,10 @@ def _tabela_fluxo(lista: list[dict], e) -> str:
                       "<section class='cartao'><h3>Volume por produto — mil t</h3><table class='tab flx'>"
                       f"<tr class='c2'><td>Produto (principais UFs de destino)</td><td class='c'>{_mc(ref)}</td>"
                       f"<td class='c'>{a_ant}</td><td class='c'>{m_ant}</td><td class='c'>Var. anual</td>"
-                      "<td class='c'>Var. mensal</td></tr>" + "".join(linhas) + "</table></section>"
-                      "<p class='nota'>Toneladas com origem no estado, todas as UFs de destino (inclui dentro do próprio "
-                      "estado). Embaixo do produto: principais UFs de destino em mil t.</p>")
+                      "<td class='c'>Var. mensal</td></tr>" + "".join(linhas) + "</table>"
+                      # explicação da tabela (não é nota de fonte): fica no cartão e sai no PDF
+                      "<p class='sub2'>Toneladas com origem no estado, todas as UFs de destino (inclui dentro do "
+                      "próprio estado). Embaixo do produto: principais UFs de destino em mil t.</p></section>")
     if barras:
         uf0 = UFS_ORIGEM[0]
         partes.append(f"<section class='cartao'><h3>Destino dentro de {uf0} (% do volume do produto)</h3>"
@@ -3267,7 +3272,7 @@ def _tabela_fluxo(lista: list[dict], e) -> str:
             hubs.setdefault(str(i["entidade"]).split("|")[0], []).append(i)
     for hub in [h for h in DESTINOS_BOLETIM if h in hubs] + [h for h in hubs if h not in DESTINOS_BOLETIM]:
         itens = sorted(hubs[hub], key=lambda i: -_d(i["valor"]))
-        nome = (itens[0].get("detalhe") or {}).get("nome") or hub
+        nome = _nome_hub(hub, itens[0].get("detalhe") or {})
         total = sum(_d(i["valor"]) for i in itens)
         partes.append(_secao(f"{e(nome)} — chegadas {_mes_ano(ref)}: {_mil(total)} mil t", "📍",
                              cab("Produto (principais origens)"), [_linha_fluxo(i, e) for i in itens], ""))
@@ -3286,8 +3291,10 @@ def _tabela_fluxo(lista: list[dict], e) -> str:
                   f"álcool etílico). Fertilizantes: NCM 3102 a 3105 saindo de Rondonópolis, Sorriso, Sinop e "
                   f"Itaituba, para qualquer destino. É piso: não cobre produtor rural "
                   f"com nota própria, MEI e carga sem NCM. O mês mais recente ({_mc(ref)}) ainda pode ser "
-                  f"completado pela ANTT. Comparações: variação contra cada mês; embaixo, a base em mil t. "
-                  f"Só produtos com 1 mil t ou mais no mês; “base &lt;1” = comparação com menos de 1 mil t.</p>")
+                  f"completado pela ANTT.</p>"
+                  f"<p class='sub2'>Chegadas e fertilizantes: em cada mês de comparação, a base em mil t em cima e "
+                  f"a variação embaixo. Só produtos com 1 mil t ou mais no mês; “base &lt;1” = comparação com menos "
+                  f"de 1 mil t. O mês mais recente ({_mc(ref)}) ainda pode ser completado pela ANTT.</p>")
     return "".join(partes)
 
 
