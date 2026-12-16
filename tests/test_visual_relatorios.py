@@ -202,3 +202,42 @@ class LineUp(unittest.TestCase):
         paginas, menor, textos = r
         self.assertEqual(paginas, 3)
         self.assertGreaterEqual(round(menor, 1), 7.5)
+
+
+class Rios(unittest.TestCase):
+    D = date(2026, 12, 15)
+
+    def test_faixa_de_leitura_tabela_grafico_e_duas_estacoes_por_pagina(self):
+        import math
+        from datetime import timedelta
+        from decimal import Decimal
+        from nivon.terminal import boletim
+        estacoes = (("16030000", 1200), ("15400000", 400), ("17730000", 300), ("17900000", 250))
+        obs = []
+        for est, base in estacoes:
+            for k in range(8):
+                obs += [_obs(f"ana.cota_{est}", self.D - timedelta(days=k), base - 5 * k, est, hora_leitura="08:00"),
+                        _obs(f"ana.limite_{est}", self.D - timedelta(days=k), base - 100, est)]
+        itens = boletim.montar(self.D, obs, fontes_ok_hoje={"ana"}, modo="interno", modulos=["hidrologia"])
+
+        def curvas(ests):
+            out = {}
+            for est, base in estacoes:
+                x, serie = date(2018, 1, 1), {}
+                while x <= self.D:
+                    serie[x] = Decimal(round(base + 400 * math.sin(x.toordinal() / 58)))
+                    x += timedelta(days=1)
+                out[est] = {"serie": serie, "referencias": {"cota_95": Decimal(base - 100)}}
+            return out
+        e.anexar_curvas(itens, curvas)
+        h = e.render_html(itens, self.D, repeticao=False, gerado_em=AGORA, relatorio="Nível dos Rios",
+                          distribuicao=True)
+        self.assertEqual(h.count("<div class='leit'>"), 4)
+        self.assertEqual(h.count("<h4 class='sub'>Evolução anual</h4>"), 4)
+        self.assertIn("Alta de 30 cm desde 09/12. O nível está 100 cm acima da referência", h)
+        r = pdf_de(h)
+        if r is None:
+            self.skipTest("WeasyPrint ausente")
+        paginas, menor, _ = r
+        self.assertEqual(paginas, 2)
+        self.assertGreaterEqual(round(menor, 1), 7.5)

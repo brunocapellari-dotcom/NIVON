@@ -137,7 +137,7 @@ class Relatorio(unittest.TestCase):
         self.assertNotIn("curva", i)
         html = eb.render_html([i], HOJE, repeticao=False, gerado_em=datetime(2026, 7, 15, 10, tzinfo=timezone.utc))
         self.assertNotIn("<svg class='graf'", html)
-        self.assertIn("<td class='v'>1.336</td>", html)
+        self.assertIn("<td class='c'>1.336</td>", html)
 
     def test_nome_do_relatorio(self):
         [(slug, nome, _)] = eb.relatorios([self._item()])

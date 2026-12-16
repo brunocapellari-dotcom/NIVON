@@ -29,7 +29,7 @@ REFERENCIAS = (("cota_95", "Cota 95%", "#c0392b"), ("cota_5", "Cota 5%", "#7a5c0
 FONTE_SVG = "font-family='Lato, DejaVu Sans, Arial, sans-serif'"
 _FONTE = FONTE_SVG
 _AX = f"{_FONTE} font-size='10' fill='#586B60'"
-_RF = f"{_FONTE} font-size='9.5' fill='#20332A'"
+_RF = f"{_FONTE} font-size='10' fill='#20332A'"
 _MESES = ("jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez")
 _INICIO_MES = (0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334)
 
@@ -122,8 +122,8 @@ def svg(serie: dict[date, Decimal], hoje: date, referencias: dict | None = None,
     passo = next((p for p in passos if (hi - lo) / p <= 10), passos[-1])  # até ~11 linhas: menos sobra no eixo
     lo, hi = (lo // passo) * passo, -(-hi // passo) * passo
     rotulos = [f"{r} {fmt(v)}" for k, r, _ in REFERENCIAS if (v := referencias.get(k)) is not None]
-    # margem direita do tamanho do maior rótulo de cota (DejaVu 9,5: ~5,8 unidades por caractere)
-    esq, dir_, topo, base = 42, max((round(len(t) * 5.8) + 10 for t in rotulos), default=12), 10, altura - 24
+    # margem direita do tamanho do maior rótulo de cota (fonte 10: ~6 unidades por caractere)
+    esq, dir_, topo, base = 42, max((round(len(t) * 6) + 10 for t in rotulos), default=12), 10, altura - 24
     x = lambda dia: esq + dia * (largura - esq - dir_) / 364  # noqa: E731
     y = lambda v: base - (v - lo) * (base - topo) / ((hi - lo) or 1)  # noqa: E731
     g = [f"<svg class='graf' xmlns='http://www.w3.org/2000/svg' viewBox='0 0 {largura} {altura}' "

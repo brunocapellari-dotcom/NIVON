@@ -767,6 +767,10 @@ figure.mapa figcaption span{display:block;color:var(--nivon-texto-2);font-size:.
         # fretes: destino alinhado à direita (como no pacote), números centralizados; página nova por bloco
         "table.frt td.c{text-align:center;font-variant-numeric:tabular-nums}table.frt td.pr{font-weight:700}"
         "table.frt td.dst{text-align:right;font-weight:700}table.frt td{padding:3pt 6pt}"
+        # rios: faixa de leitura, tabela com a 1ª linha em negrito, comentário dentro do cartão
+        ".leit{background:var(--nivon-cab-tabela);padding:4pt 9pt;font-size:9pt}.leit>span{display:inline-block;"
+        "margin-right:14pt}.cartao.rio .rg{padding:0 8pt}.cartao.rio .coment{margin:4pt 8pt 8pt}"
+        "table.tab.rio td.c{text-align:center}table.tab.rio tr.ult td{font-weight:800}"
         # line-up: quadro de 7 linhas por porto, barras Exportação × Importação
         "table.lup{table-layout:fixed}table.lup td:first-child{width:28%}table.lup td.c{text-align:center}"
         "table.lup td{padding:2pt 6pt}.mapas.lup>.mp{padding-right:6pt}.cartao.tot h3{background:var(--nivon-primaria)}"
@@ -861,42 +865,76 @@ def _limite_do_dia(limites, dia):
     return next(((d, v, ref) for d, v, ref in limites if d <= dia), None)
 
 
+def _comentario_rio(hist: list, limites: list) -> str:
+    """Regra (sem causa): variação no período da tabela, posição contra a referência do dia e troca de
+    referência dentro do período (ex.: Cota 95% de estiagem -> outra cota na cheia)."""
+    frases = []
+    (d0, v0), (d1, v1) = hist[0], hist[-1]
+    if len(hist) >= 2:
+        dv = Decimal(v0) - Decimal(v1)
+        mov = "alta" if dv > 0 else "queda" if dv < 0 else "estabilidade"
+        frases.append(f"{mov.capitalize()} de {_num_br(abs(dv), 0)} cm desde {d1:%d/%m}." if dv
+                      else f"Nível estável desde {d1:%d/%m}.")
+    lim = _limite_do_dia(limites, d0)
+    if lim is not None:
+        dif = Decimal(v0) - Decimal(lim[1])
+        pos = "abaixo" if dif < 0 else "acima" if dif > 0 else "igual à"
+        frases.append(f"O nível está {_num_br(abs(dif), 0)} cm {pos} da referência ({_num_br(Decimal(lim[1]), 0)} cm)."
+                      if dif else f"O nível está igual à referência ({_num_br(Decimal(lim[1]), 0)} cm).")
+    refs = [(dia, _limite_do_dia(limites, dia)) for dia, _ in reversed(hist)]
+    for (da, la), (db, lb) in zip(refs, refs[1:]):
+        if la and lb and Decimal(la[1]) != Decimal(lb[1]):
+            frases.append(f"A referência mudou de {_num_br(Decimal(la[1]), 0)} para {_num_br(Decimal(lb[1]), 0)} cm "
+                          f"em {db:%d/%m}.")
+    return " ".join(frases)
+
+
 def _cartao_historico(i: dict, e) -> str:
-    """Estação de rio no formato da tabela da Sala de Situação da ANA, sem a coluna Referência (pedido do
-    Bruno, 04/12; mais recente no topo): Data | Nível (cm) | Limite (cm) | Diferença (cm), diferença = nível − limite."""
+    """Estação de rio (pacote visual de 16/12, layout aprovado): título "ESTAÇÃO — RIO X", faixa de leitura
+    (data e hora, nível, variação contra a leitura anterior, referência), "Histórico recente" Data | Nível |
+    Ref. | Dif. (mais recente no topo, em negrito; Dif. = nível − referência da Sala de Situação ANA),
+    "Evolução anual" com a série real e comentário por regra."""
     det = i.get("detalhe") or {}
     titulo = str(i["rotulo"]).replace("Cota ", "") + (f" — rio {det['rio']}" if det.get("rio") else "")
     hist = i.get("historico") or []
     if not hist:
-        return (f"<section class='cartao'><h3>🌊 {e(titulo)}</h3><table><tr><td>sem dado</td></tr></table>"
+        return (f"<section class='cartao rio'><h3>🌊 {e(titulo)}</h3><table><tr><td>sem dado</td></tr></table>"
                 "</section>")
     limites = i.get("limites") or []
     linhas = []
     for n, (dia, v) in enumerate(hist):
-        rot = f"{dia.day:02d}/{dia.month:02d}/{dia.year}" + (
-            f"<br><span class='ref'>até {e(det['hora_leitura'])}</span>" if n == 0 and det.get("hora_leitura") else "")
         lim = _limite_do_dia(limites, dia)
         lim_cm, dif = ("—", "—") if lim is None else (
             _num_br(Decimal(lim[1]), 0), _delta(v - lim[1]).replace(" cm", ""))
-        linhas.append(f"<tr><td>{rot}</td><td class='v'>{_num_br(Decimal(v), 0)}</td>"
-                      f"<td class='v'>{lim_cm}</td><td class='v'>{dif}</td></tr>")
+        linhas.append(f"<tr{' class=' + chr(39) + 'ult' + chr(39) if n == 0 else ''}><td>{dia:%d/%m}</td>"
+                      f"<td class='c'>{_num_br(Decimal(v), 0)}</td><td class='c'>{lim_cm}</td><td class='c'>{dif}</td></tr>")
     etq = f" <span class='etq'>{e(i['etiqueta'])}</span>" if i.get("etiqueta") else ""
     topo = ""
     if i.get("limites") == []:  # estação com limite no catálogo, mas sem boletim da Sala no banco
         topo = ("<p class='nota lim'>Limite da ANA: <b>sem boletim da Sala de Situação coletado</b> "
                 "(ver saúde da fonte ana_telemetria).</p>")
-    nota = ("<p class='nota'>Limite: Sala de Situação ANA; dia ainda sem boletim usa o último limite "
-            "publicado. Diferença = nível − limite (negativo = abaixo do limite).</p>") if limites else ""
+    nota = ("<p class='nota'>Referência: limite da Sala de Situação ANA; dia ainda sem boletim usa o último limite "
+            "publicado. Dif. = nível − referência (negativo = abaixo).</p>") if limites else ""
+    (d0, v0) = hist[0]
+    hora = f" às {e(det['hora_leitura'])}" if det.get("hora_leitura") else ""
+    var = (f"<b>{_delta(Decimal(v0) - Decimal(hist[1][1])).replace(' cm', '')} cm</b> (vs. {hist[1][0]:%d/%m})"
+           if len(hist) >= 2 else "—")
+    lim0 = _limite_do_dia(limites, d0)
+    leitura = (f"<div class='leit'><span><b>Leitura:</b> {d0:%d/%m}{hora}</span><span><b>Nível:</b> "
+               f"<b>{_num_br(Decimal(v0), 0)} cm</b></span><span><b>Variação:</b> {var}</span><span><b>Referência:</b> "
+               f"{_num_br(Decimal(lim0[1]), 0) + ' cm' if lim0 else '—'}</span></div>")
     curva = i.get("curva") or {}
+    # 420 x 230 na coluna de ~60%: texto do eixo com ~8 pt no PDF (mínimo do pacote: 7,5 pt)
     grafico = grafico_rios.svg(curva.get("serie") or {}, i["data_edicao"], curva.get("referencias"),
-                               largura=470, altura=250) if curva else ""
-    tabela = ("<div class='rol'><table class='tab'>"
-              "<tr class='c2'><td>Data</td><td class='v'>Nível (cm)</td>"
-              "<td class='v'>Limite (cm)</td><td class='v'>Diferença (cm)</td></tr>"
+                               largura=420, altura=230) if curva else ""
+    tabela = ("<h4 class='sub'>Histórico recente (cm)</h4><div class='rol'><table class='tab rio'>"
+              "<tr class='c2'><td>Data</td><td class='c'>Nível</td><td class='c'>Ref.</td><td class='c'>Dif.</td></tr>"
               + "".join(linhas) + "</table></div>")
     if grafico:  # tabela à esquerda e gráfico à direita: duas estações por página no PDF
-        tabela = f"<div class='rg'><div class='rg-t'>{tabela}</div><div class='rg-g'>{grafico}</div></div>"
-    return f"<section class='cartao'><h3>🌊 {e(titulo)}{etq}</h3>{topo}{tabela}{nota}</section>"
+        tabela = (f"<div class='rg'><div class='rg-t'>{tabela}</div><div class='rg-g'><h4 class='sub'>Evolução anual"
+                  f"</h4>{grafico}</div></div>")
+    coment = _comentario(_comentario_rio(hist, limites))
+    return f"<section class='cartao rio'><h3>🌊 {e(titulo)}{etq}</h3>{leitura}{topo}{tabela}{coment}{nota}</section>"
 
 
 # ---- relatórios em tabela (formato pedido pelo Bruno: uma linha por cidade/produto/UF/terminal) ----

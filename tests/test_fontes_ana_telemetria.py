@@ -229,13 +229,15 @@ class Relatorio(unittest.TestCase):
         self.assertEqual([d.day for d, _ in rio["historico"]], [4, 3, 2, 1, 26])  # um por dia
         html = eb.render_html([rio], date(2026, 12, 4), repeticao=False, gerado_em=AGORA)
         self.assertIn("Itacoatiara — rio Amazonas", html)
-        # tabela da Sala de Situação sem Referência: Data | Nível | Limite | Diferença
-        self.assertIn("<td>Data</td><td class='v'>Nível (cm)</td><td class='v'>Limite (cm)</td>"
-                      "<td class='v'>Diferença (cm)</td>", html)
-        self.assertNotIn("Referência", html)
-        self.assertIn("<tr><td>04/12/2026<br><span class='ref'>até 10:00</span></td><td class='v'>297</td>"
-                      "<td class='v'>—</td><td class='v'>—</td></tr>", html)
-        self.assertIn("<tr><td>26/11/2026</td><td class='v'>330</td>", html)
+        # pacote visual 16/12 (layout aprovado): Data | Nível | Ref. (limite da Sala) | Dif.; sem a coluna do
+        # estado de referência (Estiagem/Normal, pedido de 04/12); hora da leitura na faixa de leitura
+        self.assertIn("<td>Data</td><td class='c'>Nível</td><td class='c'>Ref.</td><td class='c'>Dif.</td>", html)
+        self.assertIn("<tr class='ult'><td>04/12</td><td class='c'>297</td><td class='c'>—</td><td class='c'>—</td></tr>",
+                      html)
+        self.assertIn("<span><b>Leitura:</b> 04/12 às 10:00</span>", html)
+        self.assertIn("<span><b>Variação:</b> <b><span class='dn'>-3</span> cm</b> (vs. 03/12)</span>", html)
+        self.assertIn("<tr><td>26/11</td><td class='c'>330</td>", html)
+        self.assertIn("Queda de 33 cm desde 26/11.", html)  # comentário por regra
         self.assertIn("sem boletim da Sala de Situação coletado", html)   # sem boletim da Sala: avisa
 
     def test_referencia_limite_e_diferenca(self):
@@ -249,14 +251,17 @@ class Relatorio(unittest.TestCase):
         self.assertFalse(any(i["item"].startswith("ana.limite_") for i in itens))  # não vira item próprio
         html = eb.render_html([rio], date(2026, 12, 4), repeticao=False, gerado_em=AGORA)
         # 04/12 ainda sem boletim: usa o limite de 03/12 (310) -> 297 - 310
-        self.assertIn("<tr><td>04/12/2026</td><td class='v'>297</td><td class='v'>310</td>"
-                      "<td class='v'><span class='dn'>-13</span></td></tr>", html)
-        self.assertIn("<tr><td>03/12/2026</td><td class='v'>300</td><td class='v'>310</td>"
-                      "<td class='v'><span class='dn'>-10</span></td></tr>", html)
+        self.assertIn("<tr class='ult'><td>04/12</td><td class='c'>297</td><td class='c'>310</td>"
+                      "<td class='c'><span class='dn'>-13</span></td></tr>", html)
+        self.assertIn("<tr><td>03/12</td><td class='c'>300</td><td class='c'>310</td>"
+                      "<td class='c'><span class='dn'>-10</span></td></tr>", html)
         # cada dia com o próprio limite
-        self.assertIn("<tr><td>02/12/2026</td><td class='v'>304</td><td class='v'>290</td>"
-                      "<td class='v'><span class='up'>+14</span></td></tr>", html)
-        self.assertNotIn("Estiagem", html)  # coluna Referência removida
+        self.assertIn("<tr><td>02/12</td><td class='c'>304</td><td class='c'>290</td>"
+                      "<td class='c'><span class='up'>+14</span></td></tr>", html)
+        self.assertNotIn("Estiagem", html)  # coluna do estado de referência removida (04/12)
+        # comentário por regra: posição contra a referência e troca de referência no período
+        self.assertIn("O nível está 13 cm abaixo da referência (310 cm). A referência mudou de 290 para 310 cm "
+                      "em 03/12.", html)
         self.assertNotIn("sem boletim da Sala", html)
 
     def test_sem_boletim_da_sala_avisa_em_vez_de_sumir(self):
@@ -266,7 +271,7 @@ class Relatorio(unittest.TestCase):
         rio = next(i for i in itens if i["item"] == f"ana.cota_{EST}")
         html = eb.render_html([rio], date(2026, 12, 4), repeticao=False, gerado_em=AGORA)
         self.assertIn("sem boletim da Sala de Situação coletado", html)
-        self.assertIn("<td class='v'>297</td><td class='v'>—</td><td class='v'>—</td>", html)
+        self.assertIn("<td class='c'>297</td><td class='c'>—</td><td class='c'>—</td>", html)
 
 
 if __name__ == "__main__":
