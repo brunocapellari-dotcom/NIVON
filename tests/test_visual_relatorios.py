@@ -173,3 +173,32 @@ class Fretes(unittest.TestCase):
         self.assertEqual(paginas, 3)
         self.assertIn("HISTÓRICO DE PREÇOS POR ORIGEM", textos[2])
         self.assertGreaterEqual(round(menor, 1), 7.5)
+
+
+class LineUp(unittest.TestCase):
+    D = date(2026, 12, 15)
+
+    def test_mapa_perfil_quadros_fixos_total_e_bloco_sem_line_up_em_tres_paginas(self):
+        from nivon.terminal import boletim
+        obs = []
+        for porto in ("paranagua", "santos", "sao_francisco_do_sul", "santarem", "itaqui"):
+            for fluxo, prod, t in (("exportacao", "soja", 360000), ("exportacao", "milho", 240000),
+                                   ("importacao", "fertilizantes", 120000)):
+                ent = f"{porto}|{fluxo}|{prod}"
+                obs += [_obs("portos.navios", self.D, 6, ent, navios_chegados=4), _obs("portos.tonelagem", self.D, t, ent),
+                        _obs("portos.espera_media", self.D, "8.5", ent, navios_chegados=4)]
+        obs.append(_obs("anec.embarque_semanal", date(2026, 12, 7), 310000, "soja|itacoatiara"))
+        itens = boletim.montar(self.D, obs, fontes_ok_hoje={"portos", "anec"}, modo="interno", modulos=["portos"])
+        h = e.render_html(itens, self.D, repeticao=False, gerado_em=AGORA, relatorio="Line-up dos Portos",
+                          distribuicao=True)
+        self.assertIn("aria-label='Norte e Nordeste: portos e toneladas na fila'", h)
+        self.assertIn("<span class='exp' style='width:83%'>83%</span><span class='imp' style='width:17%'>17%</span>", h)
+        self.assertIn("<h3>Total Paranaguá + Santos</h3>", h)         # decisão do dono (08/12)
+        self.assertIn("Portos sem line-up público", h)                 # decisão do dono (08/12)
+        self.assertIn("Análise de line-up", h)
+        r = pdf_de(h)
+        if r is None:
+            self.skipTest("WeasyPrint ausente")
+        paginas, menor, textos = r
+        self.assertEqual(paginas, 3)
+        self.assertGreaterEqual(round(menor, 1), 7.5)

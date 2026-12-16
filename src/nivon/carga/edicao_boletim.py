@@ -767,6 +767,16 @@ figure.mapa figcaption span{display:block;color:var(--nivon-texto-2);font-size:.
         # fretes: destino alinhado à direita (como no pacote), números centralizados; página nova por bloco
         "table.frt td.c{text-align:center;font-variant-numeric:tabular-nums}table.frt td.pr{font-weight:700}"
         "table.frt td.dst{text-align:right;font-weight:700}table.frt td{padding:3pt 6pt}"
+        # line-up: quadro de 7 linhas por porto, barras Exportação × Importação
+        "table.lup{table-layout:fixed}table.lup td:first-child{width:28%}table.lup td.c{text-align:center}"
+        "table.lup td{padding:2pt 6pt}.mapas.lup>.mp{padding-right:6pt}.cartao.tot h3{background:var(--nivon-primaria)}"
+        ".h3s{text-transform:none;font-weight:400;font-size:8.5pt;color:#dfe9da}"
+        "table.perfil td{border:0;padding:2.5pt 6pt}table.perfil td.nm{width:28%;font-weight:700;white-space:nowrap}"
+        ".barra{width:100%;height:15pt;white-space:nowrap;font-size:0}.barra span{display:inline-block;height:15pt;"
+        "line-height:15pt;text-align:center;color:#fff;font-weight:700;font-size:8.5pt}"
+        ".barra .exp,.lgb i.exp{background:#286143}.barra .imp,.lgb i.imp{background:#507E9F}"
+        ".lgb{margin:5pt 8pt 2pt;font-size:8.5pt;font-weight:700;color:var(--nivon-texto)}"
+        ".lgb i{display:inline-block;width:10pt;height:8pt;margin:0 4pt 0 10pt;vertical-align:-1pt}"
         "table.frt.hst{table-layout:fixed}table.frt.hst td:first-child{width:40%}table.frt.hst tr.c2 td.v{text-align:center}"
         "table.cot .ref{font-size:.68rem;font-weight:400}")
 
@@ -1569,10 +1579,65 @@ _SEM_LINEUP = (("Itacoatiara (AM)", "itacoatiara", "itacoatiara", "terminal priv
 _ITAQUI_SEM_LINEUP = ("Itaqui (MA)", "sao_luis_itaqui", "itaqui_sao_luis", "line-up da EMAP indisponível nesta coleta")
 
 
+# posição aproximada dos portos (lat, lon; referência geográfica pública) para o mapa de círculos
+_COORD_PORTO = {"santos": (-23.96, -46.33), "paranagua": (-25.50, -48.52), "sao_francisco_do_sul": (-26.24, -48.64),
+                "santarem": (-2.42, -54.71), "itaqui": (-2.57, -44.37), "vila_do_conde": (-1.55, -48.75),
+                "itacoatiara": (-3.14, -58.44)}
+# painéis do mapa: (lon oeste, lon leste, lat norte, lat sul) e lado do rótulo de cada porto
+_PAINEIS_PORTOS = (("Norte e Nordeste", (-62.5, -41.0, 1.0, -6.0), 60,
+                    {"itacoatiara": "b", "santarem": "a", "vila_do_conde": "a", "itaqui": "b"}),
+                   ("Sul e Sudeste", (-51.5, -43.0, -21.5, -28.5), 40,
+                    {"santos": "d", "paranagua": "e", "sao_francisco_do_sul": "d"}))
+_SIGLA_FLUXO = {"exportacao": "Exp.", "importacao": "Imp."}
+
+
+def _mapa_portos(vol: dict[str, Decimal], nomes: dict[str, str]) -> str:
+    """Dois painéis (N/NE e S/SE) com círculo de área proporcional às toneladas na fila de cada porto.
+    Porto sem line-up nesta coleta: ponto vazio (ausência não vira círculo pequeno)."""
+    if not any(vol.values()):
+        return ""
+    vmax = float(max(v for v in vol.values() if v is not None))
+    t = _SVG_TXT
+    figs = []
+    for titulo, caixa, largura, lados in _PAINEIS_PORTOS:
+        x0, y0 = mapa_br.projetar(caixa[2], caixa[0])
+        x1, y1 = mapa_br.projetar(caixa[3], caixa[1])
+        w, h = x1 - x0, y1 - y0
+        k = 6 * largura / w  # texto constante (~8,5 pt) em qualquer painel, proporcional à largura dele
+        p = [f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='{x0:.1f} {y0:.1f} {w:.1f} {h:.1f}' width='100%' "
+             f"role='img' aria-label='{titulo}: portos e toneladas na fila'>"
+             f"<rect x='{x0:.1f}' y='{y0:.1f}' width='{w:.1f}' height='{h:.1f}' fill='#EAF1F3'/>"]
+        p += [f"<path d='{d}' fill='#F1EFE7' stroke='#c9d3cb' stroke-width='{1 / k:.2f}'/>"
+              for d in mapa_br.CONTORNO.values()]
+        for porto, lado in lados.items():
+            x, y = mapa_br.projetar(*_COORD_PORTO[porto])
+            v = vol.get(porto)
+            r = (3 + 10 * math.sqrt(float(v) / vmax)) / k if v else 3.5 / k
+            marca = (f"<circle cx='{x:.2f}' cy='{y:.2f}' r='{r:.2f}' fill='#286143' fill-opacity='0.85' "
+                     f"stroke='#fff' stroke-width='{1.2 / k:.2f}'/>" if v else
+                     f"<circle cx='{x:.2f}' cy='{y:.2f}' r='{r:.2f}' fill='#fff' stroke='#586B60' "
+                     f"stroke-width='{1.2 / k:.2f}'/>")
+            # rótulo em duas linhas: nome e toneladas na fila (ou "sem dado")
+            dx, dy, anc = {"d": (r * k + 5, -1, "start"), "e": (-r * k - 5, -1, "end"),
+                           "a": (0, -r * k - 15, "middle"), "b": (0, r * k + 11, "middle")}[lado]
+            seg = f"{_num_br(Decimal(v) / 1000, 0)} mil t" if v else "sem dado"
+            tx = x + dx / k
+            p.append(f"{marca}<text x='{tx:.2f}' y='{y + dy / k:.2f}' text-anchor='{anc}' {t} "
+                     f"font-size='{9.5 / k:.2f}' fill='#20332A'><tspan font-weight='700'>"
+                     f"{html.escape(nomes.get(porto, porto))}</tspan><tspan x='{tx:.2f}' dy='{10.5 / k:.2f}' "
+                     f"fill='#586B60'>{seg}</tspan></text>")
+        p.append("</svg>")
+        figs.append(f"<div class='mp' style='width:{largura}%'><figure class='mapa'>{''.join(p)}<figcaption>"
+                    f"<span>{titulo}</span></figcaption></figure></div>")
+    return ("<div class='mapas lup'>" + "".join(figs) + "</div><p class='lgb'>Círculo proporcional às toneladas "
+            "na fila · círculo vazio = porto sem line-up nesta coleta</p>")
+
+
 def _tabela_portos(lista: list[dict], e) -> str:
-    """Line-up: tabela como a planilha do Bruno (Paranaguá, Santos e Total), depois os demais line-ups
-    publicados (São Francisco do Sul, Santarém e Itaqui oficiais; Vila do Conde e Itacoatiara por agência) e, por fim, os portos sem
-    line-up público com o que existe no lugar: programação da ANEC e navios atracados (PortWatch)."""
+    """Line-up dos Portos (pacote visual de 16/12, 3 páginas): pág. 1 = mapa de círculos proporcionais, perfil
+    Exportação × Importação por porto e análise por regra; págs. 2–3 = o mesmo quadro de 7 linhas fixas por
+    porto ("—" = sem dado; 0 só quando publicado). Mantidos por decisão do dono (08/12): o Total Paranaguá +
+    Santos e o bloco "Portos sem line-up público" (ANEC + PortWatch). Fila = navios não atracados (09/12)."""
     fila = [i for i in lista if i["item"] in _LINEUP]
     por = {(i["item"].split(".")[-1], i["entidade"]): i for i in fila}
 
@@ -1592,9 +1657,9 @@ def _tabela_portos(lista: list[dict], e) -> str:
             out.append((fluxo, rot, n, t, esp, pesos))
         return out
 
-    grupos = [(nome, linhas_do(porto)) for porto, nome in _PORTOS]
+    principais = [(porto, nome, linhas_do(porto)) for porto, nome in _PORTOS]
     totais: dict[tuple, list] = {}
-    for _, linhas in grupos:
+    for _, _, linhas in principais:
         for fluxo, rot, n, t, esp, pesos in linhas or []:
             totais.setdefault((fluxo, rot), []).append((n, t, esp, pesos))
     tot = []
@@ -1604,33 +1669,76 @@ def _tabela_portos(lista: list[dict], e) -> str:
         ps = [(Decimal(esp), Decimal(p)) for _, _, esp, p in vals if esp is not None and p]
         tot.append((fluxo, rot, sum(ns) if ns else None, sum(ts) if ts else None,
                     (sum(a * b for a, b in ps) / sum(b for _, b in ps)) if ps else None, None))
-    grupos.append(("Total", tot))
-    outros = {nome for _, nome in _PORTOS_OUTROS}
-    grupos += [(nome, linhas_do(porto)) for porto, nome in _PORTOS_OUTROS]
-    corpo = []
-    for nome, linhas in grupos:
-        cls = " class='tot'" if nome == "Total" else ""
-        if not linhas:
-            corpo.append(f"<tr><td><b>{e(nome)}</b></td><td colspan='5'>sem line-up nesta coleta</td></tr>")
-            continue
-        if nome in outros:  # demais portos: só as linhas com navio na fila (tabela enxuta)
-            linhas = [x for x in linhas if x[2]] or linhas[:1]
-        for k, (fluxo, rot, n, t, esp, _) in enumerate(linhas):
-            cel_porto = f"<td rowspan='{len(linhas)}'><b>{e(nome)}</b></td>" if k == 0 else ""
-            mesmo = [x for x in linhas if x[0] == fluxo]
-            cel_tipo = (f"<td rowspan='{len(mesmo)}'>{'Exportação' if fluxo == 'exportacao' else 'Importação'}</td>"
-                        if k == 0 or linhas[k - 1][0] != fluxo else "")
-            corpo.append(f"<tr{cls}>{cel_porto}{cel_tipo}<td>{rot}</td><td class='v'>{_cel(n)}</td>"
-                         f"<td class='v'>{_cel(t)}</td><td class='v'>{_cel(esp, 1)}</td></tr>")
+    outros = [(porto, nome, linhas_do(porto)) for porto, nome in _PORTOS_OUTROS]
+    todos = {porto: (nome, linhas) for porto, nome, linhas in principais + outros}
+
+    def quadro(nome, linhas, cls=""):
+        if not linhas:  # porto sem line-up nesta coleta: cartão de uma linha (ausência não vira 7 linhas de "—")
+            return (f"<section class='cartao{cls}'><h3>{e(nome)}</h3><table class='tab lup'><tr><td>sem line-up "
+                    "nesta coleta</td></tr></table></section>")
+        vazio = False
+        corpo = "".join(f"<tr><td>{rot}</td><td class='c'>{_SIGLA_FLUXO[fluxo]}</td><td class='c'>{_cel(n)}</td>"
+                        f"<td class='c'>{_cel(t)}</td><td class='c'>{_cel(esp, 1)}</td></tr>"
+                        for fluxo, rot, n, t, esp, _ in linhas)
+        sub = " <span class='h3s'>sem line-up nesta coleta</span>" if vazio else ""
+        return (f"<section class='cartao{cls}'><h3>{e(nome)}{sub}</h3><table class='tab lup'><tr class='c2'>"
+                "<td>Produto</td><td class='c'>Fluxo</td><td class='c'>Navios na fila</td>"
+                "<td class='c'>Toneladas previstas</td><td class='c'>Espera média (dias)</td></tr>"
+                f"{corpo}</table></section>")
+
+    # pág. 1: mapa, perfil Exportação × Importação e análise por regra
+    vol, perfil = {}, []
+    for porto, (nome, linhas) in todos.items():
+        exp = sum((Decimal(t) for f, _, _, t, _, _ in linhas or [] if f == "exportacao" and t is not None), Decimal(0))
+        imp = sum((Decimal(t) for f, _, _, t, _, _ in linhas or [] if f == "importacao" and t is not None), Decimal(0))
+        tem = any(t is not None for *_, t, _, _ in [(x[0], x[1], x[2], x[3], x[4], x[5]) for x in linhas or []])
+        vol[porto] = (exp + imp) if tem else None
+        if tem and exp + imp > 0:
+            pe = round(100 * exp / (exp + imp))
+            perfil.append((nome, pe, 100 - pe))
+    nomes = {p: n.replace(" (agência)", " (ag.)") for p, (n, _) in todos.items()}
+    barras = "".join(
+        f"<tr><td class='nm'>{e(nomes_p)}</td><td><div class='barra'>"
+        + (f"<span class='exp' style='width:{pe}%'>{pe}%</span>" if pe else "")
+        + (f"<span class='imp' style='width:{pi}%'>{pi}%</span>" if pi else "") + "</div></td></tr>"
+        for nomes_p, pe, pi in ((n.replace(" (agência)", " (ag.)"), pe, pi) for n, pe, pi in perfil))
+    perfil_html = ("<section class='cartao'><h3>Perfil da programação por porto — participação do volume (%)</h3>"
+                   "<p class='lgb'><i class='exp'></i>Exportação <i class='imp'></i>Importação</p>"
+                   f"<table class='perfil'>{barras}</table></section>") if perfil else ""
+    frases = []
+    com_vol = [(v, p) for p, v in vol.items() if v]
+    if com_vol:
+        v, p = max(com_vol)
+        frases.append(f"Maior volume na fila: {nomes[p]}, {_num_br(v / 1000, 0)} mil t.")
+    esperas = [(Decimal(esp), nomes[p], rot) for p, (_, linhas) in todos.items() for _, rot, _, _, esp, _ in linhas or []
+               if esp is not None]
+    if esperas:
+        esp, p, rot = max(esperas)
+        frases.append(f"Maior espera média: {rot.lower()} em {p}, {_num_br(esp, 1)} dias.")
+    sem = [nomes[p] for p, (_, linhas) in todos.items() if not linhas]
+    if sem:
+        frases.append(f"Sem line-up nesta coleta: {', '.join(sem)}.")
     ref = max((i["data_referencia"] for i in fila if i["data_referencia"]), default=None)
-    quando = f" — {ref:%d/%m}" if ref else ""
-    return (_secao(f"Line-up dos portos{quando}", "⚓",
-                   ["Porto", "Tipo", "Produto", "QTD. Navios", "Tons previstas", "Espera média (dias)"], corpo,
-                   "Fila de navios não atracados no line-up publicado de cada porto. Total = Paranaguá + Santos; "
-                   "espera média do Total ponderada pelos navios já chegados. Santarém = line-up oficial da CDP "
-                   "(navios acima de 10 mil t; barcaças fora). Itaqui = Mapa de Atracação oficial da EMAP (PDF). Vila do Conde e Itacoatiara vêm do site de uma "
-                   "agência marítima (terceiro), fora do Total.", texto=3)
-            + _sem_lineup(lista, e))
+    quando = f"fila de {ref:%d/%m/%Y}" if ref else "fila não atracada"
+    partes = [f"<div class='faixa'>Portos monitorados e cargas programadas<span class='fx-d'>{quando} · "
+              "toneladas previstas</span></div>", _mapa_portos(vol, nomes), perfil_html,
+              _comentario(" ".join(frases), "Análise de line-up")]
+    # págs. 2–3: o mesmo quadro de 7 linhas para todos os portos (Sul/Sudeste e Total; Norte/Nordeste)
+    partes.append("<div class='faixa pg'>Detalhamento dos portos — Sul e Sudeste<span class='fx-d'>— = sem dado</span>"
+                  "</div>")
+    partes += [quadro(nome, linhas) for porto, nome, linhas in principais]
+    partes.append(quadro("Total Paranaguá + Santos", tot, " tot"))
+    sfs = [x for x in outros if x[0] == "sao_francisco_do_sul"]
+    partes += [quadro(nome, linhas) for _, nome, linhas in sfs]
+    partes.append("<div class='faixa pg'>Detalhamento dos portos — Norte e Nordeste<span class='fx-d'>— = sem dado"
+                  "</span></div>")
+    partes += [quadro(nome, linhas) for porto, nome, linhas in outros if porto != "sao_francisco_do_sul"]
+    partes.append(_sem_lineup(lista, e))
+    partes.append("<p class='nota'>Fila de navios não atracados no line-up publicado de cada porto. Total = Paranaguá "
+                  "+ Santos; espera média do Total ponderada pelos navios já chegados. Santarém = line-up oficial da "
+                  "CDP (navios acima de 10 mil t; barcaças fora). Itaqui = Mapa de Atracação oficial da EMAP (PDF). "
+                  "Vila do Conde e Itacoatiara vêm do site de uma agência marítima (terceiro), fora do Total.</p>")
+    return "".join(partes)
 
 
 def _sem_lineup(lista: list[dict], e) -> str:
