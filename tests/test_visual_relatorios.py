@@ -502,6 +502,16 @@ class PrevisaoTempo(unittest.TestCase):
 
 
 class SafraInternacional(unittest.TestCase):
+    def test_boa_ou_excelente_so_com_as_duas_classes(self):
+        import html as h_
+        d = date(2026, 11, 22)
+        base = {"item": "usda.crop_condition", "data_referencia": d, "data_edicao": date(2026, 11, 27)}
+        lista = [{**base, "entidade": "trigo_inverno|good", "valor": Decimal("46.4")},
+                 {**base, "entidade": "trigo_inverno|fair", "valor": Decimal("32")}]
+        h = e._tabela_safra_int(lista, h_.escape)
+        self.assertIn("Trigo de inverno — boa ou excelente: —", h)   # sem 'excellent': nunca soma só a boa
+        self.assertIn("46,4%", h)
+
     def test_avanco_eua_com_media_qualidade_e_argentina_por_regra(self):
         from nivon.terminal import boletim
         d = date(2026, 11, 27)
@@ -520,11 +530,11 @@ class SafraInternacional(unittest.TestCase):
                                modulos=["safra_eua_argentina"])
         h = e.render_html(itens, d, repeticao=False, gerado_em=AGORA, relatorio="Safra e Comércio Internacional",
                           distribuicao=True)
-        self.assertIn("<td class='c pr'>97%</td><td class='c'>94%</td><td class='c'>99%</td><td class='c'>99%</td>", h)
-        self.assertIn("Milho (colhido): 2 p.p. abaixo da média de 5 anos. Algodão (colhido): 2 p.p. acima da média "
+        self.assertIn("<td class='c pr'>97,0%</td><td class='c'>94,0%</td><td class='c'>99,0%</td><td class='c'>99,0%</td>", h)
+        self.assertIn("Milho (colhido): 2,0 p.p. abaixo da média de 5 anos. Algodão (colhido): 2,0 p.p. acima da média "
                       "de 5 anos.", h)
-        self.assertIn("Trigo de inverno — boa ou excelente: 57%", h)
-        self.assertIn("Maior avanço na semana: Trigo (colheita), +15 p.p.", h)
+        self.assertIn("Trigo de inverno — boa ou excelente: 57,0%", h)
+        self.assertIn("Maior avanço na semana: Trigo (colheita), +15,0 p.p.", h)
         r = pdf_de(h)
         if r is None:
             self.skipTest("WeasyPrint ausente")

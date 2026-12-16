@@ -2698,8 +2698,8 @@ _COND = (("excellent", "Excelente", "#153D2B"), ("good", "Bom", "#5E9A50"), ("fa
 
 
 def _pp(v) -> str:
-    v = round(float(v))
-    return f"{'+' if v > 0 else '−' if v < 0 else ''}{abs(v)} p.p."
+    """Pontos percentuais com 1 casa (Safra Internacional): +2,0 p.p."""
+    return _pp_txt(v)
 
 
 def _tabela_safra_int(lista: list[dict], e) -> str:
@@ -2707,7 +2707,7 @@ def _tabela_safra_int(lista: list[dict], e) -> str:
     anterior, ano anterior, média de 5 anos), qualidade (condição) dos EUA, avanço da Argentina (atual, anterior,
     avanço em p.p.) e vendas/embarques semanais dos EUA. Comentários só por regra fixa. Fora da temporada do Crop
     Progress (abril a novembro) aparece "entressafra"."""
-    pct = lambda v: "—" if v is None else f"{_num_br(_d(v), 0)}%"  # noqa: E731
+    pct = lambda v: "—" if v is None else f"{_num_br(_d(v), 1)}%"  # noqa: E731  (1 casa, como os demais %)
     ordem = list(_CULT_INT)
     chave = lambda i: (ordem.index(c) if (c := str(i["entidade"]).split("|")[0]) in ordem else 99,  # noqa: E731
                        str(i["entidade"]))
@@ -2732,8 +2732,8 @@ def _tabela_safra_int(lista: list[dict], e) -> str:
                           f"<td class='c'>{pct(det.get('media_5_anos'))}</td></tr>")
             if det.get("media_5_anos") is not None:
                 dif = float(i["valor"]) - float(det["media_5_anos"])
-                pos = (f"{_pp(abs(dif)).lstrip('+')} acima da" if round(dif) > 0 else
-                       f"{_pp(abs(dif)).lstrip('+')} abaixo da" if round(dif) < 0 else "igual à")
+                pos = (f"{_pp(abs(dif)).lstrip('+')} acima da" if round(dif, 1) > 0 else
+                       f"{_pp(abs(dif)).lstrip('+')} abaixo da" if round(dif, 1) < 0 else "igual à")
                 frases.append(f"{_CULT_INT.get(cult, cult.title())} ({_TRADUZ.get(est, est)}): {pos} média de 5 anos.")
         partes.append(f"<section class='cartao'><h3>Estados Unidos — avanço<span class='h3d'>{ref:%d/%m/%Y}</span></h3>"
                       "<table class='tab sint'><tr class='c2'><td>Cultura</td><td></td><td class='c'>Atual</td>"
@@ -2749,11 +2749,12 @@ def _tabela_safra_int(lista: list[dict], e) -> str:
         blocos = []
         for cult, v in por_cult.items():
             seg = "".join(f"<span style='width:{v.get(k, 0):.1f}%;background:{cor}'></span>" for k, _, cor in _COND)
-            leg = "".join(f"<span><i style='background:{cor}'></i>{n} {_num_br(_d(v[k]), 0)}%</span>"
+            leg = "".join(f"<span><i style='background:{cor}'></i>{n} {_num_br(_d(v[k]), 1)}%</span>"
                           for k, n, cor in _COND if k in v)
-            boa = v.get("good", 0) + v.get("excellent", 0) if ("good" in v or "excellent" in v) else None
-            blocos.append(f"<h4 class='sub'>{e(_CULT_INT.get(cult, cult.title()))}"
-                          + (f" — boa ou excelente: {_num_br(_d(round(boa)), 0)}%" if boa is not None else "")
+            # boa + excelente só com as duas classes publicadas (uma faltando não vira zero)
+            boa = v["good"] + v["excellent"] if "good" in v and "excellent" in v else None
+            blocos.append(f"<h4 class='sub'>{e(_CULT_INT.get(cult, cult.title()))} — boa ou excelente: "
+                          + (f"{_num_br(_d(round(boa, 1)), 1)}%" if boa is not None else "—")
                           + f"</h4><div class='plw'><div class='pilha lg'>{seg}</div></div><div class='lgc'>{leg}</div>")
         partes.append(f"<section class='cartao'><h3>Estados Unidos — qualidade das lavouras<span class='h3d'>"
                       f"{ref:%d/%m/%Y}</span></h3>{''.join(blocos)}</section>")
@@ -2779,8 +2780,8 @@ def _tabela_safra_int(lista: list[dict], e) -> str:
                           f"<td class='c'>{pct(ant)}</td><td class='c'>{av}</td></tr>")
         com = ""
         if avancos:
-            m = _extremo(avancos, True, 0)
-            com = f"Maior avanço na semana: {m[1]}, {_pp(m[0])}" if round(m[0]) > 0 else ""  # _pp já termina em ponto
+            m = _extremo(avancos, True, 1)
+            com = f"Maior avanço na semana: {m[1]}, {_pp(m[0])}" if round(m[0], 1) > 0 else ""  # _pp já termina em ponto
         partes.append(f"<section class='cartao'><h3>Argentina — avanço<span class='h3d'>{ref:%d/%m/%Y}</span></h3>"
                       "<table class='tab sint'><tr class='c2'><td>Cultura</td><td></td><td class='c'>Atual</td>"
                       "<td class='c'>Anterior</td><td class='c'>Avanço</td></tr>" + "".join(linhas) + "</table>"

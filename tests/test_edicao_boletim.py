@@ -189,7 +189,7 @@ class Safra(unittest.TestCase):
         self.assertIn("<h3>Argentina — avanço", html)
         self.assertIn("Crop Progress: entressafra", html)        # Crop Progress em dezembro
         self.assertIn("+9 p.p.", html)            # 48% contra 39%: pontos, não %
-        self.assertIn("Maior avanço na semana: Soja (plantio), +9 p.p.", html)
+        self.assertIn("Maior avanço na semana: Soja (plantio), +9,0 p.p.", html)
         self.assertIn("<b>Algodão</b><br><span class='ref'>Plantio</span>", html)
 
     def test_pdf_esconde_linha_e_cartao_sem_dado(self):
