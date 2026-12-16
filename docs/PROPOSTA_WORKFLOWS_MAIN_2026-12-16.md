@@ -68,3 +68,7 @@ Condição: o comando do Cloud Shell rodou e a primeira rodada deixou a fonte eq
 ## Neon (16/12/2026)
 
 O Bruno confirmou que o Neon não deve estar em uso. `cepea-neon-ingest` e `imea-neon-stage` (grupo B) foram desligados antes do deploy, porque gravavam só no Neon e CEPEA/IMEA já chegam ao BigQuery pelo coletor novo. Estado `disabled_manually` conferido pela API. Nenhum workflow agendado escreve mais no Neon; os dados do Neon continuam intactos.
+
+## Marítimo (16/12/2026)
+
+O Bruno pediu para desligar o marítimo. `maritimo-gcp-primeiro-lote.yml` desligado, estado `disabled_manually` conferido pela API. Pendente de conferência: o script `scripts/nivon_maritimo_cloudscheduler.sh` pode ter criado um job no Cloud Scheduler (a cada 6 h) que dispara o marítimo por fora do GitHub; o agente não tem acesso de leitura ao Scheduler e não altera o GCP. Dados já gravados no GCS/BigQuery ficam intactos.
