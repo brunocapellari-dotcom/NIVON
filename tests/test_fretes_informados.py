@@ -273,7 +273,7 @@ class Relatorio(unittest.TestCase):
         self.assertIn("tabela Jul/26: 130,00", html)
         self.assertIn("MDF-e Out/26", html)
         self.assertIn(">228<", html)                          # mil t na rota
-        self.assertLess(html.index("Rondonópolis"), html.index("Itaituba (Miritituba)"))
+        self.assertLess(html.index("Rondonópolis"), html.index("Miritituba (Itaituba/PA)"))
         self.assertNotIn("ainda não carregada", html)
 
     def test_sem_tabela_avisa_e_volume_pequeno_escapado(self):

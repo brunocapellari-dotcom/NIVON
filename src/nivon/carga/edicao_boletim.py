@@ -2456,7 +2456,7 @@ def _tabela_fluxo(lista: list[dict], e) -> str:
 def _tabela_fretes(lista: list[dict], e) -> str:
     """Fretes por origem: atual (IMEA) x mesmo mês do ano anterior x média do mês (tabela do Bruno) e
     o volume rodoviário da rota no último mês do MDF-e."""
-    from nivon.carga.fretes_informados import ORIGENS, ROTAS_IMEA
+    from nivon.carga.fretes_informados import DESTINO_TIA_TIUB, NOMES_DESTINO, ORIGENS, ROTAS_IMEA
     from nivon.fontes.antt_mdfe import DESTINOS_BOLETIM
     if not lista:
         return _secao("Fretes", "🚚", ["—"], ["<tr><td>sem dado</td></tr>"])
@@ -2479,6 +2479,8 @@ def _tabela_fretes(lista: list[dict], e) -> str:
            f"MDF-e {_mc(ref_vol)}" if ref_vol else "MDF-e"]
     rotas = set(atual) | set(hist)
     ordem_dest = list(DESTINOS_BOLETIM)
+    if "araguari" in ordem_dest:  # corredor TIA/TIUB logo depois de Araguari
+        ordem_dest.insert(ordem_dest.index("araguari") + 1, DESTINO_TIA_TIUB)
     partes = []
     for origem in [x for x in ORIGENS if any(r[0] == x for r in rotas)]:
         linhas = []
@@ -2499,8 +2501,9 @@ def _tabela_fretes(lista: list[dict], e) -> str:
                     return "—"
                 var = boletim._variacao(a["valor"], base) if a else None
                 return f"{_num_br(base)}{_var_pct(var)}"
-            v = vol.get(r)
-            nome = DESTINOS_BOLETIM.get(dest, (dest,))[0]
+            # corredor agregado (TIA/TIUB) não tem volume MDF-e de um município só
+            v = None if dest == DESTINO_TIA_TIUB else vol.get(r)
+            nome = NOMES_DESTINO.get(dest) or DESTINOS_BOLETIM.get(dest, (dest,))[0]
             linhas.append(f"<tr><td>{e(nome)}{sub}</td><td class='v'>{cel_atual}</td>"
                           f"<td class='v'>{comp(ant)}</td><td class='v'>{comp(media)}</td>"
                           f"<td class='v'>{('&lt;1' if _d(v['valor']) < 1000 else _mil(v['valor'])) if v else '—'}</td></tr>")
@@ -2512,7 +2515,8 @@ def _tabela_fretes(lista: list[dict], e) -> str:
                   "publica. Mesmo mês do ano anterior e média do mês: tabela de fretes informada (média mensal, "
                   "R$/t); embaixo, a variação do frete atual contra cada base. “tabela” = último mês informado. "
                   "MDF-e: toneladas de soja, milho e farelo declaradas da origem ao destino no mês (mil t; piso, "
-                  "ANTT; o mês mais recente ainda pode ser completado). Miritituba = Itaituba (PA).</p>")
+                  "ANTT; o mês mais recente ainda pode ser completado). Miritituba = Itaituba (PA). TIA/TIUB: corredor "
+                  "Araguari/Uberaba informado em conjunto, sem divisão entre as duas cidades.</p>")
     return "".join(partes)
 
 

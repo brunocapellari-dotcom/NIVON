@@ -16,7 +16,7 @@ O catálogo legível por máquina é o arquivo único `config/fontes.yaml` (font
 |---|---|
 | Todos | Resumo de Mercado + Hidrologia (fixos) |
 | Segunda | Meteorologia (INMET/CPTEC/Agritempo) + Rodovias BR-163/BR-364 (DNIT/PRF) |
-| Terça | Line-up dos portos Santos, Paranaguá, Barcarena, Itaqui, Santarém e Rio Grande (por produto, com tempo de espera); ritmo de exportação Secex; diesel ANP S-10/S-500 (MT, PA, RO, MS, GO, MG, SP, PR); fretes de 6 rotas (frete de mercado, variação semanal, piso ANTT R$/t, pedágio) |
+| Terça | Line-up dos portos Santos, Paranaguá, Barcarena, Itaqui, Santarém e Rio Grande (por produto, com tempo de espera); ritmo de exportação Secex; diesel ANP S-10/S-500 (MT, PA, RO, MS, GO, MG, SP, PR); fretes de 9 rotas prioritárias (Sorriso→Rondonópolis, Santos, Paranaguá, Uberaba, Dom Aquino, Itiquira, Alto Araguaia; Sinop→Miritituba; Sapezal→Porto Velho) (frete de mercado, variação semanal, piso ANTT R$/t, pedágio) |
 | Quarta | Colheita/plantio (Conab, IMEA, DERAL) |
 | Quinta | Meteorologia |
 | Sexta | USDA Crop Progress, Bolsa de Cereales de Buenos Aires, USDA Export Sales |
@@ -40,7 +40,7 @@ Cada relatório sai no dia em que a fonte já publicou o dado novo. Fonte canôn
 | Safra EUA/Argentina | sex | Crop Progress (seg), Export Sales (qui), MAGyP (qui) |
 | Especial mensal + **Fluxo rodoviário (MDF-e)** | dia 15 | WASDE, Conab, IMEA comercialização, ANTT SIADE e painel MDF-e (mês fechado) |
 
-**Fretes (terça):** uma tabela por origem (Sorriso, Sinop, Sapezal, Querência, Rondonópolis) com frete atual IMEA, mesmo mês do ano anterior e média do mesmo mês nos anos anteriores (tabela "MT Históricos" informada pelo Bruno, PDF privado em `gs://nivon-data-raw-2026/entrada/fretes/`, nunca no GitHub) e volume MDF-e da rota no último mês. Códigos da tabela: TRO = Rondonópolis, STOS = Santos, TIA = Araguari, PVH/MTBA = Porto Velho (Sapezal) ou Miritituba/Itaituba (Sorriso e Sinop), TIPA = Palmeirante. CSV semanal opcional no contrato de `config/fretes_rotas.yaml` (série `frete_mercado`).
+**Fretes (terça):** uma tabela por origem (Sorriso, Sinop, Sapezal, Querência, Rondonópolis) com frete atual IMEA, mesmo mês do ano anterior e média do mesmo mês nos anos anteriores (tabela "MT Históricos" informada pelo Bruno, PDF privado em `gs://nivon-data-raw-2026/entrada/fretes/`, nunca no GitHub) e volume MDF-e da rota no último mês. Códigos da tabela: TRO = Rondonópolis, STOS = Santos, TIA = Araguari, TIA / TIUB = corredor agregado Araguari/Uberaba (sem rateio entre as cidades), PVH/MTBA = Porto Velho (Sapezal) ou Miritituba/Itaituba (Sorriso e Sinop), TIPA = Palmeirante. CSV semanal opcional no contrato de `config/fretes_rotas.yaml` (série `frete_mercado`).
 
 **Fluxo rodoviário (dia 15):** painel MDF-e da ANTT, origem só em MT/RO/PA, produtos soja, milho e farelo, destinos Rondonópolis, Dom Aquino, Alto Araguaia, Itiquira, Itaituba (Miritituba), Santarém, Porto Velho, Rio Verde, São Simão (GO), Araguari, Uberaba, Santos/Guarujá, Paranaguá, São Francisco do Sul, Barcarena e Palmeirante.
 

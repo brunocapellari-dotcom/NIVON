@@ -1086,7 +1086,7 @@
           "rotulo": "Frete mercado"
         }
       },
-      "nota": "Histórico mensal de frete por rota (tabela 'MT Históricos' do Bruno, PDF) em qualquer pasta do bucket privado (hoje gs://nivon-data-raw-2026/entrada/fretes/; o arquivo nunca vai ao GitHub). Lido por posição (nivon.carga.fretes_informados) e conferido contra a coluna Média do próprio PDF; códigos: TRO=Rondonópolis, STOS=Santos, TIA=Araguari, PVH/MTBA=Porto Velho (Sapezal) ou Miritituba (Sorriso/Sinop), TIPA=Palmeirante. frete_mercado (CSV semanal, contrato em config/fretes_rotas.yaml) segue opcional. imea.frete_graos é o frete atual."
+      "nota": "Histórico mensal de frete por rota (tabela 'MT Históricos' do Bruno, PDF) em qualquer pasta do bucket privado (hoje gs://nivon-data-raw-2026/entrada/fretes/; o arquivo nunca vai ao GitHub). Lido por posição (nivon.carga.fretes_informados) e conferido contra a coluna Média do próprio PDF; códigos: TRO=Rondonópolis, STOS=Santos, TIA=Araguari, TIA / TIUB=corredor agregado Araguari/Uberaba (araguari_uberaba, sem rateio), PVH/MTBA=Porto Velho (Sapezal) ou Miritituba/Itaituba-PA (Sorriso/Sinop), TIPA=Palmeirante. frete_mercado (CSV semanal, contrato em config/fretes_rotas.yaml) segue opcional. imea.frete_graos é o frete atual."
     },
     "porto_santos": {
       "nome": "Porto de Santos (APS) — Mensário Estatístico",
