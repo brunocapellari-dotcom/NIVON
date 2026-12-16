@@ -178,12 +178,12 @@ class Relatorios(unittest.TestCase):
                o("secex.importacao_fert_cif_usd_t", set26, "450.00", "ureia"),
                o("secex.importacao_fert_cif_usd_t", out26, "468.00", "ureia")]
         html = self.montar(obs, "exportacao")
-        self.assertIn("Importação de fertilizantes — ", html)
-        self.assertIn("<tr><td>Ureia</td><td class='v'>900</td>", html)
-        self.assertIn("preço médio de importação", html)
-        self.assertIn("<tr><td>Ureia</td><td class='v'>468</td><td class='v'>450<br>"
-                      "<span class='up vc'>atual +4,0%</span></td>", html)
-
+        # pacote visual 16/12: volume e preço CIF no mesmo quadro; base em cima, variação embaixo
+        self.assertIn("Fertilizantes — volume e preço no mesmo quadro", html)
+        self.assertIn("<tr><td class='nm'>Ureia · vol.</td><td class='c pr'>900</td>", html)
+        self.assertIn("<tr class='pc'><td class='nm'>preço CIF</td><td class='c pr'>468</td><td class='c'>—</td>"
+                      "<td class='c'>—</td><td class='c'>450<br><span class='up vc'>+4,0%</span></td>", html)
+        self.assertIn("preço médio calculado, não cotação", html)
 
 if __name__ == "__main__":
     unittest.main()

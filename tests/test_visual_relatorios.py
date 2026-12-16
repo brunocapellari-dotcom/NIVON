@@ -302,3 +302,40 @@ class PlantioColheita(unittest.TestCase):
         svg = e.grafico_evolucao(ev, "2026/27", "Plantio", ant_publicado="61.5")
         self.assertIn(">61,5%</text>", svg)
         self.assertIn("Mín–máx (4 safras)", svg)
+
+
+class ComercioExterior(unittest.TestCase):
+    def test_tres_paginas_secex_anec_fertilizantes_com_barras_e_analise(self):
+        from nivon.terminal import boletim
+        obs = []
+        for ano in range(2021, 2027):
+            for mes in range(1, 12):
+                for k, p in enumerate(("soja", "milho", "farelo_soja", "acucar")):
+                    v = 1000 * (ano - 2020) * (4 - k) + mes if p != "acucar" else 1000 * (2030 - ano)  # açúcar cai
+                    obs.append(_obs("secex.exportacao_t", date(ano, mes, 1), str(v * 1000), p))
+                for k, p in enumerate(("ureia", "kcl", "map")):
+                    obs.append(_obs("secex.importacao_fert_t", date(ano, mes, 1), str(300000 * (3 - k)), p))
+                    obs.append(_obs("secex.importacao_fert_cif_usd_t", date(ano, mes, 1), str(400 + ano - 2020), p))
+        sem = date(2026, 11, 29)
+        for p, v in (("santos", 318000), ("paranagua", 65000), ("santarem", 154000), ("total", 1190000)):
+            obs.append(_obs("anec.embarque_semanal", sem, str(v), f"soja|{p}"))
+        obs.append(_obs("anec.embarque_mensal", date(2026, 11, 1), "4395000", "soja"))
+        obs.append(_obs("anec.embarque_mensal", date(2026, 11, 1), "8058000", "milho"))
+        itens = boletim.montar(D, obs, fontes_ok_hoje=set(), modo="interno", modulos=["exportacao"])
+        h = e.render_html(itens, D, repeticao=False, gerado_em=AGORA, relatorio="Comércio Exterior",
+                          distribuicao=True)
+        self.assertIn("Contribuição à variação do acumulado (mil t)", h)
+        self.assertIn("<span class='bn'", h)  # açúcar em queda: barra vermelha
+        self.assertIn("Maior recuo: Açúcar", h)
+        self.assertIn("Maior volume ANEC em novembro/26: Milho (8.058 mil t).", h)
+        self.assertIn("Composição do volume importado — Nov/26", h)
+        self.assertIn("Ureia e Cloreto de potássio somam 83,3% do volume entre os produtos listados.", h)
+        self.assertEqual(h.count("<div class='faixa pg'>"), 2)
+        self.assertNotIn("Comex Stat", h)  # notas de fonte só no HTML
+        r = pdf_de(h)
+        if r is None:
+            self.skipTest("WeasyPrint ausente")
+        paginas, menor, textos = r
+        self.assertEqual(paginas, 3)
+        self.assertGreaterEqual(round(menor, 1), 7.5)
+        self.assertIn("IMPORTAÇÕES E PREÇO CIF", textos[2])

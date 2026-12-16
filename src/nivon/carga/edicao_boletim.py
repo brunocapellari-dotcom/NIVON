@@ -786,7 +786,24 @@ figure.mapa figcaption span{display:block;color:var(--nivon-texto-2);font-size:.
         # plantio e colheita: bloco por cultura inteiro na mesma página; tabela nacional com números centralizados
         ".cult{break-inside:avoid}.cult .mapas{margin-top:4pt}.cult .coment{margin:6pt 0 0}"
         "table.cnb td.c{text-align:center;font-variant-numeric:tabular-nums}table.cnb td.pr{font-weight:700}"
-        "table.cnb td{padding:3pt 6pt}")
+        "table.cnb td{padding:3pt 6pt}"
+        # comércio exterior: quadro mensal com base e variação na mesma célula; barras de contribuição e de corredor
+        "table.qm{table-layout:fixed}table.qm td.c{text-align:center;font-variant-numeric:tabular-nums;"
+        "vertical-align:top}table.qm td.nm{width:27%;font-weight:700}table.qm td.pr{font-weight:700}"
+        "table.qm td{padding:2.5pt 4pt;vertical-align:top}table.qm tr.pc td.nm{padding-left:12pt;font-weight:400}"
+        "table.qm .vc{font-size:7.5pt}.sub2{margin:4pt 9pt 2pt;font-size:8.5pt;color:var(--nivon-texto-2)}"
+        "table.ctb{width:100%;border-collapse:collapse;table-layout:fixed;margin:2pt 0 4pt}"
+        "table.ctb td{padding:2.5pt 6pt;font-size:9pt}table.ctb td.nm{width:22%;font-weight:700}"
+        "table.ctb td.ng{width:31%;text-align:right;border-right:0.8pt solid #9aa39b;font-size:0}"
+        "table.ctb td.ps{width:31%;font-size:0}table.ctb td.c{text-align:right;font-weight:700}"
+        "table.ctb span{display:inline-block;height:10pt}.bp{background:#286143}.bn{background:#B0383A}"
+        "table.crd{width:100%;border-collapse:collapse;table-layout:fixed}table.crd td{padding:2pt 6pt;font-size:9pt;"
+        "vertical-align:top}table.crd td.nm{width:16%;font-weight:700}table.crd td.c{width:12%;text-align:right}"
+        ".pilha{white-space:nowrap;font-size:0;height:11pt}.pilha span{display:inline-block;height:11pt}"
+        ".plw{padding:6pt 9pt 3pt}.pilha.lg{height:18pt;width:100%}.pilha.lg span{height:18pt}"
+        ".pn{font-size:7.5pt;color:var(--nivon-texto-2)}.lgc{margin:4pt 9pt;font-size:8.5pt}"
+        ".lgc span{display:inline-block;margin-right:12pt}.lgc i{display:inline-block;width:9pt;height:8pt;"
+        "margin-right:3pt;vertical-align:-1pt}")
 
 
 def _seta(i: dict) -> str:
@@ -2434,19 +2451,123 @@ def _mensal_comparado(itens: list[tuple[str, dict]], ref: date, titulo: str, ico
                      "Soma de janeiro até o mês; só aparece com todos os meses presentes nos dois anos."))
 
 
+def _cel_base(base, var, div: int = 1000) -> str:
+    """Célula do quadro mensal (pacote visual): valor-base em cima (mil t ou US$/t) e, embaixo, a variação do
+    período atual contra ele (verde alta, vermelho queda). '—' sem base; sem variação, só o valor."""
+    if base is None:
+        return "<td class='c'>—</td>"
+    sub = ""
+    if var is not None:
+        v = _d(var)
+        cls = "up" if v > 0 else "dn" if v < 0 else "nt"
+        sub = f"<br><span class='{cls} vc'>{'+' if v > 0 else ''}{_num_br(v, 1)}%</span>"
+    return f"<td class='c'>{_num_br(_d(base) / div, 0)}{sub}</td>"
+
+
+def _quadro_mensal(itens: list[tuple[str, dict]], ref: date, titulo: str, e, preco: dict | None = None) -> str:
+    """Quadro único do pacote: mês, mesmo mês do ano anterior, média dos anos, mês anterior e acumulado do ano
+    contra o do ano anterior, cada base com a variação embaixo. preco = {nome: item de US$/t CIF}: linha
+    "preço CIF" abaixo do volume (fertilizantes)."""
+    from nivon.terminal.boletim import _mes
+    anos = sorted({a for _, i in itens for a in ((i.get("comparacao") or {}).get("anos_media") or [])})
+    media = f"Média {str(anos[0])[2:]}–{str(anos[-1])[2:]}" if anos else "Média"
+    mc = _MES_CURTO[ref.month - 1].title()
+    cab = ["Produto" if not preco else "Produto / medida", _mc(ref), _mc(ref.replace(year=ref.year - 1)), media,
+           _mc(_mes(ref, 1)), f"Jan–{mc}/{ref:%y}", f"Jan–{mc}/{ref.replace(year=ref.year - 1):%y}"]
+    linhas = []
+    for nome, i in itens:
+        c = i.get("comparacao") or {}
+        cls = " class='tot'" if nome == "Total" else ""
+        rot = f"{e(nome)} · vol." if preco else e(nome)
+        linhas.append(f"<tr{cls}><td class='nm'>{rot}</td><td class='c pr'>{_cel(_d(i['valor']) / 1000, 0)}</td>"
+                      + _cel_base(c.get("ano_anterior"), c.get("var_ano_anterior"))
+                      + _cel_base(c.get("media_anos"), c.get("var_media"))
+                      + _cel_base(c.get("mes_anterior"), c.get("var_mes_anterior"))
+                      + f"<td class='c pr'>{_cel(_d(c['acumulado']) / 1000, 0) if c.get('acumulado') is not None else '—'}</td>"
+                      + _cel_base(c.get("acumulado_ano_anterior"), c.get("var_acumulado")) + "</tr>")
+        p = (preco or {}).get(nome)
+        if p:
+            cp = p.get("comparacao") or {}
+            linhas.append(f"<tr class='pc'><td class='nm'>preço CIF</td><td class='c pr'>{_cel(_d(p['valor']), 0)}</td>"
+                          + _cel_base(cp.get("ano_anterior"), cp.get("var_ano_anterior"), 1)
+                          + "<td class='c'>—</td>"
+                          + _cel_base(cp.get("mes_anterior"), cp.get("var_mes_anterior"), 1)
+                          + "<td class='c'>—</td><td class='c'>—</td></tr>")
+    th = "".join(f"<td{' class=\'c\'' if k else ''}>{c}</td>" for k, c in enumerate(cab))
+    return (f"<section class='cartao'><h3>{titulo}</h3><table class='tab qm'><tr class='c2'>{th}</tr>"
+            + "".join(linhas) + "</table></section>")
+
+
+def _barras_contribuicao(itens: list[tuple[str, dict]], ref: date, e) -> tuple[str, str]:
+    """Barras divergentes: diferença do acumulado do ano contra o mesmo período do ano anterior (mil t), por
+    produto; e a análise por regra (maior contribuição positiva e negativa). Só produto com os dois acumulados."""
+    difs = []
+    for nome, i in itens:
+        c = i.get("comparacao") or {}
+        if nome != "Total" and c.get("acumulado") is not None and c.get("acumulado_ano_anterior") is not None:
+            difs.append(((_d(c["acumulado"]) - _d(c["acumulado_ano_anterior"])) / 1000, nome))
+    if not difs:
+        return "", ""
+    difs.sort(reverse=True)
+    escala = max(abs(v) for v, _ in difs) or 1
+    linhas = []
+    for v, nome in difs:
+        w = float(abs(v) / escala) * 100
+        neg = f"<span class='bn' style='width:{w:.1f}%'></span>" if v < 0 else ""
+        pos = f"<span class='bp' style='width:{w:.1f}%'></span>" if v > 0 else ""
+        cls = "up" if v > 0 else "dn" if v < 0 else "nt"
+        linhas.append(f"<tr><td class='nm'>{e(nome)}</td><td class='ng'>{neg}</td><td class='ps'>{pos}</td>"
+                      f"<td class='c {cls}'>{'+' if v > 0 else '−' if v < 0 else ''}{_num_br(abs(v), 0)}</td></tr>")
+    mc = _MES_CURTO[ref.month - 1]
+    html_ = ("<section class='cartao'><h3>Contribuição à variação do acumulado (mil t)</h3>"
+             f"<p class='sub2'>Diferença entre jan–{mc}/{ref:%y} e jan–{mc}/{ref.replace(year=ref.year - 1):%y}.</p>"
+             "<table class='ctb'>" + "".join(linhas) + "</table></section>")
+    pos = [(v, n) for v, n in difs if v > 0]
+    neg = [(v, n) for v, n in difs if v < 0]
+    analise = " ".join(x for x in (
+        f"Maior aumento no acumulado do ano: {pos[0][1]} (+{_num_br(pos[0][0], 0)} mil t)." if pos else "",
+        f"Maior recuo: {neg[-1][1]} (−{_num_br(abs(neg[-1][0]), 0)} mil t)." if neg else "") if x)
+    return html_, analise
+
+
+_COR_CORREDOR = (("Santos", "#286143"), ("Paranaguá", "#C9A633"), ("Arco Norte", "#507E9F"),
+                 ("Demais portos", "#B8C4BA"))
+
+
 def _tabela_exportacao(lista: list[dict], e) -> str:
-    """Secex e ANEC mensais comparados (ano anterior, média de anos, mês anterior, acumulado)
-    + ANEC semanal por porto."""
+    """Comércio Exterior (pacote visual de 16/12, até 3 páginas): pág. 1 = Secex (quadro mensal e acumulado
+    + contribuição de cada produto à variação do acumulado); pág. 2 = ANEC (quadro mensal + semana por
+    corredor); pág. 3 = fertilizantes (volume e preço CIF no mesmo quadro + composição do volume)."""
     por = {(i["item"], i["entidade"]): i for i in lista}
-    partes = []
+    paginas = []
 
     sec = [i for i in lista if i["item"] == "secex.exportacao_t" and i["valor"] is not None]
     if sec:
         ref = max(i["data_referencia"] for i in sec)
         itens = [(nome, por[("secex.exportacao_t", p)]) for p, nome in _EXP_PRODUTOS
                  if ("secex.exportacao_t", p) in por and por[("secex.exportacao_t", p)]["data_referencia"] == ref]
-        partes.append(_mensal_comparado(itens, ref, "Secex", "🚢",
-                                        "Exportação do mês fechado (Comex Stat, oficial)."))
+        barras, analise = _barras_contribuicao(itens, ref, e)
+        paginas.append(f"<div class='faixa'>Exportação mensal e acumulada<span class='fx-d'>Secex · {_mes_ano(ref)}"
+                       " · mil t</span></div>" + _quadro_mensal(itens, ref, "Secex — volumes (mil t)", e)
+                       + barras + _comentario(analise, "Análise de exportação")
+                       + "<p class='nota'>Exportação do mês fechado (Comex Stat, oficial). Embaixo de cada base, a "
+                       "variação do período atual contra ela. Média = mesmo mês nos anos anteriores (2+ anos); "
+                       "— = base ainda não coletada; acumulado só com todos os meses nos dois anos.</p>")
+
+    anec = []
+    men = [i for i in lista if i["item"] == "anec.embarque_mensal" and i["valor"] is not None]
+    if men:
+        ref = max(i["data_referencia"] for i in men)
+        itens = [(nome, por[("anec.embarque_mensal", p)]) for p, nome in _EXP_PRODUTOS + (("total", "Total"),)
+                 if ("anec.embarque_mensal", p) in por
+                 and por[("anec.embarque_mensal", p)]["data_referencia"] == ref]
+        anec.append(_quadro_mensal(itens, ref, "ANEC — mês e acumulado (mil t)", e))
+        maior = max(((_d(i["valor"]), n) for n, i in itens if n != "Total"), default=None)
+        if maior:
+            anec.append(_comentario(f"Maior volume ANEC em {_mes_ano(ref)}: {maior[1]} "
+                                    f"({_num_br(maior[0] / 1000, 0)} mil t)."))
+        anec.append("<p class='nota'>Embarques do mês segundo a ANEC (mês corrente inclui navios programados: "
+                    "projetado). ANEC e Secex têm metodologias diferentes; não somar.</p>")
 
     sem = [i for i in lista if i["item"] == "anec.embarque_semanal" and i["valor"] is not None]
     if sem:
@@ -2457,74 +2578,100 @@ def _tabela_exportacao(lista: list[dict], e) -> str:
             vs = [_d(atual[(prod, p)]["valor"]) for p in portos if (prod, p) in atual]
             return sum(vs) if vs else None
 
-        linhas = []
+        barras = []
+        dados = []
         for prod, nome in _EXP_PRODUTOS:
             tot = atual.get((prod, "total"))
             if not tot:
                 continue
-            cels = [soma(prod, ("santos",)), soma(prod, ("paranagua",)), soma(prod, _ARCO_NORTE), _d(tot["valor"])]
-            linhas.append(f"<tr><td>{nome}</td>" + "".join(
-                f"<td class='v'>{_cel(v / 1000 if v is not None else None, 0)}</td>" for v in cels) + "</tr>")
+            cels = [soma(prod, ("santos",)), soma(prod, ("paranagua",)), soma(prod, _ARCO_NORTE)]
+            total = _d(tot["valor"])
+            resto = total - sum(v for v in cels if v is not None)
+            dados.append((nome, cels + [resto if resto > 0 else None], total))
+        escala = max((t for _, _, t in dados), default=0) or 1
+        for nome, cels, total in dados:
+            seg = "".join(f"<span style='width:{float(v / escala) * 100:.1f}%;background:{cor}'></span>"
+                          for v, (_, cor) in zip(cels, _COR_CORREDOR) if v)
+            nums = " / ".join(_cel(v / 1000 if v is not None else None, 0) for v in cels)
+            barras.append(f"<tr><td class='nm'>{e(nome)}</td><td><div class='pilha'>{seg}</div>"
+                          f"<div class='pn'>{nums}</div></td><td class='c pr'>{_cel(total / 1000, 0)}</td></tr>")
         fim = ref + timedelta(days=6)
         idade = (lista[0]["data_edicao"] - fim).days if lista and lista[0].get("data_edicao") else 0
         aviso = (f"<b>Atenção: última publicação da ANEC cobre até {fim:%d/%m} (há {idade} dias).</b> "
                  if idade > 10 else "")
-        partes.append(_secao(f"ANEC — semana de {ref:%d/%m}", "⚓",
-                             ["Produto", "Santos", "Paranaguá", "Arco Norte", "Total"], linhas,
-                             aviso + "Embarques por porto em mil t (semana corrente = programação de navios, projetado). "
-                             "Arco Norte = Barcarena, Itacoatiara, Santarém, Itaqui e Santana. Total inclui os "
-                             "demais portos (Rio Grande, São Francisco do Sul, Vitória etc.)."))
-
-    men = [i for i in lista if i["item"] == "anec.embarque_mensal" and i["valor"] is not None]
-    if men:
-        ref = max(i["data_referencia"] for i in men)
-        itens = [(nome, por[("anec.embarque_mensal", p)]) for p, nome in _EXP_PRODUTOS + (("total", "Total"),)
-                 if ("anec.embarque_mensal", p) in por
-                 and por[("anec.embarque_mensal", p)]["data_referencia"] == ref]
-        partes.append(_mensal_comparado(itens, ref, "ANEC", "📅",
-                                        "Embarques do mês segundo a ANEC (mês corrente inclui navios programados: "
-                                        "projetado)."))
-    partes.append(_importacao_fertilizantes(lista, por))
-    return "".join(partes) or _secao("Exportação", "🚢", ["—"], ["<tr><td>sem dado</td></tr>"])
+        leg = "".join(f"<span><i style='background:{cor}'></i>{n}</span>" for n, cor in _COR_CORREDOR)
+        anec.append(f"<section class='cartao'><h3>ANEC — semana de {ref:%d/%m} por corredor (mil t)</h3>"
+                    f"<div class='lgc'>{leg}</div><table class='crd'>" + "".join(barras) + "</table>"
+                    f"<p class='nota'>{aviso}Embarques por porto em mil t (semana corrente = programação de navios, "
+                    "projetado). Arco Norte = Barcarena, Itacoatiara, Santarém, Itaqui e Santana. Demais portos = "
+                    "total da ANEC menos os corredores listados (Rio Grande, São Francisco do Sul, Vitória etc.).</p>"
+                    "</section>")
+    if anec:
+        paginas.append("<div class='faixa'>Programação mensal e acumulada<span class='fx-d'>ANEC · mil t</span></div>"
+                       + "".join(anec))
+    fert = _importacao_fertilizantes(lista, por, e)
+    if fert:
+        paginas.append(fert)
+    if not paginas:
+        return _secao("Comércio Exterior", "🚢", ["—"], ["<tr><td>sem dado</td></tr>"])
+    return "".join(p if k == 0 else p.replace("<div class='faixa'>", "<div class='faixa pg'>", 1)
+                   for k, p in enumerate(paginas))
 
 
 _FERTILIZANTES = (("ureia", "Ureia"), ("kcl", "Cloreto de potássio"), ("map", "MAP"),
                   ("nitrato_amonio", "Nitrato de amônio"), ("npk", "NPK"))
+_COR_FERT = ("#286143", "#6A9A7B", "#C9A633", "#8FA5B8", "#B8C4BA")
 
 
-def _importacao_fertilizantes(lista: list[dict], por: dict) -> str:
-    """Secex importação mensal: volume comparado (como a exportação) + preço médio CIF em US$/t."""
+def _importacao_fertilizantes(lista: list[dict], por: dict, e=html.escape) -> str:
+    """Secex importação mensal (pacote visual): volume e preço médio CIF (US$/t) no mesmo quadro, composição do
+    volume do mês entre os produtos listados e análise por regra (participação, preço contra o ano anterior)."""
     vol = [i for i in lista if i["item"] == "secex.importacao_fert_t" and i["valor"] is not None]
-    if not vol:
+    cif = [i for i in lista if i["item"] == "secex.importacao_fert_cif_usd_t" and i["valor"] is not None]
+    if not vol and not cif:
         return ""
-    ref = max(i["data_referencia"] for i in vol)
+    ref = max(i["data_referencia"] for i in (vol or cif))
 
     def do_mes(serie, p):
         i = por.get((serie, p))
         return i if i and i["valor"] is not None and i["data_referencia"] == ref else None
 
-    itens = [(nome, do_mes("secex.importacao_fert_t", p)) for p, nome in _FERTILIZANTES]
-    itens = [(n, i) for n, i in itens if i]
-    from nivon.terminal.boletim import _mes
-    linhas = []
-    for p, nome in _FERTILIZANTES:
-        i = do_mes("secex.importacao_fert_cif_usd_t", p)
-        if not i:
-            continue
-        c = i.get("comparacao") or {}
-        linhas.append(f"<tr><td>{nome}</td><td class='v'>{_cel(_d(i['valor']), 0)}</td>"
-                      + "".join(f"<td class='v'>{_cel(_d(c.get(k)), 0) if c.get(k) is not None else '—'}"
-                                f"{_var_pct(c.get(v))}</td>"
-                                for k, v in (("mes_anterior", "var_mes_anterior"),
-                                             ("ano_anterior", "var_ano_anterior"))) + "</tr>")
-    preco = (_secao(f"Fertilizantes — preço médio de importação, {_mes_ano(ref)}", "💲",
-                    ["Produto", "US$/t CIF", _mc(_mes(ref, 1)), _mc(ref.replace(year=ref.year - 1))], linhas,
-                    "Valor CIF ÷ peso líquido importado no mês (Comex Stat): preço médio calculado, não cotação. "
-                    "Embaixo, a variação do mês atual contra cada base.") if linhas else "")
-    return (_mensal_comparado(itens, ref, "Importação de fertilizantes", "🧪",
-                              "Importação do mês fechado (Comex Stat, oficial). NCM: ureia 3102.10.10, "
-                              "KCl 3104.20.90, MAP 3105.40.00, NPK 3105.20.00, nitrato de amônio 3102.30.00.")
-            + preco) if itens else preco
+    itens = [(nome, i) for p, nome in _FERTILIZANTES if (i := do_mes("secex.importacao_fert_t", p))]
+    preco = {nome: i for p, nome in _FERTILIZANTES if (i := do_mes("secex.importacao_fert_cif_usd_t", p))}
+    partes = [f"<div class='faixa'>Importações e preço CIF<span class='fx-d'>Fertilizantes · {_mes_ano(ref)} · "
+              "mil t e US$/t CIF</span></div>"]
+    if itens:
+        partes.append(_quadro_mensal(itens, ref, "Fertilizantes — volume e preço no mesmo quadro", e, preco or {}))
+    elif preco:
+        partes.append(_quadro_mensal([(n, {"valor": None, "comparacao": {}}) for n in preco], ref,
+                                     "Fertilizantes — preço CIF", e, preco))
+    analise = []
+    total = sum((_d(i["valor"]) for _, i in itens), Decimal(0))
+    if total > 0 and len(itens) > 1:
+        cotas = sorted(((_d(i["valor"]) / total * 100, n) for n, i in itens), reverse=True)
+        seg = "".join(f"<span style='width:{float(c):.1f}%;background:{cor}'></span>"
+                      for (c, _), cor in zip(cotas, _COR_FERT))
+        leg = "".join(f"<span><i style='background:{cor}'></i>{e(n)} {_num_br(c, 1)}%</span>"
+                      for (c, n), cor in zip(cotas, _COR_FERT))
+        partes.append(f"<section class='cartao'><h3>Composição do volume importado — {_mc(ref)}</h3>"
+                      f"<div class='plw'><div class='pilha lg'>{seg}</div></div><div class='lgc'>{leg}</div></section>")
+        if len(cotas) >= 3:
+            dois = cotas[:2]
+            analise.append(f"{dois[0][1]} e {dois[1][1]} somam {_num_br(dois[0][0] + dois[1][0], 1)}% do volume "
+                           "entre os produtos listados.")
+    vars_ = [_d((i.get("comparacao") or {}).get("var_ano_anterior")) for i in preco.values()
+             if (i.get("comparacao") or {}).get("var_ano_anterior") is not None]
+    if vars_:
+        cont = [(sum(1 for v in vars_ if v > 0), "em alta"), (sum(1 for v in vars_ if v < 0), "em queda"),
+                (sum(1 for v in vars_ if v == 0), "estável" if sum(1 for v in vars_ if v == 0) == 1 else "estáveis")]
+        analise.append("Preço CIF contra o mesmo mês do ano anterior: "
+                       + ", ".join(f"{n} {t}" for n, t in cont if n) + ".")
+    partes.append(_comentario(" ".join(analise), "Análise de fertilizantes"))
+    partes.append("<p class='nota'>Importação do mês fechado (Comex Stat, oficial). NCM: ureia 3102.10.10, KCl "
+                  "3104.20.90, MAP 3105.40.00, NPK 3105.20.00, nitrato de amônio 3102.30.00. Preço CIF = valor CIF ÷ "
+                  "peso líquido importado no mês: preço médio calculado, não cotação. Participação calculada sobre "
+                  "os produtos listados, não sobre toda a importação de fertilizantes.</p>")
+    return "".join(partes)
 
 
 def _var_pct(var) -> str:

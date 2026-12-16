@@ -590,11 +590,12 @@ class Tabelas(unittest.TestCase):
                o("anec.embarque_semanal", sem, "1190000", "soja|total"),
                o("anec.embarque_mensal", date(2026, 11, 1), "4395000", "soja")]
         html = self.montar(obs, "exportacao")
-        self.assertIn("ANEC — semana de 15/11", html)
-        self.assertIn("<tr><td>Soja</td><td class='v'>318</td><td class='v'>65</td><td class='v'>154</td>"
-                      "<td class='v'>1.190</td></tr>", html)
+        self.assertIn("ANEC — semana de 15/11 por corredor (mil t)", html)
+        # barra empilhada: Santos / Paranaguá / Arco Norte / demais portos (total menos os corredores)
+        self.assertIn("<div class='pn'>318 / 65 / 154 / 653</div></td><td class='c pr'>1.190</td>", html)
         self.assertIn("Atenção: última publicação da ANEC cobre até 21/11", html)  # edição 07/12: 16 dias
-        self.assertIn("ANEC — novembro/26", html)
+        self.assertIn("ANEC — mês e acumulado (mil t)", html)
+        self.assertIn("Maior volume ANEC em novembro/26: Soja (4.395 mil t).", html)
         self.assertNotIn("_", html.split("<body")[1].split("Variação contra")[0].replace("class='", ""))
 
     def test_secex_compara_ano_anterior_media_mes_anterior_e_acumulado(self):
@@ -603,17 +604,19 @@ class Tabelas(unittest.TestCase):
             for mes in range(1, 12):
                 obs.append(o("secex.exportacao_t", date(ano, mes, 1), str(1000 * (ano - 2020) + mes), "soja"))
         html = self.montar(obs, "exportacao")
-        self.assertIn("Secex — novembro/26", html)
-        self.assertIn("<td class='v'>Nov/25</td>", html)
+        self.assertIn("Secex — volumes (mil t)", html)
+        self.assertIn("<td class='c'>Nov/25</td>", html)
         self.assertIn("Média 21–25", html)
-        self.assertIn("<td class='v'>Out/26</td>", html)
-        # nov/26 = 6011; nov/25 = 5011 (+20,0%); média 21-25 = 3011 (+99,6%); out/26 = 6010 (+0,0%)
-        self.assertIn("<tr><td>Soja</td><td class='v'>6</td><td class='v'><span class='up vc'>+20,0%</span>"
-                      "<br><span class='ref'>5</span></td><td class='v'><span class='up vc'>+99,6%</span>", html)
-        self.assertIn("Secex — acumulado Jan–Nov", html)
-        # acumulado 2026 = 11*6000 + 66 = 66066; 2025 = 55066 -> +20,0%
-        self.assertIn("<tr><td>Soja</td><td class='v'>66</td><td class='v'>55</td>"
-                      "<td class='v'><span class='up vc'>+20,0%</span></td></tr>", html)
+        self.assertIn("<td class='c'>Out/26</td>", html)
+        self.assertIn("<td class='c'>Jan–Nov/26</td><td class='c'>Jan–Nov/25</td>", html)
+        # nov/26 = 6011; nov/25 = 5011 (+20,0%); média 21-25 = 3011 (+99,6%); out/26 = 6010 (+0,0%);
+        # acumulado 2026 = 11*6000 + 66 = 66066; 2025 = 55066 -> +20,0% (uma linha só, base em cima)
+        self.assertIn("<tr><td class='nm'>Soja</td><td class='c pr'>6</td><td class='c'>5<br><span class='up vc'>"
+                      "+20,0%</span></td><td class='c'>3<br><span class='up vc'>+99,6%</span></td>", html)
+        self.assertIn("<td class='c pr'>66</td><td class='c'>55<br><span class='up vc'>+20,0%</span></td></tr>", html)
+        # contribuição à variação do acumulado: +11 mil t de soja
+        self.assertIn("<td class='c up'>+11</td>", html)
+        self.assertIn("Maior aumento no acumulado do ano: Soja (+11 mil t).", html)
 
     def test_especial_mensal_quadro_dos_portos(self):
         obs = []
