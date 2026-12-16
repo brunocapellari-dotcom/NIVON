@@ -67,6 +67,130 @@ class Cobertura(unittest.TestCase):
         self.assertNotIn("rodovias", self.d["boletim"]["modulos"])
 
 
+# 28 séries presentes no BigQuery e ausentes do catálogo até a auditoria de 15/12/2026 (ED/catálogo).
+SERIES_BQ_FORA_DO_CATALOGO = frozenset({
+    "b3.cafe_b3_curva", "b3.di_curva", "b3.etanol_curva", "b3.milho_b3_curva", "b3.soja_b3_curva",
+    "cbot.milho_contrato", "cbot.soja_contrato", "cbot.trigo_contrato", "ice.acucar_contrato",
+    "ice.algodao_contrato", "ice.cafe_contrato", "clima.chuva_15d", "clima.dias_secos_7d", "deral.colhida",
+    "deral.cond_boa", "deral.cond_media", "deral.cond_ruim", "deral.fase_des_vegetativo", "deral.fase_floracao",
+    "deral.fase_frutificacao", "deral.fase_germinacao", "deral.fase_maturacao", "deral.plantada",
+    "fretes.pedagio_t", "fretes.piso_antt", "noticias.item", "secex.atualizacao", "usda.esr_divulgacao"})
+
+
+def _emitidas_por_adaptadores():
+    """Roda os adaptadores que gravam séries intermediárias com entradas ARTIFICIAIS e devolve
+    {coletor: registros após consolidar}. Nenhum dado real."""
+    from nivon.fontes import b3_ajustes, comexstat, mercado_yahoo, noticias_rss, usda
+    out = {}
+    regs = []
+    for ativo in b3_ajustes.ATIVOS:
+        raw = json.dumps({"BizSts": {"cd": "OK"}, "Msg": {"dtTm": "2026-12-03 10:00:00"},
+                          "Scty": [{"mkt": {"cd": "FUT"}, "symb": f"{ativo}F27",
+                                    "SctyQtn": {"prvsDayAdjstmntPric": "10.5"},
+                                    "asset": {"AsstSummry": {"mtrtyCode": "2027-01-15", "opnCtrcts": 7}}}]}).encode()
+        regs += b3_ajustes.normalizar(Pedido(ativo, "https://cotacao.b3.com.br/x", ("application/json",),
+                                             contexto={"ativo": ativo}), raw, AGORA)
+    out["b3"] = b3_ajustes.consolidar(regs, AGORA)
+    ts = [int(datetime(2026, 12, d, 18, 0, tzinfo=timezone.utc).timestamp()) for d in (1, 2)]
+    chart = json.dumps({"chart": {"result": [{"meta": {"exchangeTimezoneName": "America/Chicago"}, "timestamp": ts,
+                                              "indicators": {"quote": [{"close": [100.0, 101.0], "volume": [1, 2]}]}}]}})
+    regs = [r for p in mercado_yahoo.pedidos(AGORA) if p.contexto["tipo"] == "contrato"
+            for r in mercado_yahoo.normalizar(p, chart.encode(), AGORA)]
+    out["mercado"] = mercado_yahoo.consolidar(regs, AGORA)
+    raw = json.dumps({"success": True, "data": {"year": 2026, "monthNumber": 11, "updated": "2026-12-05"}}).encode()
+    out["secex"] = comexstat.consolidar(comexstat.normalizar(
+        Pedido("atualizacao", "https://x", ("application/json",), contexto={"tipo": "atualizacao"}), raw, AGORA), AGORA)
+    raw = json.dumps([{"commodityCode": 801, "marketYear": 2026, "releaseTimeStamp": "2026-12-03T08:30:00"}]).encode()
+    out["usda"] = usda.consolidar(usda.normalizar(
+        Pedido("esr", "https://x", ("application/json",), contexto={"tipo": "esr_datas"}), raw, AGORA), AGORA)
+    rss = (b"<rss><channel><item><title>Soja: exportacao recorde no porto</title>"
+           b"<link>https://exemplo.invalid/a</link><pubDate>Thu, 03 Dec 2026 10:00:00 +0000</pubDate></item>"
+           b"</channel></rss>")
+    out["noticias"] = noticias_rss.consolidar(noticias_rss.normalizar(
+        Pedido("canal_rural", "https://x", ("application/rss+xml",)), rss, AGORA), AGORA)
+    return out
+
+
+class SeriesForaDoBoletim(unittest.TestCase):
+    """Séries do BigQuery fora do boletim: intermediárias (coletor ativo) ou descontinuadas (sem coletor)."""
+    d = config.carregar()
+
+    def test_as_28_series_do_bigquery_estao_catalogadas_uma_vez(self):
+        inter, desc, ativas = (set(config.series_intermediarias(self.d)), set(config.series_descontinuadas(self.d)),
+                               set(config.series(self.d)))
+        self.assertEqual(inter & desc, set())
+        self.assertLessEqual(SERIES_BQ_FORA_DO_CATALOGO, inter | desc)
+        self.assertEqual(SERIES_BQ_FORA_DO_CATALOGO & ativas, set())
+
+    def test_intermediarias_sao_gravadas_pelo_coletor_ativo_e_alimentam_as_series(self):
+        inter = config.series_intermediarias(self.d)
+        catalogo = set(config.series(self.d)) | set(inter)
+        emitidas = _emitidas_por_adaptadores()
+        vistas = set()
+        for coletor, regs in emitidas.items():
+            series_regs = {r["campos"]["serie"] for r in regs}
+            self.assertLessEqual(series_regs, catalogo, coletor)        # nada fora do catálogo
+            for sid in series_regs & set(inter):
+                meta = inter[sid]
+                self.assertIn(coletor, self.d["fontes"][meta["fonte"]]["coletor"], sid)
+                self.assertEqual(self.d["fontes"][meta["fonte"]]["situacao"], "ativa", sid)
+                unidades = {r["unidade"] for r in regs if r["campos"]["serie"] == sid}
+                self.assertEqual(unidades, {meta["unidade"]}, sid)
+            vistas |= series_regs & set(inter)
+        self.assertEqual(vistas, set(inter))                              # toda intermediária tem produtor
+        # curvas/contratos/itens derivam as séries do boletim declaradas em "alimenta"
+        derivadas = {r["campos"]["serie"] for regs in emitidas.values() for r in regs}
+        for sid, meta in inter.items():
+            if meta["unidade"] != "evento":
+                for alvo in meta["alimenta"]:
+                    self.assertIn(f"{meta['fonte']}.{alvo}", derivadas, sid)
+
+    def test_descontinuadas_nao_tem_coletor(self):
+        produzidas = set().union(*(series_do_coletor(c) for c in FONTES))
+        inter = set(config.series_intermediarias(self.d))
+        for sid in config.series_descontinuadas(self.d):
+            self.assertNotIn(sid, produzidas, sid)
+            self.assertNotIn(sid, inter, sid)
+            fonte, serie = sid.split(".")
+            self.assertNotIn(serie, (self.d["fontes"].get(fonte) or {}).get("series", {}), sid)
+
+    def test_boletim_nunca_expande_intermediaria_nem_descontinuada(self):
+        expandidas = set(config.expandir(["cbot.*", "ice.*", "b3.*", "noticias.*", "secex.*", "usda.*", "clima.*"],
+                                         self.d))
+        self.assertEqual(expandidas & (set(config.series_intermediarias(self.d))
+                                       | set(config.series_descontinuadas(self.d))), set())
+        for sid in ("b3.di_curva", "cbot.soja_contrato", "deral.plantada"):
+            ruim = json.loads(json.dumps(self.d))
+            ruim["boletim"]["modulos"]["resumo_mercado"]["itens"].append(sid)
+            with self.assertRaises(config.ErroCatalogo, msg=sid):
+                config.validar(ruim)
+
+    def test_validacao_recusa_intermediaria_ou_descontinuada_mal_formada(self):
+        def com(mudar):
+            ruim = json.loads(json.dumps(self.d))
+            mudar(ruim)
+            return ruim
+        f = lambda d: d["fontes"]  # noqa: E731
+        casos = [
+            lambda d: f(d)["b3"]["series_intermediarias"]["di_curva"].update(alimenta=["nao_existe"]),
+            lambda d: f(d)["b3"]["series_intermediarias"]["di_curva"].update(alimenta=[]),
+            lambda d: f(d)["b3"]["series_intermediarias"].update(etanol={"unidade": "R$/m³", "rotulo": "x",
+                                                                         "alimenta": ["etanol"]}),
+            lambda d: f(d)["b3"]["series_intermediarias"]["di_curva"].pop("rotulo"),
+            lambda d: d["series_descontinuadas"].update({"b3.etanol": {"unidade": "R$/m³", "rotulo": "x",
+                                                                       "nota": "x", "desde": "2026-12-04"}}),
+            lambda d: d["series_descontinuadas"].update({"b3.di_curva": {"unidade": "x", "rotulo": "x",
+                                                                         "nota": "x", "desde": "2026-12-04"}}),
+            lambda d: d["series_descontinuadas"]["deral.plantada"].pop("desde"),
+            lambda d: d["series_descontinuadas"]["deral.plantada"].update(nota=""),
+            lambda d: d["series_descontinuadas"].update({"semponto": {"unidade": "x", "rotulo": "x", "nota": "x",
+                                                                      "desde": "2026-12-04"}}),
+        ]
+        for i, mudar in enumerate(casos):
+            with self.assertRaises(config.ErroCatalogo, msg=str(i)):
+                config.validar(com(mudar))
+
+
 class Seguintes(unittest.TestCase):
     def test_executor_segue_links_e_limita(self):
         class Resp:

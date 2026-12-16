@@ -22,11 +22,13 @@ class Catalogo(unittest.TestCase):
 
     def test_externo_oculta_uso_interno_ia(self):
         for sid in ("cepea.soja_paranagua", "cepea.premio_paranagua", "cbot.soja_c1", "ice.cafe_c2",
-                    "b3.etanol", "brent.brent_c1", "dolar_fechamento.usd_brl_17h"):
+                    "b3.etanol", "brent.brent_c1", "dolar_fechamento.usd_brl_17h",
+                    # SEG-007: dado informado pelo dono (fretes de transportadoras) nunca sai no modo externo
+                    "fretes_informados.frete_mercado", "fretes_informados.frete_historico"):
             self.assertTrue(config.exibivel(sid, "interno"), sid)
             self.assertFalse(config.exibivel(sid, "externo"), sid)
         for sid in ("imea.paridade_soja_mt", "bcb.ptax_venda", "ana.cota_16030000", "anp.diesel_s10",
-                    "fretes_informados.frete_mercado", "conab.progresso_safra", "usda.crop_progress",
+                    "conab.progresso_safra", "usda.crop_progress",
                     "argentina.progresso_ar", "antt.tu_rondonopolis_santos"):
             self.assertTrue(config.exibivel(sid, "externo"), sid)
 
@@ -59,6 +61,24 @@ class Catalogo(unittest.TestCase):
         ruim["direitos_exibiveis_externo"].append("uso_interno_ia")
         with self.assertRaises(config.ErroCatalogo):
             config.validar(ruim)
+
+    def test_validacao_recusa_informado_bruno_exibivel(self):  # SEG-007
+        self.assertNotIn("informado_bruno", self.d["direitos_exibiveis_externo"])
+        ruim = json.loads(json.dumps(self.d))
+        ruim["direitos_exibiveis_externo"].append("informado_bruno")
+        with self.assertRaises(config.ErroCatalogo):
+            config.validar(ruim)
+
+    def test_serie_informada_nunca_exibivel_externo_mesmo_com_catalogo_adulterado(self):
+        informadas = [sid for sid, s in config.series(self.d).items() if s["direito_uso"] == "informado_bruno"]
+        self.assertTrue(informadas)
+        ruim = json.loads(json.dumps(self.d))
+        ruim["direitos_exibiveis_externo"].append("informado_bruno")  # sem passar por validar()
+        for sid in informadas:
+            self.assertFalse(config.exibivel(sid, "externo"), sid)
+            self.assertFalse(config.exibivel(sid, "externo", ruim), sid)
+            self.assertTrue(config.exibivel(sid, "interno"), sid)
+            self.assertTrue(config.exibivel(sid, "interno", ruim), sid)
 
     def test_item_do_boletim_sem_serie_e_recusado(self):
         ruim = json.loads(json.dumps(self.d))

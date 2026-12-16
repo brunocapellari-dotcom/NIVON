@@ -1,4 +1,4 @@
-"""Históricos enviados (qualquer pasta do bucket, reconhecidos pelo conteúdo): leitura estrita da planilha CEPEA e carga.
+"""Históricos enviados (raiz do bucket privado, reconhecidos pelo conteúdo): leitura estrita da planilha CEPEA e carga.
 
 Linhas SINTÉTICAS no layout da exportação "consulta" do site do CEPEA (nenhum preço real versionado)."""
 import hashlib
@@ -304,7 +304,7 @@ class Fingerprint(unittest.TestCase):
 
 
 class Descoberta(unittest.TestCase):
-    """Planilha em qualquer pasta: o assunto vem do conteúdo, não do nome da pasta."""
+    """O assunto vem do conteúdo, não do nome; a listagem do GCS só entrega a raiz e entrada/ (SEG-007)."""
     def test_reconhece_pelo_conteudo_e_ignora_o_que_nao_e_historico(self):
         orig = dict(h.LEITORES)
         abre = {b"cepea": planilha(), b"imea": imea_linhas()}
@@ -325,23 +325,50 @@ class Descoberta(unittest.TestCase):
         self.assertEqual(r["ignorados"], ["planilhas/orcamento.xlsx"])
         self.assertEqual(set(r["falhas"]) - {"soja.xls#premio"}, {"entrada/cepea/nova.xls", "entrada/imea/grande.zip"})
 
-    def test_areas_do_sistema_nunca_sao_lidas(self):
+    def test_so_raiz_e_entrada_sao_lidas_nunca_outra_pasta_nem_area_do_sistema(self):
+        """SEG-007: só a raiz e entrada/; outra pasta (inclusive nivon/ e boletim/) nunca é lida nem baixada."""
         from unittest import mock
         nomes = ["nivon/raw/v1/X/abc.raw.xls", "boletim/2026-12-07/a.zip", "entrada/imea/", "entrada/imea/d.zip",
-                 "entrada/cepea/c.XLS", "entrada/fretes/t.pdf"]
-        blobs = [mock.Mock(size=10, download_as_bytes=lambda: b"x", **{"name": n}) for n in nomes]
-        for b, n in zip(blobs, nomes):
+                 "pasta/x.xlsx", "entrada/fretes/t.pdf", "x.xlsx", "soja.XLS", "notas.txt", "t.pdf"]
+        baixados = []
+
+        def blob(n):
+            b = mock.Mock(size=10, download_as_bytes=lambda: baixados.append(n) or b"x")
             b.name = n
+            return b
+
+        class Cliente:  # cliente falso do GCS; `respeita` = honra delimiter="/" como o GCS real
+            def __init__(self, respeita):
+                self.respeita, self.chamadas = respeita, []
+
+            def list_blobs(self, bucket, delimiter=None, prefix=None):
+                self.chamadas.append((bucket, delimiter, prefix))
+                if not self.respeita:   # cliente que ignora delimiter/prefix: o filtro local barra o resto
+                    return [blob(n) for n in nomes]
+                return [blob(n) for n in nomes if (not prefix or n.startswith(prefix))
+                        and not (delimiter and delimiter in n[len(prefix or ""):])]
+
+        for respeita in (True, False):  # sem delimiter honrado, o filtro local ainda barra subpastas
+            baixados.clear()
+            cli = Cliente(respeita)
+            lidos = [n for n, _ in h.objetos_entrada("b", h.EXT_HISTORICO, 100, cliente=cli)]
+            esperado = ["x.xlsx", "soja.XLS", "entrada/imea/d.zip"]
+            ordem = (lambda x: x) if respeita else sorted   # cliente sem filtro devolve na ordem do bucket
+            self.assertEqual(ordem(lidos), ordem(esperado), respeita)
+            self.assertEqual(cli.chamadas, [("b", "/", None), ("b", None, "entrada/")])
+            self.assertEqual(ordem(baixados), ordem(esperado))       # pasta fora de raiz/entrada nem é baixada
+            self.assertEqual(ordem([n for n, _ in h.objetos_entrada("b", (".pdf",), 100, cliente=cli)]),
+                             ordem(["t.pdf", "entrada/fretes/t.pdf"]))
+            self.assertIsNone(next(h.objetos_entrada("b", (".pdf",), 5, cliente=cli))[1])  # acima do limite
+        # sem cliente injetado: usa google.cloud.storage.Client() com a mesma regra
         import sys
         import types
-        storage = types.SimpleNamespace(Client=lambda: mock.Mock(list_blobs=lambda bucket: blobs))
+        storage = types.SimpleNamespace(Client=lambda: Cliente(False))
         cloud = types.SimpleNamespace(storage=storage)
         with mock.patch.dict(sys.modules, {"google": types.SimpleNamespace(cloud=cloud), "google.cloud": cloud,
                                            "google.cloud.storage": storage}):
-            self.assertEqual([n for n, _ in h.objetos_entrada("b", h.EXT_HISTORICO, 100)],
-                             ["entrada/imea/d.zip", "entrada/cepea/c.XLS"])
-            self.assertEqual([n for n, raw in h.objetos_entrada("b", (".pdf",), 5)], ["entrada/fretes/t.pdf"])
-            self.assertIsNone(next(h.objetos_entrada("b", (".pdf",), 5))[1])          # acima do limite: não baixa
+            self.assertEqual(sorted(n for n, _ in h.objetos_entrada("b", h.EXT_HISTORICO, 100)),
+                             sorted(["x.xlsx", "soja.XLS", "entrada/imea/d.zip"]))
 
 
 class Imea(unittest.TestCase):
