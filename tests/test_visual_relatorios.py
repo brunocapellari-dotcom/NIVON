@@ -163,8 +163,18 @@ class Fretes(unittest.TestCase):
         h = e.render_html(self.itens(), self.D, repeticao=False, gerado_em=AGORA, relatorio="Fretes Rodoviários",
                           distribuicao=True)
         for bloco in ("Corredores prioritários", "Sazonalidade — histórico próprio", "Análise de fretes",
-                      "Comportamento ao longo do ano", "Histórico de preços por origem", "Média 22–25"):
+                      "Comportamento ao longo do ano", "Histórico de preços por origem", "Média 2022–2025"):
             self.assertIn(bloco, h)
+        # um só nome do período de comparação: coluna da pág. 1 e cabeçalho do histórico por origem (pág. 3)
+        self.assertIn("<td class='c'>vs. Média dez. 2022–2025</td>", h)
+        self.assertIn("<td class='v'>Média dez. 2022–2025</td>", h)
+        # sazonalidade: a linha é a tabela informada até o último mês; a cotação IMEA é ponto separado
+        self.assertIn("2026 (tabela até Jul/26)", h)
+        self.assertIn("Cotação atual IMEA (12/12)", h)
+        # TIA/TIUB nunca preenche Sorriso → Uberaba, mesmo com o histórico araguari_uberaba carregado
+        tabela = h.split("<h3>Cotações e comparativos</h3>")[1].split("</table>")[0]
+        self.assertIn("<td class='dst'>Uberaba</td><td class='c pr'>—</td><td class='c'>—</td><td class='c'>—</td>",
+                      tabela)
         # análise só com fato da tabela: atual contra a média do mês
         self.assertIn("Abaixo da média: Sorriso → Rondonópolis (−", h)
         r = pdf_de(h)
@@ -174,6 +184,16 @@ class Fretes(unittest.TestCase):
         self.assertEqual(paginas, 3)
         self.assertIn("HISTÓRICO DE PREÇOS POR ORIGEM", textos[2])
         self.assertGreaterEqual(round(menor, 1), 7.5)
+
+
+class SazonalFrete(unittest.TestCase):
+    def test_legenda_da_media_cita_so_os_anos_que_entram(self):
+        h = {date(a, m, 1): 100 + a - 2000 for a in (2019, 2021, 2022, 2023) for m in range(1, 13)}
+        h.update({date(2026, m, 1): 130 for m in range(1, 8)})
+        g = e.grafico_sazonal(h, 2026, "x")
+        self.assertIn("Média 2019, 2021–2023", g)
+        self.assertNotIn("2019–2023", g)
+        self.assertEqual(e._periodo_anos([2025]), "2025")
 
 
 class LineUp(unittest.TestCase):

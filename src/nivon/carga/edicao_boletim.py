@@ -766,7 +766,7 @@ figure.mapa figcaption span{display:block;color:var(--nivon-texto-2);font-size:.
         ".cols.dsl{margin-top:4pt}"
         # fretes: destino alinhado à direita (como no pacote), números centralizados; página nova por bloco
         "table.frt td.c{text-align:center;font-variant-numeric:tabular-nums}table.frt td.pr{font-weight:700}"
-        "table.frt td.dst{text-align:right;font-weight:700}table.frt td{padding:3pt 6pt}"
+        "table.frt td.dst{text-align:left;font-weight:700}table.frt td{padding:3pt 6pt}"
         # rios: faixa de leitura, tabela com a 1ª linha em negrito, comentário dentro do cartão
         ".leit{background:var(--nivon-cab-tabela);padding:4pt 9pt;font-size:9pt}.leit>span{display:inline-block;"
         "margin-right:14pt}.cartao.rio .rg{padding:0 8pt}.cartao.rio .coment{margin:4pt 8pt 8pt}"
@@ -3272,17 +3272,37 @@ def _passo_eixo(lo: float, hi: float, n: int = 4) -> float:
     return next(m * mag for m in (1, 2, 2.5, 5, 10) if m * mag >= bruto)
 
 
-def grafico_sazonal(h: dict, ano: int, aria: str) -> str:
-    """Frete mensal jan–dez: ano anterior, média dos anos completos anteriores e ano atual (até o último mês
-    com dado; buraco fica buraco). Texto em 10 unidades num SVG de 340: ~8 pt na meia coluna do A4."""
-    anos_media = sorted({k.year for k in h if k.year < ano})
+def _periodo_anos(anos) -> str:
+    """{2022, 2023, 2025} -> '2022–2023, 2025' (só os anos que de fato entram na conta)."""
+    anos = sorted(set(anos))
+    if not anos:
+        return ""
+    trechos, ini = [], anos[0]
+    for a, b in zip(anos, anos[1:] + [None]):
+        if b != a + 1:
+            trechos.append(str(ini) if ini == a else f"{ini}–{a}")
+            ini = b
+    return ", ".join(trechos)
+
+
+def grafico_sazonal(h: dict, ano: int, aria: str, cotacao: dict | None = None) -> str:
+    """Frete mensal jan–dez da tabela informada: ano anterior, média por mês dos anos anteriores (só meses com
+    2+ anos; a legenda cita só os anos que entraram) e ano atual até o último mês da tabela (buraco fica
+    buraco). `cotacao` = frete atual IMEA da rota: ponto separado no mês dele (não é a tabela).
+    Texto em 10 unidades num SVG de 340: ~8 pt na meia coluna do A4."""
     linhas = {"ant": {k.month: float(v) for k, v in h.items() if k.year == ano - 1},
               "atual": {k.month: float(v) for k, v in h.items() if k.year == ano}, "media": {}}
+    anos_usados = set()
     for m in range(1, 13):
-        vals = [float(h[k]) for k in h if k.month == m and k.year in anos_media]
-        if len(vals) >= 2:
-            linhas["media"][m] = sum(vals) / len(vals)
-    valores = [v for ln in linhas.values() for v in ln.values()]
+        ks = [k for k in h if k.month == m and k.year < ano]
+        if len(ks) >= 2:
+            linhas["media"][m] = sum(float(h[k]) for k in ks) / len(ks)
+            anos_usados.update(k.year for k in ks)
+    ponto = None
+    if cotacao and cotacao.get("valor") is not None and cotacao.get("data_referencia") \
+            and cotacao["data_referencia"].year == ano:
+        ponto = (cotacao["data_referencia"].month, float(cotacao["valor"]), cotacao["data_referencia"])
+    valores = [v for ln in linhas.values() for v in ln.values()] + ([ponto[1]] if ponto else [])
     if not valores or not linhas["atual"] and not linhas["ant"]:
         return ""
     passo = _passo_eixo(min(valores), max(valores))
@@ -3311,11 +3331,20 @@ def grafico_sazonal(h: dict, ano: int, aria: str) -> str:
                  "stroke-linejoin='round'/>")
         g.extend(f"<circle cx='{px:.1f}' cy='{py:.1f}' r='{2.4 if chave == 'atual' else 1.8}' fill='{cor}'/>"
                  for p in pts if p for px, py in (p,))
+    if ponto:  # cotação atual (IMEA): losango vazado, separado da linha da tabela
+        px, py = x(ponto[0]), y(ponto[1])
+        g.append(f"<path d='M{px:.1f} {py - 5:.1f} L{px + 5:.1f} {py:.1f} L{px:.1f} {py + 5:.1f} L{px - 5:.1f} "
+                 f"{py:.1f} Z' fill='#fff' stroke='#153D2B' stroke-width='1.6'/>")
     g.append("</svg>")
-    rot = {"ant": str(ano - 1), "atual": str(ano),
-           "media": (f"Média {str(anos_media[0])[2:]}–{str(anos_media[-1])[2:]}" if len(anos_media) >= 2 else "")}
+    ult = max((k for k in h if k.year == ano), default=None)
+    rot = {"ant": f"{ano - 1} (tabela)",
+           "atual": f"{ano} (tabela até {_mc(ult)})" if ult else str(ano),
+           "media": f"Média {_periodo_anos(anos_usados)}" if anos_usados else ""}
     leg = "".join(f"<span><i style='background:{cor};height:{3 if c == 'atual' else 2}px'></i>{rot[c]}</span>"
                   for c, cor, _ in COR_SAZONAL if linhas[c] and rot[c])
+    if ponto:
+        leg += ("<span><svg width='10' height='10' viewBox='0 0 10 10'><path d='M5 1L9 5L5 9L1 5Z' fill='#fff' "
+                f"stroke='#153D2B' stroke-width='1.5'/></svg>Cotação atual IMEA ({ponto[2]:%d/%m})</span>")
     return "".join(g) + f"<div class='leg'>{leg}</div>"
 
 
@@ -3355,10 +3384,15 @@ def _tabela_fretes(lista: list[dict], e) -> str:
             atual[ROTAS_IMEA[str(i["entidade"])]] = i
         elif i["item"] == "fretes_informados.frete_historico":
             hist[tuple(str(i["entidade"]).split("|", 1))] = dict(i.get("historico") or [])
-    anos = sorted({k.year for h in hist.values() for k in h if k.month == d.month and k.year < d.year})
     mes = _MES_CURTO[d.month - 1]
-    rot_media = (f"vs. média {mes}. {str(anos[0])[2:]}–{str(anos[-1])[2:]}" if len(anos) >= 2 else
-                 f"vs. média {mes}.")
+    # um só nome do período de comparação nas 3 páginas, com os anos que de fato entram na média do mês
+    anos = set()
+    for h_ in hist.values():
+        ks = [k.year for k in h_ if k.month == d.month and k.year < d.year]
+        if len(ks) >= 2:
+            anos.update(ks)
+    nome_media = f"Média {mes}. {_periodo_anos(anos)}" if anos else f"Média {mes}."
+    rot_media = f"vs. {nome_media}"
     rotas_cfg = referencias.fretes()["rotas"]
     linhas, comparacoes = [], []
     for rid in referencias.ROTAS_PRIORITARIAS:
@@ -3391,7 +3425,7 @@ def _tabela_fretes(lista: list[dict], e) -> str:
     def bloco_graficos(chaves):
         blocos = []
         for o, dd in chaves:
-            g = grafico_sazonal(hist.get((o, dd)) or {}, d.year, f"Frete mensal {o} → {dd}")
+            g = grafico_sazonal(hist.get((o, dd)) or {}, d.year, f"Frete mensal {o} → {dd}", atual.get((o, dd)))
             if g:
                 blocos.append(f"<div class='mp'><h4 class='sub'>{e(ORIGENS.get(o, o))} → "
                               f"{e(_nome_destino(dd))}</h4>{g}</div>")
@@ -3406,7 +3440,7 @@ def _tabela_fretes(lista: list[dict], e) -> str:
         partes.append(f"<div class='faixa qp'>Comportamento ao longo do ano</div>{pg2}")
     if hist:
         ult = max(k for h in hist.values() for k in h)
-        cab = ["Destino", _mc(date(d.year - 1, d.month, 1)), f"Média {mes}.", _mc(ult)]
+        cab = ["Destino", _mc(date(d.year - 1, d.month, 1)), nome_media, _mc(ult)]
         ordem_dest = list(DESTINOS_BOLETIM)
         if "araguari" in ordem_dest:  # corredor TIA/TIUB logo depois de Araguari
             ordem_dest.insert(ordem_dest.index("araguari") + 1, DESTINO_TIA_TIUB)
