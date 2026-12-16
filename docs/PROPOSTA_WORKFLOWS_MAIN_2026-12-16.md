@@ -1,4 +1,6 @@
-# Proposta: desligar workflows antigos da main (status Proposto)
+# Proposta: desligar workflows antigos da main
+
+Status: grupo A **Implementado** em 16/12/2026 (aprovado pelo Bruno); grupos B e C Proposto.
 
 Data: 16/12/2026. Base: execuções agendadas na `main` de 16/11 a 16/12/2026 (GitHub Actions) e os arquivos de `origin/main:.github/workflows/` (61 arquivos).
 
@@ -26,7 +28,7 @@ Os outros 39 workflows da main só rodam por push/PR na própria main ou manualm
 | `coleta-recorrente-fontes.yml` | 20 de 20 puladas | idem |
 | `fontes-agro-gcp.yml` | 20 de 20 puladas | idem |
 | `conab-gcp-operacao.yml` | 4 de 4 puladas | idem |
-| `portal-interno-gcp.yml` | 4 de 4 puladas | idem |
+| `portal-interno-gcp.yml` | 4 de 4 puladas | idem; o arquivo já não existe na main (GitHub informa `deleted`), nada a desligar |
 
 ## Grupo B — desligar depois do deploy da branch nova (duplicam o coletor novo)
 
@@ -58,3 +60,7 @@ Condição: o comando do Cloud Shell rodou e a primeira rodada deixou a fonte eq
 - Grupo B: 7 a menos depois do deploy; fim da gravação duplicada.
 - Grupo C: depende da decisão; o marítimo sozinho são ~120 execuções por mês.
 - Nenhum dado apagado; o Neon segue intacto até a decisão sobre migração.
+
+## Execução do grupo A (16/12/2026)
+
+8 workflows com estado `disabled_manually` conferido pela API: conab-neon-ingest, ptax-neon-private-export, monitor-p0-operacao, antt-vigia-revisoes-gcp, bcb-sgs11-gcp, coleta-recorrente-fontes, fontes-agro-gcp, conab-gcp-operacao. `portal-interno-gcp` já estava removido da main.
