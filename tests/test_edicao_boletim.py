@@ -630,14 +630,15 @@ class Tabelas(unittest.TestCase):
                         o("porto_paranagua.movimento_mensal", date(ano, mes, 1), str(v * 2), "milho|exportacao"),
                         o("porto_paranagua.movimento_mensal", date(ano, mes, 1), str(v * 5), "total|total")]
         html = self.montar(obs, "especial_mensal")
-        self.assertIn("Porto de Santos — setembro/26", html)
-        self.assertIn("Portos do Paraná — setembro/26", html)
+        self.assertIn("Porto de Santos — Set/26 e acumulado Jan–Set (mil t)", html)
+        self.assertIn("Portos do Paraná — Set/26 e acumulado Jan–Set (mil t)", html)
         # set/26 = 6000 t de soja contra 3000 em set/25 (+100%); sal fica fora do quadro
-        self.assertIn("<tr><td>Soja (exp.)</td><td class='v'>6</td><td class='v'><span class='up vc'>+100,0%</span>",
-                      html)
-        self.assertIn("<tr class='tot'><td>Total</td><td class='v'>20</td>", html)
-        self.assertIn("<tr><td>Milho (exp.)</td><td class='v'>4</td>", html)
-        self.assertIn("Porto de Santos — acumulado Jan–Set", html)
+        self.assertIn("<tr><td class='nm'>Soja (exp.)</td><td class='c pr'>6</td><td class='c'>3<br>"
+                      "<span class='up vc'>+100,0%</span></td>", html)
+        self.assertIn("<tr class='tot'><td class='nm'>Total</td><td class='c pr'>20</td>", html)
+        self.assertIn("<tr><td class='nm'>Milho (exp.)</td><td class='c pr'>4</td>", html)
+        self.assertIn("Variação do acumulado contra o ano anterior — soja e milho", html)
+        self.assertIn("Santos · soja: +100,0% no acumulado do ano.", html)
         self.assertNotIn("Sal", html)
         self.assertNotIn("Outros", html)
 

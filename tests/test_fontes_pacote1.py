@@ -142,11 +142,11 @@ class Relatorios(unittest.TestCase):
                o("conab.levantamento", ref, "172800.0", "soja|brasil|2026/27", safra_anterior_valor="164500.0"),
                o("conab.produtividade", ref, "3700", "soja|mt|2026/27", safra_anterior_valor="3700")]
         html = self.montar(obs, "especial_mensal")
-        self.assertIn("Conab — safra 2026/27, Brasil", html)
-        self.assertIn("Conab — safra 2026/27, Mato Grosso", html)
-        self.assertIn("48.000,0 <span class='up vc'>+2,1%</span>", html)
-        self.assertIn("3.600 <span class='up vc'>+2,9%</span>", html)
-        self.assertIn("3.700 <span class='nt vc'>0,0%</span>", html)
+        # pacote visual 16/12: Brasil e MT lado a lado, variação contra a safra anterior embaixo do valor
+        self.assertIn("Conab — safra 2026/27, Brasil e Mato Grosso", html)
+        self.assertIn("48.000,0<br><span class='up vc'>+2,1%</span>", html)
+        self.assertIn("3.600<br><span class='up vc'>+2,9%</span>", html)
+        self.assertIn("<td class='c gs'>—</td><td class='c'>3.700<br><span class='nt vc'>0,0%</span>", html)
 
     def test_especial_esmagamento_abiove_sem_misturar_medidas(self):
         obs = []
@@ -166,9 +166,14 @@ class Relatorios(unittest.TestCase):
                o("conab.levantamento", date(2026, 11, 1), "50000.0", "soja|mt|2026/27"),
                o("conab.levantamento", date(2026, 11, 1), "52000.0", "milho|mt|2026/27")]
         html = self.montar(obs, "especial_mensal")
-        self.assertIn("Armazenagem × produção — safra 2026/27", html)
-        self.assertIn("<tr><td>Mato Grosso</td><td class='v'>62,0</td><td class='v'>102,0</td>"
-                      "<td class='v'>61%</td><td class='v'><span class='dn'>40,0</span></td></tr>", html)
+        # barras: capacidade 62,0 x produção 102,0 mi t e a razão capacidade/produção (sem coluna de "déficit")
+        self.assertIn("Armazenagem × produção de soja e milho — safra 2026/27", html)
+        self.assertIn("<div class='bv'>62,0</div>", html)
+        self.assertIn("<div class='bv'>102,0</div>", html)
+        self.assertIn("<b class='gr'>61%</b>", html)
+        self.assertIn("A capacidade estática equivale a 61% da produção estimada de soja e milho em Mato Grosso.",
+                      html)
+        self.assertNotIn("class='dn'>40,0", html)
         self.assertNotIn("5107925", html)
 
     def test_fertilizantes_volume_e_preco_cif(self):

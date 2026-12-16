@@ -339,3 +339,49 @@ class ComercioExterior(unittest.TestCase):
         self.assertEqual(paginas, 3)
         self.assertGreaterEqual(round(menor, 1), 7.5)
         self.assertIn("IMPORTAÇÕES E PREÇO CIF", textos[2])
+
+
+class EspecialMensal(unittest.TestCase):
+    def test_quatro_paginas_barras_analise_e_ferrovia_sem_dado(self):
+        from nivon.terminal import boletim
+        obs = []
+        for cult, br, mt in (("soja", 177000, 50000), ("milho", 138000, 52000), ("algodao_pluma", 4000, 2800)):
+            obs += [_obs("conab.levantamento", date(2026, 12, 1), str(br), f"{cult}|brasil|2026/27"),
+                    _obs("conab.levantamento", date(2026, 12, 1), str(mt), f"{cult}|mt|2026/27")]
+        obs += [_obs("ibge.capacidade_armazenagem_t", date(2026, 6, 1), "210000000", "BR|total"),
+                _obs("ibge.capacidade_armazenagem_t", date(2026, 6, 1), "55000000", "MT|total")]
+        for pais in ("eua", "brasil", "argentina", "mundo"):
+            for var, v in (("producao", 120000), ("estoque_final", 30000), ("consumo_domestico", 100000)):
+                obs.append(dict(_obs(f"usda.wasde_{var}", date(2026, 12, 4), str(v), f"soja|{pais}"),
+                                natureza="ESTIMADO"))
+        obs += [_obs("imea.comercializacao", date(2026, 11, 1), "35", "soja|2026/27"),
+                _obs("imea.comercializacao", date(2026, 11, 1), "80", "soja|2025/26")]
+        obs.append(_obs("antt.tu_terminal", date(2026, 10, 1), "1500000", "rondonopolis",
+                        por_produto={"soja": "1000000", "milho": "500000"}))
+        for ano in (2025, 2026):
+            for mes in range(1, 10):
+                obs += [_obs("porto_santos.movimento_mensal", date(ano, mes, 1), str(3000 * (ano - 2024)),
+                             "soja|exportacao"),
+                        _obs("porto_santos.movimento_mensal", date(ano, mes, 1), str(10000 * (ano - 2024)),
+                             "total_geral|total")]
+        itens = boletim.montar(D, obs, fontes_ok_hoje=set(), modo="interno", modulos=["especial_mensal"])
+        h = e.render_html(itens, D, repeticao=False, gerado_em=AGORA, relatorio="Especial Mensal", distribuicao=True)
+        self.assertIn("Participação de MT na produção brasileira (%)", h)
+        self.assertIn("Mato Grosso responde por 28,2% da produção estimada de soja, 37,7% da produção estimada de "
+                      "milho total, 70,0% da produção estimada de algodão pluma.", h)
+        self.assertIn("A capacidade estática equivale a 67% da produção estimada de soja e milho no Brasil e 54% "
+                      "da produção estimada de soja e milho em Mato Grosso.", h)
+        self.assertIn("Estoque final / consumo mundial (%)", h)
+        self.assertIn("<b>30,0%</b>", h)
+        self.assertIn("Comercialização de Mato Grosso — IMEA · Nov/26", h)
+        # ferrovia: terminal sem linha coletada é falta de dado, nunca "sem movimento"
+        self.assertIn("<tr><td>Itiquira (MT)</td><td class='v sd'>sem dado</td>", h)
+        self.assertNotIn("sem movimento", h)
+        self.assertEqual(h.count("<div class='faixa pg'>"), 3)
+        r = pdf_de(h)
+        if r is None:
+            self.skipTest("WeasyPrint ausente")
+        paginas, menor, textos = r
+        self.assertEqual(paginas, 4)
+        self.assertGreaterEqual(round(menor, 1), 7.5)
+        self.assertIn("MOVIMENTAÇÃO PORTUÁRIA", textos[3])
