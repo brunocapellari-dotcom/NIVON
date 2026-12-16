@@ -425,3 +425,35 @@ class PrevisaoTempo(unittest.TestCase):
         svg = mapa_clima.svg_uf({"MT": 100.0, "PA": 20.0}, mapa_clima.FOCOS)
         self.assertIn("font-size='12.5'", svg)  # ~7,7 pt com o mapa em 47% da largura
         self.assertIn("Lato", svg)
+
+
+class SafraInternacional(unittest.TestCase):
+    def test_avanco_eua_com_media_qualidade_e_argentina_por_regra(self):
+        from nivon.terminal import boletim
+        d = date(2026, 11, 27)
+        ref = date(2026, 11, 22)
+        obs = [_obs("usda.crop_progress", ref, "97", "milho|harvested", semana_anterior="94",
+                    mesma_semana_ano_anterior="99", media_5_anos="99"),
+               _obs("usda.crop_progress", ref, "88", "algodao|harvested", semana_anterior="84",
+                    mesma_semana_ano_anterior="84", media_5_anos="86")]
+        for k, v in (("very_poor", 3), ("poor", 8), ("fair", 32), ("good", 46), ("excellent", 11)):
+            obs.append(_obs("usda.crop_condition", ref, str(v), f"trigo_inverno|{k}"))
+        obs += [_obs("argentina.progresso_ar", date(2026, 11, 26), "59", "soja|siembra"),
+                _obs("argentina.progresso_ar", date(2026, 11, 19), "48", "soja|siembra"),
+                _obs("argentina.progresso_ar", date(2026, 11, 26), "56", "trigo|cosecha"),
+                _obs("argentina.progresso_ar", date(2026, 11, 19), "41", "trigo|cosecha")]
+        itens = boletim.montar(d, obs, fontes_ok_hoje={"usda", "argentina"}, modo="interno",
+                               modulos=["safra_eua_argentina"])
+        h = e.render_html(itens, d, repeticao=False, gerado_em=AGORA, relatorio="Safra e Comércio Internacional",
+                          distribuicao=True)
+        self.assertIn("<td class='c pr'>97%</td><td class='c'>94%</td><td class='c'>99%</td><td class='c'>99%</td>", h)
+        self.assertIn("Milho (colhido): 2 p.p. abaixo da média de 5 anos. Algodão (colhido): 2 p.p. acima da média "
+                      "de 5 anos.", h)
+        self.assertIn("Trigo de inverno — boa ou excelente: 57%", h)
+        self.assertIn("Maior avanço na semana: Trigo (colheita), +15 p.p.", h)
+        r = pdf_de(h)
+        if r is None:
+            self.skipTest("WeasyPrint ausente")
+        paginas, menor, _ = r
+        self.assertEqual(paginas, 1)
+        self.assertGreaterEqual(round(menor, 1), 7.5)

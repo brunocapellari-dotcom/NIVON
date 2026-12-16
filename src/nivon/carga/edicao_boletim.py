@@ -806,6 +806,10 @@ figure.mapa figcaption span{display:block;color:var(--nivon-texto-2);font-size:.
         "margin-right:3pt;vertical-align:-1pt}"
         # previsão do tempo: um cartão por variável (mapa | tabela | comentário); dois por página no PDF
         ".cartao.clm{break-inside:avoid}.cartao.clm .mapas.mg>.mp:first-child{width:47%}.cartao.clm .escala .rots span{white-space:nowrap;letter-spacing:-0.25pt}.cartao.clm .mapas{padding:6pt 8pt 0}.cartao.clm .coment{margin:2pt 8pt 8pt}"
+        # safra internacional: barra de avanço, números centralizados; data à direita no título do cartão
+        "table.sint{table-layout:fixed}table.sint td.nm{width:22%}table.sint td.br{width:34%}"
+        "table.sint td.c{text-align:center;font-variant-numeric:tabular-nums}table.sint td.pr{font-weight:700}"
+        ".cartao>.coment{margin:4pt 8pt 8pt}table.sint .trk{width:100%}.h3d{float:right;text-transform:none;font-weight:400;font-size:8.5pt;color:#dfe9da}"
         # resumo de mercado: cabeçalho de coluna em cada praça, contrato em coluna própria, variação sem seta
         "table.cot tr.hd td{font-size:7.5pt;font-weight:700;color:var(--nivon-texto);background:var(--nivon-cab-tabela)}"
         "table.cot td.ct{white-space:nowrap;color:var(--nivon-texto)}"
@@ -2661,6 +2665,122 @@ _COR_CORREDOR = (("Santos", "#286143"), ("Paranaguá", "#C9A633"), ("Arco Norte"
                  ("Demais portos", "#B8C4BA"))
 
 
+_CULT_INT = {"milho": "Milho", "soja": "Soja", "algodao": "Algodão", "trigo": "Trigo", "trigo_inverno": "Trigo de inverno",
+             "trigo_primavera": "Trigo de primavera", "farelo_soja": "Farelo de soja", "oleo_soja": "Óleo de soja"}
+_COND = (("excellent", "Excelente", "#153D2B"), ("good", "Bom", "#5E9A50"), ("fair", "Regular", "#D2B04C"),
+         ("poor", "Ruim", "#D98A3D"), ("very_poor", "Muito ruim", "#B3363D"))
+
+
+def _pp(v) -> str:
+    v = round(float(v))
+    return f"{'+' if v > 0 else '−' if v < 0 else ''}{abs(v)} p.p."
+
+
+def _tabela_safra_int(lista: list[dict], e) -> str:
+    """Safra e Comércio Internacional (pacote visual de 16/12): avanço das lavouras dos EUA (atual, semana
+    anterior, ano anterior, média de 5 anos), qualidade (condição) dos EUA, avanço da Argentina (atual, anterior,
+    avanço em p.p.) e vendas/embarques semanais dos EUA. Comentários só por regra fixa. Fora da temporada do Crop
+    Progress (abril a novembro) aparece "entressafra"."""
+    pct = lambda v: "—" if v is None else f"{_num_br(_d(v), 0)}%"  # noqa: E731
+    ordem = list(_CULT_INT)
+    chave = lambda i: (ordem.index(c) if (c := str(i["entidade"]).split("|")[0]) in ordem else 99,  # noqa: E731
+                       str(i["entidade"]))
+    partes = []
+    prog = [i for i in lista if i["item"] == "usda.crop_progress" and i["valor"] is not None and i["entidade"]]
+    cond = [i for i in lista if i["item"] == "usda.crop_condition" and i["valor"] is not None and i["entidade"]]
+    entressafra = any(i["valor"] is None and i["item"].startswith("usda.crop_")
+                      and i["data_edicao"].month not in _TEMPORADA_NASS for i in lista)
+    if prog:
+        ref = max(i["data_referencia"] for i in prog)
+        linhas, frases = [], []
+        for i in sorted(prog, key=chave):
+            if i["data_referencia"] != ref:
+                continue
+            cult, est = (str(i["entidade"]).split("|") + [""])[:2]
+            det = i.get("detalhe") or {}
+            nome = f"<b>{e(_CULT_INT.get(cult, cult.title()))}</b><br><span class='ref'>{e(_TRADUZ.get(est, est).capitalize())}</span>"
+            barra = f"<div class='trk tr'><span style='width:{min(float(i['valor']), 100):.1f}%;background:#C9A633'></span></div>"
+            linhas.append(f"<tr><td class='nm'>{nome}</td><td class='br'>{barra}</td><td class='c pr'>{pct(i['valor'])}</td>"
+                          f"<td class='c'>{pct(det.get('semana_anterior'))}</td>"
+                          f"<td class='c'>{pct(det.get('mesma_semana_ano_anterior'))}</td>"
+                          f"<td class='c'>{pct(det.get('media_5_anos'))}</td></tr>")
+            if det.get("media_5_anos") is not None:
+                dif = float(i["valor"]) - float(det["media_5_anos"])
+                pos = (f"{_pp(abs(dif)).lstrip('+')} acima da" if round(dif) > 0 else
+                       f"{_pp(abs(dif)).lstrip('+')} abaixo da" if round(dif) < 0 else "igual à")
+                frases.append(f"{_CULT_INT.get(cult, cult.title())} ({_TRADUZ.get(est, est)}): {pos} média de 5 anos.")
+        partes.append(f"<section class='cartao'><h3>Estados Unidos — avanço<span class='h3d'>{ref:%d/%m/%Y}</span></h3>"
+                      "<table class='tab sint'><tr class='c2'><td>Cultura</td><td></td><td class='c'>Atual</td>"
+                      "<td class='c'>Semana ant.</td><td class='c'>Ano ant.</td><td class='c'>Média 5a</td></tr>"
+                      + "".join(linhas) + "</table>" + _comentario(" ".join(frases)) + "</section>")
+    if cond:
+        ref = max(i["data_referencia"] for i in cond)
+        por_cult: dict[str, dict] = {}
+        for i in cond:
+            if i["data_referencia"] == ref:
+                cult, cls = (str(i["entidade"]).split("|") + [""])[:2]
+                por_cult.setdefault(cult, {})[cls] = float(i["valor"])
+        blocos = []
+        for cult, v in por_cult.items():
+            seg = "".join(f"<span style='width:{v.get(k, 0):.1f}%;background:{cor}'></span>" for k, _, cor in _COND)
+            leg = "".join(f"<span><i style='background:{cor}'></i>{n} {_num_br(_d(v[k]), 0)}%</span>"
+                          for k, n, cor in _COND if k in v)
+            boa = v.get("good", 0) + v.get("excellent", 0) if ("good" in v or "excellent" in v) else None
+            blocos.append(f"<h4 class='sub'>{e(_CULT_INT.get(cult, cult.title()))}"
+                          + (f" — boa ou excelente: {_num_br(_d(round(boa)), 0)}%" if boa is not None else "")
+                          + f"</h4><div class='plw'><div class='pilha lg'>{seg}</div></div><div class='lgc'>{leg}</div>")
+        partes.append(f"<section class='cartao'><h3>Estados Unidos — qualidade das lavouras<span class='h3d'>"
+                      f"{ref:%d/%m/%Y}</span></h3>{''.join(blocos)}</section>")
+    if not prog and not cond and entressafra:
+        partes.append("<section class='cartao'><h3>Estados Unidos — avanço e qualidade</h3><p class='sub2'>"
+                      "Crop Progress: entressafra (relatório semanal de abril a novembro).</p></section>")
+    ar = [i for i in lista if i["item"] == "argentina.progresso_ar" and i["valor"] is not None and i["entidade"]]
+    if ar:
+        ref = max(i["data_referencia"] for i in ar)
+        linhas, avancos = [], []
+        for i in sorted(ar, key=chave):
+            cult, op = (str(i["entidade"]).split("|") + [""])[:2]
+            nome_op = _TRADUZ.get(op, op).capitalize()
+            ant = i.get("valor_anterior")
+            cor = "#C9A633" if op == "cosecha" else "#286143"
+            barra = f"<div class='trk tr'><span style='width:{min(float(i['valor']), 100):.1f}%;background:{cor}'></span></div>"
+            av = _seta(i, seta=False) if ant is not None else "—"
+            if ant is not None:
+                avancos.append((float(i["valor"]) - float(ant), f"{_CULT_INT.get(cult, cult.title())} ({nome_op.lower()})"))
+            quando = "" if i["data_referencia"] == ref else f" <span class='ref'>{i['data_referencia']:%d/%m}</span>"
+            linhas.append(f"<tr><td class='nm'><b>{e(_CULT_INT.get(cult, cult.title()))}</b><br><span class='ref'>"
+                          f"{e(nome_op)}</span></td><td class='br'>{barra}</td><td class='c pr'>{pct(i['valor'])}{quando}</td>"
+                          f"<td class='c'>{pct(ant)}</td><td class='c'>{av}</td></tr>")
+        com = ""
+        if avancos:
+            m = max(avancos)
+            com = f"Maior avanço na semana: {m[1]}, {_pp(m[0])}" if m[0] > 0 else ""  # _pp já termina em ponto
+        partes.append(f"<section class='cartao'><h3>Argentina — avanço<span class='h3d'>{ref:%d/%m/%Y}</span></h3>"
+                      "<table class='tab sint'><tr class='c2'><td>Cultura</td><td></td><td class='c'>Atual</td>"
+                      "<td class='c'>Anterior</td><td class='c'>Avanço</td></tr>" + "".join(linhas) + "</table>"
+                      + _comentario(com) + "</section>")
+    vend = {str(i["entidade"]): i for i in lista if i["item"] == "usda.export_sales" and i["entidade"]}
+    emb = {str(i["entidade"]): i for i in lista if i["item"] == "usda.embarques_semana" and i["entidade"]}
+    prods = [p for p in _CULT_INT if p in vend or p in emb] + [p for p in {**vend, **emb} if p not in _CULT_INT]
+    if prods and any((x.get("valor") is not None) for x in list(vend.values()) + list(emb.values())):
+        refs = [i["data_referencia"] for i in list(vend.values()) + list(emb.values())
+                if i.get("data_referencia") and i["valor"] is not None]
+        ref = max(refs)
+
+        def cel(i):
+            if not i or i["valor"] is None:
+                return "<td class='c'>—</td><td class='c'>—</td>"
+            return (f"<td class='c pr'>{_num_br(_d(i['valor']) / 1000, 1)}</td>"
+                    f"<td class='c'>{_seta(i, seta=False) or '—'}</td>")
+        linhas = [f"<tr><td class='nm'><b>{e(_CULT_INT.get(p, p.title()))}</b></td>{cel(vend.get(p))}{cel(emb.get(p))}</tr>"
+                  for p in prods]
+        partes.append(f"<section class='cartao'><h3>Estados Unidos — comércio exterior na semana<span class='h3d'>"
+                      f"semana até {ref:%d/%m/%Y} · mil t</span></h3><table class='tab sint'><tr class='c2'><td>Produto</td>"
+                      "<td class='c'>Vendas líquidas</td><td class='c'>Var. semanal</td><td class='c'>Embarques</td>"
+                      "<td class='c'>Var. semanal</td></tr>" + "".join(linhas) + "</table></section>")
+    return "".join(partes) or "<p class='leg'>Safra internacional: sem dado.</p>"
+
+
 def _tabela_exportacao(lista: list[dict], e) -> str:
     """Comércio Exterior (pacote visual de 16/12, até 3 páginas): pág. 1 = Secex (quadro mensal e acumulado
     + contribuição de cada produto à variação do acumulado); pág. 2 = ANEC (quadro mensal + semana por
@@ -3183,6 +3303,7 @@ def _tabela_fretes(lista: list[dict], e) -> str:
 
 TABELAS = {"clima": _tabela_clima, "fretes": _tabela_fretes, "fluxo_rodoviario": _tabela_fluxo, "portos": _tabela_portos, "safra_brasil": _tabela_conab,
            "exportacao": _tabela_exportacao, "combustiveis": _tabela_combustiveis,
+           "safra_eua_argentina": _tabela_safra_int,
            "especial_mensal": _tabela_especial}
 
 

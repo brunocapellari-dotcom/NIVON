@@ -183,14 +183,14 @@ class Safra(unittest.TestCase):
         itens = [i for i in boletim.montar(sex, obs, fontes_ok_hoje={"usda", "argentina"}, modo="interno")
                  if i["modulo"] == "safra_eua_argentina"]
         html = e.render_html(itens, sex, repeticao=False, gerado_em=AGORA)
-        self.assertIn("🇺🇸 Estados Unidos (USDA)", html)
-        self.assertIn("Estados Unidos: vendas líquidas de exportação — semana até 26/11", html)
-        self.assertIn("🇦🇷 Argentina: avanço de plantio e colheita", html)
-        self.assertIn("entressafra", html)        # Crop Progress em dezembro
-        self.assertIn("1,43</span><span class='un'>milhões de t", html)
+        # pacote visual 16/12: cartões EUA (avanço/qualidade), Argentina (avanço) e comércio exterior da semana
+        self.assertIn("Estados Unidos — comércio exterior na semana<span class='h3d'>semana até 26/11/2026 · mil t", html)
+        self.assertIn("<tr><td class='nm'><b>Soja</b></td><td class='c pr'>1.427,1</td>", html)
+        self.assertIn("<h3>Argentina — avanço", html)
+        self.assertIn("Crop Progress: entressafra", html)        # Crop Progress em dezembro
         self.assertIn("+9 p.p.", html)            # 48% contra 39%: pontos, não %
-        self.assertIn("Algodão · Plantio", html)
-        self.assertNotIn("cartao vazio'><h3>🇺🇸 Estados Unidos (USDA)", html)  # entressafra é informação
+        self.assertIn("Maior avanço na semana: Soja (plantio), +9 p.p.", html)
+        self.assertIn("<b>Algodão</b><br><span class='ref'>Plantio</span>", html)
 
     def test_pdf_esconde_linha_e_cartao_sem_dado(self):
         seg = date(2026, 12, 7)
@@ -578,7 +578,7 @@ class Tabelas(unittest.TestCase):
                o("argentina.progresso_ar", self.D, "56", "milho|siembra"),
                o("argentina.progresso_ar", self.D, "97", "arroz|siembra")]
         html = self.montar(obs, "safra_eua_argentina")
-        self.assertIn("Soja · Plantio", html)
+        self.assertIn("<b>Soja</b><br><span class='ref'>Plantio</span>", html)
         self.assertNotIn("Arroz", html)
 
     def test_exportacao_tabelas_compactas_por_produto(self):
