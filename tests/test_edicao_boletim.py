@@ -652,9 +652,11 @@ class Tabelas(unittest.TestCase):
         itens = boletim.montar(self.D, obs, fontes_ok_hoje={"anp"}, modo="interno", modulos=["combustiveis"])
         html = e.render_html(itens, self.D, repeticao=False, gerado_em=AGORA)
         self.assertLess(html.index("<td>MT</td>"), html.index("<td>GO</td>"))
-        self.assertIn("<tr><td>MT</td><td class='v'>R$ 7,48 <span class='up vc'>+0,2%</span></td>"
-                      "<td class='v'>R$ 7,25</td></tr>", html)
-        self.assertIn("semana até 28/11", html)
+        # pacote visual 16/12: Preço e Var. % separados para S-10 e S-500, centralizados, sem "R$" na célula
+        self.assertIn("<tr><td>MT</td><td class='c pr'>7,48</td><td class='c up'>+0,2%</td>"
+                      "<td class='c pr'>7,25</td><td class='c'>—</td></tr>", html)
+        self.assertEqual(e.subtitulo_relatorio("combustiveis", itens),
+                         "Preços médios de revenda · semana até 28/11/2026")
 
 
 class MapasGrade(unittest.TestCase):

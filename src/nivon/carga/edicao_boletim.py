@@ -503,14 +503,15 @@ _ICONES = {"noticias": "📰", "hidrologia": "🌊", "clima": "🌦️", "portos
 
 _PDF_CSS = """
 @page{size:A4;margin:88pt 21pt 38pt;
+ /* rodapé: 36% + 28% (centrado) + 36% = caixas contíguas, filete de 0,6 pt contínuo */
  @top-center{content:element(cab);width:100%;vertical-align:bottom;padding-bottom:9pt}
  @bottom-left{content:"%RODAPE%";font-family:'Lato','DejaVu Sans',sans-serif;font-size:7.5pt;color:#586B60;
-  border-top:0.6pt solid #C9A633;vertical-align:top;padding-top:5pt;width:42%}
+  border-top:0.6pt solid #C9A633;vertical-align:top;padding-top:5pt;width:36%}
  @bottom-center{content:"%CREDITO%";font-family:'Lato','DejaVu Sans',sans-serif;font-size:7.5pt;color:#586B60;
-  border-top:0.6pt solid #C9A633;vertical-align:top;padding-top:5pt;width:40%}
+  border-top:0.6pt solid #C9A633;vertical-align:top;padding-top:5pt;width:28%}
  @bottom-right{content:counter(page) " / " counter(pages);font-family:'Lato','DejaVu Sans',sans-serif;
   font-size:8pt;font-weight:700;color:#20332A;border-top:0.6pt solid #C9A633;vertical-align:top;padding-top:5pt;
-  text-align:right;width:18%}}
+  text-align:right;width:36%}}
 body{background:#fff;font-family:var(--nivon-fonte);font-size:9pt}
 .pg{max-width:none;padding:0}
 header{position:running(cab);margin:0}
@@ -752,6 +753,14 @@ figure.mapa figcaption span{display:block;color:var(--nivon-texto-2);font-size:.
         ".ntc{background:#fff;border-radius:5pt;border:1px solid var(--nivon-borda);border-left:4px solid var(--nivon-secundaria);padding:7px 10px}"
         ".ntc h4{margin:3px 0 2px;font-size:.9rem;line-height:1.25}.ntc h4 a{color:var(--nivon-primaria);text-decoration:none}"
         ".ntc small{display:block;color:var(--nivon-texto-2);font-size:.72rem}.ntc .rs{font-size:.8rem;margin:2px 0}"
+        # caixa de comentário/análise (texto só de regra determinística)
+        ".coment{background:var(--nivon-analise);border:1px solid var(--nivon-borda);border-radius:5pt;"
+        "padding:6pt 9pt;margin:8pt 0;break-inside:avoid}.coment b{display:block;text-transform:uppercase;"
+        "color:var(--nivon-primaria);font-size:10pt}.coment p{margin:2pt 0 0;font-size:9pt;line-height:1.35}"
+        # diesel: cabeçalho em dois níveis e números centralizados
+        "table.dsl td{padding:2.2pt 5pt}table.dsl td.c{text-align:center;font-variant-numeric:tabular-nums}"
+        "table.dsl td.pr{font-weight:700}table.dsl tr.n1 td{font-size:9pt;border-bottom:0}"
+        ".cols.dsl{margin-top:4pt}"
         "table.cot .ref{font-size:.68rem;font-weight:400}")
 
 
@@ -2340,24 +2349,57 @@ def _nome_cidade(ent: str) -> str:
     return f"{_ACENTOS_CIDADE.get(m) or m.title()} ({uf})"
 
 
+def _comentario(texto: str, titulo: str = "Comentário") -> str:
+    """Caixa de comentário/análise do pacote visual. Só recebe texto de regra determinística e factual
+    (maior variação, posição contra a média): nada de IA, nada de causa. Sem texto, sem caixa."""
+    if not texto:
+        return ""
+    return f"<div class='coment'><b>{html.escape(titulo)}</b><p>{html.escape(texto)}</p></div>"
+
+
+def _pct_txt_sinal(v) -> str:
+    v = _d(v)
+    return f"{'+' if v > 0 else '−' if v < 0 else ''}{_num_br(abs(v), 1)}%"
+
+
 def _graficos_diesel(curvas: dict, hoje: date) -> str:
     blocos = []
     for serie, ent, titulo in GRAFICOS_DIESEL:
         semanal = curvas.get((serie, ent)) or {}
+        # 340 x 150: na meia coluna do A4 o texto do eixo fica com ~8 pt (mínimo do pacote: 7,5 pt)
         g = grafico_rios.svg(grafico_rios.diaria(semanal, max_gap=35), hoje, passos=(0.05, 0.1, 0.2, 0.25, 0.5, 1.0), casas=2,
-                             origem="pesquisa ANP", aria=f"Diesel S-10 em {titulo}", largura=520, altura=220)
+                             origem="pesquisa ANP", aria=f"Diesel S-10 em {titulo}", largura=340, altura=150)
         if g:
             blocos.append(f"<div class='mp'><h4 class='sub'>{html.escape(titulo)} — S-10, R$/L</h4>{g}</div>")
     if not blocos:
         return ""
     pares = ["<div class='mapas'>" + "".join(blocos[k:k + 2]) + "</div>" for k in range(0, len(blocos), 2)]
-    return ("<h4 class='sub'>Diesel S-10 no ano comparado aos anos anteriores</h4>" + "".join(pares)
-            + "<p class='leg'>Preço médio semanal de revenda (ANP), ligado entre semanas para o desenho. Faixa, "
+    return ("<div class='faixa'>Evolução do S-10 | R$/L</div>" + "".join(pares)
+            + "<p class='nota'>Preço médio semanal de revenda (ANP), ligado entre semanas para o desenho. Faixa, "
               "média, mínima e máxima: mesmas semanas dos anos anteriores (pesquisa por revenda desde 2023).</p>")
 
 
+def _comentario_diesel(por: dict, ufs: list[str], cidades: list[str]) -> str:
+    """Regra: S-10 de MT na semana e o polo com a maior alta e a maior queda do S-10 (só fatos da tabela)."""
+    frases = []
+    mt = por.get(("anp.diesel_s10", "MT")) or {}
+    if mt.get("valor") is not None and mt.get("variacao_pct") is not None:
+        frases.append(f"S-10 em Mato Grosso: R$ {_num_br(_d(mt['valor']), 2)}/L, "
+                      f"{_pct_txt_sinal(mt['variacao_pct'])} na semana.")
+    var = [(_d(i["variacao_pct"]), c) for c in cidades
+           if (i := por.get(("anp.diesel_s10_cidade", c))) and i.get("variacao_pct") is not None]
+    if len(var) >= 2:
+        hi, lo = max(var), min(var)
+        if hi[0] > 0:
+            frases.append(f"Maior alta entre os polos: {_nome_cidade(hi[1])}, {_pct_txt_sinal(hi[0])}.")
+        if lo[0] < 0:
+            frases.append(f"Maior queda: {_nome_cidade(lo[1])}, {_pct_txt_sinal(lo[0])}.")
+    return " ".join(frases)
+
+
 def _tabela_combustiveis(lista: list[dict], e) -> str:
-    """Diesel S-10 e S-500 lado a lado por UF e por cidade (preço médio de revenda ANP) e gráficos do ano."""
+    """Diesel (pacote visual de 16/12, 1 página): Estados e Polos do agronegócio com cabeçalho em dois níveis
+    (S-10 e S-500, cada um com Preço e Var. %), números centralizados, comentário por regra e 4 gráficos S-10."""
     por = {(i["item"], i["entidade"]): i for i in lista}
 
     def linhas_de(series, ents, nome):
@@ -2365,11 +2407,19 @@ def _tabela_combustiveis(lista: list[dict], e) -> str:
         for ent in ents:
             cels = []
             for serie in series:
-                i = por.get((serie, ent))
-                v = (i or {}).get("valor")
-                cels.append(("—" if v is None else f"R$ {_num_br(_d(v), 2)}") + _var_curta(i).replace("<br>", " "))
-            out.append(f"<tr><td>{e(nome(ent))}</td>" + "".join(f"<td class='v'>{c}</td>" for c in cels) + "</tr>")
+                i = por.get((serie, ent)) or {}
+                v, var = i.get("valor"), i.get("variacao_pct")
+                cels.append("<td class='c pr'>" + ("—" if v is None else _num_br(_d(v), 2)) + "</td>")
+                cls = "" if var is None else " up" if var > 0 else " dn" if var < 0 else " nt"
+                cels.append(f"<td class='c{cls}'>" + ("—" if var is None else _pct_txt_sinal(var)) + "</td>")
+            out.append(f"<tr><td>{e(nome(ent))}</td>{''.join(cels)}</tr>")
         return out
+
+    def quadro(titulo, linhas):
+        return (f"<section class='cartao diesel'><h3>{titulo}</h3><table class='tab dsl'>"
+                "<tr class='c2 n1'><td></td><td colspan='2' class='c'>S-10</td><td colspan='2' class='c'>S-500</td></tr>"
+                "<tr class='c2'><td>Localidade</td><td class='c'>Preço</td><td class='c'>Var. %</td>"
+                "<td class='c'>Preço</td><td class='c'>Var. %</td></tr>" + "".join(linhas) + "</table></section>")
 
     uf_series, cid_series = ("anp.diesel_s10", "anp.diesel_s500"), ("anp.diesel_s10_cidade", "anp.diesel_s500_cidade")
     ufs = sorted({i["entidade"] for i in lista if i["item"] in uf_series and i["entidade"]},
@@ -2379,15 +2429,14 @@ def _tabela_combustiveis(lista: list[dict], e) -> str:
     ref = max((i["data_referencia"] for i in lista if i["data_referencia"]), default=None)
     curvas = next((i.get("curvas_diesel") for i in lista if i.get("curvas_diesel")), None)
     resto = [i for i in lista if i["item"] not in uf_series + cid_series]
-    nota = "Preço médio de revenda (levantamento semanal ANP). Variação contra a semana anterior."
-    estados = _secao("Por estado — R$/litro" + (f", semana até {ref:%d/%m}" if ref else ""), "⛽",
-                     ["UF", "S-10", "S-500"], linhas_de(uf_series, ufs, str) or ["<tr><td>sem dado</td></tr>"], nota)
-    polos = (_secao("Polos do agro — R$/litro", "⛽", ["Cidade", "S-10", "S-500"],
-                    linhas_de(cid_series, cidades, _nome_cidade),
-                    "Cidade com ao menos 3 revendas pesquisadas na semana.") if cidades else "")
-    return ((f"<div class='cols'><div class='col'>{estados}</div><div class='col'>{polos}</div></div>" if polos
-             else estados)
-            + (_graficos_diesel(curvas, ref or date.today()) if curvas else "")
+    estados = quadro("Estados", linhas_de(uf_series, ufs, str) or ["<tr><td colspan='5'>sem dado</td></tr>"])
+    coment = _comentario(_comentario_diesel(por, ufs, cidades))
+    polos = quadro("Polos do agronegócio", linhas_de(cid_series, cidades, _nome_cidade)) if cidades else ""
+    topo = ("<div class='faixa'>Preços por estado e município<span class='fx-d'>R$/L · Var. % contra a semana "
+            "anterior</span></div>")
+    corpo = (f"<div class='cols dsl'><div class='col'>{estados}{coment}</div><div class='col'>{polos}</div></div>"
+             if polos else estados + coment)
+    return (topo + corpo + (_graficos_diesel(curvas, ref or date.today()) if curvas else "")
             + (_cartao("Outros", "⛽", resto, e, por_entidade=True) if resto else ""))
 
 

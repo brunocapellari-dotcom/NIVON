@@ -72,3 +72,55 @@ class Moldura(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def _obs(serie, d, valor, entidade=None, **campos):
+    return {"serie": serie, "entidade": entidade, "data_referencia": d, "valor": valor, "natureza": "OBSERVADO",
+            "campos": campos}
+
+
+class Diesel(unittest.TestCase):
+    D = date(2026, 12, 14)
+    POLOS = ("MT|CUIABA", "MT|RONDONOPOLIS", "MT|SINOP", "MT|SORRISO", "BA|BARREIRAS", "GO|RIO VERDE", "MA|BALSAS",
+             "MG|UBERLANDIA", "MS|DOURADOS", "PA|PARAGOMINAS", "PR|CASCAVEL", "RO|VILHENA", "RS|CRUZ ALTA",
+             "TO|ARAGUAINA")
+
+    def itens(self):
+        from nivon.terminal import boletim
+        a, b = date(2026, 12, 6), date(2026, 12, 13)
+        obs = []
+        for k, uf in enumerate(("MT", "GO", "MG", "MS", "PA", "PR", "RO", "SP")):
+            obs += [_obs("anp.diesel_s10", a, "7.40", uf), _obs("anp.diesel_s10", b, f"7.{30 + k}", uf),
+                    _obs("anp.diesel_s500", b, "7.10", uf)]
+        for k, c in enumerate(self.POLOS):
+            obs += [_obs("anp.diesel_s10_cidade", a, "7.50", c), _obs("anp.diesel_s10_cidade", b, f"7.{40 + k}", c),
+                    _obs("anp.diesel_s500_cidade", b, "7.20", c)]
+        itens = boletim.montar(self.D, obs, fontes_ok_hoje={"anp"}, modo="interno", modulos=["combustiveis"])
+        semanas = {date(2025, 1, 4) + __import__("datetime").timedelta(days=7 * k): __import__("decimal").Decimal("7.1")
+                   for k in range(100)}
+        e.anexar_curvas_diesel(itens, lambda: {(s, ent): semanas for s, ent, _ in e.GRAFICOS_DIESEL})
+        return itens
+
+    def test_duas_tabelas_em_dois_niveis_comentario_por_regra_e_uma_pagina(self):
+        itens = self.itens()
+        h = e.render_html(itens, self.D, repeticao=False, gerado_em=AGORA, relatorio="Diesel", distribuicao=True,
+                          subtitulo=e.subtitulo_relatorio("combustiveis", itens))
+        self.assertIn("<h3>Estados</h3>", h)
+        self.assertIn("<h3>Polos do agronegócio</h3>", h)
+        self.assertEqual(h.count("<td colspan='2' class='c'>S-10</td><td colspan='2' class='c'>S-500</td>"), 2)
+        self.assertIn("Evolução do S-10 | R$/L", h)
+        self.assertNotIn("R$ 7,", h.split("<h3>Estados</h3>")[1].split("</table>")[0])  # unidade no cabeçalho
+        # comentário só com fato da tabela: MT na semana e os polos de maior alta e queda
+        self.assertIn("<div class='coment'><b>Comentário</b><p>S-10 em Mato Grosso: R$ 7,30/L, −1,4% na semana.", h)
+        self.assertIn("Maior alta entre os polos: Araguaína (TO), +0,4%.", h)
+        self.assertIn("Maior queda: Cuiabá (MT), −1,3%.", h)
+        r = pdf_de(h)
+        if r is None:
+            self.skipTest("WeasyPrint ausente")
+        paginas, menor, _ = r
+        self.assertEqual(paginas, 1)  # pacote: 1 página obrigatória com 8 UFs e 14 polos
+        self.assertGreaterEqual(round(menor, 1), 7.5)
+
+    def test_sem_variacao_sem_comentario(self):
+        self.assertEqual(e._comentario(""), "")
+        self.assertEqual(e._comentario_diesel({}, [], []), "")
