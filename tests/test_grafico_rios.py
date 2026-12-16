@@ -57,13 +57,13 @@ class Svg(unittest.TestCase):
         html = gr.svg(serie(range(2020, 2027)), HOJE, {"cota_95": Decimal(377), "cota_inundacao": 1400,
                                                        "cota_inundacao_severa": 1405, "cota_5": None})
         self.assertTrue(html.startswith("<svg"))
-        for t in ("Cota 95% 377", "Inundação 1400", "Inundação severa 1405", "2026", "2025", "2024",
+        for t in ("Cota 95%: 377", "Inundação: 1.400", "Inundação severa: 1.405", "2026", "2025", "2024",
                   "estatística 2020–2025 (6 anos de telemetria)", "Média", "Mínima e máxima"):
             self.assertIn(t, html)
         self.assertNotIn("Cota 5%", html)  # referência ausente não aparece
         # rótulos de cotas próximas (1400 e 1405) não se sobrepõem: >= 11 px entre as linhas de texto
         ys = sorted(float(re.search(rf"<text x='[\d.]+' y='([\d.]+)'[^>]*>{r}<", html).group(1))
-                    for r in ("Inundação 1400", "Inundação severa 1405"))
+                    for r in ("Inundação: 1.400", "Inundação severa: 1.405"))
         self.assertGreaterEqual(ys[1] - ys[0], 11)
         self.assertNotIn("class='ax'", html)  # estilo em atributo (WeasyPrint ignora classe dentro do SVG)
 
@@ -126,7 +126,7 @@ class Relatorio(unittest.TestCase):
         html = eb.render_html([i], HOJE, repeticao=False, gerado_em=datetime(2026, 7, 15, 10, tzinfo=timezone.utc))
         self.assertIn("<svg class='graf'", html)
         self.assertIn("<div class='grade um'>", html)
-        self.assertIn("Cota 95% 377", html)
+        self.assertIn("Cota 95%: 377 cm", html)
 
     def test_falha_na_consulta_sai_sem_grafico(self):
         i = self._item()

@@ -244,6 +244,33 @@ class Rios(unittest.TestCase):
         self.assertGreaterEqual(round(menor, 1), 7.5)
 
 
+    def test_ultimo_ponto_do_grafico_e_a_leitura_da_tabela_e_rotulos_com_unidade(self):
+        from datetime import timedelta
+        from unittest import mock
+        from nivon.carga import grafico_rios
+        hist = [(self.D - timedelta(days=k), Decimal(1100 - 5 * k)) for k in range(5)]
+        serie = {self.D - timedelta(days=k): Decimal(900 + k % 50) for k in range(1900)}  # outra revisão: não pode vencer
+        i = {"item": "ana.cota_x", "rotulo": "Cota Rio X", "data_edicao": self.D, "historico": hist,
+             "detalhe": {"hora_leitura": "09:15", "dia_parcial": True}, "limites": [],
+             "curva": {"serie": serie, "referencias": {"cota_95": Decimal(1100), "cota_5": Decimal(300)}}}
+        visto = {}
+        real = grafico_rios.svg
+
+        def espia(serie_, hoje, *a, **k):
+            visto["ultimo"] = serie_[max(d for d in serie_ if d <= hoje)]
+            return real(serie_, hoje, *a, **k)
+        with mock.patch.object(grafico_rios, "svg", espia):
+            import html as h_
+            h = e._cartao_historico(i, h_.escape)
+        self.assertEqual(visto["ultimo"], Decimal(1100))
+        self.assertIn("<b>1.100 cm</b>", h)       # Leitura da tabela = último ponto do gráfico
+        self.assertIn("Cota 95%: 1.100 cm", h)
+        self.assertIn("Faixa do dia: percentis 10–90", h)
+        self.assertIn("cotas de referência da Sala de Situação ANA", h)
+        self.assertNotIn("Faixa 10%–90%", h)
+        self.assertIn("15/12 <span class='ref'>parcial até 09:15</span>", h)
+
+
 class PlantioColheita(unittest.TestCase):
     D = date(2026, 12, 15)
 

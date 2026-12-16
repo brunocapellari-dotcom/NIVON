@@ -951,7 +951,9 @@ def _cartao_historico(i: dict, e) -> str:
         lim = _limite_do_dia(limites, dia)
         lim_cm, dif = ("—", "—") if lim is None else (
             _num_br(Decimal(lim[1]), 0), _delta(v - lim[1]).replace(" cm", ""))
-        linhas.append(f"<tr{' class=' + chr(39) + 'ult' + chr(39) if n == 0 else ''}><td>{dia:%d/%m}</td>"
+        parc = (f" <span class='ref'>parcial até {e(det['hora_leitura'])}</span>"
+                if n == 0 and det.get("dia_parcial") in (True, "true") and det.get("hora_leitura") else "")
+        linhas.append(f"<tr{' class=' + chr(39) + 'ult' + chr(39) if n == 0 else ''}><td>{dia:%d/%m}{parc}</td>"
                       f"<td class='c'>{_num_br(Decimal(v), 0)}</td><td class='c'>{lim_cm}</td><td class='c'>{dif}</td></tr>")
     etq = f" <span class='etq'>{e(i['etiqueta'])}</span>" if i.get("etiqueta") else ""
     topo = ""
@@ -970,8 +972,11 @@ def _cartao_historico(i: dict, e) -> str:
                f"{_num_br(Decimal(lim0[1]), 0) + ' cm' if lim0 else '—'}</span></div>")
     curva = i.get("curva") or {}
     # 420 x 230 na coluna de ~60%: texto do eixo com ~8 pt no PDF (mínimo do pacote: 7,5 pt)
-    grafico = grafico_rios.svg(curva.get("serie") or {}, i["data_edicao"], curva.get("referencias"),
-                               largura=420, altura=230) if curva else ""
+    # a tabela e o gráfico mostram a mesma leitura: os dias da tabela entram na série do gráfico (mesma
+    # série ana.cota_; sem isso o ponto final poderia vir de outra revisão da consulta da curva)
+    serie = {**(curva.get("serie") or {}), **{dia: Decimal(v) for dia, v in hist}} if curva else {}
+    grafico = grafico_rios.svg(serie, i["data_edicao"], curva.get("referencias"),
+                               largura=420, altura=230, unidade="cm") if curva else ""
     tabela = ("<h4 class='sub'>Histórico recente (cm)</h4><div class='rol'><table class='tab rio'>"
               "<tr class='c2'><td>Data</td><td class='c'>Nível</td><td class='c'>Ref.</td><td class='c'>Dif.</td></tr>"
               + "".join(linhas) + "</table></div>")
