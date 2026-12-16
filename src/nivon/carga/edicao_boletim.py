@@ -680,7 +680,7 @@ h1{margin:0;font-size:20pt;line-height:1.1;font-weight:700;color:#fff}
 h1 span{color:var(--nivon-dourado)}
 header .st{margin:2pt 0 0;color:#dfe9da;font-size:9pt;line-height:1.25}
 header .dt{text-align:right;white-space:nowrap;padding:6pt 14pt 6pt 6pt;font-size:8pt;color:var(--nivon-dourado);font-weight:700}
-header .dt b{display:block;color:#fff;font-size:11pt}
+header .dt b{display:block;color:#fff;font-size:11pt}header .dt .rt{font-size:8pt;font-weight:400;color:var(--nivon-dourado)}
 @media(max-width:520px){header .marca .logo{width:76px;height:23px}header .marca{padding:4pt 8pt}h1{font-size:1.15rem}
  header .st{font-size:.7rem}header .dt{font-size:.65rem;padding-right:8pt}header .dt b{font-size:.8rem}}
 .sub{margin-top:8px;color:var(--nivon-primaria);font-size:.95rem}.sub b{font-weight:600}
@@ -1767,10 +1767,13 @@ _DESLOCA_PORTO = {"paranagua": (-10, -12), "sao_francisco_do_sul": (12, 14)}
 _SIGLA_FLUXO = {"exportacao": "Exp.", "importacao": "Imp."}
 
 
-def _mapa_portos(vol: dict[str, Decimal], nomes: dict[str, str]) -> str:
+def _mapa_portos(vol: dict[str, Decimal], nomes: dict[str, str], parcial: frozenset = frozenset(),
+                 sem_ton: frozenset = frozenset()) -> str:
     """Dois painéis (N/NE e S/SE) com círculo de área proporcional às toneladas na fila de cada porto.
     Porto sem line-up nesta coleta: ponto vazio (ausência não vira círculo pequeno). Zero publicado = "0 mil t"
-    com o raio mínimo. O mapa é só line-up publicado (fila de navios): programação ANEC fica na tabela."""
+    com o raio mínimo. O mapa é só line-up publicado (fila de navios): programação ANEC fica na tabela.
+    `parcial`: há navio na fila sem tonelagem publicada, a soma cobre só parte da fila (rótulo "parcial").
+    `sem_ton`: há navio na fila e nenhuma tonelagem publicada (rótulo "t não informada", nunca 0)."""
     if all(v is None for v in vol.values()):
         return ""
     vmax = float(max(v for v in vol.values() if v is not None)) or 1.0
@@ -1805,7 +1808,8 @@ def _mapa_portos(vol: dict[str, Decimal], nomes: dict[str, str]) -> str:
             # rótulo em duas linhas: nome e toneladas na fila (ou "sem dado")
             dx, dy, anc = {"d": (r * k + 5, -1, "start"), "e": (-r * k - 5, -1, "end"),
                            "a": (0, -r * k - 15, "middle"), "b": (0, r * k + 11, "middle")}[lado]
-            seg = f"{_num_br(Decimal(v) / 1000, 0)} mil t" if tem else "sem line-up"
+            seg = ((f"{_num_br(Decimal(v) / 1000, 0)} mil t" + (" (parcial)" if porto in parcial else "")) if tem
+                   else "t não informada" if porto in sem_ton else "sem line-up")
             tx = x + dx / k
             p.append(f"{marca}<text x='{tx:.2f}' y='{y + dy / k:.2f}' text-anchor='{anc}' {t} "
                      f"font-size='{9.5 / k:.2f}' fill='#20332A'><tspan font-weight='700'>"
@@ -1875,11 +1879,20 @@ def _tabela_portos(lista: list[dict], e) -> str:
                 f"{corpo}</table></section>")
 
     # pág. 1: mapa, perfil Exportação × Importação e análise por regra
-    vol, perfil = {}, []
+    vol, perfil, parcial, sem_ton = {}, [], set(), set()
     for porto, (nome, linhas) in todos.items():
         exp = sum((Decimal(t) for f, _, _, t, _, _ in linhas or [] if f == "exportacao" and t is not None), Decimal(0))
         imp = sum((Decimal(t) for f, _, _, t, _, _ in linhas or [] if f == "importacao" and t is not None), Decimal(0))
         vol[porto] = (exp + imp) if linhas else None  # line-up coletado: soma (0 se nenhum navio); sem: None
+        # navio na fila sem tonelagem publicada: a soma não é o volume da fila (ausência nunca vira 0)
+        falta_t = any(_d(n or 0) > 0 and t is None for _, _, n, t, _, _ in linhas or [])
+        if falta_t:
+            if exp + imp == 0:
+                vol[porto] = None
+                sem_ton.add(porto)
+            else:
+                parcial.add(porto)
+            continue  # perfil exportação × importação só com a fila inteira em toneladas
         if linhas and exp + imp > 0:
             pe = round(100 * exp / (exp + imp))
             perfil.append((nome, pe, 100 - pe))
@@ -1893,7 +1906,7 @@ def _tabela_portos(lista: list[dict], e) -> str:
                    "<p class='lgb'><i class='exp'></i>Exportação <i class='imp'></i>Importação</p>"
                    f"<table class='perfil'>{barras}</table></section>") if perfil else ""
     frases = []
-    com_vol = [(v, p) for p, v in vol.items() if v]  # maior volume: só portos com carga na fila
+    com_vol = [(v, p) for p, v in vol.items() if v and p not in parcial]  # maior volume: fila inteira em t
     if com_vol:
         v, quem = _extremo([(v / 1000, nomes[p]) for v, p in com_vol], True, 0)
         frases.append(f"Maior volume na fila: {quem}, {_num_br(v, 0)} mil t.")
@@ -1908,7 +1921,7 @@ def _tabela_portos(lista: list[dict], e) -> str:
     ref = max((i["data_referencia"] for i in fila if i["data_referencia"]), default=None)
     quando = f"fila de {ref:%d/%m/%Y}" if ref else "fila não atracada"
     partes = [f"<div class='faixa'>Portos monitorados e cargas programadas<span class='fx-d'>{quando} · "
-              "toneladas previstas</span></div>", _mapa_portos(vol, nomes), perfil_html,
+              "toneladas previstas</span></div>", _mapa_portos(vol, nomes, frozenset(parcial), frozenset(sem_ton)), perfil_html,
               _comentario(" ".join(frases), "Análise de line-up")]
     # págs. 2–3: o mesmo quadro de 7 linhas para todos os portos (Sul/Sudeste e Total; Norte/Nordeste)
     partes.append("<div class='faixa qp'>Detalhamento dos portos — Sul e Sudeste<span class='fx-d'>— = sem dado</span>"
@@ -2726,7 +2739,7 @@ def _quadro_mensal(itens: list[tuple[str, dict]], ref: date, titulo: str, e, pre
                           + "<td class='c'>—</td>"
                           + _cel_base(cp.get("mes_anterior"), cp.get("var_mes_anterior"), 1)
                           + "<td class='c'>—</td><td class='c'>—</td></tr>")
-    th = "".join(f"<td{' class=\'c\'' if k else ''}>{c}</td>" for k, c in enumerate(cab))
+    th = "".join(("<td class='c'>" if k else "<td>") + f"{c}</td>" for k, c in enumerate(cab))
     return (f"<section class='cartao'><h3>{titulo}</h3><table class='tab qm'><tr class='c2'>{th}</tr>"
             + "".join(linhas) + "</table></section>")
 
@@ -2990,15 +3003,17 @@ def _importacao_fertilizantes(lista: list[dict], por: dict, e=html.escape) -> st
         i = por.get((serie, p))
         return i if i and i["valor"] is not None and i["data_referencia"] == ref else None
 
-    itens = [(nome, i) for p, nome in _FERTILIZANTES if (i := do_mes("secex.importacao_fert_t", p))]
+    volume = {nome: i for p, nome in _FERTILIZANTES if (i := do_mes("secex.importacao_fert_t", p))}
     preco = {nome: i for p, nome in _FERTILIZANTES if (i := do_mes("secex.importacao_fert_cif_usd_t", p))}
+    # Linhas = união dos produtos com volume OU preço: produto só com preço CIF fica com volume "—", não some.
+    linhas = [(nome, volume.get(nome) or {"valor": None, "comparacao": {}}) for _, nome in _FERTILIZANTES
+              if nome in volume or nome in preco]
+    itens = [(nome, i) for nome, i in linhas if nome in volume]
     partes = [f"<div class='faixa'>Importações e preço CIF<span class='fx-d'>Fertilizantes · {_mes_ano(ref)} · "
               "mil t e US$/t CIF</span></div>"]
-    if itens:
-        partes.append(_quadro_mensal(itens, ref, "Fertilizantes — volume e preço no mesmo quadro", e, preco or {}))
-    elif preco:
-        partes.append(_quadro_mensal([(n, {"valor": None, "comparacao": {}}) for n in preco], ref,
-                                     "Fertilizantes — preço CIF", e, preco))
+    if linhas:
+        titulo = "Fertilizantes — volume e preço no mesmo quadro" if itens else "Fertilizantes — preço CIF"
+        partes.append(_quadro_mensal(linhas, ref, titulo, e, preco))
     analise = []
     total = sum((_d(i["valor"]) for _, i in itens), Decimal(0))
     if total > 0 and len(itens) > 1:
@@ -3742,7 +3757,7 @@ def render_html(itens: list[dict], d: date, *, repeticao: bool, gerado_em: datet
         partes = ["<!doctype html><html lang='pt-BR'><head><meta charset='utf-8'>",
                   f"<title>{e(titulo)}</title><style>{_CSS}</style></head><body><div class='pg'>",
                   _cabecalho(e, e(relatorio or "Boletim do agronegócio"), subtitulo,
-                             f"<b>{divulgacao:%d/%m/%Y}</b>{dados}")]
+                             f"<b><span class='rt'>Divulgação</span> {divulgacao:%d/%m/%Y}</b>{dados}")]
         indice_url = None
         teste = repeticao = False
     else:

@@ -250,6 +250,22 @@ class LineUp(unittest.TestCase):
         (x1, y1, r1), (x2, y2, r2) = c
         self.assertGreater(((x1 - x2) ** 2 + (y1 - y2) ** 2) ** 0.5, r1 + r2)
 
+    def test_navio_sem_tonelagem_nao_vira_zero_no_mapa_nem_no_perfil(self):
+        # revisão do Codex (PR #363): navio na fila com tonelagem não publicada
+        from nivon.terminal import boletim
+        obs = [_obs("portos.navios", self.D, 2, "santos|exportacao|soja"),               # sem tonelagem alguma
+               _obs("portos.navios", self.D, 6, "paranagua|exportacao|soja"),
+               _obs("portos.tonelagem", self.D, 360000, "paranagua|exportacao|soja"),
+               _obs("portos.navios", self.D, 3, "paranagua|importacao|fertilizantes")]   # parte sem tonelagem
+        itens = boletim.montar(self.D, obs, fontes_ok_hoje={"portos"}, modo="interno", modulos=["portos"])
+        h = e.render_html(itens, self.D, repeticao=False, gerado_em=AGORA, relatorio="Line-up dos Portos",
+                          distribuicao=True)
+        self.assertIn(">t não informada</tspan>", h)          # Santos: nunca "0 mil t"
+        self.assertNotIn(">0 mil t</tspan>", h)
+        self.assertIn(">360 mil t (parcial)</tspan>", h)      # Paranaguá: soma só do que foi publicado
+        self.assertNotIn("class='perfil'", h)                 # sem perfil exp. × imp. com fila incompleta
+        self.assertNotIn("Maior volume na fila", h)
+
 
 class Rios(unittest.TestCase):
     D = date(2026, 12, 15)
@@ -436,6 +452,22 @@ class ComercioExterior(unittest.TestCase):
         h = e._importacao_fertilizantes(lista, por, h_.escape)
         self.assertIn("Preço CIF contra o mesmo mês do ano anterior: MAP em alta; Ureia e Cloreto de potássio "
                       "estáveis.", h)
+
+    def test_produto_so_com_preco_cif_nao_some_quando_outro_tem_volume(self):
+        import html as h_
+        ref = date(2026, 10, 1)
+        lista = [{"item": "secex.importacao_fert_t", "entidade": "ureia", "valor": Decimal(700000),
+                  "data_referencia": ref, "comparacao": {}},
+                 {"item": "secex.importacao_fert_cif_usd_t", "entidade": "ureia", "valor": Decimal(410),
+                  "data_referencia": ref, "comparacao": {}},
+                 {"item": "secex.importacao_fert_cif_usd_t", "entidade": "kcl", "valor": Decimal(355),
+                  "data_referencia": ref, "comparacao": {}}]
+        por = {(i["item"], i["entidade"]): i for i in lista}
+        h = e._importacao_fertilizantes(lista, por, h_.escape)
+        self.assertIn("Ureia", h)
+        self.assertIn("Cloreto de potássio", h)   # só preço: linha presente, volume "—"
+        self.assertIn("355", h)
+        self.assertNotIn("Composição do volume importado", h)  # um só produto com volume
 
     def test_tres_paginas_secex_anec_fertilizantes_com_barras_e_analise(self):
         from nivon.terminal import boletim

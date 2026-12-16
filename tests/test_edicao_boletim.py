@@ -244,12 +244,20 @@ class Distribuicao(unittest.TestCase):
         with mock.patch.dict(os.environ, {"NIVON_REVISAO": "9d95bbb8abcd"}):
             h = e.render_html([], self.D, repeticao=True, gerado_em=AGORA, relatorio="Fretes",
                               indice_url="https://x/ultimo.html", teste=True, distribuicao=True)
-        self.assertIn("<div class='dt'><b>07/12/2026</b></div></header>", h)  # data de divulgação à direita
+        # data de divulgação à direita, com o rótulo; mesma data dos dados: sem "dados de"
+        self.assertIn("<div class='dt'><b><span class='rt'>Divulgação</span> 07/12/2026</b></div></header>", h)
+        self.assertNotIn("dados de", h)
         for proibido in ("uso interno", "Uso interno", "versão", "Gerado em", "<footer", "TESTE",
                          "Todos os relatórios", "Sem edição hoje", "class='nota", "class='aviso", "📅"):
             self.assertNotIn(proibido, h)
         self.assertIn("@page", h)
         self.assertIn('content:"NIVON · Inteligência em Agronegócio e Logística"', h)
+
+    def test_divulgacao_diferente_da_data_dos_dados(self):
+        # edição de fim de semana/feriado: divulga hoje (gerado_em) com os dados do último dia útil
+        h = e.render_html([], date(2026, 12, 4), repeticao=True, gerado_em=AGORA, relatorio="Fretes",
+                          distribuicao=True)
+        self.assertIn("<div class='dt'><b><span class='rt'>Divulgação</span> 07/12/2026</b>dados de 04/12/2026</div>", h)
 
     def test_notas_de_fonte_saem_e_dado_fica(self):
         pagina = ("<html><head><style>x</style></head><body><p class='nota'>Fonte: ANTT, painel</p>"
