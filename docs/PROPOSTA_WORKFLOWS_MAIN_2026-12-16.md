@@ -64,3 +64,7 @@ Condição: o comando do Cloud Shell rodou e a primeira rodada deixou a fonte eq
 ## Execução do grupo A (16/12/2026)
 
 8 workflows com estado `disabled_manually` conferido pela API: conab-neon-ingest, ptax-neon-private-export, monitor-p0-operacao, antt-vigia-revisoes-gcp, bcb-sgs11-gcp, coleta-recorrente-fontes, fontes-agro-gcp, conab-gcp-operacao. `portal-interno-gcp` já estava removido da main.
+
+## Neon (16/12/2026)
+
+O Bruno confirmou que o Neon não deve estar em uso. `cepea-neon-ingest` e `imea-neon-stage` (grupo B) foram desligados antes do deploy, porque gravavam só no Neon e CEPEA/IMEA já chegam ao BigQuery pelo coletor novo. Estado `disabled_manually` conferido pela API. Nenhum workflow agendado escreve mais no Neon; os dados do Neon continuam intactos.
