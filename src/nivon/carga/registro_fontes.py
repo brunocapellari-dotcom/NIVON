@@ -146,12 +146,12 @@ FONTES = {
 }
 FONTES.update({n: Fonte(n, desc, _boletim(n), timedelta(hours=h), env=dict(_GATE_BOLETIM))
                for n, (desc, h) in _FONTES_BOLETIM.items()})
-# Tabela de fretes do Bruno (PDF privado em qualquer pasta do bucket): sem rede externa, só GCS -> BigQuery.
+# Tabela de fretes do Bruno (PDF privado na raiz ou em entrada/ do bucket): sem rede externa, só GCS -> BigQuery.
 FONTES["fretes_informados"] = Fonte(
     "fretes_informados", "Fretes informados (PDF MT Históricos no GCS) -> nivon_observacoes",
     lambda c: [_py("nivon.carga.fretes_informados", "--base", c.trabalho / "fretes_informados", "--executar")],
     timedelta(hours=24), env=dict(_GATE_BOLETIM))
-# Históricos enviados pelo Bruno (planilhas CEPEA/IMEA em qualquer pasta do bucket, reconhecidas pelo conteúdo): só GCS -> BigQuery.
+# Históricos enviados pelo Bruno (planilhas CEPEA/IMEA na raiz ou em entrada/ do bucket, reconhecidas pelo conteúdo): só GCS -> BigQuery.
 FONTES["historico_informado"] = Fonte(
     "historico_informado", "Históricos enviados (planilhas no GCS, reconhecidas pelo conteúdo) -> nivon_observacoes",
     lambda c: [_py("nivon.carga.historico_informado", "--base", c.trabalho / "historico_informado", "--executar")],

@@ -805,3 +805,29 @@ class FrescorPelaSerie(unittest.TestCase):
         self.assertEqual(e.cadencia_dias([date(2026, 12, 1)], {"comparar_anos": 5}), 31.0)
         self.assertEqual(e.atraso_maximo_dias(1), 5)
         self.assertEqual(e.atraso_maximo_dias(7), 17.5)
+
+
+class ConsultaFretesTiaTiub(unittest.TestCase):
+    def test_linhas_antigas_tia_tiub_como_araguari_ficam_fora_da_consulta(self):
+        """AGRO-02: o valor do corredor TIA/TIUB gravado antes como Araguari não volta ao boletim."""
+        capturado = {}
+
+        class Job:
+            def result(self):
+                return []
+
+        class Cliente:
+            def query(self, sql, job_config=None):
+                capturado["sql"] = sql
+                return Job()
+
+        class Sdk:
+            ScalarQueryParameter = ArrayQueryParameter = staticmethod(lambda *a: a)
+            QueryJobConfig = staticmethod(lambda **k: k)
+
+        e.consultar_observacoes("p", "d", date(2026, 12, 15), ["fretes_informados.frete_historico"],
+                                cliente=Cliente(), sdk=Sdk)
+        sql = " ".join(capturado["sql"].split())
+        self.assertIn("AND NOT (JSON_VALUE(campos, '$.serie') = 'fretes_informados.frete_historico' "
+                      "AND JSON_VALUE(campos, '$.coluna_pdf') = 'TIA / TIUB' "
+                      "AND ENDS_WITH(IFNULL(JSON_VALUE(campos, '$.entidade'), ''), '|araguari'))", sql)

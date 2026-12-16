@@ -183,6 +183,11 @@ def consultar_observacoes(projeto, dataset, d: date, series: list[str], longas: 
         # sem linha no recorte novo (ex.: farelo do PA em Santarém) manteria o valor antigo como atual
         "AND NOT (JSON_VALUE(campos, '$.serie') IN ('antt_mdfe.chegada_t', 'antt_mdfe.chegada_origem_t') "
         "AND IFNULL(JSON_VALUE(campos, '$.recorte'), '') < '2026-12-11') "
+        # Fretes: linhas "TIA / TIUB" gravadas como Araguari antes de 16/12/2026 (AGRO-02). O valor é do
+        # corredor Araguari/Uberaba e foi regravado em `araguari_uberaba`; as antigas ficam no ledger, fora daqui
+        "AND NOT (JSON_VALUE(campos, '$.serie') = 'fretes_informados.frete_historico' "
+        "AND JSON_VALUE(campos, '$.coluna_pdf') = 'TIA / TIUB' "
+        "AND ENDS_WITH(IFNULL(JSON_VALUE(campos, '$.entidade'), ''), '|araguari')) "
         "QUALIFY ROW_NUMBER() OVER (PARTITION BY identidade ORDER BY data_coleta DESC) = 1")
     P = sdk.ScalarQueryParameter
     cfg = sdk.QueryJobConfig(
@@ -2510,7 +2515,7 @@ def _tabela_fretes(lista: list[dict], e) -> str:
         partes.append(_secao(f"Origem {ORIGENS[origem]} (MT)", "📍", cab, linhas, ""))
     if not hist:
         partes.insert(0, "<p class='aviso'>Tabela de fretes informada ainda não carregada (PDF em "
-                         "qualquer pasta do bucket): sem mesmo mês do ano anterior nem média.</p>")
+                         "raiz ou entrada/ do bucket): sem mesmo mês do ano anterior nem média.</p>")
     partes.append("<p class='nota'>Atual: frete de grãos IMEA (R$/t, data da publicação), só nas rotas que o IMEA "
                   "publica. Mesmo mês do ano anterior e média do mês: tabela de fretes informada (média mensal, "
                   "R$/t); embaixo, a variação do frete atual contra cada base. “tabela” = último mês informado. "

@@ -225,7 +225,7 @@ def ler_pdf(raw: bytes) -> list[dict]:
 
 
 def _arquivos_gcs(bucket: str):
-    """(nome, bytes | None) de PDFs e CSVs em qualquer pasta do bucket fora das áreas do sistema."""
+    """(nome, bytes | None) de PDFs e CSVs da raiz ou de entrada/ do bucket (SEG-007)."""
     from nivon.carga.historico_informado import objetos_entrada
     return objetos_entrada(bucket, (".pdf", ".csv"), MAX_PDF)
 
@@ -301,7 +301,7 @@ def main(argv=None) -> int:
                           "anos": sorted({x["ano"] for x in linhas})}, ensure_ascii=False))
         return 0
     if not a.executar:
-        print(json.dumps({"status": "PLANO_SEM_REDE", "fonte": NOME, "gcs": "PDF/CSV em qualquer pasta fora de nivon/ e boletim/"}))
+        print(json.dumps({"status": "PLANO_SEM_REDE", "fonte": NOME, "gcs": "PDF/CSV na raiz ou em entrada/ do bucket"}))
         return 0
     env = os.environ
     if env.get("NIVON_FONTES_BOLETIM_WRITE_APPROVED") != "true":

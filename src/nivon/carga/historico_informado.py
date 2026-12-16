@@ -1,6 +1,6 @@
 """Históricos enviados pelo Bruno (planilhas baixadas das fontes) -> nivon_observacoes.
 
-Arquivos em qualquer pasta do bucket privado (fora das áreas do sistema nivon/ e boletim/; nunca no
+Arquivos na raiz ou em entrada/ do bucket privado (nunca em nivon/ ou boletim/; nunca no
 GitHub), reconhecidos pelo conteúdo. Cada assunto tem um leitor estrito; arquivo fora do formato aborta só aquele arquivo (os demais seguem) e
 a execução sai PARCIAL, visível em saude_fontes.
 
@@ -577,7 +577,7 @@ def main(argv=None) -> int:
                               "de": refs[0], "ate": refs[-1]}, ensure_ascii=False))
         return 0
     if not a.executar:
-        print(json.dumps({"status": "PLANO_SEM_REDE", "fonte": NOME, "gcs": "qualquer pasta fora de nivon/ e boletim/"}))
+        print(json.dumps({"status": "PLANO_SEM_REDE", "fonte": NOME, "gcs": "raiz ou entrada/ do bucket"}))
         return 0
     env = os.environ
     if env.get("NIVON_FONTES_BOLETIM_WRITE_APPROVED") != "true":
