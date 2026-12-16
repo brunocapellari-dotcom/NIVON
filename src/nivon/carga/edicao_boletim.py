@@ -782,7 +782,11 @@ figure.mapa figcaption span{display:block;color:var(--nivon-texto-2);font-size:.
         ".lgb{margin:5pt 8pt 2pt;font-size:8.5pt;font-weight:700;color:var(--nivon-texto)}"
         ".lgb i{display:inline-block;width:10pt;height:8pt;margin:0 4pt 0 10pt;vertical-align:-1pt}"
         "table.frt.hst{table-layout:fixed}table.frt.hst td:first-child{width:40%}table.frt.hst tr.c2 td.v{text-align:center}"
-        "table.cot .ref{font-size:.68rem;font-weight:400}")
+        "table.cot .ref{font-size:.68rem;font-weight:400}"
+        # plantio e colheita: bloco por cultura inteiro na mesma página; tabela nacional com números centralizados
+        ".cult{break-inside:avoid}.cult .mapas{margin-top:4pt}.cult .coment{margin:6pt 0 0}"
+        "table.cnb td.c{text-align:center;font-variant-numeric:tabular-nums}table.cnb td.pr{font-weight:700}"
+        "table.cnb td{padding:3pt 6pt}")
 
 
 def _seta(i: dict) -> str:
@@ -1866,25 +1870,26 @@ def mapa_progresso(valores: dict[str, tuple], brasil: tuple | None, rotulos: tup
     for uf, (atual, ant) in valores.items():
         x, y = _ROTULO_UF.get(uf, mapa_br.CENTRO.get(uf, (0, 0)))
         dica = f"{uf}: {_pct_txt(atual)} ({rotulos[0]}) x {_pct_txt(ant)} ({rotulos[1]})"
+        # fonte 11,5 no viewBox de 400: ~7,6 pt com o mapa em meia coluna do PDF (mínimo de 7,5 pt)
         p.append(f"<g><title>{html.escape(dica)}</title>"
-                 f"<text x='{x}' y='{y - 9}' text-anchor='middle' {t} font-size='9.5' font-weight='700' "
+                 f"<text x='{x}' y='{y - 11}' text-anchor='middle' {t} font-size='11.5' font-weight='700' "
                  f"fill='#17402a'>{uf}</text>"
-                 f"<text x='{x}' y='{y + 1}' text-anchor='middle' {t} font-size='9' font-weight='700' "
-                 f"fill='{COR_ATUAL}'>▸{_pct_txt(atual)}</text>"
-                 f"<text x='{x}' y='{y + 10}' text-anchor='middle' {t} font-size='9' font-weight='700' "
-                 f"fill='{COR_ANTERIOR}'>▸{_pct_txt(ant)}</text></g>")
-    ly = 318
+                 f"<text x='{x}' y='{y + 1}' text-anchor='middle' {t} font-size='11.5' font-weight='700' "
+                 f"fill='{COR_ATUAL}'>{_pct_txt(atual)}</text>"
+                 f"<text x='{x}' y='{y + 13}' text-anchor='middle' {t} font-size='11.5' font-weight='700' "
+                 f"fill='{COR_ANTERIOR}'>{_pct_txt(ant)}</text></g>")
+    ly = 300
     br_txt = f"Brasil: {_pct_txt(brasil[0])}" if brasil else "Brasil: —"
-    p.append(f"<rect x='14' y='{ly}' width='11' height='11' fill='{COR_ATUAL}'/>"
-             f"<text x='30' y='{ly + 9}' {t} font-size='10' font-weight='700' fill='#1d2a3a'>"
+    p.append(f"<rect x='8' y='{ly}' width='12' height='12' fill='{COR_ATUAL}'/>"
+             f"<text x='25' y='{ly + 10}' {t} font-size='11.5' font-weight='700' fill='#20332A'>"
              f"Safra {html.escape(rotulos[0])}</text>"
-             f"<text x='30' y='{ly + 21}' {t} font-size='9.5' fill='#1d2a3a'>{br_txt}</text>"
-             f"<rect x='14' y='{ly + 30}' width='11' height='11' fill='{COR_ANTERIOR}'/>"
-             f"<text x='30' y='{ly + 39}' {t} font-size='10' font-weight='700' fill='#1d2a3a'>"
+             f"<text x='25' y='{ly + 24}' {t} font-size='11.5' fill='#20332A'>{br_txt}</text>"
+             f"<rect x='8' y='{ly + 34}' width='12' height='12' fill='{COR_ANTERIOR}'/>"
+             f"<text x='25' y='{ly + 44}' {t} font-size='11.5' font-weight='700' fill='#20332A'>"
              f"Safra {html.escape(rotulos[1])}</text>"
-             f"<text x='30' y='{ly + 51}' {t} font-size='9.5' fill='#1d2a3a'>"
+             f"<text x='25' y='{ly + 58}' {t} font-size='11.5' fill='#20332A'>"
              f"Brasil: {_pct_txt(brasil[1]) if brasil else '—'}</text>"
-             f"<text x='14' y='{ly + 66}' {t} font-size='9' fill='#5d6b62'>"
+             f"<text x='8' y='{ly + 76}' {t} font-size='11.5' fill='#586B60'>"
              f"Média 5 anos: {_pct_txt(brasil[2]) if brasil else '—'}</text>")
     p.append("</svg>")
     return "".join(p)
@@ -1941,9 +1946,10 @@ def _limpa_safra(pts: list[tuple[date, float]]) -> list[tuple[date, float]]:
     return out
 
 
-def grafico_evolucao(evolucao: dict[str, list], safra: str, operacao: str) -> str:
+def grafico_evolucao(evolucao: dict[str, list], safra: str, operacao: str, ant_publicado=None) -> str:
     """Linha do % acumulado do total Conab: safra atual, anterior e faixa mín–máx + média das safras anteriores
-    (alinhadas pelo calendário da safra atual). Vazio se faltar a safra atual ou histórico suficiente."""
+    (alinhadas pelo calendário da safra atual). Vazio se faltar a safra atual ou histórico suficiente.
+    ant_publicado: % da safra anterior na mesma semana publicado pela Conab (o mesmo do mapa); sem ele, interpola."""
     ano = _ano_safra(safra)
     atual = _limpa_safra([(dt, float(v)) for dt, v in evolucao.get(safra) or []])
     if ano is None or len(atual) < 2:
@@ -1970,78 +1976,109 @@ def grafico_evolucao(evolucao: dict[str, list], safra: str, operacao: str) -> st
         vs = [v for _, p in anteriores if (v := _interp(p, x)) is not None]
         if len(vs) >= EVOLUCAO_MIN_SAFRAS:
             faixa.append((x, min(vs), max(vs), sum(vs) / len(vs)))
-    W, H, L, R, T, B = 400, 250, 34, 56, 10, 78
+    # viewBox de 300 em meia coluna do PDF (~265 pt): fonte 8,6 vira ~7,6 pt (mínimo de 7,5 pt)
+    W, H, L, R, T, B = 300, 218, 30, 42, 8, 60
     pw, ph, dias = W - L - R, H - T - B, max((grade[-1] - ini).days, 1)
     X = lambda dt: L + pw * min(max((dt - ini).days, 0), dias) / dias  # noqa: E731
     Y = lambda v: T + ph * (1 - max(0.0, min(v, 100.0)) / 100)  # noqa: E731
     t = _SVG_TXT
     p = [f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 {W} {H}' width='100%' role='img'>"]
     for v in range(0, 101, 20):
-        p.append(f"<line x1='{L}' x2='{L + pw}' y1='{Y(v):.1f}' y2='{Y(v):.1f}' stroke='#e3e7e4' stroke-width='0.6'/>"
-                 f"<text x='{L - 4}' y='{Y(v) + 3:.1f}' text-anchor='end' {t} font-size='8' fill='#5d6b62'>{v}%</text>")
-    passo = max(2, -(-len(grade) // 9))  # no máximo ~9 rótulos de data
+        p.append(f"<line x1='{L}' x2='{L + pw}' y1='{Y(v):.1f}' y2='{Y(v):.1f}' stroke='#E3E7E4' stroke-width='0.6'/>"
+                 f"<text x='{L - 3}' y='{Y(v) + 3:.1f}' text-anchor='end' {t} font-size='8.6' fill='#586B60'>{v}%</text>")
+    passo = max(2, -(-len(grade) // 5))  # no máximo ~5 rótulos de data
     for k, x in enumerate(grade):
         if k % passo == 0:
-            p.append(f"<text x='{X(x):.1f}' y='{T + ph + 12}' text-anchor='middle' {t} font-size='7.5' "
-                     f"fill='#5d6b62'>{x.day:02d}/{_MES_CURTO[x.month - 1]}</text>")
+            p.append(f"<text x='{X(x):.1f}' y='{T + ph + 11}' text-anchor='middle' {t} font-size='8.6' "
+                     f"fill='#586B60'>{x.day:02d}/{_MES_CURTO[x.month - 1]}</text>")
     if faixa:
         topo = " ".join(f"{X(x):.1f},{Y(mx):.1f}" for x, _, mx, _ in faixa)
         base = " ".join(f"{X(x):.1f},{Y(mn):.1f}" for x, mn, _, _ in reversed(faixa))
         p.append(f"<polygon points='{topo} {base}' fill='{COR_FAIXA}'/>")
         media = " ".join(f"{X(x):.1f},{Y(md):.1f}" for x, _, _, md in faixa)
-        p.append(f"<polyline points='{media}' fill='none' stroke='{COR_MEDIA}' stroke-width='1.4' "
+        p.append(f"<polyline points='{media}' fill='none' stroke='{COR_MEDIA}' stroke-width='1.3' "
                  f"stroke-dasharray='4 3'/>")
     s_ant, pts_ant = anteriores[0]
-    for pts, cor, w in ((pts_ant, COR_ANTERIOR, 1.6), (atual, COR_ATUAL, 2.4)):
+    for pts, cor, w in ((pts_ant, COR_ANTERIOR, 1.5), (atual, COR_ATUAL, 2.2)):
         pts = [(dt, v) for dt, v in pts if ini <= dt <= grade[-1]]
         if pts:
             p.append(f"<polyline points='{' '.join(f'{X(dt):.1f},{Y(v):.1f}' for dt, v in pts)}' fill='none' "
                      f"stroke='{cor}' stroke-width='{w}' stroke-linejoin='round'/>")
-    # valores no fim: safra atual na última semana e a anterior na mesma data
+    # valores no fim: safra atual na última semana e a anterior na mesma semana. O valor publicado pela Conab
+    # (mesma semana do ano anterior) tem prioridade sobre a interpolação, para o gráfico bater com o mapa.
     ult = atual[-1]
-    ant_mesma = _interp(pts_ant, ult[0])
+    ant_mesma = float(ant_publicado) if ant_publicado is not None else _interp(pts_ant, ult[0])
     rot = [(Y(ult[1]), _pct_txt(ult[1]), COR_ATUAL)]
     if ant_mesma is not None:
         rot.append((Y(ant_mesma), _pct_txt(ant_mesma), COR_ANTERIOR))
     if len(rot) == 2 and abs(rot[0][0] - rot[1][0]) < 10:  # afasta rótulos colados
         meio = (rot[0][0] + rot[1][0]) / 2
         cima, baixo = sorted(rot, key=lambda r: r[0])
-        rot = [(meio - 5.5, cima[1], cima[2]), (meio + 5.5, baixo[1], baixo[2])]
+        rot = [(meio - 5, cima[1], cima[2]), (meio + 5, baixo[1], baixo[2])]
     xr = X(ult[0])
-    p.append(f"<line x1='{xr:.1f}' x2='{xr:.1f}' y1='{T}' y2='{T + ph}' stroke='#b8c2bb' stroke-width='0.6' "
+    p.append(f"<line x1='{xr:.1f}' x2='{xr:.1f}' y1='{T}' y2='{T + ph}' stroke='#B8C2BB' stroke-width='0.6' "
              f"stroke-dasharray='2 2'/>")
     for y, txt, cor in rot:
-        p.append(f"<text x='{L + pw + 4}' y='{y + 3:.1f}' {t} font-size='8.5' font-weight='700' fill='{cor}'>"
+        p.append(f"<text x='{L + pw + 3}' y='{y + 3:.1f}' {t} font-size='8.6' font-weight='700' fill='{cor}'>"
                  f"{html.escape(txt)}</text>")
     n = len(anteriores)
-    ly = T + ph + 28
-    leg = [(f"<rect x='0' y='-7' width='14' height='8' fill='{COR_FAIXA}'/>", f"Mín–máx ({n} safras)"),
-           (f"<line x1='0' x2='14' y1='-3' y2='-3' stroke='{COR_MEDIA}' stroke-width='1.4' stroke-dasharray='4 3'/>",
+    ly = T + ph + 27
+    leg = [(f"<rect x='0' y='-7' width='13' height='8' fill='{COR_FAIXA}'/>", f"Mín–máx ({n} safras)"),
+           (f"<line x1='0' x2='13' y1='-3' y2='-3' stroke='{COR_MEDIA}' stroke-width='1.3' stroke-dasharray='4 3'/>",
             f"Média ({n} safras)"),
-           (f"<line x1='0' x2='14' y1='-3' y2='-3' stroke='{COR_ANTERIOR}' stroke-width='1.8'/>", f"Safra {s_ant}"),
-           (f"<line x1='0' x2='14' y1='-3' y2='-3' stroke='{COR_ATUAL}' stroke-width='2.4'/>", f"Safra {safra}")]
+           (f"<line x1='0' x2='13' y1='-3' y2='-3' stroke='{COR_ANTERIOR}' stroke-width='1.6'/>", f"Safra {s_ant}"),
+           (f"<line x1='0' x2='13' y1='-3' y2='-3' stroke='{COR_ATUAL}' stroke-width='2.2'/>", f"Safra {safra}")]
     for k, (marca, txt) in enumerate(leg):
-        gx, gy = L + (k % 2) * 165, ly + (k // 2) * 15
-        p.append(f"<g transform='translate({gx},{gy})'>{marca}<text x='19' y='0' {t} font-size='8.5' "
-                 f"fill='#1d2a3a'>{html.escape(txt)}</text></g>")
-    p.append(f"<text x='{L}' y='{H - 4}' {t} font-size='7.5' fill='#5d6b62'>"
-             f"{html.escape(operacao)} acumulada, % da área (total Conab). Safras anteriores no calendário da atual.</text>")
+        gx, gy = 4 + (k % 2) * 140, ly + (k // 2) * 13
+        p.append(f"<g transform='translate({gx},{gy})'>{marca}<text x='17' y='0' {t} font-size='8.6' "
+                 f"fill='#20332A'>{html.escape(txt)}</text></g>")
     p.append("</svg>")
     return "".join(p)
 
 
+def _pp_txt(v) -> str:
+    """Diferença em pontos percentuais com sinal: +3,2 p.p. / −1,0 p.p. / 0,0 p.p."""
+    v = round(float(v), 1)
+    return f"{'+' if v > 0 else '−' if v < 0 else ''}{_num_br(_d(abs(v)), 1)} p.p."
+
+
+def _comentario_conab(nome_op: str, valores: dict[str, tuple], brasil: tuple | None, rotulo_ant: str) -> str:
+    """Comentário por regra fixa (sem IA, sem causa): Brasil contra a safra anterior na mesma semana e contra a
+    média de 5 anos publicada pela Conab; maior avanço e maior atraso entre os estados."""
+    frases = []
+    if brasil and brasil[0] is not None:
+        f = f"{nome_op} no Brasil em {_pct_txt(brasil[0])} da área"
+        if brasil[1] is not None:
+            f += f", {_pp_txt(float(brasil[0]) - float(brasil[1]))} contra a safra {rotulo_ant} na mesma semana"
+        if brasil[2] is not None:
+            f += f" e {_pp_txt(float(brasil[0]) - float(brasil[2]))} contra a média de 5 anos"
+        frases.append(f + ".")
+    difs = sorted((float(a) - float(b), uf) for uf, (a, b) in valores.items() if a is not None and b is not None)
+    if difs and difs[-1][0] > 0:
+        frases.append(f"Maior avanço sobre a safra anterior: {difs[-1][1]} ({_pp_txt(difs[-1][0])}).")
+    if difs and difs[0][0] < 0:
+        frases.append(f"Maior atraso: {difs[0][1]} ({_pp_txt(difs[0][0])}).")
+    return " ".join(frases)
+
+
 def _tabela_conab(lista: list[dict], e) -> str:
-    """Plantio e colheita (Conab, semanal): um mapa por produto e operação, safra atual x anterior por UF."""
+    """Plantio e Colheita — Brasil (Conab, semanal; layout do pacote de 16/12): por cultura, faixa com o nome,
+    mapa por UF (safra atual x anterior) ao lado da evolução nacional e comentário por regra; no fim a comparação
+    nacional (atual, safra anterior, média de 5 anos e diferença anual em p.p.)."""
     grupos: dict[tuple, list[dict]] = {}
     for i in lista:
         partes_ent = str(i.get("entidade") or "").split("|")
         if len(partes_ent) == 3:
             grupos.setdefault((partes_ent[0], partes_ent[1]), []).append(i)
-    mapas, omitidos = [], []
+    blocos, omitidos, nacional = [], [], []
     ordem = ("soja", "milho_1a", "milho", "milho_2a", "algodao")
+    ops_por_cultura: dict[str, int] = {}
+    for cultura, _ in grupos:
+        ops_por_cultura[cultura] = ops_por_cultura.get(cultura, 0) + 1
     for (cultura, op), itens in sorted(grupos.items(), key=lambda g: (ordem.index(g[0][0]) if g[0][0] in ordem
                                                                          else len(ordem), g[0])):
-        nome = f"{_CULTURAS.get(cultura, cultura.title())} — {_OPERACAO.get(op, op)}"
+        nome_c, nome_op = _CULTURAS.get(cultura, cultura.title()), _OPERACAO.get(op, op)
+        nome = f"{nome_c} — {nome_op}"
         ufs = [i for i in itens if not i["entidade"].endswith("|amostra_nacional") and i["valor"] is not None]
         br = next((i for i in itens if i["entidade"].endswith("|amostra_nacional")), None)
         m = re.search(r"\d+", str(((br or {}).get("detalhe") or {}).get("abrangencia") or ""))
@@ -2058,35 +2095,49 @@ def _tabela_conab(lista: list[dict], e) -> str:
                   if br and br["valor"] is not None else None)
         safra = str(next((((i.get("detalhe") or {}).get("safra")) for i in itens
                           if (i.get("detalhe") or {}).get("safra")), "") or "")
-        rotulos = (safra or "atual", _safra_anterior(safra) or "anterior", _OPERACAO.get(op, op))
+        rotulos = (safra or "atual", _safra_anterior(safra) or "anterior", nome_op)
         ref = max((i["data_referencia"] for i in itens if i["data_referencia"]), default=None)
-        titulo = f"{_OPERACAO.get(op, op)} comparativo — {_CULTURAS.get(cultura, cultura.title())}"
+        titulo = f"{nome_op} comparativo — {nome_c}"
         quando = " · ".join(x for x in (f"Safra {safra} x {rotulos[1]}" if safra else "",
                                          f"semana até {ref:%d/%m/%Y}" if ref else "", "% da área") if x)
         fig = (f"<figure class='mapa'><figcaption><b>{e(titulo)}</b><span>{e(quando)}</span>"
                f"</figcaption>{mapa_progresso(valores, brasil, rotulos)}</figure>")
-        graf = grafico_evolucao((br or {}).get("evolucao") or {}, safra, _OPERACAO.get(op, op)) if br else ""
+        graf = grafico_evolucao((br or {}).get("evolucao") or {}, safra, nome_op,
+                                brasil[1] if brasil else None) if br else ""
         if graf:
-            graf = (f"<figure class='mapa'><figcaption><b>{e('Evolução — ' + _CULTURAS.get(cultura, cultura.title()))}"
-                    f"</b><span>{e(_OPERACAO.get(op, op) + ' acumulada no Brasil, semana a semana')}</span>"
+            graf = (f"<figure class='mapa'><figcaption><b>{e('Evolução — ' + nome_c)}</b>"
+                    f"<span>{e(nome_op + (' acumulada' if nome_op.endswith('a') else ' acumulado'))}"
+                    " no Brasil, % da área (total Conab), semana a semana</span>"
                     f"</figcaption>{graf}</figure>")
-        mapas.append((fig, graf))
+        rot_faixa = nome_c if ops_por_cultura.get(cultura) == 1 and op == "semeadura" else nome
+        blocos.append((rot_faixa, fig, graf, _comentario_conab(nome_op, valores, brasil, rotulos[1])))
+        nacional.append((nome if ops_por_cultura.get(cultura) > 1 or op != "semeadura" else nome_c, rotulos[1],
+                         brasil))
     out = []
-    com_graf = [m for m in mapas if m[1]]
-    sem_graf = [m[0] for m in mapas if not m[1]]
-    for fig, graf in com_graf:  # produto com histórico: mapa e gráfico lado a lado
-        out.append(f"<div class='mapas'><div class='mp'>{fig}</div><div class='mp'>{graf}</div></div>")
-    for k in range(0, len(sem_graf), 2):  # sem histórico suficiente: dois mapas por linha
-        par = sem_graf[k:k + 2]
-        out.append("<div class='mapas'>" + "".join(f"<div class='mp'>{x}</div>" for x in par)
-                   + ("<div class='mp'></div>" if len(par) == 1 else "") + "</div>")
+    for rot_faixa, fig, graf, com in blocos:  # um bloco por cultura: faixa, mapa | evolução + comentário
+        out.append(f"<div class='cult'><div class='faixa'>{e(rot_faixa)}</div>"
+                   f"<div class='mapas'><div class='mp'>{fig}</div><div class='mp'>{graf}{_comentario(com)}</div>"
+                   "</div></div>")
+    if nacional:
+        anteriores = {r for _, r, _ in nacional}
+        cab_ant = f"Safra {next(iter(anteriores))}" if len(anteriores) == 1 else "Safra anterior"
+        linhas = []
+        for nome, _, br in nacional:
+            atual, ant, med = br if br else (None, None, None)
+            dif = _pp_txt(float(atual) - float(ant)) if atual is not None and ant is not None else "—"
+            linhas.append(f"<tr><td>{e(nome)}</td><td class='c pr'>{_pct_txt(atual)}</td><td class='c'>"
+                          f"{_pct_txt(ant)}</td><td class='c'>{_pct_txt(med)}</td><td class='c pr'>{dif}</td></tr>")
+        out.append("<div class='cult'><div class='faixa'>Comparação nacional<span class='fx-d'>% da área · "
+                   "diferença em p.p.</span></div><table class='tab cnb'><tr class='c2'><td>Cultura</td>"
+                   f"<td class='c'>Atual</td><td class='c'>{e(cab_ant)}</td><td class='c'>Média 5 anos</td>"
+                   "<td class='c'>Dif. anual</td></tr>" + "".join(linhas) + "</table></div>")
     if omitidos:
-        out.append("<p class='leg'>Sem mapa por falta de algum estado no levantamento Conab: "
+        out.append("<p class='nota'>Sem mapa por falta de algum estado no levantamento Conab: "
                    + e(", ".join(omitidos)) + ".</p>")
-    if not mapas:
-        out.append("<p class='leg'>Sem progresso de safra Conab para soja, milho ou algodão.</p>")
-    return "".join(out) + ("<p class='leg'>Fonte: Conab, progresso de safra semanal. Estados em cinza claro não são "
-                           "acompanhados pela Conab para o produto.</p>")
+    if not blocos:
+        out.append("<p class='leg'>Sem progresso de safra Conab para soja, milho ou algodão: sem dado.</p>")
+    return "".join(out) + ("<p class='nota'>Fonte: Conab, progresso de safra semanal. Estados em cinza claro não "
+                           "são acompanhados pela Conab para o produto.</p>")
 
 
 _TERMINAIS = (("rondonopolis", "Rondonópolis (MT)"), ("alto_araguaia", "Alto Araguaia (MT)"),
@@ -2887,7 +2938,7 @@ SUBTITULO = {"mercado": "Inteligência de mercado e agronegócio",
              "exportacao": "Exportações do agronegócio e importação de fertilizantes",
              "combustiveis": "Preços médios de revenda",
              "fretes": "Cotações recentes e sazonalidade histórica",
-             "safra_brasil": "Avanço do plantio e da colheita",
+             "safra_brasil": "Progresso das lavouras",
              "safra_eua_argentina": "Lavouras, vendas e embarques — EUA e Argentina",
              "fluxo_rodoviario": "Cargas rodoviárias com origem em Mato Grosso",
              "especial_mensal": "Produção, oferta e demanda, comercialização e logística"}

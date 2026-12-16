@@ -241,3 +241,64 @@ class Rios(unittest.TestCase):
         paginas, menor, _ = r
         self.assertEqual(paginas, 2)
         self.assertGreaterEqual(round(menor, 1), 7.5)
+
+
+class PlantioColheita(unittest.TestCase):
+    D = date(2026, 12, 15)
+
+    def itens(self):
+        from datetime import timedelta
+        from nivon.terminal import boletim
+        ref = date(2026, 12, 6)
+        obs = []
+        for cult in ("soja", "milho_1a", "algodao"):
+            for k, uf in enumerate(("mato_grosso", "goias", "parana")):
+                obs.append(_obs("conab.progresso_safra", ref, 60 + 10 * k, f"{cult}|semeadura|{uf}",
+                                mesma_semana_ano_anterior=str(62 + 4 * k), safra="2026/27"))
+            obs.append(_obs("conab.progresso_safra", ref, 78, f"{cult}|semeadura|amostra_nacional",
+                            abrangencia="3 estados", mesma_semana_ano_anterior="80", media_5_anos="76",
+                            safra="2026/27"))
+        itens = boletim.montar(self.D, obs, fontes_ok_hoje={"conab"}, modo="interno", modulos=["safra_brasil"])
+
+        def curva(ano, ate=None):
+            ini = date(ano, 9, 15)
+            return [(ini + timedelta(weeks=k), min(100, 6 * k)) for k in range(20)
+                    if ate is None or ini + timedelta(weeks=k) <= ate]
+
+        def evolucao(ents):
+            ev = {f"{a}/{(a + 1) % 100:02d}": curva(a) for a in range(2021, 2026)}
+            ev["2026/27"] = curva(2026, ref)
+            return {x: ev for x in ents}
+        e.anexar_evolucao(itens, evolucao)
+        return itens
+
+    def test_bloco_por_cultura_comparacao_nacional_e_duas_paginas(self):
+        h = e.render_html(self.itens(), self.D, repeticao=False, gerado_em=AGORA, relatorio="Plantio e Colheita",
+                          distribuicao=True)
+        for c in ("Soja", "Milho 1ª safra", "Algodão"):
+            self.assertIn(f"<div class='cult'><div class='faixa'>{c}</div>", h)
+        self.assertEqual(h.count("<figure class='mapa'>"), 6)  # mapa + evolução por cultura
+        # comentário só por regra: Brasil x safra anterior e x média de 5 anos; maior avanço e maior atraso
+        self.assertIn("Plantio no Brasil em 78,0% da área, −2,0 p.p. contra a safra 2025/26 na mesma semana e "
+                      "+2,0 p.p. contra a média de 5 anos. Maior avanço sobre a safra anterior: PR (+10,0 p.p.). "
+                      "Maior atraso: MT (−2,0 p.p.).", h)
+        self.assertIn("<tr><td>Algodão</td><td class='c pr'>78,0%</td><td class='c'>80,0%</td>"
+                      "<td class='c'>76,0%</td><td class='c pr'>−2,0 p.p.</td></tr>", h)
+        self.assertIn("<td class='c'>Safra 2025/26</td>", h)
+        self.assertNotIn("Fonte: Conab", h)  # nota de fonte fica só no HTML
+        r = pdf_de(h)
+        if r is None:
+            self.skipTest("WeasyPrint ausente")
+        paginas, menor, textos = r
+        self.assertEqual(paginas, 2)
+        self.assertGreaterEqual(round(menor, 1), 7.5)
+        self.assertIn("COMPARAÇÃO NACIONAL", textos[1].upper())
+
+    def test_grafico_usa_o_valor_publicado_da_safra_anterior(self):
+        from datetime import timedelta
+        ev = {f"{a}/{(a + 1) % 100:02d}": [(date(a, 9, 15) + timedelta(weeks=k), min(100, 6 * k)) for k in range(20)]
+              for a in range(2022, 2027)}
+        ev["2026/27"] = ev["2026/27"][:12]
+        svg = e.grafico_evolucao(ev, "2026/27", "Plantio", ant_publicado="61.5")
+        self.assertIn(">61,5%</text>", svg)
+        self.assertIn("Mín–máx (4 safras)", svg)
