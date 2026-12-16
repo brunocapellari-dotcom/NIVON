@@ -24,9 +24,41 @@ class Cotas(unittest.TestCase):
 
 
 class Fretes(unittest.TestCase):
-    def test_seis_rotas(self):
-        self.assertEqual(set(r.fretes()["rotas"]), {"sorriso_rondonopolis", "sorriso_santos", "sorriso_paranagua",
-                                                    "sorriso_uberaba", "sinop_miritituba", "sapezal_porto_velho"})
+    def test_nove_rotas_prioritarias(self):
+        d = r.fretes()
+        prio = {"sorriso_rondonopolis", "sorriso_dom_aquino", "sorriso_itiquira", "sorriso_alto_araguaia",
+                "sorriso_uberaba", "sorriso_paranagua", "sorriso_santos", "sinop_miritituba", "sapezal_porto_velho"}
+        self.assertEqual(set(d["rotas_prioritarias"]["ids"]), prio)
+        self.assertEqual(set(d["rotas"]), prio)                 # as 6 rotas anteriores continuam todas
+        self.assertEqual(d["rotas"]["sinop_miritituba"]["destino"], "Itaituba (Miritituba)/PA")
+        for rid in ("sorriso_dom_aquino", "sorriso_itiquira", "sorriso_alto_araguaia"):
+            x = d["rotas"][rid]                                 # sem fonte: nada inventado
+            self.assertEqual((x["origem"], x["distancia_km"], x["pedagio_rs_eixo"], x["pedagio"]["pracas"]),
+                             ("Sorriso/MT", None, None, None))
+            self.assertIsNone(r.piso_antt_rs_t(rid, "rodotrem_9_eixos", "graneleiro", d))
+            self.assertIsNone(r.pedagio_rs_t(rid, "rodotrem_9_eixos", "graneleiro", d))
+
+    def test_rota_extra_aceita_e_prioritaria_nao_some(self):
+        def grava(d):
+            f = tempfile.NamedTemporaryFile("w", suffix=".yaml", delete=False)
+            json.dump(d, f)
+            f.close()
+            return f.name
+        d = r.fretes()
+        d["rotas"]["querencia_palmeirante"] = dict(d["rotas"]["sorriso_dom_aquino"], origem="Querência/MT",
+                                                   destino="Palmeirante/TO")
+        self.assertIn("querencia_palmeirante", r.fretes(grava(d))["rotas"])   # histórica extra não é descartada
+        for mudar in (lambda d: d["rotas"].pop("sorriso_itiquira"),
+                      lambda d: d["rotas_prioritarias"]["ids"].pop(),
+                      lambda d: d.pop("rotas_prioritarias"),
+                      lambda d: d["rotas"]["sorriso_itiquira"].update(pedagio_rs_eixo=10,
+                                                                      fonte_pedagio={"fonte": "x", "data": "y",
+                                                                                     "classe": "OBSERVADO"}),
+                      lambda d: d["rotas"]["sorriso_itiquira"].update(destino=None)):
+            d = r.fretes()
+            mudar(d)
+            with self.subTest(), self.assertRaises(r.ErroReferencia):
+                r.fretes(grava(d))
 
     def test_tres_veiculos_antt(self):
         v = r.fretes()["veiculos_antt"]

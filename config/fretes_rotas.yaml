@@ -1,6 +1,6 @@
 {
-  "versao": 4,
-  "_doc": "6 rotas do boletim. Frete de mercado: R$/t informado pelo Bruno (classe INFORMADO), independe do veículo. Piso ANTT e pedágio: calculados em R$/t para os 3 veículos de granel, a partir da tabela oficial ANTT vigente (coeficientes por nº de eixos), da distância e da tarifa por eixo das concessionárias. Campos NULL = pendentes; nunca estimados.",
+  "versao": 5,
+  "_doc": "9 rotas prioritárias do boletim (decisão do dono em 16/12/2026; lista em rotas_prioritarias, conferida pelo código). Frete de mercado: R$/t informado pelo Bruno (classe INFORMADO), independe do veículo. Piso ANTT e pedágio: calculados em R$/t para os 3 veículos de granel, a partir da tabela oficial ANTT vigente (coeficientes por nº de eixos), da distância e da tarifa por eixo das concessionárias. Campos NULL = pendentes; nunca estimados. pedagio.pracas NULL = trajeto ainda não levantado (diferente de lista vazia = levantado e sem praça).",
   "piso_antt": {
     "resolucao": "Portaria SUROC/ANTT nº 22, de 28/09/2026 (Anexo II da Resolução ANTT nº 5.867/2020), Tabela A, carga lotação",
     "url": "https://anttlegis.antt.gov.br/action/ActionDatalegis.php?acao=abrirTextoAto&tipo=POR&numeroAto=00000022&seqAto=000&valorAno=2026&orgao=SUROC%2FANTT%2FMT&cod_modulo=623&cod_menu=9230",
@@ -73,6 +73,20 @@
       "data_referencia",
       "frete_mercado_rs_t",
       "informante"
+    ]
+  },
+  "rotas_prioritarias": {
+    "fonte": "decisão do dono, 16/12/2026",
+    "ids": [
+      "sorriso_rondonopolis",
+      "sorriso_dom_aquino",
+      "sorriso_itiquira",
+      "sorriso_alto_araguaia",
+      "sorriso_uberaba",
+      "sorriso_paranagua",
+      "sorriso_santos",
+      "sinop_miritituba",
+      "sapezal_porto_velho"
     ]
   },
   "rotas": {
@@ -149,6 +163,57 @@
           "MT-383"
         ],
         "revisao": "pendente_bruno"
+      }
+    },
+    "sorriso_dom_aquino": {
+      "origem": "Sorriso/MT",
+      "destino": "Dom Aquino/MT",
+      "distancia_km": null,
+      "fonte_distancia": null,
+      "pedagio_rs_eixo": null,
+      "fonte_pedagio": null,
+      "pedagio": {
+        "trajeto": [
+          "Sorriso/MT",
+          "Dom Aquino/MT"
+        ],
+        "pracas": null,
+        "rodovias_estaduais_sem_cobertura": null,
+        "revisao": "pendente_levantamento"
+      }
+    },
+    "sorriso_itiquira": {
+      "origem": "Sorriso/MT",
+      "destino": "Itiquira/MT",
+      "distancia_km": null,
+      "fonte_distancia": null,
+      "pedagio_rs_eixo": null,
+      "fonte_pedagio": null,
+      "pedagio": {
+        "trajeto": [
+          "Sorriso/MT",
+          "Itiquira/MT"
+        ],
+        "pracas": null,
+        "rodovias_estaduais_sem_cobertura": null,
+        "revisao": "pendente_levantamento"
+      }
+    },
+    "sorriso_alto_araguaia": {
+      "origem": "Sorriso/MT",
+      "destino": "Alto Araguaia/MT",
+      "distancia_km": null,
+      "fonte_distancia": null,
+      "pedagio_rs_eixo": null,
+      "fonte_pedagio": null,
+      "pedagio": {
+        "trajeto": [
+          "Sorriso/MT",
+          "Alto Araguaia/MT"
+        ],
+        "pracas": null,
+        "rodovias_estaduais_sem_cobertura": null,
+        "revisao": "pendente_levantamento"
       }
     },
     "sorriso_santos": {
@@ -539,7 +604,7 @@
     },
     "sinop_miritituba": {
       "origem": "Sinop/MT",
-      "destino": "Miritituba/PA",
+      "destino": "Itaituba (Miritituba)/PA",
       "distancia_km": 969,
       "fonte_distancia": {
         "fonte": "rota rodoviária OSRM/OpenStreetMap (ODbL), centro a centro das cidades",
@@ -552,7 +617,7 @@
       "pedagio": {
         "trajeto": [
           "Sinop/MT",
-          "Miritituba/PA"
+          "Itaituba (Miritituba)/PA"
         ],
         "pracas": [
           {

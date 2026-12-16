@@ -5,8 +5,9 @@ qualquer pasta do bucket privado fora de nivon/ e boletim/ (ex.: entrada/fretes/
 
 Formato esperado (planilha Excel exportada em PDF, uma página): para cada mês (JANEIRO..DEZEMBRO),
 um cabeçalho com grupos de colunas por ano (2022, 2023, ... e "Média") e, em cada grupo, os destinos
-TRO (Rondonópolis), STOS (Santos), TIA ou "TIA / TIUB" (Araguari/Uberaba), "PVH /MTTba" (Porto Velho
-ou Miritituba, conforme a origem) e TIPA (Palmeirante); uma linha por origem ("Sorriso - MT").
+TRO (Rondonópolis), STOS (Santos), TIA (Araguari/MG) ou "TIA / TIUB" (corredor Araguari/Uberaba, MG),
+"PVH /MTTba" (Porto Velho/RO ou Miritituba, distrito de Itaituba/PA, conforme a origem) e TIPA
+(Palmeirante); uma linha por origem ("Sorriso - MT"). Códigos confirmados pelo dono em 16/12/2026.
 Células vazias existem (ex.: Rondonópolis não tem PVH; Querência usa TIPA): por isso cada número é
 ligado à coluna pela POSIÇÃO na página (pdfplumber), nunca pela ordem no texto.
 
@@ -17,6 +18,12 @@ fora de 5..2000 R$/t ou ano repetido aborta a carga. Natureza INFORMADO (classe 
 Série: fretes_informados.frete_historico, entidade origem|destino (destinos com o mesmo nome dos
 destinos do MDF-e: rondonopolis, santos_guaruja, araguari, porto_velho, itaituba, palmeirante),
 referência = 1º dia do mês, unidade R$/t.
+
+"TIA / TIUB" é UM valor publicado para o corredor Araguari/Uberaba: vira o destino agregado
+araguari_uberaba (campos abrangencia="corredor_agregado" e coluna_pdf com o rótulo original), nunca
+Araguari sozinho, nunca rateado nem copiado para os dois municípios. Só "TIA" isolado é Araguari.
+Observações gravadas antes desta regra com entidade origem|araguari e coluna_pdf "TIA / TIUB" continuam
+no ledger (identidade antiga); quem consome o histórico deve descartá-las pelo coluna_pdf.
 """
 from __future__ import annotations
 
@@ -46,8 +53,17 @@ MESES = ("JANEIRO", "FEVEREIRO", "MARÇO", "ABRIL", "MAIO", "JUNHO", "JULHO", "A
          "OUTUBRO", "NOVEMBRO", "DEZEMBRO")
 COLUNAS = ("TRO", "STOS", "TIA", "PVH", "TIPA")
 DESTINO_FIXO = {"TRO": "rondonopolis", "STOS": "santos_guaruja", "TIA": "araguari", "TIPA": "palmeirante"}
-# "PVH /MTTba": Porto Velho pela BR-364 (oeste) ou Miritituba (Itaituba) pela BR-163 (norte)
+# "TIA / TIUB": um valor para o corredor Araguari/Uberaba (MG), destino agregado próprio (sem chave IBGE
+# única: não casa com o MDF-e por município, de propósito)
+ROTULO_TIA_TIUB = "TIA / TIUB"
+DESTINO_TIA_TIUB = "araguari_uberaba"
+ABRANGENCIA_AGREGADA = "corredor_agregado"
+# "PVH /MTTba": Porto Velho pela BR-364 (oeste) ou Miritituba (Itaituba) pela BR-163 (norte). A chave
+# continua "itaituba" (município IBGE 1503606, a mesma do MDF-e e do histórico já gravado); Miritituba é
+# distrito de Itaituba e aparece só no nome exibido.
 PVH_MTBA = {"sapezal": "porto_velho", "sorriso": "itaituba", "sinop": "itaituba"}
+# nome exibido dos destinos cujo nome difere do município do MDF-e (antt_mdfe.DESTINOS_BOLETIM)
+NOMES_DESTINO = {"itaituba": "Miritituba (Itaituba/PA)", DESTINO_TIA_TIUB: "Araguari/Uberaba (TIA/TIUB)"}
 # Rotas do frete IMEA (imea.frete_graos) na mesma chave origem|destino do histórico e do MDF-e
 ROTAS_IMEA = {"sorriso_rondonopolis": ("sorriso", "rondonopolis"), "sorriso_santos": ("sorriso", "santos_guaruja"),
               "sorriso_paranagua": ("sorriso", "paranagua"), "sapezal_porto_velho": ("sapezal", "porto_velho")}
@@ -99,10 +115,17 @@ def ler_palavras(palavras: list[dict]) -> list[dict]:
                 raise ErroFonte("fretes PDF: cabeçalho de colunas antes do mês")
             grade = []                     # [(x0, coluna, rótulo, ano)]
             for i, w in enumerate(ln):
+                if re.fullmatch(r"TIA\s*/\s*TIUB", w["text"]):      # rótulo colado num token só
+                    grade.append([w["x0"], "TIA", ROTULO_TIA_TIUB, None])
+                    continue
                 if w["text"] in COLUNAS:
                     rot = w["text"]
-                    if rot == "TIA" and i + 2 < len(ln) and ln[i + 1]["text"] == "/" and ln[i + 2]["text"] == "TIUB":
-                        rot = "TIA / TIUB"
+                    if rot == "TIA":
+                        seguinte = "".join(x["text"] for x in ln[i + 1:i + 3]).replace(" ", "")
+                        if seguinte.upper().startswith("/TIUB"):
+                            rot = ROTULO_TIA_TIUB
+                        elif seguinte.startswith("/"):            # "TIA / ???": não adivinhar o destino
+                            raise ErroFonte(f"fretes PDF: rótulo desconhecido depois de TIA (mês {mes})")
                     if rot == "PVH":
                         rot = "PVH /MTTba"
                     grade.append([w["x0"], w["text"], rot, None])
@@ -160,7 +183,10 @@ def _conferir_medias(linhas: list[dict]) -> None:
             raise ErroFonte(f"fretes PDF: coluna Média não confere em {chave} (leitura desalinhada)")
 
 
-def destino(origem: str, coluna: str) -> str:
+def destino(origem: str, coluna: str, rotulo: str | None = None) -> str:
+    """Destino da observação. "TIA / TIUB" = corredor agregado (nunca Araguari sozinho)."""
+    if coluna == "TIA" and rotulo == ROTULO_TIA_TIUB:
+        return DESTINO_TIA_TIUB
     if coluna == "PVH":
         if origem not in PVH_MTBA:
             raise ErroFonte(f"fretes PDF: origem {origem} com valor em PVH/MTBA sem destino definido")
@@ -173,14 +199,17 @@ def registros(linhas: list[dict], *, sha256: str, arquivo: str, agora: datetime)
     for x in linhas:
         if int(x["ano"]) < INICIO_HISTORICO.year:
             continue
-        dest = destino(x["origem"], x["coluna"])
+        dest = destino(x["origem"], x["coluna"], x["rotulo"])
+        extra = {"origem_nome": f"{x['origem_nome']} - {x['uf']}", "destino": dest,
+                 "coluna_pdf": x["rotulo"], "arquivo": arquivo, "arquivo_sha256": sha256,
+                 "tipo_referencia": "media_mensal", "formato_arquivo": "pdf",
+                 "informante": "Bruno (tabela MT Históricos)"}
+        if dest == DESTINO_TIA_TIUB:
+            # campos só no agregado: as demais observações mantêm o fingerprint já gravado no ledger
+            extra.update(abrangencia=ABRANGENCIA_AGREGADA, destino_nome=NOMES_DESTINO[dest])
         out.append(obs(fonte=NOME, serie=SERIE, entidade=f"{x['origem']}|{dest}",
                        referencia=f"{x['ano']}-{x['mes']:02d}", valor=x["valor"], unidade="R$/t",
-                       natureza="INFORMADO",
-                       extra={"origem_nome": f"{x['origem_nome']} - {x['uf']}", "destino": dest,
-                              "coluna_pdf": x["rotulo"], "arquivo": arquivo, "arquivo_sha256": sha256,
-                              "tipo_referencia": "media_mensal", "formato_arquivo": "pdf",
-                              "informante": "Bruno (tabela MT Históricos)"}))
+                       natureza="INFORMADO", extra=extra))
     return out
 
 
@@ -268,7 +297,7 @@ def main(argv=None) -> int:
     if a.arquivo:
         linhas = ler_pdf(Path(a.arquivo).read_bytes())
         print(json.dumps({"status": "LEITURA_OK", "valores": len(linhas),
-                          "rotas": sorted({f"{x['origem']}|{destino(x['origem'], x['coluna'])}" for x in linhas}),
+                          "rotas": sorted({f"{x['origem']}|{destino(x['origem'], x['coluna'], x['rotulo'])}" for x in linhas}),
                           "anos": sorted({x["ano"] for x in linhas})}, ensure_ascii=False))
         return 0
     if not a.executar:
