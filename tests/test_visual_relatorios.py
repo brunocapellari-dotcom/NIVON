@@ -477,3 +477,16 @@ class FluxoRodoviario(unittest.TestCase):
         self.assertIn("Maior volume com origem em MT: Milho (3.100 mil t). Destino dentro de MT: soja 50,0%.", h)
         # sem comparação: traço, nunca zero
         self.assertIn("<td class='c pr'>3.100</td><td class='c'>—</td><td class='c'>—</td>", h)
+
+
+class EscapeSafra(unittest.TestCase):
+    def test_rotulo_de_safra_externo_sai_escapado_no_titulo(self):
+        s = "2026/27<b>x</b>&"
+        lista = [{"item": "ibge.capacidade_armazenagem_t", "entidade": f"{uf}|total", "valor": v,
+                  "data_referencia": date(2026, 6, 1)} for uf, v in (("BR", 210000000), ("MT", 55000000))]
+        lista += [{"item": "conab.levantamento", "entidade": f"{c}|{u}|{s}", "valor": v, "data_referencia": date(2026, 12, 1)}
+                  for c in ("soja", "milho") for u, v in (("brasil", 150000), ("mt", 50000))]
+        html_, _ = e._tabela_armazenagem(lista)
+        t = "".join(html_)
+        self.assertIn("safra 2026/27&lt;b&gt;x&lt;/b&gt;&amp;", t)
+        self.assertNotIn("<b>x</b>", t)

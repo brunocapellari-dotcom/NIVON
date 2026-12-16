@@ -2546,7 +2546,7 @@ def _tabela_armazenagem(lista: list[dict]) -> tuple[list[str], str]:
     linhas = [(n, [(float(c / escala), "#286143", _num_br(c, 1)), (float(p / escala), "#C9A633", _num_br(p, 1))],
                f"<b class='gr'>{'—' if pct is None else _num_br(pct, 0) + '%'}</b><br><span class='ref'>cap./prod."
                "</span>") for n, c, p, pct in dados]
-    html_ = [f"<section class='cartao'><h3>Armazenagem × produção de soja e milho — safra {safra} (milhões t)</h3>"
+    html_ = [f"<section class='cartao'><h3>Armazenagem × produção de soja e milho — safra {html.escape(safra)} (milhões t)</h3>"
              "<div class='lgc'><span><i style='background:#286143'></i>Capacidade estática (IBGE, "
              f"{r:%m/%Y})</span><span><i style='background:#C9A633'></i>Produção estimada (Conab)</span></div>"
              + _barras_h(linhas) + "</section>",
