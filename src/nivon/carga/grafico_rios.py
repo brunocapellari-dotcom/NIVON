@@ -12,6 +12,8 @@ e as cotas de referência do boletim da Sala (Cota 95%, Cota 5%, inundação). S
 """
 from __future__ import annotations
 
+import math
+
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -120,7 +122,10 @@ def svg(serie: dict[date, Decimal], hoje: date, referencias: dict | None = None,
     valores += [v for k, _, _ in REFERENCIAS if (v := referencias.get(k)) is not None]
     lo, hi = min(valores), max(valores)
     passo = next((p for p in passos if (hi - lo) / p <= 10), passos[-1])  # até ~11 linhas: menos sobra no eixo
-    lo, hi = (lo // passo) * passo, -(-hi // passo) * passo
+    # índices inteiros de grade: com passo fracionário (R$ 0,05) a soma repetida em float perdia a última linha
+    # e o máximo dos dados ficava acima da grade
+    n_lo, n_hi = math.floor(lo / passo + 1e-9), math.ceil(hi / passo - 1e-9)
+    lo, hi = n_lo * passo, n_hi * passo
     rot_ref = lambda r, v: f"{r}: {fmt(v)}{' ' + unidade if unidade else ''}"  # noqa: E731  "Cota 95%: 1.100 cm"
     rotulos = [rot_ref(r, v) for k, r, _ in REFERENCIAS if (v := referencias.get(k)) is not None]
     # margem direita do tamanho do maior rótulo de cota (fonte 10: ~6 unidades por caractere)
@@ -129,11 +134,10 @@ def svg(serie: dict[date, Decimal], hoje: date, referencias: dict | None = None,
     y = lambda v: base - (v - lo) * (base - topo) / ((hi - lo) or 1)  # noqa: E731
     g = [f"<svg class='graf' xmlns='http://www.w3.org/2000/svg' viewBox='0 0 {largura} {altura}' "
          f"width='{largura}' height='{altura}' role='img' aria-label='{aria} em {hoje.year} comparado aos anos anteriores'>"]
-    v = lo
-    while v <= hi:  # grade e eixo Y recessivos
+    for n in range(n_lo, n_hi + 1):  # grade e eixo Y recessivos
+        v = n * passo
         g.append(f"<line x1='{esq}' x2='{largura - dir_}' y1='{y(v):.1f}' y2='{y(v):.1f}' stroke='#e6e9e7'/>"
                  f"<text x='{esq - 6}' y='{y(v) + 3:.1f}' text-anchor='end' {_AX}>{fmt(v)}</text>")
-        v += passo
     for n, ini in enumerate(_INICIO_MES):
         g.append(f"<text x='{x(ini + 15):.1f}' y='{altura - 8}' text-anchor='middle' {_AX}>{_MESES[n]}</text>")
     if est:

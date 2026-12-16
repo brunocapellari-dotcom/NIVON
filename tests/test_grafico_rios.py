@@ -74,6 +74,22 @@ class Svg(unittest.TestCase):
         path = gr.svg(s, HOJE).split("stroke='#1f7a45'")[0].rsplit("<path d='", 1)[1]
         self.assertEqual(path.count("M"), 2)  # dois trechos: jan–fev e abr–jul
 
+    def test_eixo_fracionario_cobre_minimo_e_maximo(self):
+        # preço em R$/L (passo de centavos): a grade precisa ir do mínimo ao máximo dos dados
+        s, d = {}, date(2024, 1, 1)
+        while d <= HOJE:
+            s[d] = Decimal(str(round(6.6 + 0.88 * math.sin(2 * math.pi * d.timetuple().tm_yday / 365), 2)))
+            d += timedelta(days=1)
+        html = gr.svg(s, HOJE, passos=(0.05, 0.1, 0.2, 0.25, 0.5, 1.0), casas=2, origem="pesquisa ANP")
+        eixo = [float(t.replace(",", ".")) for t in re.findall(r"text-anchor='end'[^>]*>([\d.,]+)<", html)]
+        self.assertLessEqual(min(eixo), float(min(s.values())))
+        self.assertGreaterEqual(max(eixo), float(max(s.values())))
+        # nenhum ponto desenhado fora da área da grade
+        ys = [float(y) for y in re.findall(r"[ML]\s*[\d.]+[ ,]([\d.-]+)", html)]
+        grade = [float(y) for y in re.findall(r"<line x1='[\d.]+' x2='[\d.]+' y1='([\d.]+)'", html)]
+        self.assertGreaterEqual(min(ys), min(grade) - 0.5)
+        self.assertLessEqual(max(ys), max(grade) + 0.5)
+
     def test_sem_leitura_no_ano_nao_desenha(self):
         self.assertEqual(gr.svg(serie(range(2023, 2026), ate=date(2025, 12, 31)), HOJE), "")
 
