@@ -4,6 +4,7 @@ import stat
 import subprocess
 import tempfile
 import unittest
+import unittest.mock
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -121,6 +122,12 @@ class Main(unittest.TestCase):
     def registrar(self, resultados, **kw):
         self.registros.append((resultados, kw))
 
+    def todos(self):
+        """Resultados de todas as gravações; cada gravação é de exatamente uma fonte."""
+        for resultados, _ in self.registros:
+            self.assertEqual(len(resultados), 1)
+        return [r for resultados, _ in self.registros for r in resultados]
+
     def rodar(self, argv, env=ENV, runner=None, consultar=sem_historico):
         return main(argv, env=env, runner=runner or Runner(), registrar=self.registrar,
                     consultar_ultimas=consultar, agora=lambda: AGORA)
@@ -141,14 +148,14 @@ class Main(unittest.TestCase):
         r = Runner(falhar={"scripts.ptax_bcb_bigquery_direto"})
         code = self.rodar([], runner=r)
         self.assertEqual(code, 1)
-        resultados, kw = self.registros[0]
+        resultados, kw = self.todos(), self.registros[0][1]
         self.assertEqual([x["status"] for x in resultados], ["FALHA"] + ["OK"] * (len(FONTES) - 1))
         self.assertEqual(kw["execucao_id"], "nivon-coletor-abc12")
         self.assertEqual(kw["revisao"], "deadbeef")
 
     def test_tudo_ok_retorna_zero_e_subconjunto(self):
         self.assertEqual(self.rodar(["--fontes", "ptax,imea"]), 0)
-        self.assertEqual([x["fonte"] for x in self.registros[0][0]], ["ptax", "imea"])
+        self.assertEqual([x["fonte"] for x in self.todos()], ["ptax", "imea"])
 
     def test_fontes_invalidas_ou_duplicadas(self):
         for f in ("inexistente", "ptax,ptax", ""):
@@ -173,7 +180,7 @@ class Main(unittest.TestCase):
         ultimas.update({n: AGORA for n in BOLETIM if n not in ultimas})  # acabaram de rodar
         r = Runner()
         self.assertEqual(self.rodar([], runner=r, consultar=lambda p: ultimas), 0)
-        self.assertEqual([x["fonte"] for x in self.registros[0][0]], ["ptax", "antt_ferrovia"])
+        self.assertEqual([x["fonte"] for x in self.todos()], ["ptax", "antt_ferrovia"])
         self.assertEqual({c[0][2] for c in r.cmds},
                          {"scripts.ptax_bcb_bigquery_direto", "nivon.antt_gcp_pipeline"})
 
@@ -187,7 +194,7 @@ class Main(unittest.TestCase):
         def quebrada(projeto):
             raise RuntimeError("BigQuery indisponível")
         self.assertEqual(self.rodar([], consultar=quebrada), 0)
-        self.assertEqual(len(self.registros[0][0]), len(FONTES))
+        self.assertEqual(len(self.todos()), len(FONTES))
 
     def test_carga_historica_exige_fontes_e_ignora_intervalo(self):
         env = {**ENV, "NIVON_HISTORICO_DESDE": "2015-01-01"}
@@ -196,12 +203,57 @@ class Main(unittest.TestCase):
         ultimas = {n: AGORA for n in FONTES}
         self.assertEqual(self.rodar([], env={**env, "NIVON_COLETOR_FONTES": "secex,bcb"},
                                     consultar=lambda p: ultimas), 0)
-        self.assertEqual(len(self.registros[0][0]), 2)  # as duas, mesmo coletadas "agora"
+        self.assertEqual(len(self.todos()), 2)  # as duas, mesmo coletadas "agora"
 
     def test_forcar_ignora_intervalo(self):
         ultimas = {n: AGORA for n in FONTES}
         self.assertEqual(self.rodar(["--forcar"], consultar=lambda p: ultimas), 0)
-        self.assertEqual(len(self.registros[0][0]), len(FONTES))
+        self.assertEqual(len(self.todos()), len(FONTES))
+
+    def test_saude_gravada_por_fonte_antes_de_morrer_no_meio(self):
+        # 3ª fonte derruba o processo (ex.: job morto): as duas primeiras já têm saúde gravada.
+        class Morre(Runner):
+            def __call__(self, cmd, env, timeout, check):
+                if cmd[2] == "nivon.carga.executar_fonte" and "bcb" in cmd:
+                    raise RuntimeError("job interrompido")
+                return super().__call__(cmd, env, timeout, check)
+        with self.assertRaises(RuntimeError):
+            self.rodar(["--fontes", "ptax,imea,bcb"], runner=Morre())
+        self.assertEqual([x["fonte"] for x in self.todos()], ["ptax", "imea"])
+        self.assertTrue(all(x["status"] == "OK" for x in self.todos()))
+
+    def test_timeout_da_terceira_registra_as_tres(self):
+        def lento_na_bcb(cmd, env, timeout, check):
+            if "bcb" in cmd:
+                raise subprocess.TimeoutExpired(cmd, timeout)
+            return subprocess.CompletedProcess(cmd, 0)
+        self.assertEqual(self.rodar(["--fontes", "ptax,imea,bcb"], runner=lento_na_bcb), 1)
+        self.assertEqual([(x["fonte"], x["status"], x["codigo_saida"]) for x in self.todos()],
+                         [("ptax", "OK", 0), ("imea", "OK", 0), ("bcb", "FALHA", 124)])
+
+    def test_falha_ao_gravar_saude_nao_bloqueia_as_outras(self):
+        chamadas = []
+
+        def registrar(resultados, **kw):
+            chamadas.append([r["fonte"] for r in resultados])
+            if resultados[0]["fonte"] == "ptax":
+                raise RuntimeError("BigQuery indisponível: token=segredo")
+        r = Runner()
+        with unittest.mock.patch("builtins.print") as impresso:
+            code = main(["--fontes", "ptax,imea"], env=ENV, runner=r, registrar=registrar,
+                        consultar_ultimas=sem_historico, agora=lambda: AGORA)
+        self.assertEqual(code, 1)  # todas as fontes OK, mas a saúde da ptax não foi gravada
+        self.assertEqual(chamadas, [["ptax"], ["imea"]])
+        self.assertIn("nivon.carga.executar_fonte", {c[0][2] for c in r.cmds})  # imea rodou
+        saida = " ".join(str(a) for c in impresso.call_args_list for a in c.args)
+        self.assertIn("SAUDE_NAO_REGISTRADA", saida)
+        self.assertNotIn("segredo", saida)  # aviso só com o tipo do erro
+
+    def test_reexecucao_registra_uma_vez_por_fonte(self):
+        for _ in range(2):
+            self.assertEqual(self.rodar(["--fontes", "ptax,imea"]), 0)
+        self.assertEqual([x["fonte"] for x in self.todos()], ["ptax", "imea"] * 2)
+        self.assertEqual({kw["execucao_id"] for _, kw in self.registros}, {"nivon-coletor-abc12"})
 
 
 class Vencimento(unittest.TestCase):

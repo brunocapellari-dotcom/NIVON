@@ -1,7 +1,9 @@
 """Cloud Run Job `nivon-coletor`: executa as fontes e grava a saúde no BigQuery.
 
 Uma fonte que falha não impede as demais; o job termina com código 1 se
-qualquer fonte falhou, para o Cloud Run registrar a execução como falha.
+qualquer fonte falhou (ou se a saúde de alguma não pôde ser gravada), para o
+Cloud Run registrar a execução como falha. A saúde de cada fonte é gravada logo
+que ela termina, para sobreviver a timeout/morte do job no meio da execução.
 Fail-closed: sem NIVON_COLETOR_HABILITADO=true nada é executado.
 """
 from __future__ import annotations
@@ -146,14 +148,25 @@ def main(argv=None, *, env=None, runner=subprocess.run, registrar=registrar_saud
             except Exception as exc:  # consulta indisponível nunca bloqueia a coleta
                 print(json.dumps({"aviso": "SAUDE_INDISPONIVEL_RODANDO_TODAS",
                                   "erro": type(exc).__name__}))
-        resultados = [executar_fonte(FONTES[n], ctx, runner=runner) for n in vencidas]
         print(json.dumps({"puladas_nao_vencidas": [n for n in nomes if n not in vencidas]}))
+        revisao = env.get("NIVON_REVISAO", "desconhecida")
+        resultados, saude_falhou = [], []
+        for n in vencidas:
+            r = executar_fonte(FONTES[n], ctx, runner=runner)
+            resultados.append(r)
+            # Grava a saúde assim que a fonte termina: se o job estourar o task-timeout ou
+            # morrer no meio, as fontes já concluídas ficam registradas. MERGE idempotente.
+            try:
+                registrar([r], execucao_id=execucao_id, revisao=revisao, projeto=projeto)
+            except Exception as exc:  # falha ao gravar a saúde não derruba as demais fontes
+                saude_falhou.append(n)
+                print(json.dumps({"aviso": "SAUDE_NAO_REGISTRADA", "fonte": n,
+                                  "erro": type(exc).__name__}), flush=True)
         if not resultados:
             return 0
-    registrar(resultados, execucao_id=execucao_id, revisao=env.get("NIVON_REVISAO", "desconhecida"),
-              projeto=projeto)
-    print(json.dumps({"execucao_id": execucao_id, "resultados": resultados}))
-    return 0 if all(r["status"] == "OK" for r in resultados) else 1
+    print(json.dumps({"execucao_id": execucao_id, "resultados": resultados,
+                      "saude_nao_registrada": saude_falhou}))
+    return 0 if all(r["status"] == "OK" for r in resultados) and not saude_falhou else 1
 
 
 if __name__ == "__main__":
