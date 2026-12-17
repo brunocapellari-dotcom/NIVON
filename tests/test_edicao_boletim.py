@@ -472,35 +472,59 @@ class Tabelas(unittest.TestCase):
 
     def test_portos_paranagua_santos_e_total_ponderado(self):
         obs = []
-        for porto, n, t, esp, cheg in (("paranagua", 2, 100, "10", 2), ("santos", 1, 50, "40", 1),
-                                       ("itaqui", 9, 999, "1", 9), ("rio_grande", 4, 777, "2", 4)):
-            ent = f"{porto}|exportacao|soja"
+        for porto, prod, n, t, esp, cheg in (("paranagua", "soja", 2, 100000, "10", 2),
+                                             ("santos", "soja", 1, 50000, "40", 1),
+                                             ("santos", "acucar", 1, 30000, "40", 1),
+                                             ("itaqui", "soja", 9, 999000, "1", 9),
+                                             ("rio_grande", "soja", 4, 777000, "2", 4)):
+            ent = f"{porto}|exportacao|{prod}"
             obs += [o("portos.navios", self.D, n, ent, navios_chegados=cheg), o("portos.tonelagem", self.D, t, ent),
                     o("portos.espera_media", self.D, esp, ent, navios_chegados=cheg)]
         html = self.montar(obs, "portos")
         self.assertNotIn("777", html)  # recorte do line-up: porto fora da lista do catálogo não entra
-        # Itaqui (EMAP oficial) aparece no detalhamento dos demais portos, fora do Total
-        itaqui = html[html.index("<h3>Itaqui</h3>"):]
-        self.assertIn("<tr><td>Soja</td><td class='c'>Exp.</td><td class='c'>9</td><td class='c'>999</td>", itaqui)
+        # reformulação 17/12: um quadro único (porto × produto em mil t + Total, Navios, Espera)
+        tab = html[html.index("<h3>Fila por porto e produto</h3>"):html.index("Análise de line-up")]
+        self.assertIn("<tr class='c2'><td>Porto</td><td class='c'>Soja</td><td class='c'>Açúcar</td>"
+                      "<td class='c'>Total</td><td class='c'>Navios</td><td class='c'>Espera<br>(dias)</td></tr>", tab)
+        # line-up do porto coletado e açúcar fora dele: nenhum navio = 0 ("—" só para sem dado)
+        self.assertIn("<tr><td class='nm'>Paranaguá</td><td class='c'>100</td><td class='c'>0</td>"
+                      "<td class='c b'>100</td><td class='c'>2</td><td class='c'>10,0</td></tr>", tab)
+        self.assertIn("<tr><td class='nm'>Santos</td><td class='c'>50</td><td class='c'>30</td>"
+                      "<td class='c b'>80</td><td class='c'>2</td><td class='c'>40,0</td></tr>", tab)
+        # total (mantido por decisão de 08/12): 4 navios, espera ponderada (10*2 + 40*1 + 40*1)/4 = 25
+        self.assertIn("<tr class='tot'><td class='nm'>Total Paranaguá + Santos</td><td class='c'>150</td>"
+                      "<td class='c'>30</td><td class='c b'>180</td><td class='c'>4</td><td class='c'>25,0</td></tr>",
+                      tab)
+        # Itaqui (EMAP oficial) no mesmo quadro, fora do Total
+        self.assertIn("<tr><td class='nm'>Itaqui</td><td class='c'>999</td><td class='c'>0</td>"
+                      "<td class='c b'>999</td><td class='c'>9</td><td class='c'>1,0</td></tr>", tab)
         self.assertNotIn("line-up da EMAP indisponível", html)  # com line-up, Itaqui não repete abaixo
-        # pacote visual 16/12: o mesmo quadro de 7 linhas por porto (Produto | Fluxo | Navios | Toneladas | Espera)
-        self.assertEqual(html.count("<td>Produto</td><td class='c'>Fluxo</td><td class='c'>Navios na fila</td>"
-                                    "<td class='c'>Toneladas previstas</td><td class='c'>Espera média (dias)</td>"), 4)
-        par = html[html.index("<h3>Paranaguá</h3>"):html.index("<h3>Santos</h3>")]
-        self.assertEqual(par.count("<tr><td>"), 7)
-        # line-up do porto coletado e açúcar fora dele: nenhum navio = 0 (revisão 16/12; "—" só para sem dado)
-        self.assertIn("<tr><td>Açúcar</td><td class='c'>Exp.</td><td class='c'>0</td><td class='c'>0</td>"
-                      "<td class='c'>—</td></tr>", par)
-        self.assertIn("<tr><td>Soja</td><td class='c'>Exp.</td><td class='c'>2</td><td class='c'>100</td>"
-                      "<td class='c'>10,0</td></tr>", par)
-        self.assertIn("<tr><td>Fertilizante</td><td class='c'>Imp.</td>", par)
-        # total (mantido por decisão de 08/12): 3 navios, 150 t, espera ponderada (10*2 + 40*1)/3 = 20
-        tot = html[html.index("<h3>Total Paranaguá + Santos</h3>"):]
-        self.assertIn("<tr><td>Soja</td><td class='c'>Exp.</td><td class='c'>3</td><td class='c'>150</td>"
-                      "<td class='c'>20,0</td></tr>", tot)
-        ordem = [html.index(x) for x in ("<h3>Paranaguá</h3>", "<h3>Santos</h3>", "<h3>Total Paranaguá + Santos</h3>")]
+        ordem = [tab.index(x) for x in (">Paranaguá<", ">Santos<", ">Total Paranaguá + Santos<", ">Itaqui<")]
         self.assertEqual(ordem, sorted(ordem))
-        self.assertIn("Maior volume na fila: Itaqui, 1 mil t.", html)  # análise por regra
+        self.assertIn("<tr><td class='nm'>Santarém</td><td class='c sd' colspan='5'>sem line-up nesta coleta</td>",
+                      tab)
+        self.assertIn("Maior fila: Itaqui, 999 mil t.", html)  # análise por regra
+        self.assertIn("Maior espera média: Santos, 40,0 dias.", html)
+        # fila abaixo de 1 mil t não vira 0 (0 é reservado para nenhum navio)
+        miudo = [o("portos.navios", self.D, 1, "paranagua|exportacao|soja"),
+                 o("portos.tonelagem", self.D, 300, "paranagua|exportacao|soja")]
+        self.assertIn("<td class='nm'>Paranaguá</td><td class='c'>&lt;1</td>", self.montar(miudo, "portos"))
+
+    def test_portos_comparacao_com_a_coleta_anterior_do_porto(self):
+        ant = self.D - timedelta(days=7)
+        obs = [o("portos.navios", self.D, 3, "santos|exportacao|soja"),
+               o("portos.tonelagem", self.D, 90000, "santos|exportacao|soja"),
+               o("portos.navios", self.D, 1, "santos|exportacao|acucar"),
+               o("portos.tonelagem", self.D, 30000, "santos|exportacao|acucar"),
+               o("portos.navios", ant, 2, "santos|exportacao|soja"),
+               o("portos.tonelagem", ant, 60000, "santos|exportacao|soja")]
+        html = self.montar(obs, "portos")
+        mud = html[html.index("<h3>Fila total por porto</h3>"):html.index("Portos sem line-up público —")]
+        # açúcar não estava na coleta anterior do porto: entra como 0 no anterior (60 -> 120, +100%)
+        self.assertIn("<td class='nm'>Santos<span class='ref'>07/12 vs 30/11</span></td><td class='c'>60</td>"
+                      "<td class='c b'>120</td><td class='c up'>+100,0%</td><td class='c'>2</td><td class='c b'>4</td>"
+                      "<td class='c'>+2</td>", mud)
+        self.assertNotIn("Espera média por produto", html)  # sem espera publicada, sem quadro de espera
 
     def test_portos_restantes_e_sem_line_up_publico(self):
         obs = [o("portos.navios", self.D, 3, "sao_francisco_do_sul|exportacao|soja"),
@@ -514,13 +538,18 @@ class Tabelas(unittest.TestCase):
         for k in range(12):  # PortWatch: 1 graneleiro por dia em Itacoatiara até 27/11
             obs.append(o("portwatch.escalas_granel", date(2026, 11, 27) - timedelta(days=k), 1, "itacoatiara"))
         html = self.montar(obs, "portos")
-        # SFS e Santarém (oficiais) e Vila do Conde (agência, identificada) com o mesmo quadro de 7 linhas
-        sfs = html[html.index("<h3>São Francisco do Sul</h3>"):]
-        self.assertIn("<tr><td>Soja</td><td class='c'>Exp.</td><td class='c'>3</td><td class='c'>180.000</td>", sfs)
-        self.assertIn("<h3>Santarém</h3>", html)  # oficial (CDP)
-        self.assertIn("<h3>Vila do Conde (agência)</h3>", html)
-        self.assertIn("<h3>Itacoatiara (agência)</h3><table class='tab lup'><tr><td>sem line-up nesta coleta", html)
-        sem = html[html.index("Portos sem line-up público"):]
+        tab = html[html.index("<h3>Fila por porto e produto</h3>"):html.index("Análise de line-up")]
+        # SFS e Santarém (oficiais) e Vila do Conde (agência, identificada) no mesmo quadro
+        self.assertIn("<tr><td class='nm'>São Francisco do Sul</td><td class='c'>180</td><td class='c'>0</td>"
+                      "<td class='c b'>180</td><td class='c'>3</td><td class='c'>—</td></tr>", tab)
+        self.assertIn("<tr><td class='nm'>Santarém</td><td class='c'>0</td><td class='c'>240</td>", tab)
+        self.assertIn("<tr><td class='nm'>Vila do Conde (ag.)</td><td class='c'>0</td><td class='c'>120</td>", tab)
+        self.assertIn("<tr><td class='nm'>Itacoatiara (ag.)</td><td class='c sd' colspan='5'>sem line-up nesta "
+                      "coleta</td></tr>", tab)
+        # sem line-up em Paranaguá e Santos: o Total também fica sem line-up (nunca 0)
+        self.assertIn("<tr class='tot'><td class='nm'>Total Paranaguá + Santos</td><td class='c sd' colspan='5'>",
+                      tab)
+        sem = html[html.index("Portos sem line-up público —"):]
         # Itacoatiara: ANEC 310 mil t de soja e 55 de milho; 7 navios em 7 dias, 12 em 30
         self.assertIn("terminal privado (Hermasa/Amaggi)</small></td><td class='v'>310</td>"
                       "<td class='v'>55</td><td class='v'>—</td><td class='v'>7</td><td class='v'>12</td>", sem)

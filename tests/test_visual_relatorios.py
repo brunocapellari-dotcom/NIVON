@@ -154,39 +154,47 @@ class Fretes(unittest.TestCase):
         from nivon.nucleo import referencias
         h = e.render_html(self.itens(com_historico=False), self.D, repeticao=False, gerado_em=AGORA,
                           relatorio="Fretes Rodoviários", distribuicao=True)
-        tabela = h.split("<h3>Cotações e comparativos</h3>")[1].split("</table>")[0]
+        tabela = h.split("<h3>Rotas prioritárias — frete de grãos (R$/t)</h3>")[1].split("</table>")[0]
         self.assertEqual(tabela.count("<tr>"), len(referencias.ROTAS_PRIORITARIAS))
         destinos = ["Rondonópolis", "Dom Aquino", "Itiquira", "Alto Araguaia", "Uberaba", "Paranaguá",
                     "Santos/Guarujá", "Miritituba (Itaituba/PA)", "Porto Velho"]
         pos = [tabela.index(f"<td class='dst'>{x}</td>") for x in destinos]
         self.assertEqual(pos, sorted(pos))
-        self.assertIn("<td class='dst'>Dom Aquino</td><td class='c pr'>—</td>", tabela)  # sem dado: traço, não zero
+        # sem dado: traço, não zero (km sem referência também é traço)
+        self.assertIn("<td class='dst'>Dom Aquino</td><td class='c'>—</td><td class='c pr'>—</td>", tabela)
+        self.assertIn("<td class='dst'>Rondonópolis</td><td class='c'>612</td><td class='c pr'>160,00 "
+                      "<span class='ref'>12/12</span></td>", tabela)
         self.assertNotIn(">0,00<", tabela)
         self.assertNotIn("MDF-e", h)
+        # mapa: rota com cotação em linha cheia; sem cotação, tracejada e identificada
+        self.assertIn("aria-label='Rotas prioritárias de frete e frete de hoje'", h)
+        self.assertIn("sem cotação", h)
+        self.assertIn("7 de 9 rotas sem cotação hoje.", h)
 
-    def test_tres_paginas_com_sazonalidade_e_historico_por_origem(self):
+    def test_duas_paginas_tabela_mapa_e_sazonalidade(self):
         h = e.render_html(self.itens(), self.D, repeticao=False, gerado_em=AGORA, relatorio="Fretes Rodoviários",
                           distribuicao=True)
-        for bloco in ("Corredores prioritários", "Frete mensal ao longo do ano · tabela informada", "Análise de fretes", "Histórico de preços por origem", "Média 2022–2025"):
+        for bloco in ("Frete de grãos nas rotas prioritárias", "Frete mensal ao longo do ano", "Análise de fretes",
+                      "Média 2022–2025"):
             self.assertIn(bloco, h)
-        # um só nome do período de comparação: coluna da pág. 1 e cabeçalho do histórico por origem (pág. 3)
-        self.assertIn("<td class='c'>vs. Média dez. 2022–2025</td>", h)
-        self.assertIn("<td class='v'>Média dez. 2022–2025</td>", h)
+        # um só nome do período de comparação no cabeçalho da coluna
+        self.assertIn("<td class='c'>vs. média<br><span class='ref'>dez. 2022–2025</span></td>", h)
+        self.assertNotIn("Histórico de preços por origem", h)   # reformulação 17/12: saiu
         # sazonalidade: a linha é a tabela informada até o último mês; a cotação IMEA é ponto separado
         self.assertIn("2026 (tabela até jul/26)", h)
         self.assertIn("Cotação atual (12/12)", h)
         # TIA/TIUB nunca preenche Sorriso → Uberaba, mesmo com o histórico araguari_uberaba carregado
-        tabela = h.split("<h3>Cotações e comparativos</h3>")[1].split("</table>")[0]
-        self.assertIn("<td class='dst'>Uberaba</td><td class='c pr'>—</td><td class='c'>—</td><td class='c'>—</td>",
-                      tabela)
+        tabela = h.split("<h3>Rotas prioritárias — frete de grãos (R$/t)</h3>")[1].split("</table>")[0]
+        self.assertIn("<td class='dst'>Uberaba</td><td class='c'>1.552</td><td class='c pr'>—</td><td class='c'>—</td>"
+                      "<td class='c'>—</td><td class='c'>—</td>", tabela)
         # análise só com fato da tabela: atual contra a média do mês
         self.assertIn("Abaixo da média: Sorriso → Rondonópolis (−", h)
         r = pdf_de(h)
         if r is None:
             self.skipTest("WeasyPrint ausente")
         paginas, menor, textos = r
-        self.assertEqual(paginas, 3)
-        self.assertIn("HISTÓRICO DE PREÇOS POR ORIGEM", textos[2])
+        self.assertEqual(paginas, 2)
+        self.assertIn("FRETE MENSAL AO LONGO DO ANO", textos[1])
         self.assertGreaterEqual(round(menor, 1), 7.5)
 
 
@@ -203,7 +211,7 @@ class SazonalFrete(unittest.TestCase):
 class LineUp(unittest.TestCase):
     D = date(2026, 12, 15)
 
-    def test_mapa_perfil_quadros_fixos_total_e_bloco_sem_line_up_em_tres_paginas(self):
+    def test_mapa_quadro_unico_total_e_bloco_sem_line_up_em_duas_paginas(self):
         from nivon.terminal import boletim
         obs = []
         for porto in ("paranagua", "santos", "sao_francisco_do_sul", "santarem", "itaqui"):
@@ -217,15 +225,21 @@ class LineUp(unittest.TestCase):
         h = e.render_html(itens, self.D, repeticao=False, gerado_em=AGORA, relatorio="Line-up dos Portos",
                           distribuicao=True)
         self.assertIn("aria-label='Norte e Nordeste: portos e toneladas na fila'", h)
-        self.assertIn("<span class='exp' style='width:83%'>83%</span><span class='imp' style='width:17%'>17%</span>", h)
-        self.assertIn("<h3>Total Paranaguá + Santos</h3>", h)         # decisão do dono (08/12)
+        # reformulação 17/12: quadro único porto × produto (mil t), Total, Navios e Espera
+        self.assertIn("<h3>Fila por porto e produto</h3>", h)
+        self.assertIn("<tr class='c2'><td>Porto</td><td class='c'>Soja</td><td class='c'>Milho</td>"
+                      "<td class='c'>Fertil.</td><td class='c'>Total</td>", h)
+        self.assertIn("<tr class='tot'><td class='nm'>Total Paranaguá + Santos</td><td class='c'>720</td>"
+                      "<td class='c'>480</td><td class='c'>240</td><td class='c b'>1.440</td><td class='c'>36</td>"
+                      "<td class='c'>8,5</td></tr>", h)          # decisão do dono (08/12)
         self.assertIn("Portos sem line-up público", h)                 # decisão do dono (08/12)
         self.assertIn("Análise de line-up", h)
+        self.assertIn("O que mudou desde a coleta anterior", h)
         r = pdf_de(h)
         if r is None:
             self.skipTest("WeasyPrint ausente")
         paginas, menor, textos = r
-        self.assertEqual(paginas, 3)
+        self.assertEqual(paginas, 2)
         self.assertGreaterEqual(round(menor, 1), 7.5)
 
 
@@ -242,9 +256,10 @@ class LineUp(unittest.TestCase):
         self.assertIn(">0 mil t</tspan>", h)            # zero publicado: "0 mil t", não "sem dado"
         self.assertIn(">sem line-up</tspan>", h)        # porto sem coleta: só ele fica vazio
         self.assertIn("Mapa só com line-up publicado", h)
-        # Paranaguá coletado e milho fora do line-up: 0 navios / 0 t; espera sem navio = "—"
-        self.assertIn("<tr><td>Milho</td><td class='c'>Exp.</td><td class='c'>0</td><td class='c'>0</td>"
+        # Santos coletado com 0 navios: 0 mil t e 0 navios; espera sem navio = "—"
+        self.assertIn("<tr><td class='nm'>Santos</td><td class='c'>0</td><td class='c b'>0</td><td class='c'>0</td>"
                       "<td class='c'>—</td></tr>", h)
+        self.assertIn("<tr><td class='nm'>São Francisco do Sul</td><td class='c sd' colspan='4'>sem line-up", h)
         # Paranaguá e São Francisco do Sul: círculos deslocados não se sobrepõem
         mapa = e._mapa_portos({"paranagua": Decimal(900000), "sao_francisco_do_sul": Decimal(900000)},
                               {"paranagua": "Paranaguá", "sao_francisco_do_sul": "São Francisco do Sul"})
