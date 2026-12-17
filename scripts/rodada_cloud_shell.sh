@@ -299,44 +299,7 @@ else
       bloco=(); if [[ -n "$m" ]]; then bloco=("$m"); fi
     done
   fi
-  # Focos de queimada (INPE, satélite de referência) desde 2010. O relatório de Clima usa os últimos 10 anos.
-  # Anos fechados em blocos (arquivo anual por ano); o ano corrente por mês (um arquivo por dia).
-  a="$(date +%Y)"; ontem="$(date -d yesterday +%F)"
-  q="$(bq query -q --nouse_legacy_sql --format=csv "SELECT COUNT(DISTINCT data_referencia) FROM \`$T\` WHERE data_referencia BETWEEN '2010-01-01' AND '$((a - 1))-12-31' AND JSON_VALUE(campos,'$.serie') = 'inpe.focos_ref'" | tr -d '\r' | grep -Eo '^[0-9]+$' | tail -n 1 || true)"
-  qa="$(bq query -q --nouse_legacy_sql --format=csv "SELECT COUNT(DISTINCT data_referencia) FROM \`$T\` WHERE data_referencia BETWEEN '$a-01-01' AND '$ontem' AND JSON_VALUE(campos,'$.serie') = 'inpe.focos_ref'" | tr -d '\r' | grep -Eo '^[0-9]+$' | tail -n 1 || true)"
-  dias_ano=$(( ($(date -d "$ontem" +%s) - $(date -d "$a-01-01" +%s)) / 86400 + 1 ))
-  if (( ${q:-0} >= (a - 2010) * 365 * 98 / 100 )); then echo "Queimadas: histórico até $((a - 1)) presente ($q dias)"
-  else
-    echo "Queimadas: $q dias até $((a - 1)); carregando 2010-$((a - 1)) (~5 min)"
-    H inpe_queimadas 2010-01-01 2015-12-31 || FALHARAM+=("inpe_queimadas (2010-2015)")
-    H inpe_queimadas 2016-01-01 2020-12-31 || FALHARAM+=("inpe_queimadas (2016-2020)")
-    H inpe_queimadas 2021-01-01 "$((a - 1))-12-31" || FALHARAM+=("inpe_queimadas (2021-$((a - 1)))")
-  fi
-  if (( dias_ano <= 7 || ${qa:-0} >= dias_ano - 5 )); then echo "Queimadas: $a presente ($qa de $dias_ano dias)"
-  else
-    # Ano corrente = um arquivo por dia (todos os satélites; grandes na seca): carga por mês, só os meses
-    # com buraco, para cada execução caber no limite de 15 min do coletor.
-    echo "Queimadas: $a com $qa de $dias_ano dias; conferindo mês a mês"
-    qm="$(bq query -q --nouse_legacy_sql --format=csv "SELECT EXTRACT(MONTH FROM data_referencia), COUNT(DISTINCT data_referencia) FROM \`$T\` WHERE data_referencia BETWEEN '$a-01-01' AND '$ontem' AND JSON_VALUE(campos,'$.serie') = 'inpe.focos_ref' GROUP BY 1" | tr -d '\r' | grep -E '^[0-9]+,[0-9]+$' | tr ',' ' ' || true)"
-    if [[ -z "$qm" && "${qa:-0}" -gt 0 ]]; then
-      echo "Queimadas: consulta por mês falhou; recarga do ano adiada para a próxima rodada"
-      FALHARAM+=("inpe_queimadas (consulta por mês)")
-    else
-      cargas_inpe=0
-      for m in $(seq 1 "$(date -d "$ontem" +%-m)"); do
-        ini="$(printf '%s-%02d-01' "$a" "$m")"; fim="$(date -d "$ini +1 month -1 day" +%F)"
-        tol=2  # mês fechado: até 2 dias sem arquivo no INPE não provocam recarga em toda rodada
-        if [[ "$fim" > "$ontem" ]]; then fim="$ontem"; tol=1; fi
-        esp="$(date -d "$fim" +%-d)"
-        tem="$(awk -v x="$m" '$1 == x {print $2}' <<<"$qm")"
-        if (( ${tem:-0} < esp - tol )); then
-          cargas_inpe=$((cargas_inpe + 1))
-          H inpe_queimadas "$ini" "$fim" || FALHARAM+=("inpe_queimadas ($ini a $fim)")
-        fi
-      done
-      if (( cargas_inpe == 0 )); then echo "Queimadas: $a só com dias isolados sem arquivo; nada a recarregar"; fi
-    fi
-  fi
+  # Focos de queimada (INPE): coletor pausado em 17/12/2026 (fora do relatório de Clima); histórico guardado.
   # Chuva e solo desde 2010 (reanálise ERA5), para a média de referência 2010-2024 do relatório de Clima.
   # Por ano, só as cidades sem o ano completo; anos seguidos com as mesmas cidades vão juntos até
   # 25 cidade-anos e 13 cidades por execução (~25 MB no staging: acima disso o MERGE passa do teto).
@@ -344,7 +307,7 @@ else
   # e entra na próxima rodada (pode levar 2 dias para fechar tudo).
   clima_fim="$(date -d "$(date +%Y-%m-01) -1 day" +%F)"; clima_ano="${clima_fim%%-*}"  # fim do mês anterior
   todas="$(PYTHONPATH=src python3 -c 'from nivon.fontes.clima_open_meteo import MUNICIPIOS; print(" ".join(MUNICIPIOS))')"
-  completos="$(bq query -q --nouse_legacy_sql --format=csv --max_rows=5000 "SELECT JSON_VALUE(campos,'$.entidade') AS e, EXTRACT(YEAR FROM data_referencia) AS a FROM \`$T\` WHERE data_referencia BETWEEN '2010-01-01' AND '$clima_fim' AND JSON_VALUE(campos,'$.serie') = 'clima.acum_15d' GROUP BY e, a HAVING COUNT(DISTINCT data_referencia) >= 0.98 * (DATE_DIFF(LEAST(DATE(a, 12, 31), DATE '$clima_fim'), DATE(a, 1, 1), DAY) + 1)" | tr -d '\r' | tail -n +2 || true)"
+  completos="$(bq query -q --nouse_legacy_sql --format=csv --max_rows=5000 "SELECT JSON_VALUE(campos,'$.entidade') AS e, EXTRACT(YEAR FROM data_referencia) AS a FROM \`$T\` WHERE data_referencia BETWEEN '2010-01-01' AND '$clima_fim' AND dataset_id = 'CLIMA_PREVISAO_MT' AND JSON_VALUE(campos,'$.serie') = 'clima.acum_15d' AND STARTS_WITH(JSON_VALUE(campos,'$.modelo'), 'open-meteo historical') GROUP BY e, a HAVING COUNT(DISTINCT data_referencia) >= 0.98 * (DATE_DIFF(LEAST(DATE(a, 12, 31), DATE '$clima_fim'), DATE(a, 1, 1), DAY) + 1)" | tr -d '\r' | tail -n +2 || true)"
   # Orçamento por rodada (~75 cidade-anos cabe na cota horária). Grupo que falha é pulado (entra em
   # FALHARAM e na próxima rodada); 2 falhas seguidas = cota esgotada, e o resto fica para a próxima.
   pendentes=0; grupo=""; g_ini=""; g_fim=""; g_anos=0; clima_orcamento=75; clima_parou=""
@@ -382,6 +345,32 @@ else
     else carregar_grupo; grupo="$faltam"; g_ini="$ano"; g_fim="$fim"; g_anos=1; fi
   done
   carregar_grupo
+  # Temperatura e umidade do ar diárias desde 2010 (reanálise, só variáveis diárias), para o ano anterior e a
+  # média 2010-2024 do relatório de Clima. Por ano, só as cidades sem o ano completo, até 13 por execução e um
+  # ano por vez (~19 mil linhas: abaixo do teto do MERGE e do tempo da etapa). Nunca junta anos separados.
+  # Consulta que falha: carga adiada (nunca recarrega tudo às cegas). 2 falhas seguidas = cota; resto na próxima.
+  if tempo_csv="$(bq query -q --nouse_legacy_sql --format=csv --max_rows=5000 "SELECT CONCAT(e, ',', CAST(a AS STRING)) FROM (SELECT JSON_VALUE(campos,'$.entidade') AS e, EXTRACT(YEAR FROM data_referencia) AS a, COUNT(DISTINCT data_referencia) AS n FROM \`$T\` WHERE data_referencia BETWEEN '2010-01-01' AND '$clima_fim' AND dataset_id = 'CLIMA_PREVISAO_MT' AND JSON_VALUE(campos,'$.serie') = 'clima.ur_min_dia' GROUP BY e, a) WHERE n >= 0.98 * (DATE_DIFF(LEAST(DATE(a, 12, 31), DATE '$clima_fim'), DATE(a, 1, 1), DAY) + 1)")"; then
+    tempo_ok="$(tr -d '\r' <<<"$tempo_csv" | grep -E '^[a-z0-9_]+,[0-9]{4}$' || true)"
+    tempo_seguidas=0; tempo_falta=0
+    for ano in $(seq 2010 "$clima_ano"); do
+      (( tempo_seguidas >= 2 )) && break
+      t_fim="$ano-12-31"; (( ano == clima_ano )) && t_fim="$clima_fim"
+      faltam=(); for c in $todas; do grep -qx "$c,$ano" <<<"$tempo_ok" || faltam+=("$c"); done
+      for (( k = 0; k < ${#faltam[@]}; k += 13 )); do
+        parte="${faltam[*]:k:13}"; tempo_falta=1
+        echo "Clima $ano: temperatura e umidade do ar, $(wc -w <<<"$parte") cidade(s)"
+        if H clima "$ano-01-01" "$t_fim" "NIVON_CLIMA_HIST=tempo@NIVON_CLIMA_MUNICIPIOS=${parte// /,}"; then
+          tempo_seguidas=0
+        else
+          FALHARAM+=("clima (temperatura/umidade $ano: ${parte// /,})"); tempo_seguidas=$(( tempo_seguidas + 1 ))
+          (( tempo_seguidas >= 2 )) && { echo "Clima: 2 falhas seguidas (cota da Open-Meteo?); o resto da temperatura/umidade entra na próxima rodada"; break; }
+        fi
+      done
+    done
+    (( tempo_falta )) || echo "Clima: temperatura e umidade do ar 2010-$clima_ano completas"
+  else
+    FALHARAM+=("clima (temperatura/umidade: consulta ao BigQuery falhou; carga adiada)")
+  fi
   if (( pendentes )); then
     resto=$(( clima_faltam - clima_feitos ))
     (( resto > 0 )) && AVISOS+=("Clima: histórico incompleto, faltam $resto cidade-anos (2010-$clima_ano); rode a rodada de novo amanhã")

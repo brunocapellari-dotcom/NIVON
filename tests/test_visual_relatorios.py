@@ -646,7 +646,7 @@ class PrevisaoTempo(unittest.TestCase):
     def test_comentario_por_regra_nos_extremos_e_sem_caixa_quando_tudo_igual(self):
         vals = [(78.0, "Sorriso"), (175.0, "Sapezal"), (9.0, "Luís Eduardo Magalhães (BA)")]
         self.assertEqual(e._regra_clima("clima.grade_acum_15d", vals),
-                         "Maior acumulado em 15 dias: Sapezal (175 mm); menor: Luís Eduardo Magalhães (BA) (9 mm).")
+                         "Maior acumulado em 15 dias: Sapezal, 175 mm; menor: Luís Eduardo Magalhães (BA), 9 mm.")
         self.assertEqual(e._regra_clima("clima.grade_tmax_7d", [(30.2, "Sapezal"), (33.4, "Querência")]),
                          "Máximas médias estimadas (grade 1°) entre 30 °C e 33 °C nas cidades acompanhadas; "
                          "mais alta em Querência.")
@@ -672,9 +672,11 @@ class PrevisaoTempo(unittest.TestCase):
         h = self._bloco("clima.grade_tmax_7d", lambda la: 33.0 if la > -14 else 31.0)
         self.assertIn("Máximas médias estimadas (grade 1°) entre 31 °C e 33 °C", h)
 
-    def test_coluna_de_normal_vazia_tem_nota_junto_da_tabela(self):
+    def test_sem_historico_tem_nota_junto_da_tabela_e_traco_nas_colunas(self):
         h = self._bloco("clima.grade_acum_15d", lambda la: 40.0)
-        self.assertIn("<p class='sub2'>% normal: média histórica ainda não carregada.</p>", h)
+        self.assertIn("<p class='sub2'>2025 e média 2010–2024: histórico ainda não carregado.</p>", h)
+        self.assertNotIn("% normal", h)
+        self.assertIn("<td class='v'>—</td><td class='v'>—</td>", h)  # nunca zero
 
     def test_nome_da_cidade_com_acento_e_preposicao_minuscula(self):
         self.assertEqual(e._nome_municipio({"entidade": "rondonopolis"}), "Rondonópolis")
@@ -784,7 +786,7 @@ class EmpateNosComentarios(unittest.TestCase):
 
     def test_clima_e_fluxo_com_empate(self):
         t = e._regra_clima("clima.grade_acum_15d", [(80.2, "Sinop"), (79.9, "Sorriso"), (10.0, "Cuiabá")])
-        self.assertIn("Maior acumulado em 15 dias: Sinop e Sorriso (80 mm)", t)
+        self.assertIn("Maior acumulado em 15 dias: Sinop e Sorriso, 80 mm", t)
         import html as h_
         ref = date(2026, 11, 1)
         lista = [{"item": "antt_mdfe.saida_t", "entidade": f"MT|{n}", "valor": 2000000, "data_referencia": ref,
@@ -848,8 +850,8 @@ class FluxoHubs(unittest.TestCase):
 
 
 class PrevisaoTempoEspecificacao(unittest.TestCase):
-    """Especificação visual do clima (17/12): 4 páginas A4, 23 localidades nas 5 tabelas, alertas por regra,
-    focos inválidos como pendência ('—', nunca zero)."""
+    """Especificação visual do clima, revisão 2 (17/12): 3 páginas A4, 23 localidades nas 5 tabelas com 2026 |
+    2025 | média 2010–2024, alertas por regra, sem focos de incêndio."""
 
     @staticmethod
     def _obs_clima(focos=True, solo=None, estresse=False):
@@ -877,46 +879,63 @@ class PrevisaoTempoEspecificacao(unittest.TestCase):
         obs.append(_obs("enso.oni", date(2026, 10, 1), "-0.6", "oni"))
         return cidades, obs
 
-    def _html(self, **kw):
+    def _html(self, comp=None, **kw):
         from nivon.terminal import boletim
         cidades, obs = self._obs_clima(**kw)
-        itens = boletim.montar(D, obs, fontes_ok_hoje={"clima", "clima_grade", "enso", "inpe"}, modo="interno",
+        itens = boletim.montar(D, obs, fontes_ok_hoje={"clima", "clima_grade", "enso"}, modo="interno",
                                modulos=["clima"])
+        if comp is not None:
+            e.anexar_comparacoes(itens, lambda ref: comp)
         return cidades, e.render_html(itens, D, repeticao=False, gerado_em=AGORA, relatorio="Previsão do Tempo",
                                       distribuicao=True)
 
-    def test_quatro_paginas_com_as_23_localidades_nas_5_tabelas(self):
-        cidades, h = self._html()
+    @staticmethod
+    def _comp(cidades):
+        r = {"ant": 50.0, "med": 60.0, "anos": 15}
+        return {c: {k: dict(r) for k in ("acum15", "prev7", "prev15", "solo", "tmax", "tmin", "urmed", "urmin")}
+                | {"solo_atual": (25.0, D - timedelta(days=5))} for c in cidades}
+
+    def test_tres_paginas_com_as_23_localidades_nas_5_tabelas(self):
+        cidades, _ = self._obs_clima()
+        _, h = self._html(comp=self._comp(cidades))
         self.assertEqual(len(cidades), 23)
-        self.assertEqual(h.count("<table class='clima cid'>"), 6)  # 5 meteorológicas + focos
-        self.assertEqual(h.count("<section class='cartao clm"), 6)
+        self.assertEqual(h.count("<table class='clima cid'>"), 5)
+        self.assertEqual(h.count("<section class='cartao clm"), 5)
         from nivon.fontes.clima_open_meteo import NOMES
-        for c in cidades:  # cada localidade uma vez em cada uma das 5 tabelas meteorológicas
+        for c in cidades:  # cada localidade uma vez em cada uma das 5 tabelas
             nome = e._nome_municipio({"entidade": c, "campos": {"nome": NOMES[c]} if c in NOMES else {}})
             self.assertEqual(h.count(f"<td class='nm'>{nome}</td>"), 5, nome)
-        for titulo in ("ENSO (NOAA)", "Alertas meteorológicos", "Notas de leitura", "Análise meteorológica",
-                       "Fontes e metodologia"):
+        for titulo in ("ENSO (NOAA)", "Alertas meteorológicos", "Análise meteorológica", "Fontes e notas de leitura",
+                       "Média<br><span class='u'>2010–2024 · mm</span>"):
             self.assertIn(titulo, h)
+        for fora in ("Focos de incêndio", "% normal", "INPE"):
+            self.assertNotIn(fora, h)
         r = pdf_de(h)
         if r is None:
             self.skipTest("WeasyPrint ausente")
-        paginas, _, _ = r
-        self.assertEqual(paginas, 4)
+        self.assertEqual(r[0], 3)
 
-    def test_focos_sem_coleta_valida_vira_traco_e_aviso_nunca_zero(self):
-        self.assertTrue(e._focos_invalidos({}))
-        self.assertTrue(e._focos_invalidos({"MT": {"ult7": 0, "ano": 0, "anos7": 0}}))
-        self.assertFalse(e._focos_invalidos({"MT": {"ult7": 0, "ano": 0, "anos7": 10}}))
-        b = e._focos_indisponiveis(date(2026, 12, 14))
-        self.assertIn("(08/12–14/12)", b)
-        self.assertIn("dados pendentes de validação", b)
-        self.assertNotIn(">0<", b)
-        self.assertEqual(b.count("<td class='v'>—</td>"), 4)
-        self.assertIn("veio com zero focos", b)
-        _, h = self._html()  # sem nenhum dado do INPE: aviso próprio, sem afirmar que veio zerado
-        self.assertIn("dados pendentes de validação", h)
-        self.assertIn("não está disponível nesta edição", h)
-        self.assertNotIn("veio com zero focos", h)
+    def test_colunas_2025_e_media_com_dado_e_traco_sem(self):
+        cidades, _ = self._obs_clima()
+        comp = self._comp(cidades)
+        comp[cidades[0]]["acum15"] = {"ant": None, "med": None, "anos": 4}  # poucos anos: sem média, nunca zero
+        _, h = self._html(comp=comp)
+        self.assertIn("Chuva dos últimos 15 dias abaixo da registrada em 2025 em", h)
+        self.assertIn("Chuva dos últimos 15 dias abaixo da média 2010–2024 em", h)
+        self.assertIn("de 22 localidades.", h)  # a cidade sem histórico não entra na contagem
+        self.assertIn(f"% vol. · {D - timedelta(days=5):%d/%m}", h)  # solo: reanálise mais recente
+        self.assertNotIn("histórico ainda não carregado", h)
+
+    def test_falha_na_consulta_das_comparacoes_nao_derruba(self):
+        itens = [{"item": "clima.grade_acum_15d"}, {"item": "clima.acum_15d", "data_referencia": D}]
+        pedidos = []
+
+        def falha(ref):
+            pedidos.append(ref)
+            raise RuntimeError("x")
+        e.anexar_comparacoes(itens, falha)
+        self.assertEqual(pedidos, [D])  # janela pela data da previsão
+        self.assertNotIn("comparacao", itens[0])
 
     def test_solo_seco_classifica_pelo_valor_bruto(self):
         cid, h = self._html(solo="19.6")
@@ -931,16 +950,71 @@ class PrevisaoTempoEspecificacao(unittest.TestCase):
         self.assertIn("Alertas indisponíveis", vazio)
         self.assertNotIn("Nenhum critério", vazio)
 
+    def test_criterio_sem_localidade_aparece_e_solo_traz_o_dia(self):
+        cid, h = self._html(solo="19.6")
+        cartao = h.split("Alertas meteorológicos", 1)[1].split("</section>", 1)[0]
+        self.assertIn("Chuva forte prevista — 50 mm ou mais em um dia</h5><p>Nenhuma localidade.</p>", cartao)
+        a = e._cartao_alertas({"x": "X"}, lambda s, c, item=False: None, lambda t: t, lambda c: 12.0, D)
+        self.assertIn(f"(reanálise de {D:%d/%m})", a)
+
     def test_enso_ausente_diz_indisponivel(self):
         self.assertIn("Índice ONI indisponível", e._cartao_enso(None))
 
-    def test_todas_as_cidades_em_alerta_continua_em_quatro_paginas(self):
-        """Seca: as 23 localidades em 3 critérios. O cartão lista as 5 mais severas e conta o resto."""
+    def test_todas_as_cidades_em_alerta_continua_em_tres_paginas(self):
+        """Seca: as 23 localidades nos 2 critérios. O cartão lista as 5 mais severas e conta o resto."""
         _, h = self._html(estresse=True)
-        for criterio in ("7 dias ou mais seguidos sem chuva", "Solo seco", "Chuva forte prevista"):
+        for criterio in ("Solo seco", "Chuva forte prevista"):
             self.assertIn(criterio, h)
-        self.assertEqual(h.count("e mais 18 localidades (23 no total)."), 3)
+        self.assertNotIn("sem chuva", h.split("Alertas meteorológicos", 1)[1].split("</section>", 1)[0])
+        self.assertEqual(h.count("e mais 18 localidades (23 no total)."), 2)
         r = pdf_de(h)
         if r is None:
             self.skipTest("WeasyPrint ausente")
-        self.assertEqual(r[0], 4)
+        self.assertEqual(r[0], 3)
+
+
+class ComparacoesClima(unittest.TestCase):
+    """2026 | 2025 | média 2010–2024 da reanálise, na mesma janela do calendário."""
+    D = date(2026, 12, 15)
+
+    def _linhas(self, anos, serie="clima.acum_15d", desl=0):
+        return [(serie, "sorriso", date(a, 12, 15) + timedelta(days=desl), float(a - 2000)) for a in anos]
+
+    def test_ano_anterior_e_media_com_13_anos_ou_mais(self):
+        r = e.comparacoes_clima(self._linhas(range(2010, 2026)), self.D)["sorriso"]["acum15"]
+        self.assertEqual(r["ant"], 25.0)
+        self.assertAlmostEqual(r["med"], 17.0)  # média de 10..24
+        self.assertEqual(r["anos"], 15)
+
+    def test_media_com_poucos_anos_fica_ausente_nunca_zero(self):
+        r = e.comparacoes_clima(self._linhas(range(2013, 2025)), self.D)["sorriso"]["acum15"]  # 12 anos
+        self.assertIsNone(r["med"])
+        self.assertIsNone(r["ant"])
+
+    def test_previsao_usa_o_acumulado_do_fim_da_janela(self):
+        r = e.comparacoes_clima(self._linhas(range(2010, 2026), "clima.acum_7d", 7), self.D)["sorriso"]["prev7"]
+        self.assertEqual(r["ant"], 25.0)
+        r = e.comparacoes_clima(self._linhas(range(2010, 2026), "clima.acum_7d", 0), self.D)["sorriso"]["prev7"]
+        self.assertIsNone(r["ant"])  # o acumulado do próprio dia d é passado, não a janela da previsão
+
+    def test_diaria_so_com_os_7_dias(self):
+        linhas = [("clima.tmax_dia", "sorriso", date(a, 12, 15) + timedelta(days=k), 30.0 + k)
+                  for a in range(2010, 2026) for k in range(7) if not (a == 2025 and k == 3)]
+        r = e.comparacoes_clima(linhas, self.D)["sorriso"]["tmax"]
+        self.assertIsNone(r["ant"])  # 2025 sem um dos dias: fora
+        self.assertAlmostEqual(r["med"], 33.0)
+
+    def test_solo_comparado_no_dia_da_reanalise_nao_no_da_edicao(self):
+        linhas = [("clima.solo_reanalise", "sorriso", date(2026, 12, 9), 20.0)]
+        linhas += [("clima.umidade_solo", "sorriso", date(a, 12, 9), float(a - 2000)) for a in range(2010, 2026)]
+        linhas += [("clima.umidade_solo", "sorriso", date(a, 12, 15), 99.0) for a in range(2010, 2026)]
+        r = e.comparacoes_clima(linhas, self.D)["sorriso"]["solo"]
+        self.assertEqual((r["ant"], r["dia"]), (25.0, date(2026, 12, 9)))
+        self.assertAlmostEqual(r["med"], 17.0)
+
+    def test_solo_atual_e_a_reanalise_mais_recente(self):
+        linhas = [("clima.solo_reanalise", "sorriso", date(2026, 12, 9), 21.0),
+                  ("clima.solo_reanalise", "sorriso", date(2026, 12, 11), 23.0),
+                  ("clima.solo_reanalise", "sorriso", date(2026, 10, 1), 99.0)]  # velho demais
+        r = e.comparacoes_clima(linhas, self.D)["sorriso"]
+        self.assertEqual(r["solo_atual"], (23.0, date(2026, 12, 11)))

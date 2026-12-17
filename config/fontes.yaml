@@ -1,7 +1,7 @@
 {
   "versao": 1,
   "modo_distribuicao": "interno",
-  "_doc": "Catálogo único do NIVON (JSON válido como YAML 1.2). modo_distribuicao: interno exibe tudo; externo oculta direito_uso=uso_interno_ia e informado_bruno (dados próprios do dono, SEG-007). situacao: ativa (no coletor) | em_construcao (código existe) | pendente (sem código). series_intermediarias (por fonte): gravadas no BigQuery pelo coletor só para derivar séries do boletim; nunca entram no boletim. series_descontinuadas: existem no BigQuery, sem coletor atual.",
+  "_doc": "Catálogo único do NIVON (JSON válido como YAML 1.2). modo_distribuicao: interno exibe tudo; externo oculta direito_uso=uso_interno_ia e informado_bruno (dados próprios do dono, SEG-007). situacao: ativa (no coletor) | em_construcao (código existe) | pendente (sem código) | pausada (código e histórico guardados, fora do coletor por decisão do dono). series_intermediarias (por fonte): gravadas no BigQuery pelo coletor só para derivar séries do boletim; nunca entram no boletim. series_descontinuadas: existem no BigQuery, sem coletor atual.",
   "direitos_exibiveis_externo": [
     "aberto_oficial",
     "autorizado"
@@ -251,10 +251,8 @@
     "inpe": {
       "nome": "INPE Programa Queimadas (focos do satélite de referência)",
       "direito_uso": "aberto_oficial",
-      "situacao": "ativa",
-      "coletor": [
-        "inpe_queimadas"
-      ],
+      "situacao": "pausada",
+      "coletor": [],
       "intervalo_h": 24,
       "backfill_desde": "2010-01-01",
       "segredos": [],
@@ -264,7 +262,7 @@
           "rotulo": "Focos de queimada (satélite de referência AQUA_M-T)"
         }
       },
-      "nota": "Dado aberto do INPE. Só o satélite de referência, o único comparável entre anos; os demais satélites detectam mais focos e não entram na série."
+      "nota": "Dado aberto do INPE. Só o satélite de referência, o único comparável entre anos; os demais satélites detectam mais focos e não entram na série. Pausada em 17/12/2026 (decisão do dono): focos saíram do relatório de Clima; o código (nivon.fontes.inpe_queimadas) e o histórico no BigQuery ficam guardados para religar."
     },
     "cftc": {
       "nome": "CFTC Commitments of Traders (desagregado, só futuros)",
@@ -715,9 +713,29 @@
         "umidade_solo": {
           "unidade": "%",
           "rotulo": "Umidade do solo (% volume, 9–27 cm)"
+        },
+        "tmax_dia": {
+          "unidade": "°C",
+          "rotulo": "Temperatura máxima do dia (reanálise ERA5)"
+        },
+        "tmin_dia": {
+          "unidade": "°C",
+          "rotulo": "Temperatura mínima do dia (reanálise ERA5)"
+        },
+        "ur_media_dia": {
+          "unidade": "%",
+          "rotulo": "Umidade relativa do ar média do dia (reanálise ERA5)"
+        },
+        "ur_min_dia": {
+          "unidade": "%",
+          "rotulo": "Umidade relativa do ar mínima do dia (reanálise ERA5)"
+        },
+        "solo_reanalise": {
+          "unidade": "%",
+          "rotulo": "Umidade do solo às 06h (% volume, 7–28 cm, reanálise ERA5)"
         }
       },
-      "nota": "Previsão = PROJETADO. Plano gratuito da Open-Meteo é para uso não comercial; distribuição externa paga exige plano comercial."
+      "nota": "Previsão = PROJETADO. Reanálise ERA5 (séries *_dia, solo_reanalise e o histórico de acum/umidade_solo) = ESTIMADO, com ~5 dias de atraso; base das comparações com o ano anterior e a média 2010-2024 no relatório de Clima. Plano gratuito da Open-Meteo é para uso não comercial; distribuição externa paga exige plano comercial."
     },
     "portos": {
       "nome": "Autoridades portuárias (line-up por fluxo e produto)",
@@ -1589,7 +1607,6 @@
           "clima.grade_umidade_solo",
           "clima.grade_ur_7d",
           "clima.grade_ur_min_7d",
-          "inpe.focos_ref",
           "enso.oni"
         ]
       },

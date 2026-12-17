@@ -17,6 +17,7 @@ Fail-closed: sem NIVON_BOLETIM_HABILITADO=true nada é lido nem gravado.
 """
 from __future__ import annotations
 
+from collections import Counter
 import argparse
 import html
 import json
@@ -304,67 +305,6 @@ def anexar_evolucao(itens: list[dict], consultar) -> None:
             i["evolucao"] = dados[ent]
 
 
-FOGO_ANOS = 10  # média de focos: os 10 anos anteriores, mesmas datas
-
-
-def consultar_queimadas(projeto, dataset, d: date, *, cliente=None, sdk=None) -> list[dict]:
-    """Focos do satélite de referência por UF e ano: últimos 7 dias e acumulado no ano até o último dia com
-    dado do ano corrente, e as mesmas datas nos FOGO_ANOS anos anteriores (agregado no BigQuery)."""
-    if sdk is None:
-        from google.cloud import bigquery as sdk
-    cliente = cliente or sdk.Client(project=projeto, location="southamerica-east1")
-    sql = (
-        "WITH b AS (SELECT JSON_VALUE(campos, '$.entidade') AS uf, data_referencia AS dr, "
-        "CAST(valor AS FLOAT64) AS v "
-        f"FROM `{projeto}.{dataset}.nivon_observacoes` "
-        "WHERE data_referencia BETWEEN @ini AND @d AND JSON_VALUE(campos, '$.serie') = 'inpe.focos_ref' "
-        "QUALIFY ROW_NUMBER() OVER (PARTITION BY identidade ORDER BY data_coleta DESC) = 1), "
-        "f AS (SELECT MAX(dr) AS fim FROM b WHERE EXTRACT(YEAR FROM dr) = EXTRACT(YEAR FROM @d)), "
-        "y AS (SELECT b.*, f.fim, DATE_ADD(DATE(EXTRACT(YEAR FROM dr), 1, 1), "
-        "INTERVAL EXTRACT(DAYOFYEAR FROM f.fim) - 1 DAY) AS fy FROM b CROSS JOIN f WHERE f.fim IS NOT NULL) "
-        "SELECT uf, EXTRACT(YEAR FROM dr) AS ano, ANY_VALUE(fim) AS fim, "
-        "SUM(IF(dr BETWEEN DATE_SUB(fy, INTERVAL 6 DAY) AND fy, v, 0)) AS s7, "
-        "COUNTIF(dr BETWEEN DATE_SUB(fy, INTERVAL 6 DAY) AND fy) AS n7, "
-        "SUM(IF(dr <= fy, v, 0)) AS sano, COUNTIF(dr <= fy) AS nano FROM y GROUP BY uf, ano")
-    P = sdk.ScalarQueryParameter
-    cfg = sdk.QueryJobConfig(query_parameters=[P("ini", "DATE", date(d.year - FOGO_ANOS, 1, 1)), P("d", "DATE", d)],
-                             maximum_bytes_billed=LIMITE_BYTES)
-    return [dict(r.items()) for r in cliente.query(sql, job_config=cfg).result()]
-
-
-def queimadas(linhas: list[dict], ano: int) -> dict:
-    """{uf: {ult7, media7, anos7, ano, media_ano, anos_ano}, "_fim": data}: média só de anos com a janela completa."""
-    fim = next((r["fim"] for r in linhas if r.get("fim")), None)
-    if fim is None:
-        return {}
-    doy = fim.timetuple().tm_yday
-    out: dict = {"_fim": fim}
-    for uf in {r["uf"] for r in linhas}:
-        rs = {int(r["ano"]): r for r in linhas if r["uf"] == uf}
-        cur = rs.get(ano)
-        if not cur or cur["n7"] < 7:
-            continue
-        p7 = [r["s7"] for a, r in rs.items() if a < ano and r["n7"] == 7]
-        pa = [r["sano"] for a, r in rs.items() if a < ano and r["nano"] >= doy - 1]
-        out[uf] = {"ult7": cur["s7"], "ano": cur["sano"],
-                   "media7": sum(p7) / len(p7) if p7 else None, "anos7": len(p7),
-                   "media_ano": sum(pa) / len(pa) if pa else None, "anos_ano": len(pa)}
-    return out
-
-
-def anexar_queimadas(itens: list[dict], consultar, ano: int) -> None:
-    alvo = [i for i in itens if i.get("item") == "inpe.focos_ref"]
-    if not alvo:
-        return
-    try:
-        dados = queimadas(consultar(), ano)
-    except Exception as exc:
-        print(json.dumps({"aviso": "QUEIMADAS_INDISPONIVEIS", "erro": type(exc).__name__}))
-        return
-    for i in alvo:
-        i["queimadas"] = dados
-
-
 # Média de referência 2010-2024 (decisão do Bruno em 15/12/2026: histórico só de 2010 em diante). Não é a normal
 # OMM 1991-2020: o relatório sempre mostra os anos usados ao lado do "% do normal".
 NORMAL_ANOS = (2010, 2024)
@@ -467,6 +407,141 @@ def anexar_normais(itens: list[dict], consultar) -> None:
             i["ano_anterior"] = n["ano_anterior"]
 
 
+# Relatório de Clima (pedido de 17/12): comparação em unidades físicas, sem índice "% normal". Para cada cidade:
+# valor de 2026 | mesmo período do ano anterior | média 2010-2024 (NORMAL_ANOS), sempre na mesma janela de
+# calendário e da reanálise ERA5. Chave -> (série, deslocamento do dia de referência). Diárias (tmax..urmin):
+# média dos 7 dias d..d+6 de cada ano, só com os 7 dias presentes.
+_COMP_JANELA = {"acum15": ("clima.acum_15d", 0),     # acumulado dos 15 dias antes de d
+                "prev7": ("clima.acum_7d", 7),       # o acumulado do dia d+7 cobre d..d+6 (janela da previsão)
+                "prev15": ("clima.acum_15d", 15),    # o do dia d+15 cobre d..d+14
+                "solo": ("clima.umidade_solo", 0)}   # 06h do dia d, camada 7 a 28 cm
+_COMP_DIARIA = {"tmax": "clima.tmax_dia", "tmin": "clima.tmin_dia", "urmed": "clima.ur_media_dia",
+                "urmin": "clima.ur_min_dia"}
+SOLO_ATUAL_DIAS = 25  # reanálise do solo mais recente aceita como "atual" (chega com ~5 dias de atraso)
+
+
+def _no_ano(d: date, ano: int) -> date:
+    """Mesmo dia do calendário em outro ano; 29/02 vira 28/02 nos anos não bissextos (nunca some o ano)."""
+    try:
+        return d.replace(year=ano)
+    except ValueError:
+        return d.replace(year=ano, day=28)
+
+
+def _anos_comparacao(d: date) -> list[int]:
+    return sorted(set(range(NORMAL_ANOS[0], NORMAL_ANOS[1] + 1)) | {d.year - 1})
+
+
+def _datas_comparacao(d: date) -> list[date]:
+    out = {d - timedelta(days=k) for k in range(1, SOLO_ATUAL_DIAS + 1)}
+    for ano in _anos_comparacao(d):
+        base = _no_ano(d, ano)
+        out |= {base + timedelta(days=k) for k in (0, 7, 15)} | {base + timedelta(days=k) for k in range(7)}
+        out |= {base - timedelta(days=k) for k in range(1, SOLO_ATUAL_DIAS + 1)}  # solo: dia da última reanálise
+    return sorted(out)
+
+
+def comparacoes_clima(linhas, d: date) -> dict:
+    """{cidade: {chave: {"ant": valor do ano anterior, "med": média 2010-2024, "anos": n}, "solo_atual": (v, dia)}}.
+
+    `linhas` = (serie, entidade, dia, valor) da reanálise. Média só com NORMAL_MIN_ANOS anos válidos (nunca média
+    de poucos anos); ausência fica ausente, nunca zero."""
+    por: dict[tuple[str, str], dict[date, float]] = {}
+    for serie, ent, dia, v in linhas:
+        if v is not None:
+            por.setdefault((ent, serie), {})[dia] = float(v)
+    out: dict[str, dict] = {}
+    for ent in sorted({e for e, _ in por}):
+        r: dict = {}
+        recentes = sorted((dia, v) for dia, v in por.get((ent, "clima.solo_reanalise"), {}).items()
+                          if d - timedelta(days=SOLO_ATUAL_DIAS) <= dia < d)
+        recentes += sorted((dia, v) for dia, v in por.get((ent, "clima.umidade_solo"), {}).items()
+                           if d - timedelta(days=SOLO_ATUAL_DIAS) <= dia < d and dia not in dict(recentes))
+        if recentes:
+            dia, v = max(recentes)
+            r["solo_atual"] = (v, dia)
+        for chave, (serie, desl) in _COMP_JANELA.items():
+            vals = por.get((ent, serie), {})
+            ref = d
+            if chave == "solo":
+                # mesma camada nos dois nomes (histórico antigo e reanálise diária); compara no mesmo dia do
+                # calendário do "Atual" da cidade, nunca no dia da edição
+                vals = {**vals, **por.get((ent, "clima.solo_reanalise"), {})}
+                if "solo_atual" in r:
+                    ref = r["solo_atual"][1]
+            anos = {}
+            for ano in _anos_comparacao(d):
+                dia = _no_ano(ref, ref.year - d.year + ano) + timedelta(days=desl)
+                if dia in vals:
+                    anos[ano] = vals[dia]
+            r[chave] = _resumo_anos(anos, d) | ({"dia": ref} if chave == "solo" else {})
+        for chave, serie in _COMP_DIARIA.items():
+            vals = por.get((ent, serie), {})
+            anos = {}
+            for ano in _anos_comparacao(d):
+                base = _no_ano(d, ano)
+                dias = [vals.get(base + timedelta(days=k)) for k in range(7)]
+                if all(x is not None for x in dias):
+                    anos[ano] = sum(dias) / 7
+            r[chave] = _resumo_anos(anos, d)
+        out[ent] = r
+    return out
+
+
+def _resumo_anos(anos: dict[int, float], d: date) -> dict:
+    media = [v for a, v in anos.items() if NORMAL_ANOS[0] <= a <= NORMAL_ANOS[1]]
+    return {"ant": anos.get(d.year - 1),
+            "med": sum(media) / len(media) if len(media) >= NORMAL_MIN_ANOS else None, "anos": len(media)}
+
+
+def consultar_comparacoes_clima(projeto, dataset, d: date, *, cliente=None, sdk=None) -> dict:
+    """Ano anterior e média 2010-2024 de chuva, temperatura, umidade do ar e do solo (reanálise ERA5)."""
+    if sdk is None:
+        from google.cloud import bigquery as sdk
+    cliente = cliente or sdk.Client(project=projeto, location="southamerica-east1")
+    datas = _datas_comparacao(d)
+    series = sorted({s for s, _ in _COMP_JANELA.values()} | set(_COMP_DIARIA.values()) | {"clima.solo_reanalise"})
+    # umidade_solo: só a camada da reanálise (7 a 28 cm); a da previsão (9 a 27 cm) não se compara com ela
+    sql = (
+        "SELECT JSON_VALUE(campos, '$.serie') AS serie, JSON_VALUE(campos, '$.entidade') AS entidade, "
+        "data_referencia, valor "
+        f"FROM `{projeto}.{dataset}.nivon_observacoes` "
+        "WHERE data_referencia BETWEEN @ini AND @fim AND data_referencia IN UNNEST(@datas) "
+        "AND dataset_id = 'CLIMA_PREVISAO_MT' AND JSON_VALUE(campos, '$.serie') IN UNNEST(@series) "
+        # só reanálise: o acumulado e o solo gravados ao vivo (modelo de previsão) têm a mesma identidade
+        "AND STARTS_WITH(JSON_VALUE(campos, '$.modelo'), 'open-meteo historical') "
+        "AND data_coleta < @corte "  # ponto no tempo: edição regerada não vê reanálise coletada depois
+        "AND (JSON_VALUE(campos, '$.serie') != 'clima.umidade_solo' "
+        "     OR STARTS_WITH(JSON_VALUE(campos, '$.camada'), '7 a 28')) "
+        "QUALIFY ROW_NUMBER() OVER (PARTITION BY identidade ORDER BY data_coleta DESC) = 1")
+    P = sdk.ScalarQueryParameter
+    corte = datetime.combine(d + timedelta(days=1), datetime.min.time(), tzinfo=timezone.utc)
+    cfg = sdk.QueryJobConfig(query_parameters=[P("ini", "DATE", datas[0]), P("fim", "DATE", datas[-1]),
+                                               P("corte", "TIMESTAMP", corte),
+                                               sdk.ArrayQueryParameter("datas", "DATE", datas),
+                                               sdk.ArrayQueryParameter("series", "STRING", series)],
+                             maximum_bytes_billed=LIMITE_BYTES)
+    return comparacoes_clima(((r["serie"], r["entidade"], r["data_referencia"], r["valor"])
+                              for r in cliente.query(sql, job_config=cfg).result()), d)
+
+
+def anexar_comparacoes(itens: list[dict], consultar) -> None:
+    """Põe as comparações por cidade nos itens de grade do Clima. Falha = colunas com '—' (nunca sem boletim).
+    `consultar(ref)`: ref = data da previsão (a mesma do relatório), não o dia da edição, para as janelas baterem."""
+    alvo = [i for i in itens if str(i.get("item", "")).startswith("clima.grade_")]
+    ref = max((i["data_referencia"] for i in itens if str(i.get("item", "")).startswith("clima.")
+               and not str(i.get("item")).startswith("clima.grade_") and i.get("data_referencia")), default=None)
+    if not alvo or ref is None:
+        return
+    try:
+        comp = consultar(ref)
+    except Exception as exc:
+        print(json.dumps({"aviso": "COMPARACOES_CLIMA_INDISPONIVEIS", "erro": type(exc).__name__}))
+        return
+    for i in alvo:
+        i["comparacao"] = comp
+
+
 _MESES = ("jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez")
 _SEMANA = ("Segunda-feira", "Terça-feira", "Quarta-feira", "Quinta-feira", "Sexta-feira", "Sábado", "Domingo")
 _MESES_LONGOS = ("janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro",
@@ -536,7 +611,7 @@ h4.sub{font-size:9.5pt;margin:8px 0 3px;break-after:avoid}.enso,.alertas li,.ale
 .graf,table.cal,table.clima{break-inside:avoid}
 table.clima{table-layout:fixed}table.clima col.cn{width:22%}table.clima td.v{text-align:center}table.clima td.gs{border-left:1px solid var(--nivon-borda)}table.clima tr:nth-child(even):not(.rgc):not(.c2) td{background:var(--nivon-zebra)}table.clima tr.c2 td{white-space:normal;line-height:1.15}table.clima tr.c2 td.v{font-size:7.5pt;padding:2px 3px;text-align:center}table.clima td{padding:3px 3px}.nclima{font-size:7.5pt;margin:3px 2px 8px;line-height:1.35}.leg i.bl{width:11px;height:11px;border-radius:50%}
 .mapas{display:table;width:100%;table-layout:fixed}.mapas>.mp{display:table-cell;width:50%;padding:0 4px 8px 0;vertical-align:top}
-.mapas.mg>.mp:first-child{width:53%;padding-right:8px}.mapas.mg{break-inside:avoid}table.clima.cid{font-size:7.5pt}table.clima.cid td{padding:0.2pt 3pt;line-height:1.04;border-bottom:none}table.clima.cid tr.rgc td{font-size:7.5pt;padding:0.4pt 4pt;line-height:1.08}table.clima.cid tr.c2 td,table.clima.cid tr.c2 td.v{padding:0.8pt 3pt;line-height:1.08}.cartao.clm:not(.fg) .mapas.mg>.mp:first-child svg{max-height:200pt}.cartao.clm .mapas{padding:4pt 8pt 5pt}.cartao.clm .coment{margin:4pt 0 0}table.clima.cid td.nm{width:40%;white-space:nowrap;overflow:hidden}.chip{display:inline-block;width:7px;height:7px;border-radius:2px;margin-right:3px;vertical-align:0;border:0.3px solid #9aa39b}.escala{margin:2px 0 0}.escala .cores{display:flex;height:8px}.escala .fx{flex:1}.escala .rots{display:flex}.escala .rots span{flex:1;text-align:center;font-size:7.5pt;color:var(--nivon-texto)}.escala .un{font-size:7.5pt;color:var(--nivon-texto-2);text-align:right}
+.mapas.mg>.mp:first-child{width:53%;padding-right:8px}.mapas.mg{break-inside:avoid}table.clima.cid{font-size:7.5pt}table.clima.cid td{padding:0.2pt 3pt;line-height:1.04;border-bottom:none}table.clima.cid tr.rgc td{font-size:7.5pt;padding:0.3pt 4pt;line-height:1.06}table.clima.cid tr.c2 td,table.clima.cid tr.c2 td.v{padding:1.5pt 3pt;line-height:1.1;vertical-align:bottom}table.clima.cid tr.c2 .u{font-weight:400;font-size:7.5pt;color:var(--nivon-texto-2)}.cartao.clm:not(.fg) .mapas.mg>.mp:first-child svg{max-height:205pt}.cartao.clm .mapas{padding:4pt 8pt 5pt}.cartao.clm .coment{margin:4pt 0 0}table.clima.cid td.nm{width:37%;white-space:nowrap;overflow:hidden}.chip{display:inline-block;width:7px;height:7px;border-radius:2px;margin-right:3px;vertical-align:0;border:0.3px solid #9aa39b}.escala{margin:2px 0 0}.escala .cores{display:flex;height:8px}.escala .fx{flex:1}.escala .rots{display:flex}.escala .rots span{flex:1;text-align:center;font-size:7.5pt;color:var(--nivon-texto)}.escala .un{font-size:7.5pt;color:var(--nivon-texto-2);text-align:right}
 figure.mapa{break-inside:avoid;padding:5px}figure.mapa figcaption b{font-size:9.5pt}figure.mapa figcaption span{font-size:7.5pt}
 """
 # emoji/pictogramas: a fonte do PDF não os tem (sairiam como quadrados)
@@ -805,7 +880,7 @@ figure.mapa figcaption span{display:block;color:var(--nivon-texto-2);font-size:.
         ".lgc span{display:inline-block;margin-right:12pt}.lgc i{display:inline-block;width:9pt;height:8pt;"
         "margin-right:3pt;vertical-align:-1pt}"
         # previsão do tempo: um cartão por variável (mapa | tabela | comentário); dois por página no PDF
-        ".cartao.clm{break-inside:avoid}.cartao.clm .mapas.mg>.mp:first-child{width:47%}.escala .rots span.tk{text-align:left;white-space:nowrap;margin-left:-1.5pt}.cartao.clm .mapas{padding:6pt 8pt 0}.cartao.clm .coment{margin:6pt 0 0}.cartao.clm .mapas{padding-bottom:8pt}"
+        ".cartao.clm{break-inside:avoid}.cartao.clm .mapas.mg>.mp:first-child{width:42%}.escala .rots span.tk{text-align:left;white-space:nowrap;margin-left:-1.5pt}.cartao.clm .mapas{padding:6pt 8pt 0}.cartao.clm .coment{margin:6pt 0 0}.cartao.clm .mapas{padding-bottom:8pt}"
         # fluxo rodoviário: números centralizados no quadro por produto
         "table.flx{table-layout:fixed}table.flx td.nm{width:34%}table.flx td.c{text-align:center;"
         "font-variant-numeric:tabular-nums}table.flx td.pr{font-weight:700}"
@@ -1144,7 +1219,7 @@ def _caixa_enso(i: dict | None) -> str:
     return f"<div class='enso'>🌊 {txt.strip()}</div>" if txt else ""
 
 
-def _listas_alertas(cidades: dict, v, e) -> tuple[list[tuple[str, list[str]]], bool]:
+def _listas_alertas(cidades: dict, v, e, solo_de=None) -> tuple[list[tuple[str, list[str]]], bool]:
     """Alertas por regra fixa (sem modelo): [(critério, [cidade (valor)])] e se houve dado para avaliar.
     Solo seco classifica pelo valor bruto; quando o arredondado chegaria ao limite (19,6 -> 20), mostra 1 casa."""
     seca, solo, forte, abaixo = [], [], [], []
@@ -1154,7 +1229,7 @@ def _listas_alertas(cidades: dict, v, e) -> tuple[list[tuple[str, list[str]]], b
         n, ini, fim = _seca_mais_longa(diaria)
         if n >= SECO_DIAS:
             seca.append((-n, f"{e(nome)} ({n} dias, {ini:%d/%m}–{fim:%d/%m})"))
-        u = v("clima.umidade_solo", c)
+        u = solo_de(c) if solo_de else v("clima.umidade_solo", c)
         avaliado = avaliado or bool(diaria) or u is not None
         if u is not None and float(u) < SOLO_SECO:
             casas = 1 if round(float(u)) >= SOLO_SECO else 0
@@ -1177,15 +1252,24 @@ def _listas_alertas(cidades: dict, v, e) -> tuple[list[tuple[str, list[str]]], b
 ALERTAS_MAX = 5  # localidades listadas por critério no cartão de alertas
 
 
-def _cartao_alertas(cidades: dict, v, e) -> str:
-    """Pacote visual do clima: cartão amarelo com um subtítulo por critério atingido. 'Nenhum alerta' só quando
-    houve dado para avaliar; sem dado, diz que está indisponível."""
-    listas, avaliado = _listas_alertas(cidades, v, e)
+def _cartao_alertas(cidades: dict, v, e, solo_de=None, dia_solo: date | None = None) -> str:
+    """Pacote visual do clima: cartão amarelo com os critérios de referência (solo seco e chuva forte prevista).
+    'Nenhum alerta' só quando houve dado para avaliar; sem dado, diz que está indisponível. Com alerta de um
+    critério, o outro aparece como 'nenhuma localidade' (se avaliado), para não parecer que ficou de fora."""
+    listas, avaliado = _listas_alertas(cidades, v, e, solo_de)
+    listas = [(t, l) for t, l in listas if t.startswith(("Solo seco", "Chuva forte"))]
+    if dia_solo:
+        listas = [(f"{t} (reanálise de {dia_solo:%d/%m})" if t.startswith("Solo seco") else t, l) for t, l in listas]
     def nomes(l):  # até ALERTAS_MAX localidades (as mais severas); o resto vira contagem, para caber na página 1
         if len(l) <= ALERTAS_MAX:
             return ", ".join(l) + "."
         return ", ".join(l[:ALERTAS_MAX]) + f" e mais {len(l) - ALERTAS_MAX} localidades ({len(l)} no total)."
     corpo = "".join(f"<h5>{t}</h5><p>{nomes(l)}</p>" for t, l in listas if l)
+    if corpo:
+        tem_prev = any(_diaria(v("clima.previsao_15d", c, item=True)) for c in cidades)
+        tem_solo = any((solo_de(c) if solo_de else v("clima.umidade_solo", c)) is not None for c in cidades)
+        corpo = "".join(f"<h5>{t}</h5><p>{nomes(l)}</p>" if l else f"<h5>{t}</h5><p>Nenhuma localidade.</p>"
+                        for t, l in listas if l or (tem_prev if t.startswith("Chuva forte") else tem_solo))
     if not corpo:
         corpo = ("<p>Nenhum critério de alerta atingido nos polos acompanhados.</p>" if avaliado else
                  "<p>Alertas indisponíveis: previsão e umidade do solo não coletadas nesta edição.</p>")
@@ -1323,12 +1407,11 @@ def _mapas_normal(nome: str, cidades: list[str], v, anos: tuple | None, caixa: t
 
 
 # Mapas do Brasil (grade clima_grade): série, título, escala, unidade da legenda
-_MAPAS_GRADE = (("clima.grade_acum_15d", "Chuva acumulada nos últimos 15 dias", mapa_clima.CHUVA, "mm"),
-                ("clima.grade_previsao_15d", "Chuva prevista para os próximos 15 dias", mapa_clima.CHUVA, "mm"),
-                ("clima.grade_tmax_7d", "Temperatura máxima média dos próximos 7 dias", mapa_clima.TEMPERATURA,
-                 "°C"),
-                ("clima.grade_ur_7d", "Umidade relativa do ar média dos próximos 7 dias", mapa_clima.UMIDADE_AR, "%"),
-                ("clima.grade_umidade_solo", "Umidade do solo (9 a 27 cm)", mapa_clima.SOLO, "% do volume"))
+_MAPAS_GRADE = (("clima.grade_acum_15d", "Chuva acumulada — últimos 15 dias", mapa_clima.CHUVA, "mm"),
+                ("clima.grade_previsao_15d", "Chuva prevista — próximos 15 dias", mapa_clima.CHUVA, "mm"),
+                ("clima.grade_tmax_7d", "Temperatura máxima e mínima — próximos 7 dias", mapa_clima.TEMPERATURA, "°C"),
+                ("clima.grade_ur_7d", "Umidade relativa do ar — próximos 7 dias", mapa_clima.UMIDADE_AR, "%"),
+                ("clima.grade_umidade_solo", "Umidade do solo", mapa_clima.SOLO, "% do volume"))
 
 
 def _chip(classes, v, txt) -> str:
@@ -1345,20 +1428,42 @@ def _regra_clima(serie: str, vals: list[tuple[float, str]]) -> str:
     if n(lo[0]) == n(hi[0]):  # todas iguais no arredondamento: não há extremo a apontar
         return ""
     if serie == "clima.grade_acum_15d":
-        return f"Maior acumulado em 15 dias: {hi[1]} ({n(hi[0])} mm); menor: {lo[1]} ({n(lo[0])} mm)."
+        return f"Maior acumulado em 15 dias: {hi[1]}, {n(hi[0])} mm; menor: {lo[1]}, {n(lo[0])} mm."
     if serie == "clima.grade_previsao_15d":
-        return f"Maior chuva prevista em 15 dias: {hi[1]} ({n(hi[0])} mm); menor: {lo[1]} ({n(lo[0])} mm)."
+        return f"Maior chuva prevista em 15 dias: {hi[1]}, {n(hi[0])} mm; menor: {lo[1]}, {n(lo[0])} mm."
     if serie == "clima.grade_tmax_7d":  # lido na grade de 1° interpolada: estimado, não medido na cidade
         return (f"Máximas médias estimadas (grade 1°) entre {n(lo[0])} °C e {n(hi[0])} °C nas cidades "
                 f"acompanhadas; mais alta em {hi[1]}.")
     if serie == "clima.grade_ur_7d":
-        return (f"Umidade média do ar estimada (grade 1°): menor em {lo[1]} ({n(lo[0])}%); "
-                f"maior em {hi[1]} ({n(hi[0])}%).")
-    return f"Menor umidade do solo: {lo[1]} ({n(lo[0])}%); maior: {hi[1]} ({n(hi[0])}%)."
+        return (f"Umidade média do ar estimada (grade 1°): menor em {lo[1]}, {n(lo[0])}%; "
+                f"maior em {hi[1]}, {n(hi[0])}%.")
+    return f"Menor umidade do solo: {lo[1]}, {n(lo[0])}%; maior: {hi[1]}, {n(hi[0])}%."
+
+
+def _frases_comparacao(cidades: dict, v, comp: dict, ano_ant: int | None) -> list[str]:
+    """Regra fixa: em quantas localidades a chuva dos últimos 15 dias ficou abaixo do ano anterior e da média."""
+    if not comp:
+        return []
+    pares = [(float(x), (comp.get(c) or {}).get("acum15") or {}) for c in cidades
+             if (x := v("clima.acum_15d", c)) is not None]
+    out = []
+    for chave, rot in (("ant", f"da registrada em {ano_ant}" if ano_ant else "da do ano anterior"),
+                       ("med", "da média 2010–2024")):
+        com = [(x, h[chave]) for x, h in pares if h.get(chave) is not None]
+        if com:
+            abaixo = sum(1 for x, ref in com if x < ref)
+            out.append(f"Chuva dos últimos 15 dias abaixo {rot} em {abaixo} de {len(com)} localidades.")
+    return out
+
+
+def _solo_atual(comp: dict, c: str) -> float | None:
+    """Umidade do solo 'atual' da tabela: a reanálise mais recente (7 a 28 cm, mesma camada da média)."""
+    sa = (comp.get(c) or {}).get("solo_atual")
+    return _plausivel(sa[0], "umidade") if sa else None
 
 
 def _blocos_grade(lista: list[dict], regioes, nomes: dict, v, e, ano_ant: int | None,
-                  sintese: list | None = None, nota_inicial: bool = True) -> str:
+                  sintese: list | None = None, nota_inicial: bool = True, ref: date | None = None) -> str:
     """Um bloco por variável: mapa do Brasil em cores (esquerda) e tabela das cidades de referência (direita).
     `sintese` recebe (série, comentário) de cada bloco para a análise final; `nota_inicial=False` deixa a nota dos
     mapas para o cartão de notas de leitura."""
@@ -1370,6 +1475,9 @@ def _blocos_grade(lista: list[dict], regioes, nomes: dict, v, e, ano_ant: int | 
     ur_min = grades.get("clima.grade_ur_min_7d") or []
     pontos = [(*MUNICIPIOS[c], nomes[c]) for _, m in regioes for c in m if c in MUNICIPIOS and not c.endswith("_ar")]
     ap = str(ano_ant) if ano_ant else "ano ant."
+    atual_lbl = str(ano_ant + 1) if ano_ant else "atual"
+    comp = next((i["comparacao"] for i in lista if i.get("comparacao")), None) or {}
+    cidades_tab = [c for _, m in regioes for c in m]
     n0 = lambda x, suf="": "—" if x is None else _num_br(Decimal(round(x)), 0) + suf  # noqa: E731
     out = []
 
@@ -1379,62 +1487,88 @@ def _blocos_grade(lista: list[dict], regioes, nomes: dict, v, e, ano_ant: int | 
             x = v({"clima.grade_acum_15d": "clima.acum_15d", "clima.grade_previsao_15d": "clima.previsao_15d",
                    "clima.grade_umidade_solo": "clima.umidade_solo"}[serie], c)
             if serie == "clima.grade_umidade_solo":
-                return _plausivel(x, "umidade")
+                return _solo_atual(comp, c)
             return None if x is None else float(x)
         if c not in MUNICIPIOS or c.endswith("_ar"):
             return None
         tipo = "temperatura" if serie == "clima.grade_tmax_7d" else "umidade"
         return _plausivel(mapa_clima.valor_em(grade, *MUNICIPIOS[c]), tipo)
 
-    for k, (serie, titulo, classes, unidade) in enumerate(_MAPAS_GRADE):
+    # período de cada bloco no título (acumulado = 15 dias até a véspera; previsão a partir do dia da previsão)
+    periodos = {} if ref is None else {
+        "clima.grade_acum_15d": (ref - timedelta(days=15), ref - timedelta(days=1)),
+        "clima.grade_previsao_15d": (ref, ref + timedelta(days=14)),
+        "clima.grade_tmax_7d": (ref, ref + timedelta(days=6)), "clima.grade_ur_7d": (ref, ref + timedelta(days=6))}
+    for serie, titulo, classes, unidade in _MAPAS_GRADE:
         grade = grades.get(serie)
         if not grade:
             continue
+        if serie in periodos:
+            a_, b_ = periodos[serie]
+            titulo = f"{titulo} ({a_:%d/%m} a {b_:%d/%m})"
+        ant_lbl, med_lbl = (ap, "2010–2024")
+
+        def par(a, b, suf=""):
+            return "—" if a is None and b is None else f"{n0(a, suf)} / {n0(b, suf)}"
+
+        def cp(c, chave):
+            return (comp.get(c) or {}).get(chave) or {}
         if serie == "clima.grade_acum_15d":
-            cab = ("15 dias", "% normal", f"Em {ap}")
+            cab = ((atual_lbl, "mm"), (ant_lbl, "mm"), ("Média", f"{med_lbl} · mm"))
 
             def cels(c, classes=classes):
-                i = v("clima.acum_15d", c, item=True) or {}
                 x = v("clima.acum_15d", c)
-                return (_chip(classes, None if x is None else float(x), n0(None if x is None else float(x))),
-                        _cel_normal(_pct_normal(i or None)), n0(i.get("ano_anterior")))
+                x = None if x is None else float(x)
+                return (_chip(classes, x, n0(x)), n0(cp(c, "acum15").get("ant")), n0(cp(c, "acum15").get("med")))
         elif serie == "clima.grade_previsao_15d":
-            cab = ("7 dias", "15 dias", "% normal")
+            cab = ((f"Prev. {atual_lbl}", "7d / 15d · mm"), (f"Reanál. {ant_lbl}", "7d / 15d · mm"),
+                   ("Média", f"{med_lbl} · mm"))
 
             def cels(c, classes=classes):
-                i = v("clima.previsao_15d", c, item=True) or {}
                 x7, x15 = v("clima.chuva_7d", c), v("clima.previsao_15d", c)
-                return (n0(None if x7 is None else float(x7)),
-                        _chip(classes, None if x15 is None else float(x15), n0(None if x15 is None else float(x15))),
-                        _cel_normal(_pct_normal(i or None)))
+                x7, x15 = (None if x is None else float(x) for x in (x7, x15))
+                return (_chip(classes, x15, par(x7, x15)),
+                        par(cp(c, "prev7").get("ant"), cp(c, "prev15").get("ant")),
+                        par(cp(c, "prev7").get("med"), cp(c, "prev15").get("med")))
         elif serie == "clima.grade_tmax_7d":
-            cab = ("Máx", "Mín")
+            cab = ((f"Prev. {atual_lbl}", "Máx / Mín · °C"), (f"Reanál. {ant_lbl}", "Máx / Mín · °C"),
+                   ("Média", f"{med_lbl} · °C"))
 
             def cels(c, classes=classes, grade=grade):
-                if c not in MUNICIPIOS or c.endswith("_ar"):
-                    return ("—", "—")
-                mx = _plausivel(mapa_clima.valor_em(grade, *MUNICIPIOS[c]), "temperatura")
-                mn = _plausivel(mapa_clima.valor_em(tmin, *MUNICIPIOS[c]), "temperatura") if tmin else None
-                return (_chip(classes, mx, n0(mx, "°")), n0(mn, "°"))
+                mx = mn = None
+                if c in MUNICIPIOS and not c.endswith("_ar"):
+                    mx = _plausivel(mapa_clima.valor_em(grade, *MUNICIPIOS[c]), "temperatura")
+                    mn = _plausivel(mapa_clima.valor_em(tmin, *MUNICIPIOS[c]), "temperatura") if tmin else None
+                return (_chip(classes, mx, par(mx, mn, "°")),
+                        par(cp(c, "tmax").get("ant"), cp(c, "tmin").get("ant"), "°"),
+                        par(cp(c, "tmax").get("med"), cp(c, "tmin").get("med"), "°"))
         elif serie == "clima.grade_ur_7d":
-            cab = ("Média", "Mínima")
+            cab = ((f"Prev. {atual_lbl}", "Méd / Mín · %"), (f"Reanál. {ant_lbl}", "Méd / Mín · %"),
+                   ("Média", f"{med_lbl} · %"))
 
             def cels(c, classes=classes, grade=grade):
-                if c not in MUNICIPIOS or c.endswith("_ar"):
-                    return ("—", "—")
-                md = _plausivel(mapa_clima.valor_em(grade, *MUNICIPIOS[c]), "umidade")
-                mn = _plausivel(mapa_clima.valor_em(ur_min, *MUNICIPIOS[c]), "umidade") if ur_min else None
-                return (_chip(classes, md, n0(md, "%")), n0(mn, "%"))
+                md = mn = None
+                if c in MUNICIPIOS and not c.endswith("_ar"):
+                    md = _plausivel(mapa_clima.valor_em(grade, *MUNICIPIOS[c]), "umidade")
+                    mn = _plausivel(mapa_clima.valor_em(ur_min, *MUNICIPIOS[c]), "umidade") if ur_min else None
+                return (_chip(classes, md, par(md, mn)),
+                        par(cp(c, "urmed").get("ant"), cp(c, "urmin").get("ant")),
+                        par(cp(c, "urmed").get("med"), cp(c, "urmin").get("med")))
         else:
-            cab = ("Hoje", f"Em {ap}", "Normal")
+            # o dia mais comum entre as cidades vai no cabeçalho; cidade com reanálise de outro dia mostra o seu
+            dias_solo = Counter(sa[1] for c in cidades_tab if (sa := (comp.get(c) or {}).get("solo_atual")))
+            dia_cab = max(dias_solo, key=lambda x: (dias_solo[x], x)) if dias_solo else None
+            sub = f"% vol. · {dia_cab:%d/%m}" if dia_cab else "% vol."
+            cab = (("Atual", sub), (ant_lbl, sub), ("Média", f"{med_lbl} · %"))
 
             def cels(c, classes=classes):
-                i = v("clima.umidade_solo", c, item=True) or {}
-                x = _plausivel(v("clima.umidade_solo", c), "umidade")
-                return (_chip(classes, x, n0(x, "%")), n0(_plausivel(i.get("ano_anterior"), "umidade"), "%"),
-                        n0(_plausivel((i.get("normal") or {}).get("mm"), "umidade"), "%"))
-        linhas = ["<tr class='c2'><td class='nm'>Cidade</td>" + "".join(f"<td class='v'>{h}</td>" for h in cab)
-                  + "</tr>"]
+                x = _solo_atual(comp, c)
+                sa = (comp.get(c) or {}).get("solo_atual")
+                outro = f" ({sa[1]:%d/%m})" if sa and x is not None and sa[1] != dia_cab else ""
+                return (_chip(classes, x, n0(x) + outro), n0(_plausivel(cp(c, "solo").get("ant"), "umidade")),
+                        n0(_plausivel(cp(c, "solo").get("med"), "umidade")))
+        linhas = ["<tr class='c2'><td class='nm'>Município</td>"
+                  + "".join(f"<td class='v'>{h}<br><span class='u'>{sub_}</span></td>" for h, sub_ in cab) + "</tr>"]
         for regiao, membros in regioes:
             if not membros:
                 continue
@@ -1442,23 +1576,25 @@ def _blocos_grade(lista: list[dict], regioes, nomes: dict, v, e, ano_ant: int | 
             linhas += [f"<tr><td class='nm'>{e(nomes[c])}</td>" + "".join(f"<td class='v'>{x}</td>" for x in cels(c))
                        + "</tr>" for c in membros]
         vals = [(x, nomes[c]) for _, m in regioes for c in m if (x := num(c, serie, grade)) is not None]
-        # coluna da média histórica toda vazia: diz por quê, junto da própria tabela (visível no PDF)
         cidades = [c for _, m in regioes for c in m]
-        sem_normal = ""
-        if serie in ("clima.grade_acum_15d", "clima.grade_previsao_15d") and cidades and not any(
-                _pct_normal(v(serie.replace("grade_", ""), c, item=True)) is not None for c in cidades):
-            sem_normal = "<p class='sub2'>% normal: média histórica ainda não carregada.</p>"
-        elif serie == "clima.grade_umidade_solo" and cidades and not any(
-                ((v("clima.umidade_solo", c, item=True) or {}).get("normal") or {}).get("mm") is not None
-                for c in cidades):
-            sem_normal = "<p class='sub2'>Normal: média histórica ainda não carregada.</p>"
-        quebra = " qp" if k in (1, 3) else ""  # pacote: 2 blocos por página (chuva prevista e UR abrem página)
+        chaves = {"clima.grade_acum_15d": ("acum15",), "clima.grade_previsao_15d": ("prev7", "prev15"),
+                  "clima.grade_tmax_7d": ("tmax", "tmin"), "clima.grade_ur_7d": ("urmed", "urmin"),
+                  "clima.grade_umidade_solo": ("solo",)}[serie]
+        sem_hist = "" if any(cp(c, k).get(q) is not None for c in cidades for k in chaves for q in ("ant", "med")) \
+            else f"<p class='sub2'>{ant_lbl} e média 2010–2024: histórico ainda não carregado.</p>"
+        if serie == "clima.grade_umidade_solo":
+            dia_r = f" de {dia_cab:%d/%m}" if dia_cab else ""
+            dia_m = f" em {ref:%d/%m}" if ref else ""
+            sem_hist = (f"<p class='sub2'>Mapa: modelo de previsão{dia_m}, 9 a 27 cm. Tabela: reanálise ERA5"
+                        f"{dia_r}, 7 a 28 cm (a do histórico). Cor e número podem diferir.</p>" + sem_hist)
+        # pacote: 2 blocos por página; o 2º e o 4º cartão que de fato saíram abrem página
+        quebra = " qp" if len(out) in (1, 3) else ""
         if sintese is not None:
             sintese.append((serie, _regra_clima(serie, vals)))
         # comentário e nota sob o mapa (a tabela das 23 localidades ocupa a coluna direita inteira): dois blocos
         # por página
         out.append(f"<section class='cartao clm{quebra}'><h3>{titulo}</h3><div class='mapas mg'><div class='mp'>"
-                   f"{mapa_clima.svg(grade, classes, pontos)}{mapa_clima.legenda(classes, unidade)}{sem_normal}"
+                   f"{mapa_clima.svg(grade, classes, pontos)}{mapa_clima.legenda(classes, unidade)}{sem_hist}"
                    f"{_comentario(_regra_clima(serie, vals))}</div>"
                    f"<div class='mp'><table class='clima cid'>{''.join(linhas)}</table></div></div></section>")
     if not out:
@@ -1626,138 +1762,8 @@ def _tabela_regioes(titulo: str, regioes: list[tuple[str, list[str]]], cidades: 
             + (f"<p class='nclima'>{nota}</p>" if nota else ""))
 
 
-GRUPOS_FOGO = (("Mato Grosso", ("MT",)), ("MATOPIBA", ("MA", "TO", "PI", "BA")), ("Goiás e MS", ("GO", "MS")),
-               ("Pará e Rondônia", ("PA", "RO")), ("PR e RS", ("PR", "RS")), ("Brasil", None))
-
-
-def _cel_fogo(atual: float, media: float | None) -> str:
-    """% da média de focos: acima de 120% em vermelho (mais fogo que o normal), abaixo de 80% em verde."""
-    if media is None or media <= 0:
-        return "—"
-    pct = 100 * atual / media
-    cls = " fa" if pct > 120 else " fb" if pct < 80 else ""
-    return f"<span class='nrm{cls}'>{_num_br(Decimal(round(pct)), 0)}%</span>"
-
-
-def _secao_queimadas(fogo: list[dict], e) -> str:
-    dados = next((i.get("queimadas") for i in fogo if i.get("queimadas")), None)
-    if not dados:
-        return ""
-    fim = dados["_fim"]
-    ufs = [u for u in dados if u != "_fim"]
-    linhas = []
-    for nome, membros in GRUPOS_FOGO:
-        ms = [u for u in (membros or ufs) if u in dados]
-        if not ms or (membros and len(ms) < len(membros)):
-            continue
-        soma = lambda k: sum(dados[u][k] for u in ms)  # noqa: E731
-        m7 = None if any(dados[u]["media7"] is None for u in ms) else soma("media7")
-        ma = None if any(dados[u]["media_ano"] is None for u in ms) else soma("media_ano")
-        cls = " class='br'" if membros is None else ""
-        linhas.append(f"<tr{cls}><td class='nm'>{e(nome)}</td>"
-                      f"<td class='v'>{_num_br(Decimal(round(soma('ult7'))), 0)}</td>"
-                      f"<td class='v'>{'—' if m7 is None else _num_br(Decimal(round(m7)), 0)}</td>"
-                      f"<td class='v'>{_cel_fogo(soma('ult7'), m7)}</td>"
-                      f"<td class='v'>{_num_br(Decimal(round(soma('ano'))), 0)}</td>"
-                      f"<td class='v'>{'—' if ma is None else _num_br(Decimal(round(ma)), 0)}</td>"
-                      f"<td class='v'>{_cel_fogo(soma('ano'), ma)}</td></tr>")
-    if not linhas:
-        return ""
-    anos = max((dados[u]["anos7"] for u in ufs), default=0)
-    ini7 = fim - timedelta(days=6)
-    cab = ("<tr class='c2'><td rowspan='2'>Região</td>"
-           f"<td colspan='3' class='g'>Últimos 7 dias ({ini7:%d/%m}–{fim:%d/%m})</td>"
-           f"<td colspan='3' class='g'>No ano até {fim:%d/%m}</td></tr><tr class='c2'>"
-           "<td class='v'>Focos</td><td class='v'>Média</td><td class='v'>% média</td>"
-           "<td class='v'>Focos</td><td class='v'>Média</td><td class='v'>% média</td></tr>")
-    return (f"<h4 class='sub'>🔥 Queimadas — focos de calor</h4><table class='clima'>{cab}{''.join(linhas)}</table>"
-            f"<p class='leg'>INPE, satélite de referência (AQUA_M-T), o usado para comparar anos. Média: mesmas datas "
-            f"nos {anos} anos anteriores. <span class='nrm fa'>Vermelho</span>: acima de 120% da média; "
-            f"<span class='nrm fb'>verde</span>: abaixo de 80%.</p>")
-
-
-# UFs por grande região, na tabela ao lado do mapa de focos
-_REGIOES_UF = (("Norte", ("AC", "AM", "AP", "PA", "RO", "RR", "TO")),
-               ("Nordeste", ("AL", "BA", "CE", "MA", "PB", "PE", "PI", "RN", "SE")),
-               ("Centro-Oeste", ("DF", "GO", "MS", "MT")), ("Sudeste", ("ES", "MG", "RJ", "SP")),
-               ("Sul", ("PR", "RS", "SC")))
-
-
-def _focos_invalidos(ufs: dict) -> bool:
-    """Tudo zero no período e no ano, sem nenhum ano de comparação: pendência de coleta, não ausência de fogo."""
-    return not ufs or (all(not x["ult7"] and not x["ano"] for x in ufs.values())
-                       and max((x["anos7"] for x in ufs.values()), default=0) == 0)
-
-
-def _focos_indisponiveis(fim: date | None, sem_coleta: bool = False) -> str:
-    """Focos sem coleta válida: mapa cinza, tabela com '—' e aviso. Zero só aparece se comprovado."""
-    per = f" ({fim - timedelta(days=6):%d/%m}–{fim:%d/%m})" if fim else ""
-    return (f"<section class='cartao clm fg qp'><h3>Focos de incêndio nos últimos 7 dias{per}</h3>"
-            f"<div class='mapas mg'><div class='mp'>{mapa_clima.svg_uf({}, mapa_clima.FOCOS)}"
-            "<div class='escala'><div class='cores'><span class='fx' style='background:#eceee9'></span></div>"
-            "<div class='un'>sem dados válidos</div></div></div><div class='mp'><table class='clima cid'>"
-            "<tr class='c2'><td class='nm'>UF</td><td class='v'>7 dias</td><td class='v'>% média</td>"
-            "<td class='v'>No ano</td><td class='v'>% média</td></tr><tr class='br'><td class='nm'>Brasil</td>"
-            "<td class='v'>—</td><td class='v'>—</td><td class='v'>—</td><td class='v'>—</td></tr></table></div>"
-            "</div></section><section class='cx al'><h4>Focos de incêndio — dados pendentes de validação</h4>"
-            + ("<p>A coleta do INPE não está disponível nesta edição; os valores ficam como “—” até a próxima "
-               "coleta válida.</p></section>" if sem_coleta else
-               "<p>A coleta do INPE desta edição veio com zero focos no período e no ano e sem anos de comparação. "
-               "Isso indica falha ou atraso da coleta, não ausência de incêndios; os valores ficam como “—” até a "
-               "próxima coleta válida.</p></section>"))
-
-
-def _bloco_focos(fogo: list[dict], e) -> str:
-    """Focos de queimada dos últimos 7 dias: mapa por UF (contagem) e tabela por UF ao lado (7 dias e ano,
-    contra a média das mesmas datas nos anos anteriores)."""
-    dados = next((i.get("queimadas") for i in fogo if i.get("queimadas")), None)
-    if not dados:
-        return ""
-    fim = dados["_fim"]
-    ufs = {u: x for u, x in dados.items() if u != "_fim"}
-    if _focos_invalidos(ufs):
-        return _focos_indisponiveis(fim)
-    n0 = lambda x: _num_br(Decimal(round(x)), 0)  # noqa: E731
-    linhas = ["<tr class='c2'><td class='nm'>UF</td><td class='v'>7 dias</td><td class='v'>% média</td>"
-              "<td class='v'>No ano</td><td class='v'>% média</td></tr>"]
-    for regiao, membros in _REGIOES_UF:
-        ms = [u for u in membros if u in ufs]
-        if not ms:
-            continue
-        linhas.append(f"<tr class='rgc'><td colspan='5'>{e(regiao)}</td></tr>")
-        for u in ms:
-            x = ufs[u]
-            linhas.append(f"<tr><td class='nm'>{u}</td>"
-                          f"<td class='v'>{_chip(mapa_clima.FOCOS, x['ult7'], n0(x['ult7']))}</td>"
-                          f"<td class='v'>{_cel_fogo(x['ult7'], x['media7'])}</td><td class='v'>{n0(x['ano'])}</td>"
-                          f"<td class='v'>{_cel_fogo(x['ano'], x['media_ano'])}</td></tr>")
-    tot = {k: sum(x[k] for x in ufs.values()) for k in ("ult7", "ano")}
-    med = {k: None if any(x[k] is None for x in ufs.values()) else sum(x[k] for x in ufs.values())
-           for k in ("media7", "media_ano")}
-    linhas.append(f"<tr class='br'><td class='nm'>Brasil</td><td class='v'>{n0(tot['ult7'])}</td>"
-                  f"<td class='v'>{_cel_fogo(tot['ult7'], med['media7'])}</td><td class='v'>{n0(tot['ano'])}</td>"
-                  f"<td class='v'>{_cel_fogo(tot['ano'], med['media_ano'])}</td></tr>")
-    anos = max((x["anos7"] for x in ufs.values()), default=0)
-    ini7 = fim - timedelta(days=6)
-    mapa = mapa_clima.svg_uf({u: x["ult7"] for u, x in ufs.items()}, mapa_clima.FOCOS)
-    frases = [f"Brasil: {n0(tot['ult7'])} focos nos últimos 7 dias"
-              + (f", {_num_br(Decimal(round(100 * tot['ult7'] / med['media7'])), 0)}% da média das mesmas datas"
-                 if med["media7"] else "") + "."]
-    maior = _extremo([(x["ult7"], u) for u, x in ufs.items()], True, 0)
-    if maior and maior[0] > 0:
-        frases.append(f"Mais focos: {maior[1]} ({n0(maior[0])}).")
-    return (f"<section class='cartao clm fg qp'><h3>Focos de incêndio nos últimos 7 dias ({ini7:%d/%m}–{fim:%d/%m})</h3>"
-            f"<div class='mapas mg'><div class='mp'>{mapa}{mapa_clima.legenda(mapa_clima.FOCOS, 'focos por UF')}"
-            f"</div><div class='mp'><table class='clima cid'>{''.join(linhas)}</table></div></div>"
-            f"{_comentario(' '.join(frases))}</section>"
-            f"<p class='nclima'>INPE, satélite de referência (AQUA_M-T), o usado para comparar anos. % média: contra "
-            f"as mesmas datas nos {anos} anos anteriores; <span class='nrm fa'>vermelho</span> acima de 120%, "
-            f"<span class='nrm fb'>verde</span> abaixo de 80%.</p>")
-
-
 def _tabela_clima(lista: list[dict], e) -> str:
     enso = next((i for i in lista if i["item"] == "enso.oni"), None)
-    fogo = [i for i in lista if i["item"] == "inpe.focos_ref"]
     grades = [i for i in lista if i["item"].startswith("clima.grade_")]
     lista = [i for i in lista if i["item"] not in ("enso.oni", "inpe.focos_ref") and i not in grades]
     por = {(i["item"], i["entidade"]): i for i in lista}
@@ -1787,33 +1793,35 @@ def _tabela_clima(lista: list[dict], e) -> str:
               if anos else "Normal e % normal: média histórica ainda não carregada.")
     regioes_todas = [(f"MT {r}", m) for r, m in mt] + outras
     sintese: list[tuple[str, str]] = []
-    brasil = _blocos_grade(grades, regioes_todas, nomes, v, e, ano_ant, sintese, nota_inicial=False)
+    brasil = _blocos_grade(grades, regioes_todas, nomes, v, e, ano_ant, sintese, nota_inicial=False, ref=ref)
     if brasil:
-        # pacote visual (4 páginas, mapas 1/2/2/1): p1 ENSO + alertas + chuva acumulada + notas de leitura;
-        # p2 chuva prevista + temperatura; p3 umidade do ar + solo; p4 focos + análise + fontes e metodologia
+        # especificação de 17/12 (3 páginas, mapas 1/2/2, sem focos): p1 ENSO + alertas + chuva acumulada +
+        # análise + fontes e notas; p2 chuva prevista + temperatura; p3 umidade do ar + umidade do solo
         cid = {c: nomes[c] for _, m in mt + outras for c in m}
+        comp = next((i["comparacao"] for i in grades if i.get("comparacao")), None) or {}
         blocos = brasil.split("<section class='cartao clm")
         p1 = "<section class='cartao clm" + blocos[1] if len(blocos) > 1 else ""
         resto = "".join("<section class='cartao clm" + b for b in blocos[2:])
-        nota_br = normal.replace("aos mesmos 15 dias da coluna ao lado", "aos mesmos 15 dias")
-        notas = ("<section class='cx'><h4>Notas de leitura</h4><p>Mapas: grade de 1° da Open-Meteo interpolada "
-                 "dentro do Brasil; pontos pretos = cidades das tabelas. Chuva dos últimos 15 dias e umidade do solo "
-                 "(camada de 9 a 27 cm) são estimativas de modelo, não pluviômetro. " + nota_br + "</p></section>")
-        focos = _bloco_focos(fogo, e) or _secao_queimadas(fogo, e) or _focos_indisponiveis(None, sem_coleta=True)
-        frases = [t for serie, t in sintese if t and serie in ("clima.grade_acum_15d", "clima.grade_previsao_15d",
-                                                                "clima.grade_umidade_solo")]
-        analise = (" ".join(frases) + " Indicadores de modelo e de previsão, sozinhos, não permitem concluir perdas "
-                   "produtivas nem condições de tráfego." if frases else "")
-        fontes = ("<section class='cx mt'><h4>Fontes e metodologia</h4><p>Open-Meteo: grades de 1° de chuva "
-                  "estimada (últimos 15 dias) e prevista (7 e 15 dias), temperatura máxima e mínima, umidade "
-                  "relativa do ar (próximos 7 dias) e umidade do solo de 9 a 27 cm (última referência). Temperatura "
-                  "e umidade do ar das cidades são lidas no mapa; mínima = média das mínimas diárias. NOAA: índice "
-                  "ONI do ENSO, trimestre móvel. INPE: focos de queimada do satélite de referência AQUA_M-T, por UF."
-                  + (f" Previsão emitida em {ref:%d/%m/%Y}." if ref else "") + "</p></section>")
-        corpo = (_cartao_enso(enso) + _cartao_alertas(cid, v, e) + p1 + notas + resto + focos
-                 + (f"<section class='cx an'><h4>Análise meteorológica</h4><p>{e(analise)}</p></section>"
-                    if analise else "") + fontes)
-        return corpo
+        # a análise não repete o comentário da chuva acumulada (logo acima, na mesma página)
+        frases = _frases_comparacao(cid, v, comp, ano_ant)
+        frases += [t for serie, t in sintese if t and serie in ("clima.grade_previsao_15d", "clima.grade_tmax_7d",
+                                                                 "clima.grade_ur_7d", "clima.grade_umidade_solo")]
+        analise = (" ".join(frases) + " Indicadores de modelo, reanálise e previsão, sozinhos, não permitem "
+                   "concluir perdas produtivas nem condições de tráfego." if frases else "")
+        fontes = ("<section class='cx mt'><h4>Fontes e notas de leitura</h4><p>Open-Meteo: mapas em grade de 1° "
+                  "interpolada dentro do Brasil (pontos pretos = municípios das tabelas); chuva dos últimos 15 dias "
+                  "e umidade do solo são estimativas de modelo, não pluviômetro. Valores de temperatura e umidade do "
+                  "ar por cidade são lidos na grade do mapa; mínima = média das mínimas diárias. "
+                  f"{ano_ant or 'Ano anterior'} e média 2010–2024: reanálise ERA5 nos mesmos dias do calendário "
+                  "(chuva = acumulado do período; temperatura e umidade = média dos 7 dias), média com pelo menos "
+                  f"{NORMAL_MIN_ANOS} dos 15 anos; não é a normal climatológica oficial. NOAA: índice ONI do ENSO, "
+                  "trimestre móvel." + (f" Previsão emitida em {ref:%d/%m/%Y}." if ref else "") + "</p></section>")
+        solo = (lambda c: _solo_atual(comp, c)) if comp else None
+        dias_solo = Counter(sa[1] for c in cid if (sa := (comp.get(c) or {}).get("solo_atual")))
+        dia_solo = max(dias_solo, key=lambda x: (dias_solo[x], x)) if dias_solo else None
+        return (_cartao_enso(enso) + _cartao_alertas(cid, v, e, solo, dia_solo) + p1
+                + (f"<section class='cx an'><h4>Análise meteorológica</h4><p>{e(analise)}</p></section>"
+                   if analise else "") + fontes + resto)
     else:
         meio = ((_grafico_regioes(mt + outras, v) if not anos else "")
                 + _mapas_normal("Mato Grosso", cidades_mt, v, anos, _CAIXA_MT, ("MT",))
@@ -1827,9 +1835,8 @@ def _tabela_clima(lista: list[dict], e) -> str:
     corpo = (_caixa_enso(enso) + _alertas_clima({c: nomes[c] for _, m in mt + outras for c in m}, v, e)
              + meio
              + f"<p class='leg'>Chuva dos últimos dias e umidade do solo (camada de 9 a 27 cm): estimativa de modelo, "
-               "não pluviômetro. Previsão: Open-Meteo.</p>"
-             + _secao_queimadas(fogo, e))
-    return corpo if nomes or enso or fogo else "<p>sem dado</p>"
+               "não pluviômetro. Previsão: Open-Meteo.</p>")
+    return corpo if nomes or enso else "<p>sem dado</p>"
 
 
 _PORTOS = (("paranagua", "Paranaguá"), ("santos", "Santos"))
@@ -4069,7 +4076,8 @@ def situacao_final(itens: list[dict], rels, *, erro_pdf, erro_email, entrega: st
 def main(argv=None, *, env=None, consultar=consultar_observacoes, ultimas=ultimas_execucoes_ok,
          gravar=gravar_gcs, registrar=registrar_saude, agora=lambda: datetime.now(timezone.utc), pdf=gerar_pdfs,
          email=entrega_email.enviar, curvas=consultar_curvas_rios, normais=consultar_normais_clima,
-         evolucao=consultar_evolucao_safra, fogo=consultar_queimadas, diesel=consultar_curvas_diesel):
+         evolucao=consultar_evolucao_safra, diesel=consultar_curvas_diesel,
+         comparacoes=consultar_comparacoes_clima):
     env = os.environ if env is None else env
     p = argparse.ArgumentParser(description="NIVON boletim diário (Cloud Run Job)")
     p.add_argument("--data", type=date.fromisoformat, help="edição AAAA-MM-DD (padrão: hoje em Brasília)")
@@ -4117,7 +4125,7 @@ def main(argv=None, *, env=None, consultar=consultar_observacoes, ultimas=ultima
         anexar_curvas(itens, lambda est: curvas(projeto, dataset, d, est))
         anexar_normais(itens, lambda: normais(projeto, dataset, d))
         anexar_evolucao(itens, lambda ents: evolucao(projeto, dataset, d, ents))
-        anexar_queimadas(itens, lambda: fogo(projeto, dataset, d), d.year)
+        anexar_comparacoes(itens, lambda ref: comparacoes(projeto, dataset, ref))  # focos INPE: fora desde 17/12
         anexar_curvas_diesel(itens, lambda: diesel(projeto, dataset, d))
         com_valor = sum(1 for i in itens if i["valor"] is not None)
         rels = relatorios(itens)

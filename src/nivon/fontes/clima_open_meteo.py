@@ -23,7 +23,15 @@ NOME = "clima"
 DATASET = "CLIMA_PREVISAO_MT"
 HOSTS = frozenset({"api.open-meteo.com", "archive-api.open-meteo.com"})
 SERIES = frozenset({"clima.chuva_hoje", "clima.temp_max_hoje", "clima.temp_min_hoje", "clima.acum_7d",
-                    "clima.acum_15d", "clima.chuva_7d", "clima.previsao_15d", "clima.umidade_solo"})
+                    "clima.acum_15d", "clima.chuva_7d", "clima.previsao_15d", "clima.umidade_solo",
+                    "clima.tmax_dia", "clima.tmin_dia", "clima.ur_media_dia", "clima.ur_min_dia",
+                    "clima.solo_reanalise"})
+# Reanálise ERA5 por dia (comparação do relatório de Clima com o mesmo período do ano anterior e a média
+# 2010-2024): temperatura e umidade do ar diárias, e a umidade do solo na MESMA camada da média (7 a 28 cm).
+DIARIO_REANALISE = (("temperature_2m_max", "clima.tmax_dia", "°C"), ("temperature_2m_min", "clima.tmin_dia", "°C"),
+                    ("relative_humidity_2m_mean", "clima.ur_media_dia", "%"),
+                    ("relative_humidity_2m_min", "clima.ur_min_dia", "%"))
+RECENTE_DIAS = 20  # coleta diária: últimos dias da reanálise (chega com ~5 dias de atraso)
 TEMPERATURAS = (("temperature_2m_max", "clima.temp_max_hoje"), ("temperature_2m_min", "clima.temp_min_hoje"))
 SP = ZoneInfo("America/Sao_Paulo")
 # município -> (lat, lon) da sede (IBGE)
@@ -84,6 +92,18 @@ def pedidos(agora: datetime, env=None) -> list[Pedido]:
     hoje = agora.astimezone(SP).date()
     hist = periodo_historico(env, HISTORICO_MIN, hoje)
     nomes = _so_alguns(env) if hist else list(MUNICIPIOS)
+    if hist and str((env or {}).get("NIVON_CLIMA_HIST") or "").strip() == "tempo":
+        # carga histórica só de temperatura e umidade do ar (diárias, leves): um pedido por ano e lote
+        fim_max = hoje - timedelta(days=ATRASO_ARQUIVO)
+        out = []
+        for ano in range(hist[0].year, min(hist[1], fim_max).year + 1):
+            ini, fim = max(hist[0], date(ano, 1, 1)), min(hist[1], fim_max, date(ano, 12, 31))
+            if ini > fim:
+                continue
+            for k in range(0, len(nomes), LOTE_ARQUIVO):
+                parte = nomes[k:k + LOTE_ARQUIVO]
+                out.append(_pedido_reanalise(f"tempo_{ano}_{k // LOTE_ARQUIVO}", parte, ini, fim, solo=False))
+        return out
     if hist:
         fim_max = hoje - timedelta(days=ATRASO_ARQUIVO)
         out = []
@@ -108,7 +128,62 @@ def pedidos(agora: datetime, env=None) -> list[Pedido]:
     diario = ",".join(["precipitation_sum"] + [c for c, _ in TEMPERATURAS])
     q = urlencode({"latitude": lats, "longitude": lons, "daily": diario, "hourly": SOLO,
                    "past_days": PASSADO, "forecast_days": FUTURO_LONGO + 1, "timezone": "America/Sao_Paulo"})
-    return [Pedido("previsao_mt", f"https://api.open-meteo.com/v1/forecast?{q}", ("application/json",))]
+    fim = hoje - timedelta(days=ATRASO_ARQUIVO)
+    return [Pedido("previsao_mt", f"https://api.open-meteo.com/v1/forecast?{q}", ("application/json",)),
+            _pedido_reanalise("reanalise_recente", nomes, fim - timedelta(days=RECENTE_DIAS - 1), fim, solo=True)]
+
+
+def _pedido_reanalise(chave: str, nomes: list[str], ini: date, fim: date, *, solo: bool) -> Pedido:
+    """Reanálise ERA5 por dia: temperatura e umidade do ar (e, com solo, a umidade do solo 7 a 28 cm às 06h)."""
+    params = {"latitude": ",".join(str(MUNICIPIOS[x][0]) for x in nomes),
+              "longitude": ",".join(str(MUNICIPIOS[x][1]) for x in nomes),
+              "daily": ",".join(c for c, _, _ in DIARIO_REANALISE),
+              "start_date": ini.isoformat(), "end_date": fim.isoformat(), "timezone": "America/Sao_Paulo"}
+    if solo:
+        params["hourly"] = SOLO_ARQUIVO
+    return Pedido(chave, f"{ARQUIVO}?{urlencode(params)}", ("application/json",),
+                  contexto={"tipo": "reanalise", "solo": solo, "inicio": ini.isoformat(), "fim": fim.isoformat(),
+                            "municipios": nomes})
+
+
+def _normalizar_reanalise(pedido: Pedido, dados: list, agora: datetime) -> list[dict]:
+    """Um registro por município, dia e variável da reanálise (ESTIMADO). Valor ausente fica None, nunca zero."""
+    ctx = pedido.contexto
+    ini, fim = ctx["inicio"], ctx["fim"]
+    regs = []
+    for nome, loc in zip(ctx["municipios"], dados):
+        d = loc.get("daily") or {}
+        dias = d.get("time") or []
+        un = loc.get("daily_units") or {}
+        base = {"municipio": nome, "nome": NOMES[nome], "lat": MUNICIPIOS[nome][0], "lon": MUNICIPIOS[nome][1],
+                "data_coleta": agora.isoformat(), "modelo": "open-meteo historical (reanálise ERA5)"}
+        for campo, serie, unidade in DIARIO_REANALISE:
+            vals = d.get(campo) or []
+            if len(vals) != len(dias) or (vals and un.get(campo) != unidade):
+                raise ErroFonte(f"Open-Meteo reanálise: {campo} inválido para {nome}")
+            for dia, v in zip(dias, vals):
+                if not ini <= dia <= fim:
+                    continue
+                x = None if v is None else decimal(v)
+                faixa = (Decimal(0), Decimal(100)) if unidade == "%" else (Decimal(-30), Decimal(55))  # °C
+                if x is not None and not faixa[0] <= x <= faixa[1]:
+                    raise ErroFonte(f"Open-Meteo reanálise: {campo} implausível {x} em {nome}")
+                regs.append(obs(fonte="clima", serie=serie, entidade=nome, referencia=date.fromisoformat(dia),
+                                valor=x, unidade=unidade, natureza="ESTIMADO", extra={**base, "dia": dia}))
+        if ctx.get("solo"):
+            h = loc.get("hourly") or {}
+            horas, solo = h.get("time") or [], h.get(SOLO_ARQUIVO) or []
+            if len(horas) != len(solo):
+                raise ErroFonte(f"Open-Meteo reanálise: umidade do solo inválida para {nome}")
+            for t, v in zip(horas, solo):
+                if t[11:16] != HORA_BOLETIM or not ini <= t[:10] <= fim:
+                    continue
+                regs.append(obs(fonte="clima", serie="clima.solo_reanalise", entidade=nome,
+                                referencia=date.fromisoformat(t[:10]), valor=_umidade(v, nome), unidade="%",
+                                natureza="ESTIMADO",
+                                extra={**base, "camada": "7 a 28 cm (reanálise)", "hora": t,
+                                       "unidade_origem": "m³/m³ (x100 = % volume)"}))
+    return regs
 
 
 def _chuva_diaria(loc: dict, nome: str) -> list[tuple[str, Decimal | None]]:
@@ -191,6 +266,8 @@ def normalizar(pedido: Pedido, raw: bytes, agora: datetime) -> list[dict]:
         raise ErroFonte(f"Open-Meteo: {len(dados)} locais para {len(esperados)} municípios")
     if (pedido.contexto or {}).get("tipo") == "arquivo":
         return _normalizar_arquivo(pedido, dados, agora)
+    if (pedido.contexto or {}).get("tipo") == "reanalise":
+        return _normalizar_reanalise(pedido, dados, agora)
     agora_sp = agora.astimezone(SP)
     emissao, hoje = agora_sp.date(), agora_sp.date().isoformat()
     regs = []
