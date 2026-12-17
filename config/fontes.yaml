@@ -1639,19 +1639,19 @@
           "portos_agencia.espera_media",
           "portos.tonelagem_mes",
           "portos_agencia.tonelagem_mes",
-          "secex.exportacao_porto_t"
+          "secex.exportacao_porto_t",
+          "anec.embarque_semanal",
+          "anec.embarque_mensal"
         ],
         "historico_dias": 40
       },
       "exportacao": {
         "dias": [
-          "ter"
+          "especial_mensal"
         ],
         "itens": [
           "secex.media_diaria_embarque",
           "secex.exportacao_t",
-          "anec.embarque_semanal",
-          "anec.embarque_mensal",
           "secex.importacao_fert_t",
           "secex.importacao_fert_cif_usd_t"
         ]
@@ -1708,7 +1708,7 @@
     },
     "especial_mensal": {
       "ativo": false,
-      "motivo_inativo": "pausado pelo dono em 17/12/2026 até fechar os relatórios semanais (sai junto: fluxo_rodoviario)",
+      "motivo_inativo": "pausado pelo dono em 17/12/2026 até fechar os relatórios semanais e diários (saem junto: fluxo_rodoviario e exportacao/Comércio Exterior, este desde 17/12 por ser dado mensal da Secex)",
       "dia": 15,
       "regra": "dia 15 ou 1º dia útil após o levantamento Conab, o que vier depois",
       "itens": [

@@ -2003,9 +2003,11 @@ def _tabela_portos(lista: list[dict], e) -> str:
     ordem = list(_PORTOS) + [("__total__", "Paranaguá + Santos")] + list(_PORTOS_OUTROS)
     nomes = dict(ordem)
     ref = max((info["ref"] for info in fila.values()), default=None)
+    anec, anec_sem = _bloco_anec(lista, e)
     if ref is None:
         return ("<div class='faixa'>Programação de embarque nos portos<span class='fx-d'>sem line-up nesta coleta"
-                "</span></div><p class='sd'>Nenhum porto acompanhado publicou line-up válido nesta coleta.</p>")
+                "</span></div><p class='sd'>Nenhum porto acompanhado publicou line-up válido nesta coleta.</p>"
+                + "".join(anec_sem + anec))
     m0 = date(ref.year, ref.month, 1)
     m1 = date(m0.year + (m0.month == 12), m0.month % 12 + 1, 1)
     cols_mes = [(f"{m0:%Y-%m}", _mc(m0)), (f"{m1:%Y-%m}", _mc(m1)), ("depois", f"{_mc(date(m1.year + (m1.month == 12), m1.month % 12 + 1, 1))} em diante")]
@@ -2027,6 +2029,7 @@ def _tabela_portos(lista: list[dict], e) -> str:
             out["total"] = tot
             return out
         recebidas, n_mes = set(), 0
+        sabe_navios = all(n is not None for _t, n in mp.values())  # sem navios_mes: não dá para saber o que falta
         for mes, (t, n) in mp.items():
             col = mes if mes in (cols_mes[0][0], cols_mes[1][0]) else "sem_data" if mes == "sem_data" else (
                 "depois" if mes > cols_mes[1][0] else cols_mes[0][0])  # mês já passado = carrega agora
@@ -2034,7 +2037,7 @@ def _tabela_portos(lista: list[dict], e) -> str:
             recebidas.add(col)
             n_mes += int(n or 0)
         # navio cujo mês só tem navios sem peso não chega ao relatório (valor vazio): o mês dele é "—", nunca 0
-        if _d(ln.get("navios") or 0) > n_mes:
+        if sabe_navios and _d(ln.get("navios") or 0) > n_mes:
             for c in [c for c, _ in cols_mes] + ["sem_data"]:
                 if c not in recebidas:
                     out[c] = None
@@ -2119,7 +2122,7 @@ def _tabela_portos(lista: list[dict], e) -> str:
     partes = [f"<div class='faixa'>Programação de embarque nos portos<span class='fx-d'>line-up de {ref:%d/%m/%Y}"
               f" · {len(coletados)} de {len(ordem) - 1} portos · mil toneladas</span></div>", quadro,
               _mapa_portos(vol, nomes, frozenset(parcial), frozenset(sem_ton - parcial)),
-              _comentario(" ".join(frases), "Análise de line-up")]
+              _comentario(" ".join(frases), "Análise de line-up"), *anec_sem]
 
     # pág. 2: grãos por porto e mês
     def linha_porto(p, cls=""):
@@ -2179,6 +2182,7 @@ def _tabela_portos(lista: list[dict], e) -> str:
                   "<td colspan='3' class='c'>Navios</td></tr><tr class='c2'><td>Porto</td><td class='c'>Anterior</td>"
                   "<td class='c'>Hoje</td><td class='c'>Var.</td><td class='c'>Anterior</td><td class='c'>Hoje</td>"
                   "<td class='c'>Dif.</td></tr>" + "".join(var_l) + "</table></section>")
+    partes.extend(anec)  # programação de embarques da ANEC (projeção; metodologia própria, não somar ao line-up)
     partes.append("<p class='fn'>Fila = navios ainda não atracados no line-up publicado pelo porto. Mês previsto: "
                   "data de atracação publicada pelo porto; sem ela, chegada (ou a coleta, se o navio já está na "
                   "barra) + espera média atual do porto. Fertilizantes e diesel são descarga (importação). Vila do "
@@ -3104,27 +3108,12 @@ def _tabela_safra_int(lista: list[dict], e) -> str:
     return "".join(partes) or "<p class='leg'>Safra internacional: sem dado.</p>"
 
 
-def _tabela_exportacao(lista: list[dict], e) -> str:
-    """Comércio Exterior (pacote visual de 16/12, até 3 páginas): pág. 1 = Secex (quadro mensal e acumulado
-    + contribuição de cada produto à variação do acumulado); pág. 2 = ANEC (quadro mensal + semana por
-    corredor); pág. 3 = fertilizantes (volume e preço CIF no mesmo quadro + composição do volume)."""
+def _bloco_anec(lista: list[dict], e) -> tuple[list[str], list[str]]:
+    """ANEC (programação de embarques: mês e semana por corredor). Saiu do Comércio Exterior semanal em 17/12
+    (Comércio Exterior passou a sair com o Especial Mensal) e entra no Line-up dos Portos.
+    Devolve (mês, semana) para o Line-up pôr cada um numa página."""
     por = {(i["item"], i["entidade"]): i for i in lista}
-    paginas = []
-
-    sec = [i for i in lista if i["item"] == "secex.exportacao_t" and i["valor"] is not None]
-    if sec:
-        ref = max(i["data_referencia"] for i in sec)
-        itens = [(nome, por[("secex.exportacao_t", p)]) for p, nome in _EXP_PRODUTOS
-                 if ("secex.exportacao_t", p) in por and por[("secex.exportacao_t", p)]["data_referencia"] == ref]
-        barras, analise = _barras_contribuicao(itens, ref, e)
-        paginas.append(f"<div class='faixa'>Exportação mensal e acumulada<span class='fx-d'>Secex · {_mes_ano(ref)}"
-                       " · mil t</span></div>" + _quadro_mensal(itens, ref, "Secex — volumes (mil t)", e)
-                       + barras + _comentario(analise, "Análise de exportação")
-                       + "<p class='fn'>Exportação do mês fechado (dado oficial). Embaixo de cada base, a "
-                       "variação do período atual contra ela. Média = mesmo mês nos anos anteriores (2+ anos); "
-                       "— = base ainda não coletada; acumulado só com todos os meses nos dois anos.</p>")
-
-    anec = []
+    anec, semana = [], []
     men = [i for i in lista if i["item"] == "anec.embarque_mensal" and i["valor"] is not None]
     if men:
         ref = max(i["data_referencia"] for i in men)
@@ -3136,8 +3125,6 @@ def _tabela_exportacao(lista: list[dict], e) -> str:
         if maior:
             anec.append(_comentario(f"Maior volume ANEC em {_mes_ano(ref)}: {maior[1]} "
                                     f"({_num_br(maior[0], 0)} mil t)."))
-        anec.append("<p class='fn'>Embarques do mês segundo a ANEC (mês corrente inclui navios programados: "
-                    "projetado). ANEC e Secex têm metodologias diferentes; não somar.</p>")
 
     sem = [i for i in lista if i["item"] == "anec.embarque_semanal" and i["valor"] is not None]
     if sem:
@@ -3172,15 +3159,37 @@ def _tabela_exportacao(lista: list[dict], e) -> str:
         aviso = (f"<b>Atenção: última publicação da ANEC cobre até {fim:%d/%m} (há {idade} dias).</b> "
                  if idade > 10 else "")
         leg = "".join(f"<span><i style='background:{cor}'></i>{n}</span>" for n, cor in _COR_CORREDOR)
-        anec.append(f"<section class='cartao'><h3>ANEC — semana de {ref:%d/%m} por corredor (mil t)</h3>"
+        semana.append(f"<section class='cartao'><h3>ANEC — semana de {ref:%d/%m} por corredor (mil t)</h3>"
                     f"<div class='lgc'>{leg}</div><table class='crd'>" + "".join(barras) + "</table>"
-                    f"<p class='fn'>{aviso}Embarques por porto em mil t (semana corrente = programação de navios, "
-                    "projetado). Arco Norte = Barcarena, Itacoatiara, Santarém, Itaqui e Santana. Demais portos = "
-                    "total da ANEC menos os corredores listados (Rio Grande, São Francisco do Sul, Vitória etc.).</p>"
-                    "</section>")
-    if anec:
-        paginas.append("<div class='faixa'>Programação mensal e acumulada<span class='fx-d'>ANEC · mil t</span></div>"
-                       + "".join(anec))
+                    f"<p class='fn'>{aviso}Semana corrente = navios programados (projetado). Arco Norte = Barcarena, "
+                    "Itacoatiara, Santarém, Itaqui e Santana; demais = total da ANEC menos os corredores listados."
+                    "</p></section>")
+    if anec or semana:  # metodologia própria: não somar ao line-up nem à Secex
+        (anec or semana).append("<p class='fn'>ANEC: embarques do mês com navios programados (projetado); metodologia própria, "
+                    "não somar ao line-up dos portos nem à Secex.</p>")
+    return anec, semana
+
+
+def _tabela_exportacao(lista: list[dict], e) -> str:
+    """Secex (pacote visual de 16/12): exportação mensal e acumulada + contribuição de cada produto à variação
+    do acumulado; importação de fertilizantes (volume e preço CIF). Dado mensal: desde 17/12 sai junto com o
+    Especial Mensal (dias = especial_mensal; pausado; redesenho depois dos semanais e diários). A ANEC foi para o Line-up (_bloco_anec)."""
+    por = {(i["item"], i["entidade"]): i for i in lista}
+    paginas = []
+
+    sec = [i for i in lista if i["item"] == "secex.exportacao_t" and i["valor"] is not None]
+    if sec:
+        ref = max(i["data_referencia"] for i in sec)
+        itens = [(nome, por[("secex.exportacao_t", p)]) for p, nome in _EXP_PRODUTOS
+                 if ("secex.exportacao_t", p) in por and por[("secex.exportacao_t", p)]["data_referencia"] == ref]
+        barras, analise = _barras_contribuicao(itens, ref, e)
+        paginas.append(f"<div class='faixa'>Exportação mensal e acumulada<span class='fx-d'>Secex · {_mes_ano(ref)}"
+                       " · mil t</span></div>" + _quadro_mensal(itens, ref, "Secex — volumes (mil t)", e)
+                       + barras + _comentario(analise, "Análise de exportação")
+                       + "<p class='fn'>Exportação do mês fechado (dado oficial). Embaixo de cada base, a "
+                       "variação do período atual contra ela. Média = mesmo mês nos anos anteriores (2+ anos); "
+                       "— = base ainda não coletada; acumulado só com todos os meses nos dois anos.</p>")
+
     fert = _importacao_fertilizantes(lista, por, e)
     if fert:
         paginas.append(fert)

@@ -644,7 +644,7 @@ class Tabelas(unittest.TestCase):
                o("anec.embarque_semanal", ant, "999000", "soja|barcarena"),  # semana velha: fora da soma
                o("anec.embarque_semanal", sem, "1190000", "soja|total"),
                o("anec.embarque_mensal", date(2026, 11, 1), "4395000", "soja")]
-        html = self.montar(obs, "exportacao")
+        html = self.montar(obs, "portos")  # ANEC saiu do Comércio Exterior para o Line-up (17/12)
         self.assertIn("ANEC — semana de 15/11 por corredor (mil t)", html)
         # barra empilhada: Santos / Paranaguá / Arco Norte / demais portos (total menos os corredores)
         self.assertIn("<div class='pn'>Santos 318 · Paranaguá 65 · Arco Norte 154 · Demais portos 653</div></td><td class='c pr'>1.190</td>", html)

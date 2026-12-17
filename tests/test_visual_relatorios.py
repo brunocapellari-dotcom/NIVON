@@ -222,7 +222,13 @@ class LineUp(unittest.TestCase):
                         _obs("portos.espera_media", self.D, "8.5", ent, navios_chegados=4)]
                 for mes, parte in (("2026-12", 0.5), ("2027-01", 0.5)):
                     obs.append(_obs("portos.tonelagem_mes", self.D, int(t * parte), f"{ent}|{mes}", navios_mes=3))
-        itens = boletim.montar(self.D, obs, fontes_ok_hoje={"portos"}, modo="interno", modulos=["portos"])
+        # ANEC (saiu do Comércio Exterior em 17/12): semana por corredor na pág. 1, mês na pág. 2
+        for p, v in (("santos", 318000), ("paranagua", 65000), ("santarem", 154000), ("total", 1190000)):
+            obs.append(_obs("anec.embarque_semanal", date(2026, 12, 7), str(v), f"soja|{p}"))
+        for ano in (2025, 2026):
+            for mes in range(1, 12):
+                obs.append(_obs("anec.embarque_mensal", date(ano, mes, 1), str(4000000 + mes * 1000), "soja"))
+        itens = boletim.montar(self.D, obs, fontes_ok_hoje={"portos", "anec"}, modo="interno", modulos=["portos"])
         h = e.render_html(itens, self.D, repeticao=False, gerado_em=AGORA, relatorio="Line-up dos Portos",
                           distribuicao=True)
         # reformulação 17/12 (formato SAFRAS): produto × mês previsto de carregamento, sempre em mil t
@@ -247,6 +253,8 @@ class LineUp(unittest.TestCase):
         paginas, menor, textos = r
         self.assertEqual(paginas, 2)
         self.assertGreaterEqual(round(menor, 1), 7.5)
+        self.assertIn("ANEC — SEMANA DE 07/12 POR CORREDOR", textos[0].upper())
+        self.assertIn("ANEC — MÊS E ACUMULADO", textos[1].upper())
 
     def test_zero_publicado_no_mapa_e_produto_ausente_do_line_up_e_zero(self):
         import re
@@ -456,8 +464,8 @@ class ComercioExterior(unittest.TestCase):
         sem = date(2026, 11, 29)
         obs = [_obs("anec.embarque_semanal", sem, str(v), f"soja|{p}")
                for p, v in (("paranagua", 65000), ("santarem", 154000), ("total", 1190000))]   # Santos ausente
-        itens = boletim.montar(D, obs, fontes_ok_hoje=set(), modo="interno", modulos=["exportacao"])
-        h = e.render_html(itens, D, repeticao=False, gerado_em=AGORA, relatorio="Comércio Exterior")
+        itens = boletim.montar(D, obs, fontes_ok_hoje=set(), modo="interno", modulos=["portos"])
+        h = e.render_html(itens, D, repeticao=False, gerado_em=AGORA, relatorio="Line-up dos Portos")
         self.assertIn("<div class='pn'>Santos — · Paranaguá 65 · Arco Norte 154 · Demais portos —</div>", h)
         self.assertNotIn("971", h)   # 1190 − 65 − 154 não vira "Demais portos"
 
@@ -491,7 +499,7 @@ class ComercioExterior(unittest.TestCase):
         self.assertIn("355", h)
         self.assertNotIn("Composição do volume importado", h)  # um só produto com volume
 
-    def test_tres_paginas_secex_anec_fertilizantes_com_barras_e_analise(self):
+    def test_duas_paginas_secex_e_fertilizantes_sem_anec(self):
         from nivon.terminal import boletim
         obs = []
         for ano in range(2021, 2027):
@@ -502,29 +510,24 @@ class ComercioExterior(unittest.TestCase):
                 for k, p in enumerate(("ureia", "kcl", "map")):
                     obs.append(_obs("secex.importacao_fert_t", date(ano, mes, 1), str(300000 * (3 - k)), p))
                     obs.append(_obs("secex.importacao_fert_cif_usd_t", date(ano, mes, 1), str(400 + ano - 2020), p))
-        sem = date(2026, 11, 29)
-        for p, v in (("santos", 318000), ("paranagua", 65000), ("santarem", 154000), ("total", 1190000)):
-            obs.append(_obs("anec.embarque_semanal", sem, str(v), f"soja|{p}"))
-        obs.append(_obs("anec.embarque_mensal", date(2026, 11, 1), "4395000", "soja"))
-        obs.append(_obs("anec.embarque_mensal", date(2026, 11, 1), "8058000", "milho"))
         itens = boletim.montar(D, obs, fontes_ok_hoje=set(), modo="interno", modulos=["exportacao"])
         h = e.render_html(itens, D, repeticao=False, gerado_em=AGORA, relatorio="Comércio Exterior",
                           distribuicao=True)
         self.assertIn("Contribuição à variação do acumulado (mil t)", h)
         self.assertIn("<span class='bn'", h)  # açúcar em queda: barra vermelha
         self.assertIn("Maior recuo: Açúcar", h)
-        self.assertIn("Maior volume ANEC em novembro/26: Milho (8.058 mil t).", h)
+        self.assertNotIn("ANEC", h)  # 17/12: Comércio Exterior sai com o mensal; ANEC no Line-up
         self.assertIn("Composição do volume importado — nov/26", h)
         self.assertIn("Ureia e Cloreto de potássio somam 83,3% do volume entre os produtos listados.", h)
-        self.assertEqual(h.count("<div class='faixa qp'>"), 2)
+        self.assertEqual(h.count("<div class='faixa qp'>"), 1)   # sem a página da ANEC: Secex + fertilizantes
         self.assertNotIn("Comex Stat", h)  # notas de fonte só no HTML
         r = pdf_de(h)
         if r is None:
             self.skipTest("WeasyPrint ausente")
         paginas, menor, textos = r
-        self.assertEqual(paginas, 3)
+        self.assertEqual(paginas, 2)
         self.assertGreaterEqual(round(menor, 1), 7.5)
-        self.assertIn("IMPORTAÇÕES E PREÇO CIF", textos[2])
+        self.assertIn("IMPORTAÇÕES E PREÇO CIF", textos[1])
 
 
 class EspecialMensal(unittest.TestCase):
