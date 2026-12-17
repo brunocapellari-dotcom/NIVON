@@ -496,7 +496,7 @@ ROTULO_CURTO = {"cepea.soja_paranagua": "Soja Paranaguá", "imea.soja_sorriso": 
                 "imea.premio_santos_soja": "Prêmio soja Santos", "imea.premio_santos_milho": "Prêmio milho Santos",
                 "dolar_fechamento.usd_brl_17h": "Dólar", "b3.etanol": "Etanol", "b3.di_futuro": "DI futuro",
                 "b3.milho_b3": "Milho", "b3.soja_b3": "Soja", "b3.cafe_b3": "Café arábica"}
-RESUMO_MAX = 150  # caracteres do resumo de cada notícia (cartão compacto; relatório cabe em 1 página)
+RESUMO_MAX = 105  # caracteres do resumo (≈2 linhas no cartão); com 8 notícias o Resumo de Mercado cabe em 1 página
 _ICONES = {"noticias": "📰", "hidrologia": "🌊", "clima": "🌦️", "portos": "⚓", "exportacao": "🚢",
            "combustiveis": "⛽", "fretes": "🚚", "safra_brasil": "🌱", "safra_eua_argentina": "🌎", "fluxo_rodoviario": "🚛",
            "especial_mensal": "📊"}
@@ -526,10 +526,10 @@ header{position:running(cab);margin:0}
 tr.sd,.cartao.vazio,table.cot.vazio{display:none}
 .cols{display:table;width:100%;table-layout:fixed;border-spacing:0}.cols>.col{display:table-cell;vertical-align:top;width:50%}
 .cols>.col:first-child{padding-right:4pt}.cols>.col+.col{padding-left:4pt}
-table.cot{font-size:8.5pt;margin-bottom:6pt}table.cot th{font-size:10pt;padding:3pt 6pt}
-table.cot td{padding:1.6pt 4pt}table.cot tr.c2 td{font-size:8pt}table.cot .bdg{font-size:8.5pt}table.cot td.u{font-size:7.5pt}
-.nts{display:block;column-count:2;column-gap:8pt}.ntc{break-inside:avoid;margin-bottom:5pt;padding:4pt 7pt}
-.ntc h4{font-size:9pt}.ntc .rs{font-size:8pt;line-height:1.25}.ntc small{font-size:7.5pt}.ntc .cat{font-size:7.5pt}
+table.cot{font-size:8.5pt;margin-bottom:4pt}table.cot th{font-size:9.5pt;padding:2.4pt 6pt}
+table.cot td{padding:1.1pt 4pt}table.cot tr.c2 td{font-size:8pt}table.cot .bdg{font-size:8.5pt}table.cot td.u{font-size:7.5pt}
+.nts{display:block;column-count:2;column-gap:8pt}.ntc{break-inside:avoid;margin-bottom:3.5pt;padding:3pt 7pt}
+.ntc h4{font-size:9pt}.ntc .rs{font-size:7.8pt;line-height:1.2}.ntc small{font-size:7.5pt}.ntc .cat{font-size:7.5pt}
 table.cot .ref{font-size:7.5pt}table.cot td.nm{white-space:nowrap}.credito{margin-top:4px}
 table.clima,table.cal{font-size:8pt}table.clima td,table.cal td{padding:2px 3px}table.cal td.dc{font-size:7.5pt}
 h4.sub{font-size:9.5pt;margin:8px 0 3px;break-after:avoid}.enso,.alertas li,.alertas p{font-size:8.5pt}.leg{font-size:7.5pt}
@@ -3668,20 +3668,25 @@ def _analise_mercado(mercado: list[dict]) -> str:
     pct = lambda v: f"{'+' if v > 0 else '−'}{_num_br(abs(v))}%"  # noqa: E731  (2 casas, como a tabela)
     frases = []
     hi, lo = _extremo(vs, True, 2), _extremo(vs, False, 2)
+
+    def quem(ext):  # empate com mais de 3 nomes vira contagem: a análise cabe ao pé da coluna (1 página)
+        n = sum(1 for v, _ in vs if round(float(v), 2) == round(float(ext[0]), 2))
+        return ext[1] if n <= 3 else f"{n} cotações empatadas"
     if round(hi[0], 2) > 0:
-        frases.append(f"Maior alta: {hi[1]}, {pct(hi[0])}.")
+        frases.append(f"Maior alta: {quem(hi)}, {pct(hi[0])}.")
     if round(lo[0], 2) < 0:
-        frases.append(f"Maior queda: {lo[1]}, {pct(lo[0])}.")
+        frases.append(f"Maior queda: {quem(lo)}, {pct(lo[0])}.")
     altas, quedas = sum(1 for v, _ in vs if v > 0), sum(1 for v, _ in vs if v < 0)
     frases.append(f"Das {len(vs)} cotações com variação, {altas} {'subiu' if altas == 1 else 'subiram'} e "
                   f"{quedas} {'caiu' if quedas == 1 else 'caíram'}.")
     return " ".join(frases)
 
 
-def _cotacoes(mercado: list[dict], e) -> str:
+def _cotacoes(mercado: list[dict], e, fim_col2: str = "") -> str:
     """Bloco de cotações do Resumo de Mercado (pacote visual): duas colunas de tabelas por praça com cabeçalho
     (Produto | Contrato | Preço | Unid. | Var.); contrato só nas praças de futuros; data ao lado do nome só quando a
-    referência difere do fechamento do dia."""
+    referência difere do fechamento do dia. `fim_col2` (ex.: análise) entra no espaço livre ao pé da 2ª coluna,
+    para o relatório caber em uma página."""
     refs = [i["data_referencia"] for i in mercado if i["item"].startswith("cbot.") and i["data_referencia"]]
     dia = max(refs) if refs else max((i["data_referencia"] for i in mercado if i["data_referencia"]), default=None)
     usados: set[int] = set()
@@ -3709,6 +3714,8 @@ def _cotacoes(mercado: list[dict], e) -> str:
             corpo += (f"<table class='cot{' vazio' if vazio else ''}'><tr class='gr'><th colspan='{n}'>{e(nome)}</th>"
                       f"</tr>{cab}" + "".join(_linha_cot(i, e, dia, contrato) for i in sel) + "</table>")
         html_cols.append(f"<div class='col'>{corpo}</div>")
+    if fim_col2 and html_cols:
+        html_cols[-1] = html_cols[-1][:-len("</div>")] + fim_col2 + "</div>"
     quando = f"Fechamentos e referências de {dia:%d/%m/%Y}" if dia else "Fechamentos e referências"
     return (f"<div class='faixa'>📈 Cotações<span class='fx-d'>{quando}</span></div>"
             f"<div class='cols'>{''.join(html_cols)}</div>")
@@ -3775,13 +3782,11 @@ def render_html(itens: list[dict], d: date, *, repeticao: bool, gerado_em: datet
         por_modulo.setdefault(i["modulo"], []).append(i)
 
     mercado = por_modulo.pop("resumo_mercado", [])
-    if mercado:
-        partes.append(_cotacoes(mercado, e))
+    if mercado:  # análise ao pé da 2ª coluna de cotações: o Resumo de Mercado é de uma página só
+        partes.append(_cotacoes(mercado, e, _comentario(_analise_mercado(mercado), "Análise de mercado")))
     noticias = por_modulo.pop("noticias", [])
     if noticias:
         partes.append(_noticias(noticias, e))
-    if mercado:
-        partes.append(_comentario(_analise_mercado(mercado), "Análise de mercado"))
 
     so_um = bool(relatorio) and len(por_modulo) == 1  # o cabeçalho já tem o nome: sem faixa repetida
 

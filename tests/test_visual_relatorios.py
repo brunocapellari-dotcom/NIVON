@@ -590,6 +590,42 @@ class ResumoMercado(unittest.TestCase):
         self.assertGreaterEqual(round(menor, 1), 7.5)
 
 
+    def test_completo_com_oito_noticias_longas_cabe_em_uma_pagina(self):
+        """Regra do dono: Resumo de Mercado é de UMA página, com B3 completa, físico completo e as notícias."""
+        from nivon.terminal import boletim
+        ant = date(2026, 12, 4)
+        obs = []
+        for s, v in (("cbot.soja_c1", 1060), ("cbot.soja_c2", 1072), ("cbot.milho_c1", 452), ("cbot.milho_c2", 460),
+                     ("cbot.trigo_c1", 548), ("cbot.trigo_c2", 556), ("ice.cafe_c1", 312), ("ice.cafe_c2", 305),
+                     ("ice.algodao_c1", 68), ("ice.algodao_c2", 69), ("ice.acucar_c1", 19.8), ("ice.acucar_c2", 19.1),
+                     ("b3.milho_b3", 74), ("b3.soja_b3", 138), ("b3.cafe_b3", 329), ("b3.etanol", 3200),
+                     ("cepea.soja_paranagua", 142), ("imea.soja_sorriso", 118), ("imea.paridade_soja_mt", 125),
+                     ("cepea.milho_campinas", 71), ("imea.milho_sorriso", 52), ("imea.algodao_pluma", 142),
+                     ("cepea.algodao_pluma", 410), ("cepea.trigo_parana", 1450), ("cepea.acucar_cristal", 136),
+                     ("cepea.acucar_santos_fob", 136), ("cepea.cafe_arabica", 1672), ("cepea.etanol_hidratado", 2.99),
+                     ("dolar_fechamento.usd_brl_17h", 5.67), ("brent.brent_c1", 74)):
+            obs += [_obs(s, ant, str(v * 1.01)), _obs(s, D, str(v), vencimento="2027-03")]
+        titulo = "soja perde até 15 pontos em Chicago com tombo do óleo e fretes disparam em Mato Grosso"
+        resumo = "Derivado cai mais de 2% com pressão do mercado de energia e aumento dos estoques nos EUA. " * 3
+        cats = ("soja", "milho", "graos", "logistica")
+        obs += [_obs("noticias_agricolas.item", D, "1", str(k), titulo=f"{k}: {titulo}", resumo=resumo,
+                     veiculo="Veículo", categoria=cats[k % 4], relevancia=5) for k in range(8)]
+        fontes = {"cbot", "ice", "b3", "cepea", "imea", "dolar_fechamento", "brent", "noticias_agricolas"}
+        itens = boletim.montar(D, obs, fontes_ok_hoje=fontes, modo="interno", modulos=["resumo_mercado", "noticias"])
+        h = e.render_html(itens, D, repeticao=False, gerado_em=AGORA, relatorio="Resumo de Mercado",
+                          distribuicao=True)
+        for rot in ("Café arábica", "Etanol", "Açúcar cristal (SP)", "Paridade export. MT"):
+            self.assertIn(rot, h)
+        self.assertEqual(h.count("<div class='ntc'>"), 8)
+        self.assertIn("Maior queda: 24 cotações empatadas", h)  # empate grande vira contagem
+        r = pdf_de(h)
+        if r is None:
+            self.skipTest("WeasyPrint ausente")
+        paginas, menor, _ = r
+        self.assertEqual(paginas, 1)
+        self.assertGreaterEqual(round(menor, 1), 7.5)
+
+
 class SacaPadronizada(unittest.TestCase):
     def test_saca_60_kg_em_todas_as_linhas_do_mercado(self):
         import html as h_
