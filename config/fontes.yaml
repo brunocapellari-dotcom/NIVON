@@ -1166,9 +1166,18 @@
             "milho|",
             "trigo|"
           ]
+        },
+        "progresso_provincia": {
+          "unidade": "%",
+          "rotulo": "avanço de plantio e colheita por província (% da área)",
+          "entidades": [
+            "soja|",
+            "milho|",
+            "trigo|"
+          ]
         }
       },
-      "nota": "Substitui a Bolsa de Cereales (403 a coletores identificados). Avance de siembra/cosecha nacional (TOTAL PAÍS) do PDF semanal do Ministério; entidade = cultura|siembra/cosecha."
+      "nota": "Substitui a Bolsa de Cereales (403 a coletores identificados). Avance de siembra/cosecha nacional (TOTAL PAÍS) do PDF semanal do Ministério; entidade = cultura|siembra/cosecha. Desde 17/12/2026 também as províncias com subtotal no PDF (entidade = cultura|operação|PROVÍNCIA) e a campanha anterior na mesma semana (mesma_semana_ano_anterior)."
     },
     "antt": {
       "nome": "ANTT (SIADE ferroviário)",
@@ -1692,8 +1701,11 @@
           "usda.crop_condition",
           "usda.export_sales",
           "usda.embarques_semana",
-          "argentina.progresso_ar"
-        ]
+          "usda.compromissos_safra",
+          "argentina.progresso_ar",
+          "argentina.progresso_provincia"
+        ],
+        "historico_dias": 110
       },
       "fluxo_rodoviario": {
         "dias": [

@@ -30,9 +30,10 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
-from nivon.carga import entrega_email, grafico_rios, mapa_br, mapa_clima
+from nivon.carga import entrega_email, grafico_rios, mapa_ar, mapa_br, mapa_clima
 from nivon.carga.coletor import FOLGA, PROJETO_ESPERADO, registrar_saude, ultimas_execucoes_ok
 from nivon.carga.registro_fontes import FONTES
+from nivon.fontes import usda as usda_fonte
 from nivon.nucleo import config
 from nivon.terminal import boletim
 
@@ -177,7 +178,11 @@ def consultar_observacoes(projeto, dataset, d: date, series: list[str], longas: 
         # line-up por mês (17/12): navios do mês, base da data e hora da coleta (coleta repetida no mesmo dia)
         "SAFE_CAST(JSON_VALUE(campos, '$.navios_mes') AS INT64) AS navios_mes, "
         "TO_JSON_STRING(JSON_QUERY(campos, '$.base_mes')) AS base_mes, "
-        "JSON_VALUE(campos, '$.data_coleta') AS data_coleta, JSON_VALUE(campos, '$.urf_nome') AS urf_nome "
+        "JSON_VALUE(campos, '$.data_coleta') AS data_coleta, JSON_VALUE(campos, '$.urf_nome') AS urf_nome, "
+        # Argentina (MAGyP, 17/12): semanas do informe da campanha atual e da anterior
+        "TO_JSON_STRING(JSON_QUERY(campos, '$.semanas')) AS semanas, "
+        "TO_JSON_STRING(JSON_QUERY(campos, '$.semanas_anterior')) AS semanas_anterior, "
+        "JSON_VALUE(campos, '$.campanha') AS campanha, JSON_VALUE(campos, '$.campanha_anterior') AS campanha_anterior "
         f"FROM `{projeto}.{dataset}.nivon_observacoes` "
         "WHERE data_referencia BETWEEN DATE_SUB(@d, INTERVAL @janela_longa DAY) AND @d "
         "AND data_referencia >= IF(JSON_VALUE(campos, '$.serie') IN UNNEST(@longas), "
@@ -211,9 +216,10 @@ def consultar_observacoes(projeto, dataset, d: date, series: list[str], longas: 
                                       "estado_referencia", "nome", "uf", "navios_chegados", "semana_anterior",
                                       "mesma_semana_ano_anterior", "por_produto", "principais", "produto", "abrangencia",
                                       "diaria", "grade", "safra", "media_5_anos", "navios_mes", "base_mes",
-                                      "data_coleta", "urf_nome")
+                                      "data_coleta", "urf_nome", "semanas", "semanas_anterior", "campanha",
+                                      "campanha_anterior")
                   if r[k] is not None and r[k] != "null"}
-        for k in ("por_produto", "principais", "diaria", "grade", "base_mes"):
+        for k in ("por_produto", "principais", "diaria", "grade", "base_mes", "semanas", "semanas_anterior"):
             if isinstance(campos.get(k), str):
                 campos[k] = json.loads(campos[k])
         out.append({"serie": r["serie"], "entidade": r["entidade"], "data_referencia": r["data_referencia"],
@@ -3002,11 +3008,251 @@ def _pp(v) -> str:
     return _pp_txt(v)
 
 
+_ROTULO_PROV_AR = {"BUENOS AIRES": "Buenos Aires", "CORDOBA": "Córdoba", "SANTA FE": "Santa Fe",
+                   "ENTRE RIOS": "Entre Ríos", "LA PAMPA": "La Pampa"}
+# posição do rótulo (no viewBox de mapa_ar) quando o centro geométrico aperta os vizinhos
+_ROTULO_POS_AR = {"BUENOS AIRES": (178.0, 232.0), "ENTRE RIOS": (196.0, 158.0), "SANTA FE": (160.0, 128.0)}
+# culturas com mapa por província (ordem de preferência) e no máximo 2 blocos na página da Argentina
+_AR_MAPAS = (("soja", "siembra"), ("milho", "siembra"), ("trigo", "cosecha"))  # culturas do catálogo
+
+
+def mapa_progresso_ar(valores: dict[str, tuple], nacional: tuple | None, rotulos: tuple[str, str]) -> str:
+    """SVG das províncias argentinas: atual (verde) e mesma semana da campanha anterior (dourado). Província sem
+    subtotal no Informe Semanal: cinza claro. valores = {PROVÍNCIA: (atual, anterior)}; nacional = (atual,
+    anterior) do TOTAL PAÍS; rotulos = (campanha atual, campanha anterior)."""
+    W, H = mapa_ar.LARGURA, mapa_ar.ALTURA
+    t = _SVG_TXT
+    p = [f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 {W} {H:.0f}' width='100%' role='img'>"]
+    for prov, d in mapa_ar.CONTORNO.items():
+        p.append(f"<path d='{d}' fill='{COR_UF_COM if prov in valores else COR_UF_SEM}' stroke='#ffffff' "
+                 "stroke-width='0.6'/>")
+    for prov, (atual, ant) in valores.items():
+        x, y = _ROTULO_POS_AR.get(prov, mapa_ar.CENTRO.get(prov, (0, 0)))
+        nome = _ROTULO_PROV_AR.get(prov, prov.title())
+        dica = f"{nome}: {_pct_txt(atual)} ({rotulos[0]}) x {_pct_txt(ant)} ({rotulos[1]})"
+        # fonte 8 no viewBox de 260: ~7,6 pt com o mapa em meia coluna do PDF (mínimo de 7,5 pt)
+        p.append(f"<g><title>{html.escape(dica)}</title>"
+                 f"<text x='{x}' y='{y - 8}' text-anchor='middle' {t} font-size='8' font-weight='700' "
+                 f"fill='#17402a'>{html.escape(nome)}</text>"
+                 f"<text x='{x}' y='{y + 1}' text-anchor='middle' {t} font-size='8' font-weight='700' "
+                 f"fill='{COR_ATUAL}'>{_pct_txt(atual)}</text>"
+                 f"<text x='{x}' y='{y + 10}' text-anchor='middle' {t} font-size='8' font-weight='700' "
+                 f"fill='{COR_ANTERIOR}'>{_pct_txt(ant)}</text></g>")
+    lx, ly = 200, 2  # canto do Paraguai: fora das províncias
+    p.append(f"<rect x='{lx}' y='{ly}' width='8' height='8' fill='{COR_ATUAL}'/>"
+             f"<text x='{lx + 11}' y='{ly + 7}' {t} font-size='8' font-weight='700' fill='#20332A'>"
+             f"{html.escape(rotulos[0])}</text>"
+             f"<text x='{lx + 11}' y='{ly + 17}' {t} font-size='8' fill='#20332A'>País: "
+             f"{_pct_txt(nacional[0]) if nacional else '—'}</text>"
+             f"<rect x='{lx}' y='{ly + 24}' width='8' height='8' fill='{COR_ANTERIOR}'/>"
+             f"<text x='{lx + 11}' y='{ly + 31}' {t} font-size='8' font-weight='700' fill='#20332A'>"
+             f"{html.escape(rotulos[1])}</text>"
+             f"<text x='{lx + 11}' y='{ly + 41}' {t} font-size='8' fill='#20332A'>País: "
+             f"{_pct_txt(nacional[1]) if nacional else '—'}</text>")
+    p.append("</svg>")
+    return "".join(p)
+
+
+def _linhas_svg(rotulos_x: list[str], series: list[tuple[str, str, list]], ymax: float, fmt, un: str = "") -> str:
+    """Gráfico de linhas simples (mesmo eixo, rótulos de x em texto): series = [(nome, cor, valores)], valor None
+    não liga o ponto. Valor no fim de cada linha; legenda embaixo. Vazio sem pelo menos 2 pontos em alguma."""
+    if not rotulos_x or not any(sum(v is not None for v in vs) >= 2 for _, _, vs in series):
+        return ""
+    W, H, L, R, T, B = 300, 190, 34, 44, 8, 44
+    pw, ph = W - L - R, H - T - B
+    n = max(len(rotulos_x) - 1, 1)
+    X = lambda k: L + pw * k / n  # noqa: E731
+    Y = lambda v: T + ph * (1 - max(0.0, min(float(v), ymax)) / ymax)  # noqa: E731
+    t = _SVG_TXT
+    p = [f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 {W} {H}' width='100%' role='img'>"]
+    for k in range(5):
+        v = ymax * k / 4
+        p.append(f"<line x1='{L}' x2='{L + pw}' y1='{Y(v):.1f}' y2='{Y(v):.1f}' stroke='#E3E7E4' stroke-width='0.6'/>"
+                 f"<text x='{L - 3}' y='{Y(v) + 3:.1f}' text-anchor='end' {t} font-size='8.6' fill='#586B60'>"
+                 f"{html.escape(fmt(v))}</text>")
+    passo = max(1, -(-len(rotulos_x) // 6))
+    for k, r in enumerate(rotulos_x):
+        if k % passo == 0:
+            p.append(f"<text x='{X(k):.1f}' y='{T + ph + 11}' text-anchor='middle' {t} font-size='8.6' "
+                     f"fill='#586B60'>{html.escape(r)}</text>")
+    fins = []
+    for nome, cor, vs in series:
+        trecho: list[str] = []
+        for k, v in enumerate(vs):
+            if v is None:
+                if len(trecho) > 1:
+                    p.append(f"<polyline points='{' '.join(trecho)}' fill='none' stroke='{cor}' stroke-width='2'/>")
+                trecho = []
+                continue
+            trecho.append(f"{X(k):.1f},{Y(v):.1f}")
+        if len(trecho) > 1:
+            p.append(f"<polyline points='{' '.join(trecho)}' fill='none' stroke='{cor}' stroke-width='2' "
+                     "stroke-linejoin='round'/>")
+        ult = max((k for k, v in enumerate(vs) if v is not None), default=None)
+        if ult is not None:
+            p.append(f"<circle cx='{X(ult):.1f}' cy='{Y(vs[ult]):.1f}' r='2.6' fill='{cor}' stroke='#fff' "
+                     "stroke-width='0.8'/>")
+            fins.append([Y(vs[ult]), X(ult), fmt(vs[ult]) + un, cor])
+    fins.sort()
+    for a, b in zip(fins, fins[1:]):  # afasta rótulos colados
+        if b[0] - a[0] < 10:
+            b[0] = a[0] + 10
+    for y, x, txt, cor in fins:
+        p.append(f"<text x='{x + 5:.1f}' y='{y + 3:.1f}' {t} font-size='8.6' font-weight='700' fill='{cor}'>"
+                 f"{html.escape(txt)}</text>")
+    for k, (nome, cor, _) in enumerate(series):
+        gx, gy = 4 + k * 140, T + ph + 30
+        p.append(f"<g transform='translate({gx},{gy})'><line x1='0' x2='13' y1='-3' y2='-3' stroke='{cor}' "
+                 f"stroke-width='2'/><text x='17' y='0' {t} font-size='8.6' fill='#20332A'>{html.escape(nome)}</text></g>")
+    p.append("</svg>")
+    return "".join(p)
+
+
+def _semanas(d, ref: date) -> dict[str, float]:
+    """{"dd/mm": %} do informe em ordem de data (o BigQuery devolve as chaves do JSON em ordem alfabética:
+    "03/12" antes de "29/10"); dd/mm com mês depois do da referência é do ano anterior."""
+    if isinstance(d, str):
+        try:
+            d = json.loads(d)
+        except ValueError:
+            return {}
+    pts = []
+    for k, v in (d or {}).items():
+        try:
+            dia, mes = (int(x) for x in str(k).split("/"))
+            pts.append((date(ref.year - (1 if mes > ref.month else 0), mes, dia), str(k), float(v)))
+        except (TypeError, ValueError):
+            continue
+    return {k: v for _, k, v in sorted(pts)}
+
+
+def _blocos_argentina(lista: list[dict], e) -> list[str]:
+    """Argentina (MAGyP): por cultura, mapa das províncias com subtotal (atual x campanha anterior na mesma
+    semana) e evolução do total do país nas 6 semanas do informe; depois o quadro de todas as culturas."""
+    nac = {str(i["entidade"]): i for i in lista
+           if i["item"] == "argentina.progresso_ar" and i["valor"] is not None and i["entidade"]}
+    if not nac:
+        return []
+    ref = max(i["data_referencia"] for i in nac.values())
+    prov: dict[str, dict[str, dict]] = {}
+    for i in lista:  # só o informe da semana: província de informe anterior não aparece como atual
+        if (i["item"] == "argentina.progresso_provincia" and i["valor"] is not None and i["entidade"]
+                and i["data_referencia"] == ref):
+            cult, op, nome = (str(i["entidade"]).split("|") + ["", ""])[:3]
+            prov.setdefault(f"{cult}|{op}", {})[nome] = i
+    out, mapas, grafs, frases = [], [], [], []
+    escolhidas = [f"{c}|{o}" for c, o in _AR_MAPAS if f"{c}|{o}" in prov and f"{c}|{o}" in nac
+                  and nac[f"{c}|{o}"]["data_referencia"] == ref and any(float(p["valor"]) < 99.5 for p in prov[f"{c}|{o}"].values())][:2]
+    for chave in escolhidas:
+        cult, op = chave.split("|")
+        n = nac[chave]
+        det = n.get("detalhe") or {}
+        camp = str(det.get("campanha") or "atual")
+        camp_ant = str(det.get("campanha_anterior") or "anterior")
+        valores = {p: (i["valor"], _d((i.get("detalhe") or {}).get("mesma_semana_ano_anterior")))
+                   for p, i in prov[chave].items() if p in mapa_ar.CONTORNO}
+        nacional = (n["valor"], _d(det.get("mesma_semana_ano_anterior")))
+        nome_c, nome_op = _CULT_INT.get(cult, _TRADUZ.get(cult, cult).title()), _TRADUZ.get(op, op)
+        mapas.append(f"<div class='mp'><figure class='mapa'><figcaption><b>{e(nome_c + ' — ' + nome_op)} por "
+                     f"província</b><span>{e(f'Campanha {camp} x {camp_ant} · % da área')}</span></figcaption>"
+                     f"{mapa_progresso_ar(valores, nacional, (camp, camp_ant))}</figure></div>")
+        sa, sb = _semanas(det.get("semanas"), ref), _semanas(det.get("semanas_anterior"), ref)
+        cols = list(sa)
+        graf = _linhas_svg(cols, [(f"Campanha {camp_ant}", COR_ANTERIOR, [sb.get(c) for c in cols]),
+                                  (f"Campanha {camp}", COR_ATUAL, [sa.get(c) for c in cols])],
+                           100, lambda v: f"{v:.0f}%")
+        grafs.append(f"<div class='mp'><figure class='mapa'><figcaption><b>{e(nome_c + ' — ' + nome_op)}: "
+                     f"evolução no país</b><span>{e('% da área, semanas do informe')}</span></figcaption>"
+                     + (graf or "<p class='leg'>Sem as semanas do informe: sem gráfico.</p>") + "</figure></div>")
+        if nacional[1] is not None:
+            dif = float(nacional[0]) - float(nacional[1])
+            frases.append(f"{nome_c} ({nome_op}): país com {_pct_txt(nacional[0])} da área, "
+                          + (f"{_pp_txt(dif).lstrip('+')} {'à frente' if dif > 0 else 'atrás'} da campanha {camp_ant}"
+                             if round(dif, 1) != 0 else f"igual à campanha {camp_ant}") + " na mesma semana.")
+        if len(valores) >= 2:
+            mx = max(valores.items(), key=lambda kv: float(kv[1][0]))
+            mn = min(valores.items(), key=lambda kv: float(kv[1][0]))
+            if mx[0] != mn[0] and float(mx[1][0]) != float(mn[1][0]):
+                frases.append(f"Mais avançada: {_ROTULO_PROV_AR.get(mx[0], mx[0].title())} ({_pct_txt(mx[1][0])}); "
+                              f"menos: {_ROTULO_PROV_AR.get(mn[0], mn[0].title())} ({_pct_txt(mn[1][0])}).")
+    if mapas:
+        out.append(f"<div class='cult'><div class='faixa'>Argentina — avanço por província<span class='fx-d'>semana até "
+                   f"{ref:%d/%m/%Y}</span></div><div class='mapas'>{''.join(mapas)}</div>"
+                   f"<div class='mapas'>{''.join(grafs)}</div></div>")
+    ordem = list(_CULT_INT)
+    linhas, avancos = [], []
+    for ent, i in sorted(nac.items(), key=lambda kv: (ordem.index(c) if (c := kv[0].split("|")[0]) in ordem
+                                                        else 99, kv[0])):
+        cult, op = (ent.split("|") + [""])[:2]
+        det = i.get("detalhe") or {}
+        ant_camp = _d(det.get("mesma_semana_ano_anterior"))
+        dif = _pp_txt(float(i["valor"]) - float(ant_camp)) if ant_camp is not None else "—"
+        sem_ant = i.get("valor_anterior")
+        av = _seta(i, seta=False) if sem_ant is not None else "—"
+        cor = "#C9A633" if op == "cosecha" else "#286143"
+        barra = f"<div class='trk tr'><span style='width:{min(float(i['valor']), 100):.1f}%;background:{cor}'></span></div>"
+        nome = _CULT_INT.get(cult, _TRADUZ.get(cult, cult).title())
+        if sem_ant is not None:
+            avancos.append((float(i["valor"]) - float(sem_ant), f"{nome} ({_TRADUZ.get(op, op)})"))
+        quando = "" if i["data_referencia"] == ref else f" <span class='ref'>{i['data_referencia']:%d/%m}</span>"
+        linhas.append(f"<tr><td class='nm'><b>{e(nome)}</b><br><span class='ref'>{e(_TRADUZ.get(op, op).capitalize())}"
+                      f"</span></td><td class='br'>{barra}</td><td class='c pr'>{_pct_txt(i['valor'])}{quando}</td>"
+                      f"<td class='c'>{_pct_txt(ant_camp)}</td><td class='c pr'>{dif}</td><td class='c'>{av}</td></tr>")
+    out.append(f"<div class='cult'><div class='faixa'>Argentina — todas as culturas<span class='fx-d'>semana até "
+               f"{ref:%d/%m/%Y} · % da área</span></div><table class='tab sint'><tr class='c2'><td>Cultura</td><td></td>"
+               "<td class='c'>Atual</td><td class='c'>Campanha ant.</td><td class='c'>Dif. anual</td>"
+               "<td class='c'>Avanço na semana</td></tr>" + "".join(linhas) + "</table>"
+               + _comentario(" ".join(frases + ([f"Maior avanço na semana: {m[1]}, {_pp(m[0])}"]
+                                                 if avancos and round((m := _extremo(avancos, True, 1))[0], 1) > 0
+                                                 else []))) + "</div>")
+    return out
+
+
+# mês de início do ano-safra ESR: a mesma tabela do coletor (fonte única)
+_INICIO_ANO_ESR = {prod: mes for prod, mes in usda_fonte.ESR.values()}
+
+
+def _inicio_ano_esr(d: date, mes: int) -> date:
+    return date(d.year if d.month >= mes else d.year - 1, mes, 1)
+
+
+def grafico_compromissos(hist: list, ref: date, mes_inicio: int) -> tuple[str, float | None, float | None]:
+    """Compromissos de exportação acumulados no ano-safra (USDA ESR): ano atual x ano anterior na mesma semana
+    do ano-safra (semanas contadas do início do ano-safra). Devolve (svg, atual, anterior na mesma semana).
+    O ano anterior vem do histórico do item (historico_dias = nº de observações) dentro da janela da consulta
+    (JANELA_DIAS = 400 dias cobre ~57 semanas); sem ele, só a linha atual."""
+    ini = _inicio_ano_esr(ref, mes_inicio)
+    ini_ant = date(ini.year - 1, ini.month, 1)
+    sem = lambda dt, base: (dt - base).days // 7  # noqa: E731
+    atual = {sem(dt, ini): float(v) for dt, v in hist or [] if v is not None and ini <= dt <= ref}
+    ant = {sem(dt, ini_ant): float(v) for dt, v in hist or [] if v is not None and ini_ant <= dt < ini}
+    if len(atual) < 2:
+        return "", None, None
+    ult = max(atual)
+    fim = max(ult + 8, max(ant, default=0) if ant else 0)
+    fim = min(max(fim, ult), 52)
+    ks = list(range(0, fim + 1))
+    topo = max(list(atual.values()) + list(ant.values())) / 1e6
+    passo = 5 if topo <= 25 else 10 if topo <= 60 else 20
+    ymax = max(passo, math.ceil(topo / passo) * passo)
+    rot = [f"{(ini + timedelta(days=7 * k)).day:02d}/{_MES_CURTO[(ini + timedelta(days=7 * k)).month - 1]}"
+           for k in ks]
+    series = []
+    if ant:
+        series.append((f"Ano-safra {ini_ant.year}/{str(ini_ant.year + 1)[2:]}", COR_ANTERIOR,
+                       [ant[k] / 1e6 if k in ant else None for k in ks]))
+    series.append((f"Ano-safra {ini.year}/{str(ini.year + 1)[2:]}", COR_ATUAL,
+                   [atual[k] / 1e6 if k in atual else None for k in ks]))
+    svg = _linhas_svg(rot, series, ymax, lambda v: _num_br(_d(round(v, 1)), 1) if v % 1 else f"{v:.0f}", " Mt")
+    return svg, atual[ult], ant.get(ult)
+
+
 def _tabela_safra_int(lista: list[dict], e) -> str:
-    """Safra e Comércio Internacional (pacote visual de 16/12): avanço das lavouras dos EUA (atual, semana
-    anterior, ano anterior, média de 5 anos), qualidade (condição) dos EUA, avanço da Argentina (atual, anterior,
-    avanço em p.p.) e vendas/embarques semanais dos EUA. Comentários só por regra fixa. Fora da temporada do Crop
-    Progress (abril a novembro) aparece "entressafra"."""
+    """Safra e Comércio Internacional (refeito em 17/12, 2 páginas): Argentina com mapa por província e evolução do
+    país (atual x campanha anterior) das 2 culturas em andamento e quadro de todas as culturas (MAGyP); EUA com
+    avanço e qualidade das lavouras (Crop Progress; fora de abril a novembro, "entressafra"), vendas e embarques da
+    semana e vendas acumuladas no ano-safra de soja e milho contra o ano anterior (ESR; sem o ano anterior
+    carregado, só a linha atual). Comentários só por regra fixa."""
     pct = lambda v: "—" if v is None else f"{_num_br(_d(v), 1)}%"  # noqa: E731  (1 casa, como os demais %)
     ordem = list(_CULT_INT)
     chave = lambda i: (ordem.index(c) if (c := str(i["entidade"]).split("|")[0]) in ordem else 99,  # noqa: E731
@@ -3061,31 +3307,6 @@ def _tabela_safra_int(lista: list[dict], e) -> str:
     if not prog and not cond and entressafra:
         partes.append("<section class='cartao'><h3>Estados Unidos — avanço e qualidade</h3><p class='sub2'>"
                       "Crop Progress: entressafra (relatório semanal de abril a novembro).</p></section>")
-    ar = [i for i in lista if i["item"] == "argentina.progresso_ar" and i["valor"] is not None and i["entidade"]]
-    if ar:
-        ref = max(i["data_referencia"] for i in ar)
-        linhas, avancos = [], []
-        for i in sorted(ar, key=chave):
-            cult, op = (str(i["entidade"]).split("|") + [""])[:2]
-            nome_op = _TRADUZ.get(op, op).capitalize()
-            ant = i.get("valor_anterior")
-            cor = "#C9A633" if op == "cosecha" else "#286143"
-            barra = f"<div class='trk tr'><span style='width:{min(float(i['valor']), 100):.1f}%;background:{cor}'></span></div>"
-            av = _seta(i, seta=False) if ant is not None else "—"
-            if ant is not None:
-                avancos.append((float(i["valor"]) - float(ant), f"{_CULT_INT.get(cult, cult.title())} ({nome_op.lower()})"))
-            quando = "" if i["data_referencia"] == ref else f" <span class='ref'>{i['data_referencia']:%d/%m}</span>"
-            linhas.append(f"<tr><td class='nm'><b>{e(_CULT_INT.get(cult, cult.title()))}</b><br><span class='ref'>"
-                          f"{e(nome_op)}</span></td><td class='br'>{barra}</td><td class='c pr'>{pct(i['valor'])}{quando}</td>"
-                          f"<td class='c'>{pct(ant)}</td><td class='c'>{av}</td></tr>")
-        com = ""
-        if avancos:
-            m = _extremo(avancos, True, 1)
-            com = f"Maior avanço na semana: {m[1]}, {_pp(m[0])}" if round(m[0], 1) > 0 else ""  # _pp já termina em ponto
-        partes.append(f"<section class='cartao'><h3>Argentina — avanço<span class='h3d'>{ref:%d/%m/%Y}</span></h3>"
-                      "<table class='tab sint'><tr class='c2'><td>Cultura</td><td></td><td class='c'>Atual</td>"
-                      "<td class='c'>Semana ant.</td><td class='c'>Avanço</td></tr>" + "".join(linhas) + "</table>"
-                      + _comentario(com) + "</section>")
     vend = {str(i["entidade"]): i for i in lista if i["item"] == "usda.export_sales" and i["entidade"]}
     emb = {str(i["entidade"]): i for i in lista if i["item"] == "usda.embarques_semana" and i["entidade"]}
     prods = [p for p in _CULT_INT if p in vend or p in emb] + [p for p in {**vend, **emb} if p not in _CULT_INT]
@@ -3105,7 +3326,28 @@ def _tabela_safra_int(lista: list[dict], e) -> str:
                       f"semana até {ref:%d/%m/%Y} · mil t</span></h3><table class='tab sint'><tr class='c2'><td>Produto</td>"
                       "<td class='c'>Vendas líquidas</td><td class='c'>Var. semanal</td><td class='c'>Embarques</td>"
                       "<td class='c'>Var. semanal</td></tr>" + "".join(linhas) + "</table></section>")
-    return "".join(partes) or "<p class='leg'>Safra internacional: sem dado.</p>"
+    comp = {str(i["entidade"]): i for i in lista if i["item"] == "usda.compromissos_safra" and i["entidade"]
+            and i["valor"] is not None and i.get("historico")}
+    figs = []
+    for p in ("soja", "milho"):
+        i = comp.get(p)
+        if not i:
+            continue
+        svg, atual, ant = grafico_compromissos(i["historico"], i["data_referencia"], _INICIO_ANO_ESR[p])
+        if not svg:
+            continue
+        txt = (f"{_CULT_INT[p]}: {_num_br(_d(round(atual / 1e6, 1)), 1)} milhões de t vendidas no ano-safra"
+               + (f", {_num_br(_d(abs(round((atual / ant - 1) * 100, 1))), 1)}% "
+                  f"{'acima' if atual > ant else 'abaixo'} do ano anterior na mesma semana." if ant else
+                  "; ano anterior: sem dado carregado."))
+        figs.append(f"<div class='mp'><figure class='mapa'><figcaption><b>{e(_CULT_INT[p])} — vendas acumuladas no "
+                    f"ano-safra</b><span>Compromissos de exportação (embarcado + a embarcar), milhões de t · semana "
+                    f"até {i['data_referencia']:%d/%m/%Y}</span></figcaption>{svg}</figure>{_comentario(txt)}</div>")
+    if figs:
+        partes.append("<div class='cult'><div class='faixa'>Estados Unidos — vendas para exportação no ano-safra"
+                      f"</div><div class='mapas'>{''.join(figs)}</div></div>")
+    ar = _blocos_argentina(lista, e)
+    return "".join(ar + partes) or "<p class='leg'>Safra internacional: sem dado.</p>"
 
 
 def _bloco_anec(lista: list[dict], e) -> tuple[list[str], list[str]]:

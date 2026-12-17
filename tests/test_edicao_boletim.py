@@ -186,7 +186,7 @@ class Safra(unittest.TestCase):
         # pacote visual 16/12: cartões EUA (avanço/qualidade), Argentina (avanço) e comércio exterior da semana
         self.assertIn("Estados Unidos — comércio exterior na semana<span class='h3d'>semana até 26/11/2026 · mil t", html)
         self.assertIn("<tr><td class='nm'><b>Soja</b></td><td class='c pr'>1.427,1</td>", html)
-        self.assertIn("<h3>Argentina — avanço", html)
+        self.assertIn("<div class='faixa'>Argentina — todas as culturas", html)  # refeito em 17/12
         self.assertIn("Crop Progress: entressafra", html)        # Crop Progress em dezembro
         self.assertIn("+9 p.p.", html)            # 48% contra 39%: pontos, não %
         self.assertIn("Maior avanço na semana: Soja (plantio), +9,0 p.p.", html)

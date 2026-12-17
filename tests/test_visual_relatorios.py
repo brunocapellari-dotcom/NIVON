@@ -768,6 +768,63 @@ class SafraInternacional(unittest.TestCase):
         self.assertGreaterEqual(round(menor, 1), 7.5)
 
 
+    def test_argentina_mapa_por_provincia_evolucao_e_regra(self):
+        import html as h_
+        d, ref = date(2026, 12, 4), date(2026, 12, 3)
+        base = {"data_edicao": d, "data_referencia": ref}
+        cols = ["03/12", "05/11", "12/11", "19/11", "26/11", "29/10"]  # ordem alfabética, como o BigQuery devolve
+        det = {"campanha": "26/27", "campanha_anterior": "25/26", "mesma_semana_ano_anterior": "45",
+               "semanas": dict(zip(cols, ["48", "6", "17", "27", "37", "2"])),
+               "semanas_anterior": dict(zip(cols, ["45", "8", "15", "24", "38", "3"]))}
+        lista = [{**base, "item": "argentina.progresso_ar", "entidade": "soja|siembra", "valor": Decimal("48"),
+                  "valor_anterior": Decimal("36"), "detalhe": det},
+                 {**base, "item": "argentina.progresso_ar", "entidade": "girassol|siembra", "valor": Decimal("100"),
+                  "valor_anterior": Decimal("100"), "detalhe": {}}]
+        for pv, a1, a0 in (("BUENOS AIRES", "51", "45"), ("CORDOBA", "58", None), ("LA PAMPA", "74", "66")):
+            lista.append({**base, "item": "argentina.progresso_provincia", "entidade": f"soja|siembra|{pv}",
+                          "valor": Decimal(a1), "detalhe": {"mesma_semana_ano_anterior": a0} if a0 else {}})
+        lista.append({**base, "data_referencia": date(2026, 11, 26), "item": "argentina.progresso_provincia",
+                      "entidade": "soja|siembra|SANTA FE", "valor": Decimal("90"), "detalhe": {}})  # informe velho
+        lista.append({**base, "item": "argentina.progresso_provincia", "entidade": "girassol|siembra|CORDOBA",
+                      "valor": Decimal("100"), "detalhe": {}})
+        h = e._tabela_safra_int(lista, h_.escape)
+        self.assertEqual(h.count("por província</b>"), 1)  # girassol terminado: sem mapa
+        self.assertIn("Soja — plantio por província", h)
+        self.assertIn(">Córdoba</text>", h)
+        self.assertIn("Córdoba: 58,0% (26/27) x — (25/26)", h)  # sem campanha anterior: traço, nunca zero
+        self.assertIn("Soja (plantio): país com 48,0% da área, 3,0 p.p. à frente da campanha 25/26 na mesma semana.", h)
+        self.assertIn("Mais avançada: La Pampa (74,0%); menos: Buenos Aires (51,0%).", h)
+        self.assertIn("Campanha 25/26</text>", h)       # legenda do gráfico de evolução
+        self.assertIn("<td class='c'>45,0%</td><td class='c pr'>+3,0 p.p.</td>", h)
+        self.assertIn("Maior avanço na semana: Soja (plantio), +12,0 p.p.", h)
+        self.assertNotIn(">Santa Fe</text>", h)  # província do informe anterior não aparece como atual
+        # eixo do gráfico em ordem de data mesmo com as chaves em ordem alfabética
+        self.assertLess(h.index(">29/10</text>"), h.index(">03/12</text>"))
+
+    def test_vendas_acumuladas_com_e_sem_ano_anterior(self):
+        import html as h_
+        ref = date(2026, 12, 10)
+        atual = [(ref - timedelta(days=7 * k), Decimal(20_000_000 - k * 1_000_000)) for k in range(14)]
+        ant = [(date(2025, 12, 11) - timedelta(days=7 * k), Decimal(25_000_000 - k * 1_000_000)) for k in range(14)]
+        base = {"item": "usda.compromissos_safra", "data_referencia": ref, "data_edicao": date(2026, 12, 11)}
+        h = e._tabela_safra_int([{**base, "entidade": "soja", "valor": Decimal(20_000_000), "historico": atual + ant}],
+                                h_.escape)
+        self.assertIn("Soja — vendas acumuladas no ano-safra", h)
+        self.assertIn("Ano-safra 2025/26</text>", h)
+        self.assertIn("Soja: 20,0 milhões de t vendidas no ano-safra, 20,0% abaixo do ano anterior na mesma semana.", h)
+        h = e._tabela_safra_int([{**base, "entidade": "soja", "valor": Decimal(20_000_000), "historico": atual}],
+                                h_.escape)
+        self.assertNotIn("Ano-safra 2025/26", h)
+        self.assertIn("ano anterior: sem dado carregado.", h)
+
+    def test_malha_argentina_tem_as_provincias_do_informe(self):
+        from nivon.carga import mapa_ar
+        for p in ("BUENOS AIRES", "CORDOBA", "SANTA FE", "ENTRE RIOS", "LA PAMPA"):
+            self.assertIn(p, mapa_ar.CONTORNO)
+            x, y = mapa_ar.CENTRO[p]
+            self.assertTrue(0 < x < mapa_ar.LARGURA and 0 < y < mapa_ar.ALTURA)
+
+
 class FluxoRodoviario(unittest.TestCase):
     def test_volume_por_produto_destino_interno_e_analise_por_regra(self):
         import html as h_
