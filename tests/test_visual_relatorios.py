@@ -3,7 +3,7 @@
 O pacote define LAYOUT e VISUAL; dados e regras de dado continuam os do repositório. Aqui só se testa
 a apresentação: cabeçalho repetido, rodapé, tokens, texto mínimo de 7,5 pt e os blocos de cada relatório."""
 import unittest
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
 from nivon.carga import edicao_boletim as e
@@ -845,3 +845,102 @@ class FluxoHubs(unittest.TestCase):
         self.assertIn("<p class='sub2'>Chegadas e fertilizantes: em cada mês de comparação", h)
         d = e._distribuicao("<html><head><style></style></head><body>" + h + "</body></html>", "")
         self.assertIn("a base em mil t em cima e a variação embaixo", d)   # explicação sai no PDF (não é 'nota')
+
+
+class PrevisaoTempoEspecificacao(unittest.TestCase):
+    """Especificação visual do clima (17/12): 4 páginas A4, 23 localidades nas 5 tabelas, alertas por regra,
+    focos inválidos como pendência ('—', nunca zero)."""
+
+    @staticmethod
+    def _obs_clima(focos=True, solo=None, estresse=False):
+        import math
+        from nivon.fontes.clima_open_meteo import MUNICIPIOS, NOMES
+        cidades = [c for c in MUNICIPIOS if not c.endswith("_ar")]
+        obs = []
+        for k, c in enumerate(cidades):
+            nome = {"nome": NOMES[c]} if c in NOMES else {}
+            diaria = [[(D + timedelta(days=j)).isoformat(),
+                       (60.0 + k if j == 10 else 0.0) if estresse else float((j * 7) % 25)] for j in range(15)]
+            for s, v in (("acum_15d", 40 + (k * 17) % 90), ("umidade_solo", (5 + k / 10) if estresse else 30 + k % 10)):
+                obs.append(_obs(f"clima.{s}", D, str(v), c, **nome))
+            obs.append(_obs("clima.previsao_15d", D, str(90 + k), c, diaria=diaria, **nome))
+        if solo is not None:
+            obs = [x for x in obs if not (x["serie"] == "clima.umidade_solo" and x["entidade"] == cidades[0])]
+            obs.append(_obs("clima.umidade_solo", D, solo, cidades[0], **({"nome": NOMES[cidades[0]]}
+                                                                          if cidades[0] in NOMES else {})))
+        for g, (lo, hi) in {"grade_acum_15d": (5, 220), "grade_previsao_15d": (10, 260), "grade_tmax_7d": (24, 37),
+                            "grade_tmin_7d": (15, 23), "grade_umidade_solo": (8, 42),
+                            "grade_ur_7d": (35, 92)}.items():
+            grade = [[la + 0.5, float(lo_), round(lo + (hi - lo) * (0.5 + 0.4 * math.sin(la / 6) * math.cos(lo_ / 7)), 1)]
+                     for la in range(-33, 5) for lo_ in range(-73, -35)]
+            obs.append(_obs(f"clima.{g}", D, "100", "brasil", grade=grade))
+        obs.append(_obs("enso.oni", date(2026, 10, 1), "-0.6", "oni"))
+        return cidades, obs
+
+    def _html(self, **kw):
+        from nivon.terminal import boletim
+        cidades, obs = self._obs_clima(**kw)
+        itens = boletim.montar(D, obs, fontes_ok_hoje={"clima", "clima_grade", "enso", "inpe"}, modo="interno",
+                               modulos=["clima"])
+        return cidades, e.render_html(itens, D, repeticao=False, gerado_em=AGORA, relatorio="Previsão do Tempo",
+                                      distribuicao=True)
+
+    def test_quatro_paginas_com_as_23_localidades_nas_5_tabelas(self):
+        cidades, h = self._html()
+        self.assertEqual(len(cidades), 23)
+        self.assertEqual(h.count("<table class='clima cid'>"), 6)  # 5 meteorológicas + focos
+        self.assertEqual(h.count("<section class='cartao clm"), 6)
+        from nivon.fontes.clima_open_meteo import NOMES
+        for c in cidades:  # cada localidade uma vez em cada uma das 5 tabelas meteorológicas
+            nome = e._nome_municipio({"entidade": c, "campos": {"nome": NOMES[c]} if c in NOMES else {}})
+            self.assertEqual(h.count(f"<td class='nm'>{nome}</td>"), 5, nome)
+        for titulo in ("ENSO (NOAA)", "Alertas meteorológicos", "Notas de leitura", "Análise meteorológica",
+                       "Fontes e metodologia"):
+            self.assertIn(titulo, h)
+        r = pdf_de(h)
+        if r is None:
+            self.skipTest("WeasyPrint ausente")
+        paginas, _, _ = r
+        self.assertEqual(paginas, 4)
+
+    def test_focos_sem_coleta_valida_vira_traco_e_aviso_nunca_zero(self):
+        self.assertTrue(e._focos_invalidos({}))
+        self.assertTrue(e._focos_invalidos({"MT": {"ult7": 0, "ano": 0, "anos7": 0}}))
+        self.assertFalse(e._focos_invalidos({"MT": {"ult7": 0, "ano": 0, "anos7": 10}}))
+        b = e._focos_indisponiveis(date(2026, 12, 14))
+        self.assertIn("(08/12–14/12)", b)
+        self.assertIn("dados pendentes de validação", b)
+        self.assertNotIn(">0<", b)
+        self.assertEqual(b.count("<td class='v'>—</td>"), 4)
+        self.assertIn("veio com zero focos", b)
+        _, h = self._html()  # sem nenhum dado do INPE: aviso próprio, sem afirmar que veio zerado
+        self.assertIn("dados pendentes de validação", h)
+        self.assertIn("não está disponível nesta edição", h)
+        self.assertNotIn("veio com zero focos", h)
+
+    def test_solo_seco_classifica_pelo_valor_bruto(self):
+        cid, h = self._html(solo="19.6")
+        self.assertIn("Solo seco — abaixo de 20% do volume", h)
+        self.assertIn("(19,6%)", h)
+
+    def test_nenhum_alerta_so_quando_houve_dado_para_avaliar(self):
+        avaliado = e._cartao_alertas({"x": "X"}, lambda s, c, item=False: {"valor": "40"} if item else "40",
+                                     lambda t: t)
+        self.assertIn("Nenhum critério de alerta atingido", avaliado)
+        vazio = e._cartao_alertas({"x": "X"}, lambda s, c, item=False: None, lambda t: t)
+        self.assertIn("Alertas indisponíveis", vazio)
+        self.assertNotIn("Nenhum critério", vazio)
+
+    def test_enso_ausente_diz_indisponivel(self):
+        self.assertIn("Índice ONI indisponível", e._cartao_enso(None))
+
+    def test_todas_as_cidades_em_alerta_continua_em_quatro_paginas(self):
+        """Seca: as 23 localidades em 3 critérios. O cartão lista as 5 mais severas e conta o resto."""
+        _, h = self._html(estresse=True)
+        for criterio in ("7 dias ou mais seguidos sem chuva", "Solo seco", "Chuva forte prevista"):
+            self.assertIn(criterio, h)
+        self.assertEqual(h.count("e mais 18 localidades (23 no total)."), 3)
+        r = pdf_de(h)
+        if r is None:
+            self.skipTest("WeasyPrint ausente")
+        self.assertEqual(r[0], 4)

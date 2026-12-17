@@ -696,7 +696,9 @@ class MapasGrade(unittest.TestCase):
         self.assertIn("data:image/png;base64,", html_)  # campo interpolado embutido (sem rede)
         self.assertIn("<td class='nm'>Sorriso</td><td class='v'><span class='chip' style='background:#5a9acb'>"
                       "</span>78</td>", html_)  # 78 mm -> faixa 75–100
-        self.assertNotIn("Brasil</td>", html_)  # a grade não vira linha de cidade
+        # a grade não vira linha de cidade: o único "Brasil" é o total da tabela de focos (sem dado do INPE)
+        self.assertEqual(html_.count("Brasil</td>"), 1)
+        self.assertIn("<tr class='br'><td class='nm'>Brasil</td><td class='v'>—</td>", html_)
         self.assertNotIn("chuva prevista dia a dia", html_)  # calendários saíram (pedido de 10/12)
         _, pdf = e.gerar_pdfs([("clima", html_)])
         self.assertTrue(pdf.startswith(b"%PDF"))

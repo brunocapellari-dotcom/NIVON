@@ -532,11 +532,11 @@ table.cot td{padding:1.1pt 4pt}table.cot tr.c2 td{font-size:8pt}table.cot .bdg{f
 .ntc h4{font-size:9pt}.ntc .rs{font-size:7.8pt;line-height:1.2}.ntc small{font-size:7.5pt}.ntc .cat{font-size:7.5pt}
 table.cot .ref{font-size:7.5pt}table.cot td.nm{white-space:nowrap}table.cot.fx{width:100%;table-layout:fixed}table.cot.fx td.nm{white-space:normal}.credito{margin-top:4px}
 table.clima,table.cal{font-size:8pt}table.clima td,table.cal td{padding:2px 3px}table.cal td.dc{font-size:7.5pt}
-h4.sub{font-size:9.5pt;margin:8px 0 3px;break-after:avoid}.enso,.alertas li,.alertas p{font-size:8.5pt}.leg{font-size:7.5pt}
+h4.sub{font-size:9.5pt;margin:8px 0 3px;break-after:avoid}.enso,.alertas li,.alertas p{font-size:8.5pt}.leg{font-size:7.5pt}.cx{background:var(--nivon-analise);border:0.6pt solid var(--nivon-borda);border-radius:5pt;padding:6pt 10pt;margin:0 0 8pt;break-inside:avoid}.cx h4{margin:0 0 3pt;font-size:9pt;color:var(--nivon-primaria);text-transform:uppercase}.cx h5{margin:4pt 0 1pt;font-size:8.5pt;color:#805B13}.cx p{margin:0;font-size:8.5pt;line-height:1.35}.cx.al{background:#FFF5DB;border-color:#EBD9A6}.cx.al h4,.cx.al p{color:#805B13}.cx.an h4{font-size:10.5pt}.cx.an p{font-size:9.5pt}.cx.mt{background:none;border:0;padding:2pt 2pt}.cx.mt p{color:var(--nivon-texto-2)}
 .graf,table.cal,table.clima{break-inside:avoid}
 table.clima{table-layout:fixed}table.clima col.cn{width:22%}table.clima td.v{text-align:center}table.clima td.gs{border-left:1px solid var(--nivon-borda)}table.clima tr:nth-child(even):not(.rgc):not(.c2) td{background:var(--nivon-zebra)}table.clima tr.c2 td{white-space:normal;line-height:1.15}table.clima tr.c2 td.v{font-size:7.5pt;padding:2px 3px;text-align:center}table.clima td{padding:3px 3px}.nclima{font-size:7.5pt;margin:3px 2px 8px;line-height:1.35}.leg i.bl{width:11px;height:11px;border-radius:50%}
 .mapas{display:table;width:100%;table-layout:fixed}.mapas>.mp{display:table-cell;width:50%;padding:0 4px 8px 0;vertical-align:top}
-.mapas.mg>.mp:first-child{width:53%;padding-right:8px}.mapas.mg{break-inside:avoid}table.clima.cid{font-size:7.5pt}table.clima.cid td{padding:1px 3px}table.clima.cid td.nm{width:40%;white-space:nowrap;overflow:hidden}.chip{display:inline-block;width:7px;height:7px;border-radius:2px;margin-right:3px;vertical-align:0;border:0.3px solid #9aa39b}.escala{margin:2px 0 0}.escala .cores{display:flex;height:8px}.escala .fx{flex:1}.escala .rots{display:flex}.escala .rots span{flex:1;text-align:center;font-size:7.5pt;color:var(--nivon-texto)}.escala .un{font-size:7.5pt;color:var(--nivon-texto-2);text-align:right}
+.mapas.mg>.mp:first-child{width:53%;padding-right:8px}.mapas.mg{break-inside:avoid}table.clima.cid{font-size:7.5pt}table.clima.cid td{padding:0.2pt 3pt;line-height:1.04;border-bottom:none}table.clima.cid tr.rgc td{font-size:7.5pt;padding:0.4pt 4pt;line-height:1.08}table.clima.cid tr.c2 td,table.clima.cid tr.c2 td.v{padding:0.8pt 3pt;line-height:1.08}.cartao.clm:not(.fg) .mapas.mg>.mp:first-child svg{max-height:200pt}.cartao.clm .mapas{padding:4pt 8pt 5pt}.cartao.clm .coment{margin:4pt 0 0}table.clima.cid td.nm{width:40%;white-space:nowrap;overflow:hidden}.chip{display:inline-block;width:7px;height:7px;border-radius:2px;margin-right:3px;vertical-align:0;border:0.3px solid #9aa39b}.escala{margin:2px 0 0}.escala .cores{display:flex;height:8px}.escala .fx{flex:1}.escala .rots{display:flex}.escala .rots span{flex:1;text-align:center;font-size:7.5pt;color:var(--nivon-texto)}.escala .un{font-size:7.5pt;color:var(--nivon-texto-2);text-align:right}
 figure.mapa{break-inside:avoid;padding:5px}figure.mapa figcaption b{font-size:9.5pt}figure.mapa figcaption span{font-size:7.5pt}
 """
 # emoji/pictogramas: a fonte do PDF não os tem (sairiam como quadrados)
@@ -1078,6 +1078,8 @@ def _linha_enso(i: dict | None) -> str:
         fase = "neutro"
     else:
         forca = ("fraco" if a < 1 else "moderado" if a < Decimal("1.5") else "forte" if a < 2 else "muito forte")
+        if v < 0:  # La Niña: feminino
+            forca = {"fraco": "fraca", "moderado": "moderada"}.get(forca, forca)
         fase = f"{'El Niño' if v > 0 else 'La Niña'} {forca}"
     sinal = "+" if v > 0 else "−" if v < 0 else ""
     return (f"<b>ENSO (NOAA): {fase}</b>, anomalia ONI {sinal}{_num_br(abs(v), 2)} °C no trimestre "
@@ -1131,29 +1133,69 @@ def _cel_normal(pct: float | None) -> str:
     return f"<span class='nrm{cls}'>{_num_br(Decimal(str(round(pct))), 0)}%</span>"
 
 
+def _cartao_enso(i: dict | None) -> str:
+    txt = _linha_enso(i).replace("<b>ENSO (NOAA): ", "<b>").strip()
+    corpo = txt if txt else "Índice ONI indisponível nesta edição."
+    return f"<section class='cx'><h4>ENSO (NOAA)</h4><p>{corpo}</p></section>"
+
+
 def _caixa_enso(i: dict | None) -> str:
     txt = _linha_enso(i)
     return f"<div class='enso'>🌊 {txt.strip()}</div>" if txt else ""
 
 
-def _alertas_clima(cidades: dict, v, e) -> str:
-    """Alertas simples por regra fixa (sem modelo): seca prevista, solo seco, chuva forte, chuva abaixo do normal."""
+def _listas_alertas(cidades: dict, v, e) -> tuple[list[tuple[str, list[str]]], bool]:
+    """Alertas por regra fixa (sem modelo): [(critério, [cidade (valor)])] e se houve dado para avaliar.
+    Solo seco classifica pelo valor bruto; quando o arredondado chegaria ao limite (19,6 -> 20), mostra 1 casa."""
     seca, solo, forte, abaixo = [], [], [], []
+    avaliado = False
     for c, nome in cidades.items():
         diaria = _diaria(v("clima.previsao_15d", c, item=True))
         n, ini, fim = _seca_mais_longa(diaria)
         if n >= SECO_DIAS:
-            seca.append(f"{e(nome)} ({n} dias, {ini:%d/%m}–{fim:%d/%m})")
+            seca.append((-n, f"{e(nome)} ({n} dias, {ini:%d/%m}–{fim:%d/%m})"))
         u = v("clima.umidade_solo", c)
+        avaliado = avaliado or bool(diaria) or u is not None
         if u is not None and float(u) < SOLO_SECO:
-            solo.append(f"{e(nome)} ({_num_br(_d(u), 0)}%)")
+            casas = 1 if round(float(u)) >= SOLO_SECO else 0
+            solo.append((float(u), f"{e(nome)} ({_num_br(_d(u), casas)}%)"))
         dias_fortes = [(dia, mm) for dia, mm in diaria if mm is not None and mm >= CHUVA_FORTE]
         if dias_fortes:
             dia, mm = max(dias_fortes, key=lambda x: x[1])
-            forte.append(f"{e(nome)} ({_num_br(Decimal(str(round(mm))), 0)} mm em {dia:%d/%m})")
+            forte.append((-mm, f"{e(nome)} ({_num_br(Decimal(str(round(mm))), 0)} mm em {dia:%d/%m})"))
         pct = _pct_normal(v("clima.previsao_15d", c, item=True))
         if pct is not None and pct < ABAIXO_NORMAL:
-            abaixo.append(f"{e(nome)} ({_num_br(Decimal(str(round(pct))), 0)}% do normal)")
+            abaixo.append((pct, f"{e(nome)} ({_num_br(Decimal(str(round(pct))), 0)}% do normal)"))
+    # mais severo primeiro (ordem estável: empate mantém a ordem das regiões)
+    seca, solo, forte, abaixo = ([t for _, t in sorted(l, key=lambda x: x[0])] for l in (seca, solo, forte, abaixo))
+    return [(f"{SECO_DIAS} dias ou mais seguidos sem chuva previstos", seca),
+            (f"Solo seco — abaixo de {_num_br(Decimal(str(SOLO_SECO)), 0)}% do volume", solo),
+            (f"Chuva forte prevista — {_num_br(Decimal(str(CHUVA_FORTE)), 0)} mm ou mais em um dia", forte),
+            ("Chuva prevista para 15 dias abaixo de 50% do normal", abaixo)], avaliado
+
+
+ALERTAS_MAX = 5  # localidades listadas por critério no cartão de alertas
+
+
+def _cartao_alertas(cidades: dict, v, e) -> str:
+    """Pacote visual do clima: cartão amarelo com um subtítulo por critério atingido. 'Nenhum alerta' só quando
+    houve dado para avaliar; sem dado, diz que está indisponível."""
+    listas, avaliado = _listas_alertas(cidades, v, e)
+    def nomes(l):  # até ALERTAS_MAX localidades (as mais severas); o resto vira contagem, para caber na página 1
+        if len(l) <= ALERTAS_MAX:
+            return ", ".join(l) + "."
+        return ", ".join(l[:ALERTAS_MAX]) + f" e mais {len(l) - ALERTAS_MAX} localidades ({len(l)} no total)."
+    corpo = "".join(f"<h5>{t}</h5><p>{nomes(l)}</p>" for t, l in listas if l)
+    if not corpo:
+        corpo = ("<p>Nenhum critério de alerta atingido nos polos acompanhados.</p>" if avaliado else
+                 "<p>Alertas indisponíveis: previsão e umidade do solo não coletadas nesta edição.</p>")
+    return f"<section class='cx al'><h4>Alertas meteorológicos</h4>{corpo}</section>"
+
+
+def _alertas_clima(cidades: dict, v, e) -> str:
+    """Alertas simples por regra fixa (sem modelo): seca prevista, solo seco, chuva forte, chuva abaixo do normal."""
+    listas, _ = _listas_alertas(cidades, v, e)
+    seca, solo, forte, abaixo = (l for _, l in listas)
     linhas = [(f"☀️ <b>{SECO_DIAS} dias ou mais seguidos sem chuva previstos:</b> ", seca),
               (f"🟫 <b>Solo seco (abaixo de {_num_br(Decimal(str(SOLO_SECO)), 0)}%):</b> ", solo),
               (f"⛈️ <b>Chuva forte prevista ({_num_br(Decimal(str(CHUVA_FORTE)), 0)} mm ou mais em um dia):</b> ", forte),
@@ -1315,8 +1357,11 @@ def _regra_clima(serie: str, vals: list[tuple[float, str]]) -> str:
     return f"Menor umidade do solo: {lo[1]} ({n(lo[0])}%); maior: {hi[1]} ({n(hi[0])}%)."
 
 
-def _blocos_grade(lista: list[dict], regioes, nomes: dict, v, e, ano_ant: int | None) -> str:
-    """Um bloco por variável: mapa do Brasil em cores (esquerda) e tabela das cidades de referência (direita)."""
+def _blocos_grade(lista: list[dict], regioes, nomes: dict, v, e, ano_ant: int | None,
+                  sintese: list | None = None, nota_inicial: bool = True) -> str:
+    """Um bloco por variável: mapa do Brasil em cores (esquerda) e tabela das cidades de referência (direita).
+    `sintese` recebe (série, comentário) de cada bloco para a análise final; `nota_inicial=False` deixa a nota dos
+    mapas para o cartão de notas de leitura."""
     from nivon.fontes.clima_open_meteo import MUNICIPIOS
     grades = {i["item"]: (i.get("detalhe") or {}).get("grade") for i in lista if i["item"].startswith("clima.grade_")}
     if not any(grades.values()):
@@ -1408,13 +1453,18 @@ def _blocos_grade(lista: list[dict], regioes, nomes: dict, v, e, ano_ant: int | 
                 for c in cidades):
             sem_normal = "<p class='sub2'>Normal: média histórica ainda não carregada.</p>"
         quebra = " qp" if k in (1, 3) else ""  # pacote: 2 blocos por página (chuva prevista e UR abrem página)
+        if sintese is not None:
+            sintese.append((serie, _regra_clima(serie, vals)))
+        # comentário e nota sob o mapa (a tabela das 23 localidades ocupa a coluna direita inteira): dois blocos
+        # por página
         out.append(f"<section class='cartao clm{quebra}'><h3>{titulo}</h3><div class='mapas mg'><div class='mp'>"
-                   f"{mapa_clima.svg(grade, classes, pontos)}{mapa_clima.legenda(classes, unidade)}</div>"
-                   f"<div class='mp'><table class='clima cid'>{''.join(linhas)}</table>{sem_normal}"
-                   f"{_comentario(_regra_clima(serie, vals))}</div></div></section>")  # comentário sob a tabela:
-        # cabe ao lado do mapa e mantém dois blocos por página
+                   f"{mapa_clima.svg(grade, classes, pontos)}{mapa_clima.legenda(classes, unidade)}{sem_normal}"
+                   f"{_comentario(_regra_clima(serie, vals))}</div>"
+                   f"<div class='mp'><table class='clima cid'>{''.join(linhas)}</table></div></div></section>")
     if not out:
         return ""
+    if not nota_inicial:
+        return "".join(out)
     return ("<p class='nclima'>Mapas: grade de 1° da Open-Meteo interpolada dentro do Brasil (pontos pretos = cidades "
             "da tabela). Temperatura e umidade do ar das cidades lidas no mapa; mínima = média das mínimas "
             "diárias.</p>" + "".join(out))
@@ -1633,6 +1683,30 @@ _REGIOES_UF = (("Norte", ("AC", "AM", "AP", "PA", "RO", "RR", "TO")),
                ("Sul", ("PR", "RS", "SC")))
 
 
+def _focos_invalidos(ufs: dict) -> bool:
+    """Tudo zero no período e no ano, sem nenhum ano de comparação: pendência de coleta, não ausência de fogo."""
+    return not ufs or (all(not x["ult7"] and not x["ano"] for x in ufs.values())
+                       and max((x["anos7"] for x in ufs.values()), default=0) == 0)
+
+
+def _focos_indisponiveis(fim: date | None, sem_coleta: bool = False) -> str:
+    """Focos sem coleta válida: mapa cinza, tabela com '—' e aviso. Zero só aparece se comprovado."""
+    per = f" ({fim - timedelta(days=6):%d/%m}–{fim:%d/%m})" if fim else ""
+    return (f"<section class='cartao clm fg qp'><h3>Focos de incêndio nos últimos 7 dias{per}</h3>"
+            f"<div class='mapas mg'><div class='mp'>{mapa_clima.svg_uf({}, mapa_clima.FOCOS)}"
+            "<div class='escala'><div class='cores'><span class='fx' style='background:#eceee9'></span></div>"
+            "<div class='un'>sem dados válidos</div></div></div><div class='mp'><table class='clima cid'>"
+            "<tr class='c2'><td class='nm'>UF</td><td class='v'>7 dias</td><td class='v'>% média</td>"
+            "<td class='v'>No ano</td><td class='v'>% média</td></tr><tr class='br'><td class='nm'>Brasil</td>"
+            "<td class='v'>—</td><td class='v'>—</td><td class='v'>—</td><td class='v'>—</td></tr></table></div>"
+            "</div></section><section class='cx al'><h4>Focos de incêndio — dados pendentes de validação</h4>"
+            + ("<p>A coleta do INPE não está disponível nesta edição; os valores ficam como “—” até a próxima "
+               "coleta válida.</p></section>" if sem_coleta else
+               "<p>A coleta do INPE desta edição veio com zero focos no período e no ano e sem anos de comparação. "
+               "Isso indica falha ou atraso da coleta, não ausência de incêndios; os valores ficam como “—” até a "
+               "próxima coleta válida.</p></section>"))
+
+
 def _bloco_focos(fogo: list[dict], e) -> str:
     """Focos de queimada dos últimos 7 dias: mapa por UF (contagem) e tabela por UF ao lado (7 dias e ano,
     contra a média das mesmas datas nos anos anteriores)."""
@@ -1641,6 +1715,8 @@ def _bloco_focos(fogo: list[dict], e) -> str:
         return ""
     fim = dados["_fim"]
     ufs = {u: x for u, x in dados.items() if u != "_fim"}
+    if _focos_invalidos(ufs):
+        return _focos_indisponiveis(fim)
     n0 = lambda x: _num_br(Decimal(round(x)), 0)  # noqa: E731
     linhas = ["<tr class='c2'><td class='nm'>UF</td><td class='v'>7 dias</td><td class='v'>% média</td>"
               "<td class='v'>No ano</td><td class='v'>% média</td></tr>"]
@@ -1670,7 +1746,7 @@ def _bloco_focos(fogo: list[dict], e) -> str:
     maior = _extremo([(x["ult7"], u) for u, x in ufs.items()], True, 0)
     if maior and maior[0] > 0:
         frases.append(f"Mais focos: {maior[1]} ({n0(maior[0])}).")
-    return (f"<section class='cartao clm qp'><h3>Focos de incêndio nos últimos 7 dias ({ini7:%d/%m}–{fim:%d/%m})</h3>"
+    return (f"<section class='cartao clm fg qp'><h3>Focos de incêndio nos últimos 7 dias ({ini7:%d/%m}–{fim:%d/%m})</h3>"
             f"<div class='mapas mg'><div class='mp'>{mapa}{mapa_clima.legenda(mapa_clima.FOCOS, 'focos por UF')}"
             f"</div><div class='mp'><table class='clima cid'>{''.join(linhas)}</table></div></div>"
             f"{_comentario(' '.join(frases))}</section>"
@@ -1710,11 +1786,34 @@ def _tabela_clima(lista: list[dict], e) -> str:
               "<span class='nrm ab'>vermelho</span> abaixo de 80%, <span class='nrm ac'>azul</span> acima de 120%."
               if anos else "Normal e % normal: média histórica ainda não carregada.")
     regioes_todas = [(f"MT {r}", m) for r, m in mt] + outras
-    brasil = _blocos_grade(grades, regioes_todas, nomes, v, e, ano_ant)
-    if brasil:  # mapas do Brasil em cores + tabela das cidades ao lado (substituem as tabelas por região)
+    sintese: list[tuple[str, str]] = []
+    brasil = _blocos_grade(grades, regioes_todas, nomes, v, e, ano_ant, sintese, nota_inicial=False)
+    if brasil:
+        # pacote visual (4 páginas, mapas 1/2/2/1): p1 ENSO + alertas + chuva acumulada + notas de leitura;
+        # p2 chuva prevista + temperatura; p3 umidade do ar + solo; p4 focos + análise + fontes e metodologia
+        cid = {c: nomes[c] for _, m in mt + outras for c in m}
+        blocos = brasil.split("<section class='cartao clm")
+        p1 = "<section class='cartao clm" + blocos[1] if len(blocos) > 1 else ""
+        resto = "".join("<section class='cartao clm" + b for b in blocos[2:])
         nota_br = normal.replace("aos mesmos 15 dias da coluna ao lado", "aos mesmos 15 dias")
-        meio = brasil + f"<p class='nclima'>{nota_br}</p>" + (_bloco_focos(fogo, e) or _secao_queimadas(fogo, e))
-        fogo = []  # já no bloco do mapa
+        notas = ("<section class='cx'><h4>Notas de leitura</h4><p>Mapas: grade de 1° da Open-Meteo interpolada "
+                 "dentro do Brasil; pontos pretos = cidades das tabelas. Chuva dos últimos 15 dias e umidade do solo "
+                 "(camada de 9 a 27 cm) são estimativas de modelo, não pluviômetro. " + nota_br + "</p></section>")
+        focos = _bloco_focos(fogo, e) or _secao_queimadas(fogo, e) or _focos_indisponiveis(None, sem_coleta=True)
+        frases = [t for serie, t in sintese if t and serie in ("clima.grade_acum_15d", "clima.grade_previsao_15d",
+                                                                "clima.grade_umidade_solo")]
+        analise = (" ".join(frases) + " Indicadores de modelo e de previsão, sozinhos, não permitem concluir perdas "
+                   "produtivas nem condições de tráfego." if frases else "")
+        fontes = ("<section class='cx mt'><h4>Fontes e metodologia</h4><p>Open-Meteo: grades de 1° de chuva "
+                  "estimada (últimos 15 dias) e prevista (7 e 15 dias), temperatura máxima e mínima, umidade "
+                  "relativa do ar (próximos 7 dias) e umidade do solo de 9 a 27 cm (última referência). Temperatura "
+                  "e umidade do ar das cidades são lidas no mapa; mínima = média das mínimas diárias. NOAA: índice "
+                  "ONI do ENSO, trimestre móvel. INPE: focos de queimada do satélite de referência AQUA_M-T, por UF."
+                  + (f" Previsão emitida em {ref:%d/%m/%Y}." if ref else "") + "</p></section>")
+        corpo = (_cartao_enso(enso) + _cartao_alertas(cid, v, e) + p1 + notas + resto + focos
+                 + (f"<section class='cx an'><h4>Análise meteorológica</h4><p>{e(analise)}</p></section>"
+                    if analise else "") + fontes)
+        return corpo
     else:
         meio = ((_grafico_regioes(mt + outras, v) if not anos else "")
                 + _mapas_normal("Mato Grosso", cidades_mt, v, anos, _CAIXA_MT, ("MT",))
@@ -3552,7 +3651,7 @@ def _url(bucket: str, nome: str, prefixo: str = PREFIXO) -> str:
 # Subtítulo do cabeçalho por relatório (pacote visual de 16/12): o que o relatório cobre, sem nome de fonte.
 SUBTITULO = {"mercado": "Inteligência de mercado e agronegócio",
              "hidrologia": "Cotas diárias nas estações de referência",
-             "clima": "Chuva, temperatura, umidade e focos de calor",
+             "clima": "Monitoramento agrometeorológico",
              "portos": "Programação de navios nos portos",
              "exportacao": "Exportações do agronegócio e importação de fertilizantes",
              "combustiveis": "Preços médios de revenda",
