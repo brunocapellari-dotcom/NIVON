@@ -866,7 +866,7 @@ figure.mapa figcaption span{display:block;color:var(--nivon-texto-2);font-size:.
         "table.qm{table-layout:fixed}table.qm td.c{text-align:center;font-variant-numeric:tabular-nums;"
         "vertical-align:top}table.qm td.nm{width:27%;font-weight:700}table.qm td.pr{font-weight:700}"
         "table.qm td{padding:2.5pt 4pt;vertical-align:top}table.qm tr.pc td.nm{padding-left:12pt;font-weight:400}"
-        "table.qm .vc{font-size:7.5pt}.sub2{margin:4pt 9pt 2pt;font-size:8.5pt;color:var(--nivon-texto-2)}"
+        "table.qm .vc{font-size:7.5pt}.sub2{margin:4pt 9pt 2pt;font-size:8.5pt;color:var(--nivon-texto-2)}.fn{margin:3pt 9pt 2pt;font-size:7.5pt;color:var(--nivon-texto-2);line-height:1.3}"
         "table.ctb{width:100%;border-collapse:collapse;table-layout:fixed;margin:2pt 0 4pt}"
         "table.ctb td{padding:2.5pt 6pt;font-size:9pt}table.ctb td.nm{width:22%;font-weight:700}"
         "table.ctb td.ng{width:31%;text-align:right;border-right:0.8pt solid #9aa39b;font-size:0}"
@@ -1861,15 +1861,16 @@ _ITAQUI_SEM_LINEUP = ("Itaqui (MA)", "sao_luis_itaqui", "itaqui_sao_luis", "line
 # posição aproximada dos portos (lat, lon; referência geográfica pública) para o mapa de círculos
 _COORD_PORTO = {"santos": (-23.96, -46.33), "paranagua": (-25.50, -48.52), "sao_francisco_do_sul": (-26.24, -48.64),
                 "santarem": (-2.42, -54.71), "itaqui": (-2.57, -44.37), "vila_do_conde": (-1.55, -48.75),
-                "itacoatiara": (-3.14, -58.44)}
+                "itacoatiara": (-3.14, -58.44), "tubarao": (-20.29, -40.24)}
 # painéis do mapa: (lon oeste, lon leste, lat norte, lat sul) e lado do rótulo de cada porto
 _PAINEIS_PORTOS = (("Norte e Nordeste", (-62.5, -41.0, 1.0, -6.0), 60,
                     {"itacoatiara": "b", "santarem": "a", "vila_do_conde": "a", "itaqui": "b"}),
-                   ("Sul e Sudeste", (-51.5, -43.0, -21.5, -28.5), 40,
-                    {"santos": "d", "paranagua": "e", "sao_francisco_do_sul": "d"}))
+                   ("Sul e Sudeste", (-51.5, -39.0, -19.0, -28.5), 40,
+                    {"santos": "d", "paranagua": "a", "sao_francisco_do_sul": "d", "tubarao": "e"}))
 # portos vizinhos no mapa (Paranaguá x São Francisco do Sul, ~80 km): o círculo sai do ponto real em direção
 # oposta, com linha guia até a posição verdadeira (deslocamento em unidades de texto do painel)
 _DESLOCA_PORTO = {"paranagua": (-10, -12), "sao_francisco_do_sul": (12, 14)}
+_NOME_MAPA_PORTO = {"tubarao": "Tubarão"}  # sem line-up público: só o ponto vazio no mapa
 _SIGLA_FLUXO = {"exportacao": "Exp.", "importacao": "Imp."}
 
 
@@ -1919,7 +1920,7 @@ def _mapa_portos(vol: dict[str, Decimal], nomes: dict[str, str], parcial: frozen
             tx = x + dx / k
             p.append(f"{marca}<text x='{tx:.2f}' y='{y + dy / k:.2f}' text-anchor='{anc}' {t} "
                      f"font-size='{9.5 / k:.2f}' fill='#20332A'><tspan font-weight='700'>"
-                     f"{html.escape(nomes.get(porto, porto))}</tspan><tspan x='{tx:.2f}' dy='{10.5 / k:.2f}' "
+                     f"{html.escape(nomes.get(porto) or _NOME_MAPA_PORTO.get(porto, porto))}</tspan><tspan x='{tx:.2f}' dy='{10.5 / k:.2f}' "
                      f"fill='#586B60'>{seg}</tspan></text>")
         p.append("</svg>")
         figs.append(f"<div class='mp' style='width:{largura}%'><figure class='mapa'>{''.join(p)}<figcaption>"
@@ -2040,8 +2041,10 @@ def _tabela_portos(lista: list[dict], e) -> str:
                   "</span></div>")
     partes += [quadro(nome, linhas) for porto, nome, linhas in outros if porto != "sao_francisco_do_sul"]
     partes.append(_sem_lineup(lista, e))
-    partes.append("<p class='nota'>Fila de navios não atracados no line-up publicado de cada porto. Total = Paranaguá "
-                  "+ Santos; espera média do Total ponderada pelos navios já chegados. Santarém = line-up oficial da "
+    partes.append("<p class='fn'>Fila = navios não atracados no line-up publicado. Total = Paranaguá + Santos "
+                  "(espera ponderada pelos navios já chegados). Vila do Conde e Itacoatiara: agência marítima "
+                  "(terceiro), fora do Total.</p>")
+    partes.append("<p class='nota'>Santarém = line-up oficial da "
                   "CDP (navios acima de 10 mil t; barcaças fora). Itaqui = Mapa de Atracação oficial da EMAP (PDF). "
                   "Vila do Conde e Itacoatiara vêm do site de uma agência marítima (terceiro), fora do Total.</p>")
     return "".join(partes)
@@ -2079,7 +2082,7 @@ def _sem_lineup(lista: list[dict], e) -> str:
             f"<td class='v'>{_cel(navios(p_pw, 30) if ref_pw else None)}</td></tr>")
     sem = f"ANEC semana de {ref_anec:%d/%m}" if ref_anec else "ANEC sem publicação recente"
     atr = f"PortWatch até {ref_pw:%d/%m}" if ref_pw else "PortWatch sem dado"
-    return _secao("Portos sem line-up público", "🛳️",
+    return _secao(f"Portos sem line-up público — {sem} (projetado) · {atr} (AIS, estimado)", "🛳️",
                   ["Porto", "Soja (mil t)", "Milho (mil t)", "Farelo (mil t)", "Navios 7 dias", "Navios 30 dias"],
                   corpo,
                   f"Toneladas: programação de embarque da semana ({sem}; semana corrente = navios programados, "
@@ -2417,8 +2420,8 @@ def _tabela_conab(lista: list[dict], e) -> str:
                    + e(", ".join(omitidos)) + ".</p>")
     if not blocos:
         out.append("<p class='leg'>Sem progresso de safra Conab para soja, milho ou algodão: sem dado.</p>")
-    return "".join(out) + ("<p class='nota'>Fonte: Conab, progresso de safra semanal. Estados em cinza claro não "
-                           "são acompanhados pela Conab para o produto.</p>")
+    return "".join(out) + ("<p class='fn'>Estados em cinza claro não são acompanhados pela Conab para o "
+                           "produto.</p>")
 
 
 _TERMINAIS = (("rondonopolis", "Rondonópolis (MT)"), ("alto_araguaia", "Alto Araguaia (MT)"),
@@ -2494,9 +2497,9 @@ def _tabela_portos_mensal(lista: list[dict], e=html.escape) -> list[str]:
         ref = max(i["data_referencia"] for i in mov)
         por = {i["entidade"]: i for i in mov if i["data_referencia"] == ref}
         itens = [(nome, por[ent]) for ent, nome in (*_PORTO_LINHAS, (total, "Total")) if ent in por]
-        mc = _MES_CURTO[ref.month - 1].title()
-        out.append(_quadro_mensal(itens, ref, f"{titulo} — {_mc(ref)} e acumulado Jan–{mc} (mil t)", e))
-        out.append(f"<p class='nota'>{fonte} Total = toda a carga do porto (não é a soma dos produtos).</p>")
+        mc = _MES_CURTO[ref.month - 1]
+        out.append(_quadro_mensal(itens, ref, f"{titulo} — {_mc(ref)} e acumulado jan–{mc} (mil t)", e))
+        out.append(f"<p class='fn'>{fonte} Total = toda a carga do porto (não é a soma dos produtos).</p>")
         curto = titulo.replace("Porto de ", "").replace("Portos do ", "")
         for ent, prod in (("soja|exportacao", "soja"), ("milho|exportacao", "milho")):
             v = ((por.get(ent) or {}).get("comparacao") or {}).get("var_acumulado")
@@ -2609,7 +2612,7 @@ def _tabela_especial(lista: list[dict], e) -> str:
         ref = max(refs)
         # sem nome de fonte de preço/comercialização escrito no relatório (pedido do dono, 09/12)
         pg3.append(f"<section class='cartao'><h3>Comercialização de Mato Grosso — {_mc(ref)}</h3>"
-                   + _barras_h(linhas) + "</section>")
+                   + _barras_h(linhas, trilho=True) + "</section>")
     esm = _tabela_esmagamento(lista)
     pg3.extend(esm)
     ferrovia = [i for i in lista if i["item"] == "antt.tu_terminal"]
@@ -2705,7 +2708,7 @@ def _tabelas_conab_safra(lista: list[dict], e) -> list[str]:
             f"</td></tr><tr class='c2'><td>Cultura</td>{cab}</tr>" + "".join(linhas) + "</table>"
             "<p class='sub2'>Área: mil ha · produtividade: kg/ha · produção: mil t."
             + (" Embaixo, a variação contra a safra anterior." if com_var else "") + "</p></section>",
-            "<p class='nota'>Levantamento mensal da Conab (estimativa).</p>"]
+            "<p class='fn'>Levantamento mensal da Conab (estimativa).</p>"]
 
 
 _ESMAGAMENTO = (("soja", "processamento", "Soja processada (esmagamento)"), ("farelo", "producao", "Farelo produzido"),
@@ -2740,7 +2743,7 @@ def _tabela_esmagamento(lista: list[dict]) -> list[str]:
         return []
     a, b = _mc(ref), _mc(ref.replace(year=ref.year - 1))
     return [_secao(f"ABIOVE — esmagamento de soja, Brasil ({a})", "🏭",
-                   ["", a, b, f"Jan–{a}", f"Jan–{b}"], linhas,
+                   ["", a, b, f"jan–{a}", f"jan–{b}"], linhas,
                    f"Mil t. {ref.year}: o que as empresas associadas informaram (cobertura parcial, piso). "
                    f"{ref.year - 1}: balanço ajustado pela ABIOVE para 100% da indústria. Por serem medidas "
                    "diferentes, a tabela não calcula variação entre elas.")]
@@ -2775,7 +2778,7 @@ def _tabela_armazenagem(lista: list[dict]) -> tuple[list[str], str]:
              "<div class='lgc'><span><i style='background:#286143'></i>Capacidade estática (IBGE, "
              f"{r:%m/%Y})</span><span><i style='background:#C9A633'></i>Produção estimada (Conab)</span></div>"
              + _barras_h(linhas) + "</section>",
-             "<p class='nota'>Capacidade útil de armazéns e silos do IBGE (Pesquisa de Estoques). Produção estimada "
+             "<p class='fn'>Capacidade útil de armazéns e silos do IBGE (Pesquisa de Estoques). Produção estimada "
              "pela Conab no levantamento mais recente. Capacidade estática: o mesmo armazém recebe mais de uma safra "
              "no ano, e outros grãos também ocupam espaço.</p>"]
     txt = ("A capacidade estática equivale a " + " e ".join(
@@ -2798,7 +2801,7 @@ _MES_CURTO = ("jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "ou
 
 
 def _mc(d: date) -> str:
-    return f"{_MES_CURTO[d.month - 1].title()}/{d:%y}"
+    return f"{_MES_CURTO[d.month - 1]}/{d:%y}"
 
 
 def _cel_base(base, var, div: int = 1000) -> str:
@@ -2821,9 +2824,9 @@ def _quadro_mensal(itens: list[tuple[str, dict]], ref: date, titulo: str, e, pre
     from nivon.terminal.boletim import _mes
     anos = sorted({a for _, i in itens for a in ((i.get("comparacao") or {}).get("anos_media") or [])})
     media = f"Média {str(anos[0])[2:]}–{str(anos[-1])[2:]}" if anos else "Média"
-    mc = _MES_CURTO[ref.month - 1].title()
+    mc = _MES_CURTO[ref.month - 1]
     cab = ["Produto" if not preco else "Produto / medida", _mc(ref), _mc(ref.replace(year=ref.year - 1)), media,
-           _mc(_mes(ref, 1)), f"Jan–{mc}/{ref:%y}", f"Jan–{mc}/{ref.replace(year=ref.year - 1):%y}"]
+           _mc(_mes(ref, 1)), f"jan–{mc}/{ref:%y}", f"jan–{mc}/{ref.replace(year=ref.year - 1):%y}"]
     linhas = []
     for nome, i in itens:
         c = i.get("comparacao") or {}
@@ -2981,7 +2984,7 @@ def _tabela_safra_int(lista: list[dict], e) -> str:
             com = f"Maior avanço na semana: {m[1]}, {_pp(m[0])}" if round(m[0], 1) > 0 else ""  # _pp já termina em ponto
         partes.append(f"<section class='cartao'><h3>Argentina — avanço<span class='h3d'>{ref:%d/%m/%Y}</span></h3>"
                       "<table class='tab sint'><tr class='c2'><td>Cultura</td><td></td><td class='c'>Atual</td>"
-                      "<td class='c'>Anterior</td><td class='c'>Avanço</td></tr>" + "".join(linhas) + "</table>"
+                      "<td class='c'>Semana ant.</td><td class='c'>Avanço</td></tr>" + "".join(linhas) + "</table>"
                       + _comentario(com) + "</section>")
     vend = {str(i["entidade"]): i for i in lista if i["item"] == "usda.export_sales" and i["entidade"]}
     emb = {str(i["entidade"]): i for i in lista if i["item"] == "usda.embarques_semana" and i["entidade"]}
@@ -3021,7 +3024,7 @@ def _tabela_exportacao(lista: list[dict], e) -> str:
         paginas.append(f"<div class='faixa'>Exportação mensal e acumulada<span class='fx-d'>Secex · {_mes_ano(ref)}"
                        " · mil t</span></div>" + _quadro_mensal(itens, ref, "Secex — volumes (mil t)", e)
                        + barras + _comentario(analise, "Análise de exportação")
-                       + "<p class='nota'>Exportação do mês fechado (Comex Stat, oficial). Embaixo de cada base, a "
+                       + "<p class='fn'>Exportação do mês fechado (dado oficial). Embaixo de cada base, a "
                        "variação do período atual contra ela. Média = mesmo mês nos anos anteriores (2+ anos); "
                        "— = base ainda não coletada; acumulado só com todos os meses nos dois anos.</p>")
 
@@ -3037,7 +3040,7 @@ def _tabela_exportacao(lista: list[dict], e) -> str:
         if maior:
             anec.append(_comentario(f"Maior volume ANEC em {_mes_ano(ref)}: {maior[1]} "
                                     f"({_num_br(maior[0], 0)} mil t)."))
-        anec.append("<p class='nota'>Embarques do mês segundo a ANEC (mês corrente inclui navios programados: "
+        anec.append("<p class='fn'>Embarques do mês segundo a ANEC (mês corrente inclui navios programados: "
                     "projetado). ANEC e Secex têm metodologias diferentes; não somar.</p>")
 
     sem = [i for i in lista if i["item"] == "anec.embarque_semanal" and i["valor"] is not None]
@@ -3075,7 +3078,7 @@ def _tabela_exportacao(lista: list[dict], e) -> str:
         leg = "".join(f"<span><i style='background:{cor}'></i>{n}</span>" for n, cor in _COR_CORREDOR)
         anec.append(f"<section class='cartao'><h3>ANEC — semana de {ref:%d/%m} por corredor (mil t)</h3>"
                     f"<div class='lgc'>{leg}</div><table class='crd'>" + "".join(barras) + "</table>"
-                    f"<p class='nota'>{aviso}Embarques por porto em mil t (semana corrente = programação de navios, "
+                    f"<p class='fn'>{aviso}Embarques por porto em mil t (semana corrente = programação de navios, "
                     "projetado). Arco Norte = Barcarena, Itacoatiara, Santarém, Itaqui e Santana. Demais portos = "
                     "total da ANEC menos os corredores listados (Rio Grande, São Francisco do Sul, Vitória etc.).</p>"
                     "</section>")
@@ -3145,6 +3148,8 @@ def _importacao_fertilizantes(lista: list[dict], por: dict, e=html.escape) -> st
                    grupo([n for v, n in vars_ if v == 0], "estável", "estáveis")]
         analise.append("Preço CIF contra o mesmo mês do ano anterior: " + "; ".join(x for x in partes_ if x) + ".")
     partes.append(_comentario(" ".join(analise), "Análise de fertilizantes"))
+    partes.append("<p class='fn'>Preço CIF = valor CIF ÷ peso importado no mês (preço médio calculado, não "
+                  "cotação). Participação sobre os produtos listados.</p>")
     partes.append("<p class='nota'>Importação do mês fechado (Comex Stat, oficial). NCM: ureia 3102.10.10, KCl "
                   "3104.20.90, MAP 3105.40.00, NPK 3105.20.00, nitrato de amônio 3102.30.00. Preço CIF = valor CIF ÷ "
                   "peso líquido importado no mês: preço médio calculado, não cotação. Participação calculada sobre "
@@ -3205,19 +3210,23 @@ def _pct_txt_sinal(v) -> str:
 
 
 def _graficos_diesel(curvas: dict, hoje: date) -> str:
-    blocos = []
+    blocos, leg = [], ""
     for serie, ent, titulo in GRAFICOS_DIESEL:
         semanal = curvas.get((serie, ent)) or {}
-        # 340 x 150: na meia coluna do A4 o texto do eixo fica com ~8 pt (mínimo do pacote: 7,5 pt)
-        g = grafico_rios.svg(grafico_rios.diaria(semanal, max_gap=35), hoje, passos=(0.05, 0.1, 0.2, 0.25, 0.5, 1.0), casas=2,
-                             origem="pesquisa ANP", aria=f"Diesel S-10 em {titulo}", largura=340, altura=150)
-        if g:
-            blocos.append(f"<div class='mp'><h4 class='sub'>{html.escape(titulo)} — S-10, R$/L</h4>{g}</div>")
+        # 340 x 150: na meia coluna do A4 o texto do eixo fica com ~8 pt (mínimo do pacote: 7,5 pt).
+        # Uma legenda só, embaixo dos 4 gráficos (as 4 seriam iguais e empurravam o relatório para a 2ª página)
+        r = grafico_rios.svg(grafico_rios.diaria(semanal, max_gap=35), hoje, passos=(0.05, 0.1, 0.2, 0.25, 0.5, 1.0),
+                             casas=2, origem="pesquisa ANP", aria=f"Diesel S-10 em {titulo}", largura=340, altura=150,
+                             rotulo_faixa="Faixa da semana", separar_legenda=True)
+        if r and r[0]:
+            g, leg = r[0], leg or r[1]
+            blocos.append(f"<div class='mp' style='break-inside:avoid'><h4 class='sub'>{html.escape(titulo)}</h4>"
+                          f"{g}</div>")
     if not blocos:
         return ""
     pares = ["<div class='mapas'>" + "".join(blocos[k:k + 2]) + "</div>" for k in range(0, len(blocos), 2)]
-    return ("<div class='faixa'>Evolução do S-10 | R$/L</div>" + "".join(pares)
-            + "<p class='nota'>Preço médio semanal de revenda (ANP), ligado entre semanas para o desenho. Faixa, "
+    return ("<div class='faixa'>Evolução do S-10 · R$/L</div>" + "".join(pares) + leg
+            + "<p class='fn'>Preço médio semanal de revenda (ANP), ligado entre semanas para o desenho. Faixa, "
               "média, mínima e máxima: mesmas semanas dos anos anteriores (pesquisa por revenda desde 2023).</p>")
 
 
@@ -3485,7 +3494,7 @@ def grafico_sazonal(h: dict, ano: int, aria: str, cotacao: dict | None = None) -
         v += passo
     for m in range(1, 13):
         g.append(f"<text x='{x(m):.1f}' y='{H - 6}' text-anchor='middle' {t} font-size='10' fill='#586B60'>"
-                 f"{_MES_CURTO[m - 1].title()}</text>")
+                 f"{_MES_CURTO[m - 1]}</text>")
     for chave, cor, larg in COR_SAZONAL:
         ln = linhas[chave]
         pts = [(x(m), y(ln[m])) if m in ln else None for m in range(1, 13)]
@@ -3590,16 +3599,16 @@ def _tabela_fretes(lista: list[dict], e) -> str:
             g = grafico_sazonal(hist.get((o, dd)) or {}, d.year, f"Frete mensal {o} → {dd}", atual.get((o, dd)))
             if g:
                 blocos.append(f"<div class='mp'><h4 class='sub'>{e(ORIGENS.get(o, o))} → "
-                              f"{e(_nome_destino(dd))}</h4>{g}</div>")
+                              f"{e(_nome_destino(dd))} — R$/t</h4>{g}</div>")
         return "".join("<div class='mapas'>" + "".join(blocos[k:k + 2]) + "</div>" for k in range(0, len(blocos), 2))
 
     pg1 = bloco_graficos(_SAZONAL_PG1)
     if pg1:
-        partes.append(f"<div class='faixa'>Sazonalidade — histórico próprio</div>{pg1}")
+        partes.append(f"<div class='faixa'>Frete mensal ao longo do ano · tabela informada</div>{pg1}")
     partes.append(_comentario(analise, "Análise de fretes"))
     pg2 = bloco_graficos(_SAZONAL_PG2)
     if pg2:
-        partes.append(f"<div class='faixa qp'>Comportamento ao longo do ano</div>{pg2}")
+        partes.append(f"<div class='faixa qp'>Frete mensal ao longo do ano · tabela informada</div>{pg2}")
     if hist:
         ult = max(k for h in hist.values() for k in h)
         cab = ["Destino", _mc(date(d.year - 1, d.month, 1)), nome_media, _mc(ult)]
@@ -3624,6 +3633,8 @@ def _tabela_fretes(lista: list[dict], e) -> str:
     else:
         partes.insert(0, "<p class='aviso'>Tabela de fretes informada ainda não carregada (PDF em "
                          "raiz ou entrada/ do bucket): sem mesmo mês do ano anterior nem média.</p>")
+    partes.append("<p class='fn'>Atual: cotação do dia (R$/t). Comparativos: média mensal da tabela de fretes "
+                  "informada. TIA/TIUB não preenche a rota Sorriso → Uberaba.</p>")
     partes.append("<p class='nota'>Atual: frete de grãos IMEA (R$/t, data da publicação), só nas rotas que o IMEA "
                   "publica. Mesmo mês do ano anterior e média do mês: tabela de fretes informada (média mensal, "
                   "R$/t). Miritituba = Itaituba (PA). TIA/TIUB: corredor Araguari/Uberaba informado em conjunto, "

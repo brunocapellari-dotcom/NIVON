@@ -109,7 +109,7 @@ class Diesel(unittest.TestCase):
         self.assertIn("<h3>Estados</h3>", h)
         self.assertIn("<h3>Polos do agronegócio</h3>", h)
         self.assertEqual(h.count("<td colspan='2' class='c'>S-10</td><td colspan='2' class='c'>S-500</td>"), 2)
-        self.assertIn("Evolução do S-10 | R$/L", h)
+        self.assertIn("Evolução do S-10 · R$/L", h)
         self.assertNotIn("R$ 7,", h.split("<h3>Estados</h3>")[1].split("</table>")[0])  # unidade no cabeçalho
         # comentário só com fato da tabela: MT na semana e os polos de maior alta e queda
         self.assertIn("<div class='coment'><b>Comentário</b><p>S-10 em Mato Grosso: R$ 7,30/L, −1,4% na semana.", h)
@@ -162,14 +162,13 @@ class Fretes(unittest.TestCase):
     def test_tres_paginas_com_sazonalidade_e_historico_por_origem(self):
         h = e.render_html(self.itens(), self.D, repeticao=False, gerado_em=AGORA, relatorio="Fretes Rodoviários",
                           distribuicao=True)
-        for bloco in ("Corredores prioritários", "Sazonalidade — histórico próprio", "Análise de fretes",
-                      "Comportamento ao longo do ano", "Histórico de preços por origem", "Média 2022–2025"):
+        for bloco in ("Corredores prioritários", "Frete mensal ao longo do ano · tabela informada", "Análise de fretes", "Histórico de preços por origem", "Média 2022–2025"):
             self.assertIn(bloco, h)
         # um só nome do período de comparação: coluna da pág. 1 e cabeçalho do histórico por origem (pág. 3)
         self.assertIn("<td class='c'>vs. Média dez. 2022–2025</td>", h)
         self.assertIn("<td class='v'>Média dez. 2022–2025</td>", h)
         # sazonalidade: a linha é a tabela informada até o último mês; a cotação IMEA é ponto separado
-        self.assertIn("2026 (tabela até Jul/26)", h)
+        self.assertIn("2026 (tabela até jul/26)", h)
         self.assertIn("Cotação atual (12/12)", h)
         # TIA/TIUB nunca preenche Sorriso → Uberaba, mesmo com o histórico araguari_uberaba carregado
         tabela = h.split("<h3>Cotações e comparativos</h3>")[1].split("</table>")[0]
@@ -492,7 +491,7 @@ class ComercioExterior(unittest.TestCase):
         self.assertIn("<span class='bn'", h)  # açúcar em queda: barra vermelha
         self.assertIn("Maior recuo: Açúcar", h)
         self.assertIn("Maior volume ANEC em novembro/26: Milho (8.058 mil t).", h)
-        self.assertIn("Composição do volume importado — Nov/26", h)
+        self.assertIn("Composição do volume importado — nov/26", h)
         self.assertIn("Ureia e Cloreto de potássio somam 83,3% do volume entre os produtos listados.", h)
         self.assertEqual(h.count("<div class='faixa qp'>"), 2)
         self.assertNotIn("Comex Stat", h)  # notas de fonte só no HTML
@@ -537,7 +536,7 @@ class EspecialMensal(unittest.TestCase):
                       "da produção estimada de soja e milho em Mato Grosso.", h)
         self.assertIn("Estoque final / consumo mundial (%)", h)
         self.assertIn("<b>30,0%</b>", h)
-        self.assertIn("Comercialização de Mato Grosso — Nov/26", h)   # sem nome da fonte (regra de 09/12)
+        self.assertIn("Comercialização de Mato Grosso — nov/26", h)   # sem nome da fonte (regra de 09/12)
         self.assertNotIn("IMEA", h)
         # WASDE: título diz que é estimativa/projeção do USDA, com unidade padronizada em mil t
         self.assertIn("Soja — estimativa USDA · mil t (exceto onde indicado) · WASDE/PSD 12/2026", h)

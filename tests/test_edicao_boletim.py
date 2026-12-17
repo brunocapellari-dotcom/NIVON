@@ -618,10 +618,10 @@ class Tabelas(unittest.TestCase):
                 obs.append(o("secex.exportacao_t", date(ano, mes, 1), str(1000 * (ano - 2020) + mes), "soja"))
         html = self.montar(obs, "exportacao")
         self.assertIn("Secex — volumes (mil t)", html)
-        self.assertIn("<td class='c'>Nov/25</td>", html)
+        self.assertIn("<td class='c'>nov/25</td>", html)
         self.assertIn("Média 21–25", html)
-        self.assertIn("<td class='c'>Out/26</td>", html)
-        self.assertIn("<td class='c'>Jan–Nov/26</td><td class='c'>Jan–Nov/25</td>", html)
+        self.assertIn("<td class='c'>out/26</td>", html)
+        self.assertIn("<td class='c'>jan–nov/26</td><td class='c'>jan–nov/25</td>", html)
         # nov/26 = 6011; nov/25 = 5011 (+20,0%); média 21-25 = 3011 (+99,6%); out/26 = 6010 (+0,0%);
         # acumulado 2026 = 11*6000 + 66 = 66066; 2025 = 55066 -> +20,0% (uma linha só, base em cima)
         self.assertIn("<tr><td class='nm'>Soja</td><td class='c pr'>6</td><td class='c'>5<br><span class='up vc'>"
@@ -643,8 +643,8 @@ class Tabelas(unittest.TestCase):
                         o("porto_paranagua.movimento_mensal", date(ano, mes, 1), str(v * 2), "milho|exportacao"),
                         o("porto_paranagua.movimento_mensal", date(ano, mes, 1), str(v * 5), "total|total")]
         html = self.montar(obs, "especial_mensal")
-        self.assertIn("Porto de Santos — Set/26 e acumulado Jan–Set (mil t)", html)
-        self.assertIn("Portos do Paraná — Set/26 e acumulado Jan–Set (mil t)", html)
+        self.assertIn("Porto de Santos — set/26 e acumulado jan–set (mil t)", html)
+        self.assertIn("Portos do Paraná — set/26 e acumulado jan–set (mil t)", html)
         # set/26 = 6000 t de soja contra 3000 em set/25 (+100%); sal fica fora do quadro
         self.assertIn("<tr><td class='nm'>Soja (exp.)</td><td class='c pr'>6</td><td class='c'>3<br>"
                       "<span class='up vc'>+100,0%</span></td>", html)

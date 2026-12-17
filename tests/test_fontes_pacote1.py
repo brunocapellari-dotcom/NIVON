@@ -155,7 +155,7 @@ class Relatorios(unittest.TestCase):
         for m in range(1, 10):
             obs.append(o("abiove.balanco_mensal", date(2026, m, 1), "4500000", "soja|processamento|reportado"))
         html = self.montar(obs, "especial_mensal")
-        self.assertIn("ABIOVE — esmagamento de soja, Brasil (Set/26)", html)
+        self.assertIn("ABIOVE — esmagamento de soja, Brasil (set/26)", html)
         self.assertIn("<tr><td>Soja processada (esmagamento)</td><td class='v'>4.500</td><td class='v'>4.000</td>"
                       "<td class='v'>40.500</td><td class='v'>36.000</td></tr>", html)
         self.assertIn("não calcula variação entre elas", html)

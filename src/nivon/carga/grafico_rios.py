@@ -105,9 +105,11 @@ def diaria(semanal: dict[date, Decimal], max_gap: int = 21) -> dict[date, float]
 
 def svg(serie: dict[date, Decimal], hoje: date, referencias: dict | None = None, *,
         largura: int = 680, altura: int = 260, passos=(50, 100, 200, 250, 500, 1000), casas: int = 0,
-        origem: str = "telemetria", aria: str = "Nível diário", unidade: str = "") -> str:
+        origem: str = "telemetria", aria: str = "Nível diário", unidade: str = "",
+        rotulo_faixa: str = "Faixa do dia", separar_legenda: bool = False):
     """Gráfico anual (jan–dez); string vazia se não há leitura no ano atual. `passos`/`casas` = eixo Y
-    (cota em cm: inteiros; preço em R$/L: centavos); `origem` entra no rótulo do período da estatística."""
+    (cota em cm: inteiros; preço em R$/L: centavos); `origem` entra no rótulo do período da estatística.
+    `separar_legenda`: devolve (gráfico, legenda) para quem mostra uma legenda só para vários gráficos."""
     fmt = lambda v: f"{v:,.{casas}f}".replace(",", "_").replace(".", ",").replace("_", ".")  # noqa: E731  1.100
     referencias = {k: float(v) for k, v in (referencias or {}).items() if v is not None}
     atual = {d: float(v) for d, v in serie.items() if d.year == hoje.year and d <= hoje}
@@ -173,7 +175,7 @@ def svg(serie: dict[date, Decimal], hoje: date, referencias: dict | None = None,
         a0, a1, qtd = est["anos"]
         # a faixa é o percentil 10–90 do nível em cada dia do ano (calculado aqui); as linhas tracejadas
         # coloridas são as cotas de referência publicadas pela Sala de Situação (outra coisa: não são a faixa)
-        legenda += [f"<span><i class='fx' style='background:{COR_FAIXA}'></i>Faixa do dia: percentis 10–90</span>",
+        legenda += [f"<span><i class='fx' style='background:{COR_FAIXA}'></i>{rotulo_faixa}: percentis 10–90</span>",
                     f"<span><i class='tr' style='border-color:{COR_MEDIA}'></i>Média</span>",
                     f"<span><i class='pt' style='border-color:{COR_EXTREMO}'></i>Mínima e máxima</span>",
                     f"<span class='per'>estatística {a0}–{a1} ({qtd} anos de {origem})</span>"]
@@ -181,7 +183,8 @@ def svg(serie: dict[date, Decimal], hoje: date, referencias: dict | None = None,
         legenda.append(f"<span class='per'>faixa histórica: menos de 3 anos completos de {origem}</span>")
     if refs:
         legenda.append("<span class='per'>tracejado colorido: cotas de referência da Sala de Situação ANA</span>")
-    return "".join(g) + "<div class='leg'>" + "".join(legenda) + "</div>"
+    leg = "<div class='leg'>" + "".join(legenda) + "</div>"
+    return ("".join(g), leg) if separar_legenda else "".join(g) + leg
 
 
 CSS = (".graf{display:block;margin:6px 0 2px;width:100%;height:auto}"

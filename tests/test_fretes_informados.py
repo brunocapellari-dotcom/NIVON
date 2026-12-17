@@ -271,7 +271,7 @@ class Relatorio(unittest.TestCase):
         self.assertIn("<td class='c up'>+36,4%</td>", html)   # 150 contra média 110
         # histórico por origem: 130,00 é o último mês da tabela (jul/26) — o mês aparece no cabeçalho e o valor
         # está na última coluna da linha de Rondonópolis (dez/25 = 120, média de dez. = 110, jul/26 = 130)
-        self.assertIn("<td class='v'>Dez/25</td><td class='v'>Média dez. 2023–2025</td><td class='v'>Jul/26</td>", html)
+        self.assertIn("<td class='v'>dez/25</td><td class='v'>Média dez. 2023–2025</td><td class='v'>jul/26</td>", html)
         self.assertIn("<tr><td>Rondonópolis</td><td class='c'>120,00</td><td class='c'>110,00</td>"
                       "<td class='c'>130,00</td></tr>", html)
         self.assertNotIn("MDF-e Out", html)                   # volume MDF-e fora da tabela de preço (pacote 16/12)
