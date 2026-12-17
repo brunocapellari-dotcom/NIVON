@@ -604,7 +604,8 @@ class ResumoMercado(unittest.TestCase):
                      ("cepea.algodao_pluma", 410), ("cepea.trigo_parana", 1450), ("cepea.acucar_cristal", 136),
                      ("cepea.acucar_santos_fob", 136), ("cepea.cafe_arabica", 1672), ("cepea.etanol_hidratado", 2.99),
                      ("dolar_fechamento.usd_brl_17h", 5.67), ("brent.brent_c1", 74)):
-            obs += [_obs(s, ant, str(v * 1.01)), _obs(s, D, str(v), vencimento="2027-03")]
+            venc = {"vencimento": "2027-03"} if s.split(".")[0] in ("cbot", "ice") else {}
+            obs += [_obs(s, ant, str(v * 1.01)), _obs(s, D, str(v), **venc)]
         titulo = "soja perde até 15 pontos em Chicago com tombo do óleo e fretes disparam em Mato Grosso"
         resumo = "Derivado cai mais de 2% com pressão do mercado de energia e aumento dos estoques nos EUA. " * 3
         cats = ("soja", "milho", "graos", "logistica")
@@ -618,6 +619,9 @@ class ResumoMercado(unittest.TestCase):
             self.assertIn(rot, h)
         self.assertEqual(h.count("<div class='ntc'>"), 8)
         self.assertIn("Maior queda: 24 cotações empatadas", h)  # empate grande vira contagem
+        # colunas padronizadas: mesma largura em todas as tabelas de cada coluna da página
+        self.assertEqual(h.count("<colgroup><col style='width:30%'>"), 3)   # CBOT, ICE, B3 (com Contrato)
+        self.assertEqual(h.count("<colgroup><col style='width:46%'>"), 2)   # físico e câmbio
         r = pdf_de(h)
         if r is None:
             self.skipTest("WeasyPrint ausente")

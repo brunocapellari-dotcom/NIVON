@@ -199,8 +199,10 @@ class Safra(unittest.TestCase):
         itens = boletim.montar(seg, obs, fontes_ok_hoje={"dolar_fechamento"}, modo="interno",
                                modulos=["resumo_mercado"])
         h = e.render_html(itens, seg, repeticao=False, gerado_em=AGORA, relatorio="Mercado", distribuicao=True)
-        self.assertIn("<table class='cot vazio'><tr class='gr'><th colspan='4'>Chicago — CBOT", h)
-        self.assertIn("<table class='cot'><tr class='gr'><th colspan='4'>Câmbio e energia", h)  # tem o dólar
+        self.assertRegex(h, r"<table class='cot fx vazio'><colgroup>.*?</colgroup><tr class='gr'><th colspan='4'>"
+                            r"Chicago — CBOT")
+        self.assertRegex(h, r"<table class='cot fx'><colgroup>.*?</colgroup><tr class='gr'><th colspan='4'>"
+                            r"Câmbio e energia")  # tem o dólar
         self.assertIn("<div class='faixa'> Cotações", h)  # emoji sai no PDF
         self.assertIn("<tr class='sd'>", h)
         self.assertIn("tr.sd,.cartao.vazio,table.cot.vazio{display:none}", h)

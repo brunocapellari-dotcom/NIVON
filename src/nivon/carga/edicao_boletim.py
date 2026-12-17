@@ -530,7 +530,7 @@ table.cot{font-size:8.5pt;margin-bottom:4pt}table.cot th{font-size:9.5pt;padding
 table.cot td{padding:1.1pt 4pt}table.cot tr.c2 td{font-size:8pt}table.cot .bdg{font-size:8.5pt}table.cot td.u{font-size:7.5pt}
 .nts{display:block;column-count:2;column-gap:8pt}.ntc{break-inside:avoid;margin-bottom:3.5pt;padding:3pt 7pt}
 .ntc h4{font-size:9pt}.ntc .rs{font-size:7.8pt;line-height:1.2}.ntc small{font-size:7.5pt}.ntc .cat{font-size:7.5pt}
-table.cot .ref{font-size:7.5pt}table.cot td.nm{white-space:nowrap}.credito{margin-top:4px}
+table.cot .ref{font-size:7.5pt}table.cot td.nm{white-space:nowrap}table.cot.fx{width:100%;table-layout:fixed}table.cot.fx td.nm{white-space:normal}.credito{margin-top:4px}
 table.clima,table.cal{font-size:8pt}table.clima td,table.cal td{padding:2px 3px}table.cal td.dc{font-size:7.5pt}
 h4.sub{font-size:9.5pt;margin:8px 0 3px;break-after:avoid}.enso,.alertas li,.alertas p{font-size:8.5pt}.leg{font-size:7.5pt}
 .graf,table.cal,table.clima{break-inside:avoid}
@@ -3703,16 +3703,19 @@ def _cotacoes(mercado: list[dict], e, fim_col2: str = "") -> str:
     html_cols = []
     for blocos in colunas:
         corpo = ""
+        # mesmas colunas e larguras em todas as tabelas da coluna da página: Contrato, Preço, Unid. e Var. alinhados
+        contrato = any(_rotulo_cot(i)[1] for _, sel in blocos for i in sel)
+        larg = (30, 14, 20, 22, 14) if contrato else (46, 18, 23, 13)
+        grupo = "<colgroup>" + "".join(f"<col style='width:{w}%'>" for w in larg) + "</colgroup>"
+        n = len(larg)
         for nome, sel in blocos:
             if not sel:
                 continue
             vazio = all(i["valor"] is None for i in sel)
-            contrato = any(_rotulo_cot(i)[1] for i in sel)
-            n = 5 if contrato else 4
             cab = ("<tr class='hd'><td>Produto</td>" + ("<td class='ct'>Contrato</td>" if contrato else "")
                    + "<td class='v'>Preço</td><td class='u'>Unid.</td><td class='p'>Var.</td></tr>")
-            corpo += (f"<table class='cot{' vazio' if vazio else ''}'><tr class='gr'><th colspan='{n}'>{e(nome)}</th>"
-                      f"</tr>{cab}" + "".join(_linha_cot(i, e, dia, contrato) for i in sel) + "</table>")
+            corpo += (f"<table class='cot fx{' vazio' if vazio else ''}'>{grupo}<tr class='gr'><th colspan='{n}'>"
+                      f"{e(nome)}</th></tr>{cab}" + "".join(_linha_cot(i, e, dia, contrato) for i in sel) + "</table>")
         html_cols.append(f"<div class='col'>{corpo}</div>")
     if fim_col2 and html_cols:
         html_cols[-1] = html_cols[-1][:-len("</div>")] + fim_col2 + "</div>"
