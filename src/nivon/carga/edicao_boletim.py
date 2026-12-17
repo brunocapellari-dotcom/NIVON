@@ -2389,7 +2389,7 @@ def _tabela_conab(lista: list[dict], e) -> str:
                                 brasil[1] if brasil else None, brasil[0] if brasil else None,
                                 br.get("data_referencia")) if br else ""
         if graf:
-            graf = (f"<figure class='mapa'><figcaption><b>{e('Evolução — ' + nome_c)}</b>"
+            graf = (f"<figure class='mapa'><figcaption><b>{e(nome_op + ' — evolução — ' + nome_c)}</b>"
                     f"<span>{e(nome_op + (' acumulada' if nome_op.endswith('a') else ' acumulado'))}"
                     " no Brasil, % da área (total Conab), semana a semana</span>"
                     f"</figcaption>{graf}</figure>")
@@ -3275,13 +3275,14 @@ def _tabela_combustiveis(lista: list[dict], e) -> str:
 
     uf_series, cid_series = ("anp.diesel_s10", "anp.diesel_s500"), ("anp.diesel_s10_cidade", "anp.diesel_s500_cidade")
     ufs = sorted({i["entidade"] for i in lista if i["item"] in uf_series and i["entidade"]},
-                 key=lambda u: (u != "MT", u))
+                 key=lambda u: (u != "MT", u == "BR", u))
     cidades = sorted({i["entidade"] for i in lista if i["item"] in cid_series and i["entidade"]},
                      key=lambda c: (not c.startswith("MT|"), c))
     ref = max((i["data_referencia"] for i in lista if i["data_referencia"]), default=None)
     curvas = next((i.get("curvas_diesel") for i in lista if i.get("curvas_diesel")), None)
     resto = [i for i in lista if i["item"] not in uf_series + cid_series]
-    estados = quadro("Estados", linhas_de(uf_series, ufs, str) or ["<tr><td colspan='5'>sem dado</td></tr>"])
+    estados = quadro("Estados", linhas_de(uf_series, ufs, lambda u: "Brasil" if u == "BR" else u)
+                     or ["<tr><td colspan='5'>sem dado</td></tr>"])
     coment = _comentario(_comentario_diesel(por, ufs, cidades))
     polos = quadro("Polos do agronegócio", linhas_de(cid_series, cidades, _nome_cidade)) if cidades else ""
     topo = ("<div class='faixa'>Preços por estado e município<span class='fx-d'>R$/L · Var. % contra a semana "
@@ -4006,7 +4007,7 @@ DIESEL_DESDE = date(2023, 1, 1)  # arquivos mensais por revenda da ANP (anp_lpc.
 GRAFICOS_DIESEL = (("anp.diesel_s10", "MT", "Mato Grosso (média estadual)"),
                    ("anp.diesel_s10_cidade", "MT|SORRISO", "Sorriso (MT)"),
                    ("anp.diesel_s10_cidade", "MT|RONDONOPOLIS", "Rondonópolis (MT)"),
-                   ("anp.diesel_s10_cidade", "GO|RIO VERDE", "Rio Verde (GO)"))
+                   ("anp.diesel_s10", "BR", "Brasil (média nacional)"))
 
 
 def consultar_curvas_diesel(projeto, dataset, d: date, *, cliente=None, sdk=None) -> dict:

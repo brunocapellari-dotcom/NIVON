@@ -247,11 +247,12 @@ else
     done
   fi
   # Diesel (ANP, CSV mensal por revenda) desde 2023: base dos gráficos do relatório Diesel.
+  # Conta as semanas da média nacional (BR, criada em 17/12/2026): a primeira rodada recarrega 2023+ inteiro.
   # Por trimestre: só o trimestre com semana faltando é recarregado (sábados contados por trimestre).
   # A coleta só guarda semana inteira dentro do período, então a carga vai de 6 dias antes a 5 dias
   # depois do trimestre: entram as duas semanas que atravessam a virada (até 5 CSVs de ~4 MB, abaixo
   # de 25 MB). 04/2026 não saiu na ANP e não conta como semana esperada.
-  sem="$(bq query -q --nouse_legacy_sql --format=csv "SELECT FORMAT_DATE('%Y-%m', DATE_TRUNC(data_referencia, QUARTER)), COUNT(DISTINCT data_referencia) FROM \`$T\` WHERE data_referencia >= '2023-01-01' AND JSON_VALUE(campos,'$.serie') = 'anp.diesel_s10_cidade' AND JSON_VALUE(campos,'$.entidade') = 'MT|RONDONOPOLIS' GROUP BY 1" | tr -d '\r' | grep -E '^[0-9]{4}-[0-9]{2},[0-9]+$' | tr ',' ' ' || true)"
+  sem="$(bq query -q --nouse_legacy_sql --format=csv "SELECT FORMAT_DATE('%Y-%m', DATE_TRUNC(data_referencia, QUARTER)), COUNT(DISTINCT data_referencia) FROM \`$T\` WHERE data_referencia >= '2023-01-01' AND JSON_VALUE(campos,'$.serie') = 'anp.diesel_s10' AND JSON_VALUE(campos,'$.entidade') = 'BR' GROUP BY 1" | tr -d '\r' | grep -E '^[0-9]{4}-[0-9]{2},[0-9]+$' | tr ',' ' ' || true)"
   fim_mes="$(date -d "$(date +%Y-%m-01) -1 day" +%F)"; diesel_ok=1
   for a in $(seq 2023 "$(date +%Y)"); do
     for t in 01 04 07 10; do

@@ -90,7 +90,7 @@ class Diesel(unittest.TestCase):
         from nivon.terminal import boletim
         a, b = date(2026, 12, 6), date(2026, 12, 13)
         obs = []
-        for k, uf in enumerate(("MT", "GO", "MG", "MS", "PA", "PR", "RO", "SP")):
+        for k, uf in enumerate(("MT", "GO", "MG", "MS", "PA", "PR", "RO", "SP", "BR")):
             obs += [_obs("anp.diesel_s10", a, "7.40", uf), _obs("anp.diesel_s10", b, f"7.{30 + k}", uf),
                     _obs("anp.diesel_s500", b, "7.10", uf)]
         for k, c in enumerate(self.POLOS):
@@ -110,6 +110,11 @@ class Diesel(unittest.TestCase):
         self.assertIn("<h3>Polos do agronegócio</h3>", h)
         self.assertEqual(h.count("<td colspan='2' class='c'>S-10</td><td colspan='2' class='c'>S-500</td>"), 2)
         self.assertIn("Evolução do S-10 · R$/L", h)
+        # média nacional: última linha de Estados e 4º gráfico (no lugar de Rio Verde, pedido de 17/12)
+        estados = h.split("<h3>Estados</h3>")[1].split("</table>")[0]
+        self.assertTrue(estados.rstrip().endswith("</tr>") and estados.rfind("<td>Brasil</td>") > estados.rfind("<td>SP</td>"))
+        self.assertIn("<h4 class='sub'>Brasil (média nacional)</h4>", h)
+        self.assertNotIn("Rio Verde (GO)</h4>", h)
         self.assertNotIn("R$ 7,", h.split("<h3>Estados</h3>")[1].split("</table>")[0])  # unidade no cabeçalho
         # comentário só com fato da tabela: MT na semana e os polos de maior alta e queda
         self.assertIn("<div class='coment'><b>Comentário</b><p>S-10 em Mato Grosso: R$ 7,30/L, −1,4% na semana.", h)
@@ -814,8 +819,12 @@ class SemNomeDeFontePrivada(unittest.TestCase):
                     natureza="INFORMADO"),
                _obs("imea.comercializacao", date(2026, 11, 1), "35", "soja|2026/27"),
                _obs("antt.tu_terminal", date(2026, 10, 1), "1500000", "rondonopolis")]
+        import copy
+        from nivon.nucleo import config
+        dados = copy.deepcopy(config.carregar())
+        dados["boletim"]["especial_mensal"]["ativo"] = True  # pausado na grade desde 17/12; a regra vale igual
         itens = boletim.montar(d, obs, fontes_ok_hoje={"imea", "cepea", "fretes_informados", "antt"},
-                               modo="interno")
+                               modo="interno", dados=dados)
         rels = e.relatorios(itens)
         self.assertTrue(rels)
         vistos = 0

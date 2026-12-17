@@ -91,7 +91,7 @@ _FONTES_BOLETIM = {
     "clima_grade": ("Open-Meteo em grade de 1° do Brasil: chuva 15 dias passados/previstos, temperatura e solo", 24),
     "portos": ("Line-up de 6 portos por fluxo e produto (oficial + agência)", 12),
     "secex": ("Secex/ComexStat exportação mensal do agro", 24),
-    "anp": ("ANP diesel S10/S500 por UF (semanal)", 24),
+    "anp": ("ANP diesel S10/S500 por UF + média nacional (semanal)", 24),
     "usda": ("USDA Export Sales, WASDE (PSD) e Crop Progress", 24),
     "bcb": ("BCB PTAX venda (Olinda), meta Selic (SGS 432) e Focus (câmbio/Selic)", 6),
     "cepea": ("CEPEA soja Paranaguá, milho ESALQ/B3, açúcar cristal SP e Santos, trigo PR, algodão, café, etanol hidratado e prêmio implícito", 24),

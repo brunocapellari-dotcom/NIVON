@@ -93,7 +93,7 @@ class Anp(unittest.TestCase):
         linhas += [f"CO;MT;SORRISO;Q{i};DIESEL;24/11/2026;7,00;R$ / litro\n" for i in range(4)]  # 4 postos: fora
         linhas += ["S;SC;X;Z;DIESEL S10;24/11/2026;6,00;R$ / litro\n"]  # UF fora do boletim
         todos = anp_lpc.normalizar(self.P, csv_anp(linhas), AGORA)
-        r = [x for x in todos if not x["campos"]["serie"].endswith("_cidade")]
+        r = [x for x in todos if not x["campos"]["serie"].endswith("_cidade") and x["campos"]["entidade"] != "BR"]
         self.assertEqual(len(r), 1)
         self.assertEqual((r[0]["identidade"], r[0]["valor"], r[0]["campos"]["postos"]),
                          ("anp.diesel_s10|MT|2026-11-28", "7.420", 5))
@@ -101,6 +101,17 @@ class Anp(unittest.TestCase):
         self.assertEqual(sorted(x["identidade"] for x in todos if x["campos"]["serie"].endswith("_cidade")),
                          ["anp.diesel_s10_cidade|MT|SORRISO|2026-11-28", "anp.diesel_s500_cidade|MT|SORRISO|2026-11-28"])
         self.assertEqual(r[0]["campos"]["semana_inicio"], "2026-11-22")
+
+    def test_media_nacional_br_com_todas_as_ufs(self):
+        linhas = [f"CO;MT;SORRISO;P{i};DIESEL S10;24/11/2026;7,40;R$ / litro\n" for i in range(3)]
+        linhas += [f"S;SC;X;Z{i};DIESEL S10;24/11/2026;6,40;R$ / litro\n" for i in range(2)]  # UF fora do boletim entra
+        linhas += ["S;RS;Y;W;DIESEL S10;24/11/2026;64,0;R$ / litro\n"]  # implausível fora do boletim: só sai da média
+        linhas += ["N;AC;RIO BRANCO;Z;DIESEL S10;24/11/2026;abc;R$ / litro\n",  # ilegíveis fora do boletim
+                   "N;AC;RIO BRANCO;Z;DIESEL S10;31/02/2026;6,00;R$ / litro\n", "N;AC;RIO BRANCO;Z;DIESEL S10\n"]
+        br = {x["identidade"]: x for x in anp_lpc.normalizar(self.P, csv_anp(linhas), AGORA)}
+        r = br["anp.diesel_s10|BR|2026-11-28"]
+        self.assertEqual((r["valor"], r["campos"]["postos"], r["natureza"]), ("7.000", 5, "INFERIDO"))
+        self.assertNotIn("anp.diesel_s10|MT|2026-11-28", br)  # MT com 3 postos continua abaixo do mínimo
 
     def test_semana_em_andamento_e_preco_absurdo(self):
         andamento = [f"CO;MT;S;P{i};DIESEL S10;01/12/2026;7,40;R$ / litro\n" for i in range(6)]

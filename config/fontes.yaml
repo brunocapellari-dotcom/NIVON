@@ -1692,6 +1692,8 @@
       }
     },
     "especial_mensal": {
+      "ativo": false,
+      "motivo_inativo": "pausado pelo dono em 17/12/2026 até fechar os relatórios semanais (sai junto: fluxo_rodoviario)",
       "dia": 15,
       "regra": "dia 15 ou 1º dia útil após o levantamento Conab, o que vier depois",
       "itens": [
