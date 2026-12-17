@@ -211,7 +211,7 @@ class SazonalFrete(unittest.TestCase):
 class LineUp(unittest.TestCase):
     D = date(2026, 12, 15)
 
-    def test_mapa_quadro_unico_total_e_bloco_sem_line_up_em_duas_paginas(self):
+    def test_programacao_por_mes_portos_e_sem_dado_em_duas_paginas(self):
         from nivon.terminal import boletim
         obs = []
         for porto in ("paranagua", "santos", "sao_francisco_do_sul", "santarem", "itaqui"):
@@ -220,28 +220,33 @@ class LineUp(unittest.TestCase):
                 ent = f"{porto}|{fluxo}|{prod}"
                 obs += [_obs("portos.navios", self.D, 6, ent, navios_chegados=4), _obs("portos.tonelagem", self.D, t, ent),
                         _obs("portos.espera_media", self.D, "8.5", ent, navios_chegados=4)]
-        obs.append(_obs("anec.embarque_semanal", date(2026, 12, 7), 310000, "soja|itacoatiara"))
-        itens = boletim.montar(self.D, obs, fontes_ok_hoje={"portos", "anec"}, modo="interno", modulos=["portos"])
+                for mes, parte in (("2026-12", 0.5), ("2027-01", 0.5)):
+                    obs.append(_obs("portos.tonelagem_mes", self.D, int(t * parte), f"{ent}|{mes}", navios_mes=3))
+        itens = boletim.montar(self.D, obs, fontes_ok_hoje={"portos"}, modo="interno", modulos=["portos"])
         h = e.render_html(itens, self.D, repeticao=False, gerado_em=AGORA, relatorio="Line-up dos Portos",
                           distribuicao=True)
-        self.assertIn("aria-label='Norte e Nordeste: portos e toneladas na fila'", h)
-        # reformulação 17/12: quadro único porto × produto (mil t), Total, Navios e Espera
-        self.assertIn("<h3>Fila por porto e produto</h3>", h)
-        self.assertIn("<tr class='c2'><td>Porto</td><td class='c'>Soja</td><td class='c'>Milho</td>"
-                      "<td class='c'>Fertil.</td><td class='c'>Total</td>", h)
-        self.assertIn("<tr class='tot'><td class='nm'>Total Paranaguá + Santos</td><td class='c'>720</td>"
-                      "<td class='c'>480</td><td class='c'>240</td><td class='c b'>1.440</td><td class='c'>36</td>"
-                      "<td class='c'>8,5</td></tr>", h)          # decisão do dono (08/12)
-        self.assertIn("Portos sem line-up público", h)                 # decisão do dono (08/12)
+        # reformulação 17/12 (formato SAFRAS): produto × mês previsto de carregamento, sempre em mil t
+        self.assertIn("<h3>Programação por produto — mil toneladas</h3>", h)
+        self.assertIn("line-up de 15/12/2026 · 5 de 7 portos · mil toneladas", h)
+        # soja: 5 portos × 180 mil t em dez e em jan; total 1.800
+        self.assertIn("<tr><td class='nm'>Soja</td><td class='c b'>900</td><td class='c'>900</td>"
+                      "<td class='c'>0</td><td class='c b'>1.800</td>", h)
+        self.assertIn("Soja: 900 mil t programadas para dez/26 e 900 mil t para jan/27.", h)
+        # pág. 2: soja, milho e farelo por porto e mês; total Paranaguá + Santos (decisão do dono, 08/12)
+        self.assertIn("<tr class='tot'><td class='nm'>Paranaguá + Santos</td><td class='c g0'>360</td>"
+                      "<td class='c'>360</td><td class='c'>0</td><td class='c g0'>240</td>", h)
+        self.assertIn("<tr><td class='nm'>Vila do Conde</td><td class='c sd' colspan='10'>sem dado nesta coleta", h)
+        self.assertIn("Sem dado nesta coleta: Vila do Conde, Itacoatiara.", h)
         self.assertIn("Análise de line-up", h)
         self.assertIn("O que mudou desde a coleta anterior", h)
+        for termo in ("PortWatch", "line-up público", "Fila por porto e produto"):  # termos que o dono rejeitou
+            self.assertNotIn(termo, h)
         r = pdf_de(h)
         if r is None:
             self.skipTest("WeasyPrint ausente")
         paginas, menor, textos = r
         self.assertEqual(paginas, 2)
         self.assertGreaterEqual(round(menor, 1), 7.5)
-
 
     def test_zero_publicado_no_mapa_e_produto_ausente_do_line_up_e_zero(self):
         import re
@@ -254,12 +259,10 @@ class LineUp(unittest.TestCase):
         h = e.render_html(itens, self.D, repeticao=False, gerado_em=AGORA, relatorio="Line-up dos Portos",
                           distribuicao=True)
         self.assertIn(">0 mil t</tspan>", h)            # zero publicado: "0 mil t", não "sem dado"
-        self.assertIn(">sem line-up</tspan>", h)        # porto sem coleta: só ele fica vazio
-        self.assertIn("Mapa só com line-up publicado", h)
-        # Santos coletado com 0 navios: 0 mil t e 0 navios; espera sem navio = "—"
-        self.assertIn("<tr><td class='nm'>Santos</td><td class='c'>0</td><td class='c b'>0</td><td class='c'>0</td>"
-                      "<td class='c'>—</td></tr>", h)
-        self.assertIn("<tr><td class='nm'>São Francisco do Sul</td><td class='c sd' colspan='4'>sem line-up", h)
+        self.assertIn(">sem dado</tspan>", h)           # porto sem coleta: só ele fica vazio
+        # Santos coletado com 0 navios: 0 em todos os meses (zero publicado); espera sem navio = "—"
+        self.assertIn("<tr><td class='nm'>Santos</td><td class='c g0'>0</td><td class='c'>0</td><td class='c'>0</td>", h)
+        self.assertIn("<tr><td class='nm'>São Francisco do Sul</td><td class='c sd' colspan='10'>sem dado nesta coleta", h)
         # Paranaguá e São Francisco do Sul: círculos deslocados não se sobrepõem
         mapa = e._mapa_portos({"paranagua": Decimal(900000), "sao_francisco_do_sul": Decimal(900000)},
                               {"paranagua": "Paranaguá", "sao_francisco_do_sul": "São Francisco do Sul"})

@@ -470,45 +470,58 @@ class Tabelas(unittest.TestCase):
         self.assertEqual(n["anos_futuro"], (2010, 2024, 15))
         self.assertNotIn("passado", n)
 
-    def test_portos_paranagua_santos_e_total_ponderado(self):
+    def lineup(self, obs):
+        html = self.montar(obs, "portos")
+        return html, html[html.index("<h3>Programação por produto"):html.index("Análise de line-up")]
+
+    def test_portos_programacao_por_produto_e_mes(self):
+        D = self.D  # 07/12/2026
         obs = []
         for porto, prod, n, t, esp, cheg in (("paranagua", "soja", 2, 100000, "10", 2),
                                              ("santos", "soja", 1, 50000, "40", 1),
                                              ("santos", "acucar", 1, 30000, "40", 1),
-                                             ("itaqui", "soja", 9, 999000, "1", 9),
                                              ("rio_grande", "soja", 4, 777000, "2", 4)):
             ent = f"{porto}|exportacao|{prod}"
-            obs += [o("portos.navios", self.D, n, ent, navios_chegados=cheg), o("portos.tonelagem", self.D, t, ent),
-                    o("portos.espera_media", self.D, esp, ent, navios_chegados=cheg)]
-        html = self.montar(obs, "portos")
+            obs += [o("portos.navios", D, n, ent, navios_chegados=cheg), o("portos.tonelagem", D, t, ent),
+                    o("portos.espera_media", D, esp, ent, navios_chegados=cheg)]
+        # divisão por mês previsto: dez, jan e mar (mar cai em "fev/27 em diante"); nov já passou = dezembro
+        for ent, mes, t in (("paranagua|exportacao|soja", "2026-12", 60000), ("paranagua|exportacao|soja", "2027-01", 30000),
+                            ("paranagua|exportacao|soja", "2027-03", 10000), ("santos|exportacao|soja", "2026-11", 50000),
+                            ("santos|exportacao|acucar", "sem_data", 30000)):
+            obs.append(o("portos.tonelagem_mes", D, t, f"{ent}|{mes}", navios_mes=1))
+        html, tab = self.lineup(obs)
         self.assertNotIn("777", html)  # recorte do line-up: porto fora da lista do catálogo não entra
-        # reformulação 17/12: um quadro único (porto × produto em mil t + Total, Navios, Espera)
-        tab = html[html.index("<h3>Fila por porto e produto</h3>"):html.index("Análise de line-up")]
-        self.assertIn("<tr class='c2'><td>Porto</td><td class='c'>Soja</td><td class='c'>Açúcar</td>"
-                      "<td class='c'>Total</td><td class='c'>Navios</td><td class='c'>Espera<br>(dias)</td></tr>", tab)
-        # line-up do porto coletado e açúcar fora dele: nenhum navio = 0 ("—" só para sem dado)
-        self.assertIn("<tr><td class='nm'>Paranaguá</td><td class='c'>100</td><td class='c'>0</td>"
-                      "<td class='c b'>100</td><td class='c'>2</td><td class='c'>10,0</td></tr>", tab)
-        self.assertIn("<tr><td class='nm'>Santos</td><td class='c'>50</td><td class='c'>30</td>"
-                      "<td class='c b'>80</td><td class='c'>2</td><td class='c'>40,0</td></tr>", tab)
-        # total (mantido por decisão de 08/12): 4 navios, espera ponderada (10*2 + 40*1 + 40*1)/4 = 25
-        self.assertIn("<tr class='tot'><td class='nm'>Total Paranaguá + Santos</td><td class='c'>150</td>"
-                      "<td class='c'>30</td><td class='c b'>180</td><td class='c'>4</td><td class='c'>25,0</td></tr>",
-                      tab)
-        # Itaqui (EMAP oficial) no mesmo quadro, fora do Total
-        self.assertIn("<tr><td class='nm'>Itaqui</td><td class='c'>999</td><td class='c'>0</td>"
-                      "<td class='c b'>999</td><td class='c'>9</td><td class='c'>1,0</td></tr>", tab)
-        self.assertNotIn("line-up da EMAP indisponível", html)  # com line-up, Itaqui não repete abaixo
-        ordem = [tab.index(x) for x in (">Paranaguá<", ">Santos<", ">Total Paranaguá + Santos<", ">Itaqui<")]
-        self.assertEqual(ordem, sorted(ordem))
-        self.assertIn("<tr><td class='nm'>Santarém</td><td class='c sd' colspan='5'>sem line-up nesta coleta</td>",
-                      tab)
-        self.assertIn("Maior fila: Itaqui, 999 mil t.", html)  # análise por regra
-        self.assertIn("Maior espera média: Santos, 40,0 dias.", html)
-        # fila abaixo de 1 mil t não vira 0 (0 é reservado para nenhum navio)
-        miudo = [o("portos.navios", self.D, 1, "paranagua|exportacao|soja"),
-                 o("portos.tonelagem", self.D, 300, "paranagua|exportacao|soja")]
-        self.assertIn("<td class='nm'>Paranaguá</td><td class='c'>&lt;1</td>", self.montar(miudo, "portos"))
+        self.assertIn("<td class='c'>dez/26</td><td class='c'>jan/27</td><td class='c'>fev/27 em diante</td>"
+                      "<td class='c'>Sem data</td><td class='c'>Total<br>na fila</td>", tab)
+        # soja: dez = 60 (Paranaguá) + 50 (Santos, mês passado) = 110; jan 30; fev+ 10; total 150
+        self.assertIn("<tr><td class='nm'>Soja</td><td class='c b'>110</td><td class='c'>30</td><td class='c'>10</td>"
+                      "<td class='c'>0</td><td class='c b'>150</td>", tab)
+        self.assertIn("<tr><td class='nm'>Açúcar</td><td class='c b'>0</td><td class='c'>0</td><td class='c'>0</td>"
+                      "<td class='c'>30</td><td class='c b'>30</td>", tab)
+        self.assertNotIn(">Milho<", tab)  # produto sem navio em nenhum porto não ocupa linha
+        self.assertIn("Soja: 110 mil t programadas para dez/26 e 30 mil t para jan/27.", html)
+        self.assertIn("Sem dado nesta coleta: São Francisco do Sul, Santarém, Itaqui, Vila do Conde, Itacoatiara.",
+                      html)
+        # pág. 2: grãos por porto; Santos sem milho no line-up coletado = 0; porto sem coleta = "sem dado"
+        por = html[html.index("<h3>Soja, milho e farelo de soja por porto"):]
+        self.assertIn("<tr><td class='nm'>Paranaguá</td><td class='c g0'>60</td><td class='c'>30</td>"
+                      "<td class='c'>10</td><td class='c g0'>0</td>", por)
+        self.assertIn("<td class='nm'>Santarém</td><td class='c sd' colspan='10'>sem dado nesta coleta</td>", por)
+        # Paranaguá + Santos (decisão de 08/12): soma dos dois
+        self.assertIn("<tr class='tot'><td class='nm'>Paranaguá + Santos</td><td class='c g0'>110</td>", por)
+        # espera ponderada só de soja/milho/farelo: Santos (40 dias, 1 navio)
+        self.assertIn("<td class='nm'>Santos</td><td class='c g0'>50</td><td class='c'>0</td><td class='c'>0</td>", por)
+
+    def test_portos_sem_serie_mensal_vai_para_sem_data_e_secex_do_ano_anterior(self):
+        D = self.D
+        obs = [o("portos.navios", D, 3, "santos|exportacao|soja"), o("portos.tonelagem", D, 90000, "santos|exportacao|soja")]
+        obs += [o("secex.exportacao_porto_t", date(2025, 12, 1), 2500000, "0817800|soja"),
+                o("secex.exportacao_porto_t", date(2026, 11, 1), 9, "0817800|soja"),
+                o("secex.exportacao_porto_t", date(2025, 12, 1), 99, "0917800|soja")]  # Paranaguá sem coleta: fora
+        html, tab = self.lineup(obs)
+        self.assertIn("<tr><td class='nm'>Soja</td><td class='c b'>—</td><td class='c'>—</td><td class='c'>—</td>"
+                      "<td class='c'>90</td><td class='c b'>90</td><td class='c'>—</td><td class='c'>2.500</td></tr>", tab)
+        self.assertIn("Embarcado<br>dez/25", tab)
 
     def test_portos_comparacao_com_a_coleta_anterior_do_porto(self):
         ant = self.D - timedelta(days=7)
@@ -517,45 +530,45 @@ class Tabelas(unittest.TestCase):
                o("portos.navios", self.D, 1, "santos|exportacao|acucar"),
                o("portos.tonelagem", self.D, 30000, "santos|exportacao|acucar"),
                o("portos.navios", ant, 2, "santos|exportacao|soja"),
-               o("portos.tonelagem", ant, 60000, "santos|exportacao|soja")]
-        html = self.montar(obs, "portos")
-        mud = html[html.index("<h3>Fila total por porto</h3>"):html.index("Portos sem line-up público —")]
-        # açúcar não estava na coleta anterior do porto: entra como 0 no anterior (60 -> 120, +100%)
+               o("portos.tonelagem", ant, 60000, "santos|exportacao|soja"),
+               o("portos.navios", self.D, 2, "itaqui|exportacao|soja"),   # sem coleta anterior: fora da base
+               o("portos.tonelagem", self.D, 80000, "itaqui|exportacao|soja")]
+        html, tab = self.lineup(obs)
+        # soja: só Santos tem anterior (60 -> 90, +50%); açúcar entrou depois (anterior 0): sem base
+        self.assertIn("<td class='c b'>170</td><td class='c up'>+50,0%</td>", tab)
+        mud = html[html.index("<h3>O que mudou desde a coleta anterior"):]
         self.assertIn("<td class='nm'>Santos<span class='ref'>07/12 vs 30/11</span></td><td class='c'>60</td>"
                       "<td class='c b'>120</td><td class='c up'>+100,0%</td><td class='c'>2</td><td class='c b'>4</td>"
                       "<td class='c'>+2</td>", mud)
-        self.assertNotIn("Espera média por produto", html)  # sem espera publicada, sem quadro de espera
+        self.assertIn("<td class='nm'>Itaqui<span class='ref'>07/12</span></td><td class='c'>—</td>", mud)
 
-    def test_portos_restantes_e_sem_line_up_publico(self):
-        obs = [o("portos.navios", self.D, 3, "sao_francisco_do_sul|exportacao|soja"),
-               o("portos.tonelagem", self.D, 180000, "sao_francisco_do_sul|exportacao|soja"),
-               o("portos.navios", self.D, 4, "santarem|exportacao|milho"),
-               o("portos.tonelagem", self.D, 240000, "santarem|exportacao|milho"),
-               o("portos_agencia.navios", self.D, 2, "vila_do_conde|exportacao|milho"),
-               o("portos_agencia.tonelagem", self.D, 120000, "vila_do_conde|exportacao|milho"),
-               o("anec.embarque_semanal", date(2026, 11, 30), 310000, "soja|itacoatiara"),
-               o("anec.embarque_semanal", date(2026, 11, 30), 55000, "milho|itacoatiara")]
-        for k in range(12):  # PortWatch: 1 graneleiro por dia em Itacoatiara até 27/11
-            obs.append(o("portwatch.escalas_granel", date(2026, 11, 27) - timedelta(days=k), 1, "itacoatiara"))
-        html = self.montar(obs, "portos")
-        tab = html[html.index("<h3>Fila por porto e produto</h3>"):html.index("Análise de line-up")]
-        # SFS e Santarém (oficiais) e Vila do Conde (agência, identificada) no mesmo quadro
-        self.assertIn("<tr><td class='nm'>São Francisco do Sul</td><td class='c'>180</td><td class='c'>0</td>"
-                      "<td class='c b'>180</td><td class='c'>3</td><td class='c'>—</td></tr>", tab)
-        self.assertIn("<tr><td class='nm'>Santarém</td><td class='c'>0</td><td class='c'>240</td>", tab)
-        self.assertIn("<tr><td class='nm'>Vila do Conde (ag.)</td><td class='c'>0</td><td class='c'>120</td>", tab)
-        self.assertIn("<tr><td class='nm'>Itacoatiara (ag.)</td><td class='c sd' colspan='5'>sem line-up nesta "
-                      "coleta</td></tr>", tab)
-        # sem line-up em Paranaguá e Santos: o Total também fica sem line-up (nunca 0)
-        self.assertIn("<tr class='tot'><td class='nm'>Total Paranaguá + Santos</td><td class='c sd' colspan='5'>",
-                      tab)
-        sem = html[html.index("Portos sem line-up público —"):]
-        # Itacoatiara: ANEC 310 mil t de soja e 55 de milho; 7 navios em 7 dias, 12 em 30
-        self.assertIn("terminal privado (Hermasa/Amaggi)</small></td><td class='v'>310</td>"
-                      "<td class='v'>55</td><td class='v'>—</td><td class='v'>7</td><td class='v'>12</td>", sem)
-        self.assertIn("PortWatch até 27/11", sem)
-        # sem line-up do Itaqui nesta coleta: o porto volta para esta tabela (ANEC + PortWatch)
-        self.assertIn("<b>Itaqui (MA)</b><br><small>line-up da EMAP indisponível nesta coleta", sem)
+    def test_portos_mes_so_com_navio_sem_peso_e_coleta_repetida_no_dia(self):
+        D, ent = self.D, "santos|exportacao|milho"
+        obs = [o("portos.navios", D, 2, ent), o("portos.tonelagem", D, 60000, ent)]
+        # 1º navio (60 mil t) em dez; 2º navio sem peso em jan: a série de jan vem vazia e é descartada
+        obs.append(o("portos.tonelagem_mes", D, 60000, f"{ent}|2026-12", navios_mes=1,
+                     data_coleta="2026-12-07T20:00:00-03:00"))
+        # coleta anterior no mesmo dia tinha 40 mil t em fev: não pode sobrar na soma
+        obs.append(o("portos.tonelagem_mes", D, 40000, f"{ent}|2027-02", navios_mes=1,
+                     data_coleta="2026-12-07T08:00:00-03:00"))
+        html, tab = self.lineup(obs)
+        self.assertIn("<tr><td class='nm'>Milho</td><td class='c b'>60</td><td class='c'>—</td><td class='c'>—</td>", tab)
+        self.assertNotIn(">40<", tab)
+
+    def test_portos_navio_sem_tonelagem_e_fila_miuda(self):
+        obs = [o("portos.navios", self.D, 2, "santos|exportacao|soja"),
+               o("portos.navios", self.D, 1, "paranagua|exportacao|soja"),
+               o("portos.tonelagem", self.D, 300, "paranagua|exportacao|soja")]
+        html, tab = self.lineup(obs)
+        # Santos com navio e sem tonelagem: "—" (nunca 0); Paranaguá com menos de 1 mil t: "<1"
+        self.assertIn("<tr><td class='nm'>Soja</td><td class='c b'>—</td><td class='c'>—</td><td class='c'>—</td>"
+                      "<td class='c'>—</td><td class='c b'>—</td>", tab)
+        # coleta sem divisão por mês: meses "—" (nunca 0) e o total em "Sem data"
+        por = html[html.index("<h3>Soja, milho e farelo de soja por porto"):]
+        self.assertIn("<td class='nm'>Paranaguá</td><td class='c g0'>—</td><td class='c'>—</td><td class='c'>—</td>", por)
+        self.assertIn("<td class='nm'>Santos</td><td class='c g0'>—</td>", por)
+        self.assertNotIn("<td class='nm'>Santos</td><td class='c g0'>0</td>", por)
+        self.assertIn("&lt;1 mil t", html)
 
     def test_conab_so_soja_milho_algodao_e_grupo_incompleto_omitido(self):
         ref = date(2026, 11, 27)

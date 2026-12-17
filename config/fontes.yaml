@@ -781,6 +781,17 @@
             "itaqui|"
           ]
         },
+        "tonelagem_mes": {
+          "unidade": "t",
+          "rotulo": "Toneladas na fila por mês previsto de carregamento (atracação publicada ou chegada + espera média; estimado), por porto/fluxo/produto/mês",
+          "entidades": [
+            "paranagua|",
+            "santos|",
+            "sao_francisco_do_sul|",
+            "santarem|",
+            "itaqui|"
+          ]
+        },
         "consulta_disponivel": {
           "unidade": "0/1",
           "rotulo": "Consulta oficial de line-up disponível"
@@ -823,6 +834,10 @@
         "espera_media": {
           "unidade": "dias",
           "rotulo": "Espera média (agência), por porto/fluxo/produto"
+        },
+        "tonelagem_mes": {
+          "unidade": "t",
+          "rotulo": "Toneladas na fila (agência) por mês previsto de carregamento, por porto/fluxo/produto/mês"
         },
         "consulta_disponivel": {
           "unidade": "0/1",
@@ -1622,9 +1637,9 @@
           "portos_agencia.navios",
           "portos_agencia.tonelagem",
           "portos_agencia.espera_media",
-          "anec.embarque_semanal",
-          "portwatch.escalas_granel",
-          "portwatch.exportacao_granel_t"
+          "portos.tonelagem_mes",
+          "portos_agencia.tonelagem_mes",
+          "secex.exportacao_porto_t"
         ],
         "historico_dias": 40
       },

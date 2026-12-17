@@ -213,6 +213,47 @@ class Lineup(unittest.TestCase):
         self.assertEqual(k("navios", "exportacao|ddgs"), "1")
         self.assertFalse(any("|importacao|milho|" in i for i in r))
 
+    def test_mes_previsto_de_carregamento(self):
+        M = lineup_portos.mes_previsto
+        base = datetime(2026, 12, 29, 9, 0)
+        d = lambda *a: datetime(*a)
+        # atracação publicada pelo porto prevalece
+        self.assertEqual(M({"atracacao_prevista": d(2027, 1, 3), "chegada": d(2026, 12, 20)}, base, Decimal(2)),
+                         (d(2027, 1, 3), "publicado"))
+        # fundeado em 29/12, chegou em 27/12, espera média de 10 dias: carrega em janeiro, não em dezembro
+        self.assertEqual(M({"chegada": d(2026, 12, 27)}, base, Decimal(10)), (d(2027, 1, 6), "estimado"))
+        # na barra sem data de chegada: coleta + espera
+        self.assertEqual(M({"chegada": None, "situacao": "Fundeado"}, base, Decimal(10))[0].month, 1)
+        # esperando há mais que a média: carrega a partir da coleta
+        self.assertEqual(M({"chegada": d(2026, 12, 1)}, base, Decimal(10)), (base, "estimado"))
+        # sem espera de referência ou sem data: nunca um mês chutado
+        self.assertEqual(M({"chegada": d(2026, 12, 27)}, base, None), (None, "sem_data"))
+        self.assertEqual(M({"chegada": None, "situacao": "Esperado"}, base, Decimal(10)), (None, "sem_data"))
+
+    def test_tonelagem_por_mes_previsto_e_estimada(self):
+        raw = santos([("A", "01/12/2026 06:00:00", "EMB", "MILHO A GRANEL", "60000", "T1"),
+                      ("B", "05/12/2026", "EMB", "MILHO A GRANEL", "70000", "T1"),
+                      ("C", "31/12/2026", "EMB", "MILHO A GRANEL", "40000", "T1")])
+        r = por_id(lineup_portos.normalizar(self.PS["santos"], raw, AGORA))
+        dez = r["portos.tonelagem_mes|santos|exportacao|milho|2026-12|2026-12-03"]
+        jan = r["portos.tonelagem_mes|santos|exportacao|milho|2027-01|2026-12-03"]
+        self.assertEqual((dez["valor"], jan["valor"]), ("130000", "40000"))  # 31/12 + 2 dias de espera = janeiro
+        self.assertEqual(dez["natureza"], "ESTIMADO")
+        self.assertEqual((dez["campos"]["navios_mes"], jan["campos"]["navios_mes"]), (2, 1))
+        # a soma por mês fecha com a tonelagem total da fila
+        self.assertEqual(r["portos.tonelagem|santos|exportacao|milho|2026-12-03"]["valor"], "170000")
+
+    def test_atracacao_publicada_define_o_mes(self):
+        # Serveporto (agência): BERTHING futura publicada leva o navio ao mês dela, base "publicado"
+        raw = serveporto([("Navio Jan", "Corn", "30.000", "LOADING", "02/12/2026", "05/01/2027", ""),
+                          ("Navio Dez", "Corn", "20.000", "LOADING", "01/12/2026", "10/12/2026", "")])
+        r = {x["identidade"]: x for x in lineup_portos.normalizar(self.PS["vila_do_conde"], raw, AGORA)}
+        jan = [x for i, x in r.items() if "tonelagem_mes|vila_do_conde|exportacao|milho|2027-01" in i]
+        dez = [x for i, x in r.items() if "tonelagem_mes|vila_do_conde|exportacao|milho|2026-12" in i]
+        self.assertEqual((len(jan), len(dez)), (1, 1))
+        self.assertEqual(jan[0]["campos"]["base_mes"], ["publicado"])
+        self.assertEqual(Decimal(jan[0]["valor"]) + Decimal(dez[0]["valor"]), Decimal(50000))
+
     def test_appa_secoes_e_sentido(self):
         raw = appa({
             "PROGRAMADOS": [("N1", "Exp", "SOJA", "", "60.000,000 Tons."),
