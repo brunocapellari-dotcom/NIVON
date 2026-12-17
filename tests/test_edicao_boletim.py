@@ -892,3 +892,6 @@ class ConsultaFretesTiaTiub(unittest.TestCase):
         self.assertIn("AND NOT (JSON_VALUE(campos, '$.serie') = 'fretes_informados.frete_historico' "
                       "AND JSON_VALUE(campos, '$.coluna_pdf') = 'TIA / TIUB' "
                       "AND ENDS_WITH(IFNULL(JSON_VALUE(campos, '$.entidade'), ''), '|araguari'))", sql)
+        # campos do line-up por mês e da Secex por porto chegam ao relatório
+        for campo in ("navios_mes", "base_mes", "data_coleta", "urf_nome"):
+            self.assertIn(f"'$.{campo}')", sql)

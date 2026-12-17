@@ -173,7 +173,11 @@ def consultar_observacoes(projeto, dataset, d: date, series: list[str], longas: 
         "TO_JSON_STRING(JSON_QUERY(campos, '$.grade')) AS grade, "
         "JSON_VALUE(campos, '$.produto') AS produto, "
         "JSON_VALUE(campos, '$.abrangencia') AS abrangencia, JSON_VALUE(campos, '$.safra') AS safra, "
-        "JSON_VALUE(campos, '$.media_5_anos') AS media_5_anos "
+        "JSON_VALUE(campos, '$.media_5_anos') AS media_5_anos, "
+        # line-up por mês (17/12): navios do mês, base da data e hora da coleta (coleta repetida no mesmo dia)
+        "SAFE_CAST(JSON_VALUE(campos, '$.navios_mes') AS INT64) AS navios_mes, "
+        "TO_JSON_STRING(JSON_QUERY(campos, '$.base_mes')) AS base_mes, "
+        "JSON_VALUE(campos, '$.data_coleta') AS data_coleta, JSON_VALUE(campos, '$.urf_nome') AS urf_nome "
         f"FROM `{projeto}.{dataset}.nivon_observacoes` "
         "WHERE data_referencia BETWEEN DATE_SUB(@d, INTERVAL @janela_longa DAY) AND @d "
         "AND data_referencia >= IF(JSON_VALUE(campos, '$.serie') IN UNNEST(@longas), "
@@ -206,9 +210,10 @@ def consultar_observacoes(projeto, dataset, d: date, series: list[str], longas: 
                                       "relevancia", "posicao_home", "rio", "hora_leitura",
                                       "estado_referencia", "nome", "uf", "navios_chegados", "semana_anterior",
                                       "mesma_semana_ano_anterior", "por_produto", "principais", "produto", "abrangencia",
-                                      "diaria", "grade", "safra", "media_5_anos")
+                                      "diaria", "grade", "safra", "media_5_anos", "navios_mes", "base_mes",
+                                      "data_coleta", "urf_nome")
                   if r[k] is not None and r[k] != "null"}
-        for k in ("por_produto", "principais", "diaria", "grade"):
+        for k in ("por_produto", "principais", "diaria", "grade", "base_mes"):
             if isinstance(campos.get(k), str):
                 campos[k] = json.loads(campos[k])
         out.append({"serie": r["serie"], "entidade": r["entidade"], "data_referencia": r["data_referencia"],
