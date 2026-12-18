@@ -91,6 +91,17 @@ class TestEventos(unittest.TestCase):
         self.assertEqual(len(evs), 1)
         self.assertEqual(evs[0].peso_t, Decimal("1500"))
 
+    def test_por_atracacao_junta_parcelas_de_sh4(self):
+        evs = ler(emb(ida=11, merc="1005", peso="1000"), emb(ida=11, merc="1201", peso="500"),
+                  emb(ida=12, merc="3102", peso="300"), emb(ida=12, merc="3105", peso="200"), emb(ida=13))
+        self.assertEqual(len(evs), 5)
+        por = {e.id: e for e in eventos.por_atracacao(evs)}
+        self.assertEqual(len(por), 3)
+        self.assertEqual((por["11"].peso_t, por["11"].grupo), (Decimal("1500"), "MILHO+SOJA"))
+        g = sorted((e.id, e.grupo, e.peso_t) for e in eventos.por_atracacao(evs, por_grupo=True))
+        self.assertEqual(g, [("11", "MILHO", Decimal("1000")), ("11", "SOJA", Decimal("500")),
+                             ("12", "FERTILIZANTES", Decimal("500")), ("13", "MILHO", Decimal("2000"))])
+
     def test_mesma_atracacao_com_rota_diferente_falha(self):
         with self.assertRaises(ErroEvento):
             ler(emb(ida=8), emb(ida=8, dst="BRSTM"))
@@ -329,6 +340,14 @@ class TestEstimativas(unittest.TestCase):
         self.assertEqual((r["fila"], r["atracadas"], r["natureza"]), (0, 1, "INFORMADO"))
         self.assertEqual(estimativas.lineup(evs, utc(2025, 3, 8)), {})
 
+    def test_lineup_conta_barcaca_uma_vez_e_soma_parcelas(self):
+        kw = dict(ida=777, chegada="06/03/2025 10:00:00", atracacao="07/03/2025 10:00:00",
+                  inicio="07/03/2025 11:00:00", termino="07/03/2025 18:00:00", desatracacao="07/03/2025 19:00:00")
+        evs = ler(des(merc="1005", peso="1000", **kw), des(merc="1201", peso="500", **kw))
+        self.assertEqual(len(evs), 2)
+        r = estimativas.lineup(evs, utc(2025, 3, 6, 20))["BRPA018"]
+        self.assertEqual((r["fila"], r["fila_t"]), (1, Decimal("1500")))
+
     def test_ciclo_retorno_vazio_e_com_carga(self):
         linhas = [des(cap="77", chegada="06/03/2025 10:00:00", atracacao="06/03/2025 11:00:00",
                       inicio="06/03/2025 12:00:00", termino="06/03/2025 20:00:00", desatracacao="06/03/2025 22:00:00"),
@@ -371,6 +390,13 @@ class TestEstimativas(unittest.TestCase):
         self.assertEqual((v["descargas_com_volta_no_horizonte"], v["taxa_volta_vazia"], v["barcacas_esperadas"]),
                          (4, 0.5, 2))
         self.assertEqual(r["natureza"], "ESTIMADO")
+        # as mesmas descargas recentes com uma segunda parcela de SH4: continuam 4 barcaças, não 8
+        extras = [dict(ln, CDMercadoria="1201") for ln in linhas[-4:]]
+        evs2 = ler(*linhas, *extras)
+        self.assertEqual(len(evs2), len(evs) + 4)
+        v2 = estimativas.disponibilidade(estimativas.ciclos(evs2), evs2, utc(2025, 4, 10))["por_volta"][
+            "Barcarena -> Miritituba (Itaituba)"]
+        self.assertEqual((v2["descargas_com_volta_no_horizonte"], v2["barcacas_esperadas"]), (4, 2))
 
     def test_pressao_semanal(self):
         linhas = []
@@ -428,6 +454,21 @@ class TestChuva(unittest.TestCase):
         self.assertEqual(relatorio.faixa_chuva(s, lim, rotas.ITAITUBA, datetime(2025, 4, 1, 12, tzinfo=UTC)), "SEM_DADO")
         self.assertEqual(relatorio.faixa_chuva(s, lim, rotas.PORTO_VELHO, datetime(2025, 3, 2, 12, tzinfo=UTC)),
                          "SEM_REFERENCIA")
+
+
+class TestCargaPorBarcaca(unittest.TestCase):
+    def test_soma_parcelas_antes_dos_percentis(self):
+        from nivon.hidrovia import relatorio
+        linhas = []
+        for i in range(5):  # cinco barcaças com 1.000 t de milho + 500 t de soja cada
+            d = (datetime(2025, 3, 1, 8) + timedelta(days=i)).strftime("%d/%m/%Y %H:%M:%S")
+            for merc, peso in (("1005", "1000"), ("1201", "500")):
+                linhas.append(emb(ida=5000 + i, cap=str(700 + i), merc=merc, peso=peso, desatracacao=d))
+        res, _, _ = relatorio.analisar(ler(*linhas), {})
+        (r,) = res["carga_por_barcaca_por_fase_do_rio_t"].values()
+        self.assertEqual((r["n"], r["p50"]), (5, 1500.0))
+        vol = {x["grupo"]: x["atracacoes"] for x in res["volume_declarado_por_lado"]}
+        self.assertEqual(vol, {"MILHO": 5, "SOJA": 5})
 
 
 class TestRelatorioCsv(unittest.TestCase):

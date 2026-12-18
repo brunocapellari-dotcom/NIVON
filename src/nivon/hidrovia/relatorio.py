@@ -92,7 +92,7 @@ def analisar(evs: list[eventos.Evento], cotas: dict, ons: dict | None = None, co
     # volume declarado por lado (INFORMADO): nunca somar embarque com desembarque
     vol = defaultdict(lambda: {"atracacoes": 0, "toneladas": Decimal(0)})
     estados = Counter()
-    for e in evs:
+    for e in eventos.por_atracacao(evs, por_grupo=True):  # parcelas de SH4 do mesmo grupo = uma atracação
         k = (_r(e.rota), e.sentido_rio, e.operacao, e.grupo)
         vol[k]["atracacoes"] += 1
         vol[k]["toneladas"] += e.peso_t
@@ -142,7 +142,7 @@ def analisar(evs: list[eventos.Evento], cotas: dict, ons: dict | None = None, co
     res["viagem_barcaca_por_fase_do_rio_h"] = {f"{a} | {g} | {f}": resumo(hs)
                                               for (a, g, f), hs in sorted(viag_fase.items())}
     peso_fase = defaultdict(list)
-    for e in evs:
+    for e in eventos.por_atracacao(evs):  # carga da barcaça = soma das parcelas de SH4 da atracação
         if e.operacao == "EMBARQUE" and e.sentido_rio == "DESCIDA" and e.desatracacao:
             fx = estimativas.agrupar_fase(estimativas.fase_na_data(cotas, e.rota, e.desatracacao))
             peso_fase[(_r(e.rota), fx)].append(float(e.peso_t))
@@ -173,7 +173,7 @@ def analisar(evs: list[eventos.Evento], cotas: dict, ons: dict | None = None, co
         nav_ch, peso_ch = defaultdict(list), defaultdict(list)
         for c in combs:
             nav_ch[(_r(c.rota), faixa_chuva(chuva, lim, c.rota[0], c.ultima_saida))].append(c.navegacao_max_h)
-        for e in evs:
+        for e in eventos.por_atracacao(evs):
             if e.operacao == "EMBARQUE" and e.sentido_rio == "DESCIDA" and e.desatracacao:
                 peso_ch[(_r(e.rota), faixa_chuva(chuva, lim, e.rota[0], e.desatracacao))].append(float(e.peso_t))
         res["navegacao_por_chuva_7d_na_origem_h"] = {f"{a} | {f}": resumo(hs) for (a, f), hs in sorted(nav_ch.items())}
@@ -183,7 +183,7 @@ def analisar(evs: list[eventos.Evento], cotas: dict, ons: dict | None = None, co
 
     res["espera_destino_h"] = estimativas.esperas_destino(evs, praticas)
     op = defaultdict(list)
-    for e in evs:
+    for e in eventos.por_atracacao(evs, por_grupo=True):
         h = e.duracoes_h()["operacao"]
         if h is not None:
             op[(e.cdtup, e.operacao, e.grupo)].append(h)

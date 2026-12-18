@@ -14,7 +14,7 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 from nivon.hidrovia import hidrologia, rotas
-from nivon.hidrovia.eventos import Evento
+from nivon.hidrovia.eventos import Evento, por_atracacao
 from nivon.hidrovia.vinculos import STATUS_OK, Vinculo
 
 N_MIN_ESTIMAR = 5
@@ -166,15 +166,20 @@ def lineup(eventos: list[Evento], instante: datetime) -> dict[str, dict]:
     NÃO é line-up programado). fila = chegou e não atracou; atracadas = entre atracação e desatracação."""
     out = defaultdict(lambda: {"fila": 0, "fila_t": Decimal(0), "atracadas": 0, "atracadas_t": Decimal(0),
                                "natureza": "INFORMADO"})
+    na_fila, atracadas = defaultdict(set), defaultdict(set)  # barcaça = atracação distinta, não parcela
     for e in eventos:
         if e.chegada and e.chegada <= instante and (e.atracacao is None or instante < e.atracacao):
             if e.atracacao is None:
                 continue  # sem atracação declarada não dá para dizer até quando esteve na fila
-            out[e.cdtup]["fila"] += 1
+            na_fila[e.cdtup].add(e.id)
             out[e.cdtup]["fila_t"] += e.peso_t
         elif e.atracacao and e.desatracacao and e.atracacao <= instante < e.desatracacao:
-            out[e.cdtup]["atracadas"] += 1
+            atracadas[e.cdtup].add(e.id)
             out[e.cdtup]["atracadas_t"] += e.peso_t
+    for tup, ids in na_fila.items():
+        out[tup]["fila"] = len(ids)
+    for tup, ids in atracadas.items():
+        out[tup]["atracadas"] = len(ids)
     return dict(out)
 
 
@@ -196,7 +201,7 @@ def a_caminho(vinculos: list[Vinculo], instante: datetime, base: dict, classific
 def esperas_destino(eventos: list[Evento], praticas: dict) -> dict:
     """Espera chegada -> atracação no destino, por terminal, separando a prática de declaração."""
     por = defaultdict(list)
-    for e in eventos:
+    for e in por_atracacao(eventos):
         if e.operacao != "DESEMBARQUE":
             continue
         h = e.duracoes_h()["espera_atracacao"]
@@ -221,7 +226,7 @@ def ciclos(eventos: list[Evento]) -> list[dict]:
        OUTRO               próximo evento em outro lugar.
     Horas de retorno = desatracação no destino -> chegada na origem do próximo embarque lá."""
     por_barcaca = defaultdict(list)
-    for e in eventos:
+    for e in por_atracacao(eventos):
         if e.capitania and (e.chegada or e.desatracacao):
             por_barcaca[e.capitania].append(e)
     out = []
@@ -255,6 +260,7 @@ def disponibilidade(ciclos_lista: list[dict], descargas: list[Evento], instante:
     barcacas_esperadas = descargas cuja volta prevista cai no horizonte x taxa. Conferência
     retrospectiva (observadas_depois): retornos vazios que de fato aconteceram no horizonte.
     Não cobre empurradores: não há dado aberto deles."""
+    descargas = por_atracacao(descargas)  # uma barcaça com dois SH4 é uma descarga
     vazios = [c for c in ciclos_lista if c["tipo"] == "RETORNO_VAZIO"]
     concluidos = [c for c in vazios if c["saida_destino"] + timedelta(hours=c["horas"]) <= instante]
     base = defaultdict(list)
@@ -303,6 +309,7 @@ def pressao_semanal(eventos: list[Evento]) -> list[dict]:
     """Por terminal de destino e semana: chegadas, atracações e espera P50 contra a espera P50 do próprio
     terminal no período todo (índice > 1,5 com fila crescendo = pressão). ESTIMADO."""
     base, semana = defaultdict(list), defaultdict(lambda: {"chegadas": 0, "atracacoes": 0, "esperas": []})
+    eventos = por_atracacao(eventos)
     for e in eventos:
         if e.operacao != "DESEMBARQUE" or not e.chegada:
             continue

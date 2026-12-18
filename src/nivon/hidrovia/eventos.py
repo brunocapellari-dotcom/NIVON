@@ -17,7 +17,7 @@ O que é cada coisa (e o que não é):
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 
@@ -180,3 +180,25 @@ def ler_eventos(linhas, terminais: dict | None = None) -> tuple[list[Evento], di
     diag["sem_capitania"] = sum(1 for e in eventos if e.capitania is None)
     diag["eventos"] = len(eventos)
     return eventos, diag
+
+
+def por_atracacao(eventos: list[Evento], por_grupo: bool = False) -> list[Evento]:
+    """Uma entrada por atracação e operação (ou por atracação, operação e grupo de carga).
+
+    ler_eventos gera um evento por SH4, então uma barcaça com milho e soja, ou com dois fertilizantes,
+    vira mais de um evento. Para CONTAR barcaças/atracações ou medir a carga de uma barcaça, as parcelas
+    têm de virar uma só: peso somado, SH4 e grupos juntados com "+". Vínculos continuam por SH4."""
+    grupos: dict[tuple, list[Evento]] = {}
+    for e in eventos:
+        chave = (e.id, e.operacao, e.grupo) if por_grupo else (e.id, e.operacao)
+        grupos.setdefault(chave, []).append(e)
+    out = []
+    for parcelas in grupos.values():
+        if len(parcelas) == 1:
+            out.append(parcelas[0])
+            continue
+        base = parcelas[0]
+        out.append(replace(base, peso_t=sum((x.peso_t for x in parcelas), Decimal(0)),
+                           sh4="+".join(sorted({x.sh4 for x in parcelas})),
+                           grupo="+".join(sorted({x.grupo for x in parcelas}))))
+    return out
