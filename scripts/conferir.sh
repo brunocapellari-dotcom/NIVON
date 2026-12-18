@@ -48,6 +48,7 @@ item "Queimadas INPE (2016+)" "$(serie_dias inpe.focos_ref 2016-01-01)" 3650 "di
 item "Chuva média 2010-2024" "$(n "SELECT COUNT(*) FROM \`$T\` WHERE data_referencia BETWEEN '2010-01-01' AND '2024-12-31' AND JSON_VALUE(campos,'\$.serie') = 'clima.acum_15d'")" $((26 * 5479 * 98 / 100)) "dias-polo"
 item "Esmagamento ABIOVE" "$(serie_dias abiove.balanco_mensal 2010-01-01 'soja|processamento|ajustado')" 180 "meses"
 item "WASDE como publicado (jul/2010+)" "$(serie_dias wasde.mundial 2010-07-01 'soja|brasil|production|%')" 190 "edições"
+item "Vazão ONS das hidrovias (2010+)" "$(n "SELECT COUNT(*) FROM \`$T\` WHERE data_referencia >= '2010-01-01' AND dataset_id = 'ONS_HIDROLOGIA_RESERVATORIOS' AND JSON_VALUE(campos,'\$.serie') = 'ons.vazao_natural'")" $((5 * 365 * 16)) "dias-usina"
 item "Armazéns IBGE" "$(serie_dias ibge.capacidade_armazenagem_t 2010-01-01 'MT|total')" 20 "semestres"
 
 echo; echo "== Coletas das últimas 24 h (última execução de cada fonte) =="

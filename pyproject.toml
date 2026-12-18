@@ -28,6 +28,9 @@ fontes = [
     "erddapy==3.3.1",
 ]
 
+# Só o utilitário de homologação hidroviária (nivon.experimental.hidrovia_extrato_replica): ler os
+# parquets da réplica secundária da ANTAQ numa revisão fixada. O coletor e o módulo nivon.hidrovia não usam.
+hidrovia = ["pyarrow>=15,<30", "huggingface_hub>=0.24,<3"]
 analytics = ["duckdb>=1.4,<2", "polars>=1,<2", "pydantic>=2,<3"]
 agents = ["pydantic>=2,<3"]
 auth = ["google-auth>=2.40,<4", "requests>=2.31,<3"]

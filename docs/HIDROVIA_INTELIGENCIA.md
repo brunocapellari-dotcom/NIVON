@@ -1,0 +1,169 @@
+# Inteligência hidroviária — validação, implementação e homologação
+
+Data: 18/12/2026. Autor: Claude (thread do canal NIVON), a pedido do Bruno. Base: pacote
+`NIVON_Hidrovia_Prova_Dados_2026-12-17` (prova de conceito feita pelo ChatGPT em 17/12/2026).
+
+**Estado: implementado e testado com dados reais de 2025; NÃO homologado em produção.** A homologação
+exige a rodada 2010–2025 no Cloud Shell (seção 7) e a coleta do ONS rodando no job `nivon-coletor`.
+Nada aqui deve ser lido como "módulo operacional".
+
+Escopo: Miritituba ↔ Santarém, Miritituba ↔ Barcarena, Porto Velho ↔ Itacoatiara e Porto Velho ↔
+Barcarena. Cada origem, destino e sentido é tratado separado (8 sentidos). Miritituba é distrito de
+Itaituba; na ANTAQ seus terminais aparecem no município de Itaituba.
+
+## 1. O que foi validado no pacote
+
+Reproduzido do zero com código próprio, sobre os mesmos arquivos da réplica (SHA-256 iguais aos do
+pacote: Atracacao `f6da33e4…`, TemposAtracacao `bd1f45c8…`, Carga `5d3737ab…`; 116.222 / 116.222 /
+2.464.613 registros).
+
+| Afirmação do pacote | Resultado | Observação |
+|---|---|---|
+| 19.720 atracações no recorte das 8 rotas e 4 grupos | **Confirmado** (19.720) | 916 sem inscrição válida (IMO 9999993 = marcador inválido) |
+| 2.856 vínculos candidatos + 2 inconsistentes | **Confirmado com diferença pequena**: 2.858 + 2 | os 2.858 do pacote estão contidos nos nossos; +2 pares de soja em Porto Velho → Itacoatiara |
+| Itaituba → Barcarena 2.086, Santarém 163, PVH → Itacoatiara 607 | 2.086 / 163 / 609 | Porto Velho → Barcarena sem pares (1 embarque de soja em 2025) |
+| P50 Itaituba → Barcarena milho 249,3 h, soja 218,6 h | **Confirmado** (n=1.099 e 987) | intervalo saída → chegada, não navegação pura |
+| P50 PVH → Itacoatiara soja 108,8 h | 109,1 h (n=371) | efeito dos 2 pares a mais |
+| "fuso não comprovado; comparar horários brutos" | **Corrigido** | as datas da ANTAQ são hora local do terminal: Pará UTC-3, RO/AM UTC-4. Convertemos tudo para UTC; afeta só PVH → Barcarena (+1 h) |
+| Percentis de vazão do ONS do ano inteiro | **Corrigido** | percentil com o ano inteiro olha o futuro; o módulo usa tercis só de antes do corte |
+| Série ANA indisponível (HTTP 401) | **Superado** | a cota diária da ANA já está no BigQuery (`ana_telemetria`), 2010+ |
+| Line-up AGEO Novo Remanso | **Não usado** | direito de reutilização desconhecido = bloqueado (regra do repo); snapshot do pacote não foi para o repo |
+| ABI Porto Velho | **Não usado** | terminal de combustíveis, não grãos (o próprio pacote diz) |
+| Arquivos com inscrição de barcaça e IDs | **Mantidos fora do repo** | `vinculos.csv`, `comboios.csv` e eventos ficam só no Cloud Shell |
+
+Os scripts do pacote não foram executados; foram lidos como referência e reescritos dentro da
+arquitetura do NIVON.
+
+## 2. O que foi implementado
+
+| Peça | Onde | Natureza |
+|---|---|---|
+| Coletor novo `ons_hidrologia` (vazão defluente, afluente e natural; nível montante/jusante) de Santo Antônio, Jirau, São Manoel, Teles Pires e Tucuruí, desde 2010 | `src/nivon/fontes/ons_hidrologia.py`, registrado em `executar_fonte`, `registro_fontes`, `config/fontes.yaml` (fonte `ons`), `rodada_cloud_shell.sh` e `conferir.sh` | vazões INFORMADO, níveis OBSERVADO |
+| Rotas, fusos, terminais (37 CDTUP), réguas ANA e usinas por rota | `src/nivon/hidrovia/rotas.py` | catálogo |
+| Leitura dos eventos ANTAQ (inscrição com 10 dígitos, hora local → UTC, SH4/NCM → grupo, lado embarque/desembarque) | `hidrovia/eventos.py` | INFORMADO |
+| Vínculo embarque → desembarque da mesma barcaça (7 regras, ambíguos descartados, nunca escolhidos) | `hidrovia/vinculos.py` | INFERIDO, `CANDIDATO_NAO_CONFIRMADO` |
+| Comboios: barcaças que chegam juntas ao mesmo terminal; formação na origem x navegação | `hidrovia/comboios.py` | INFERIDO |
+| Fase do rio pela régua da ANA (percentil do dia contra anos anteriores, ±15 dias, mínimo 5 anos) | `hidrovia/hidrologia.py` | ESTIMADO |
+| Estimativas: chegada (P10/P50/P90), line-up reconstruído, ciclos pós-descarga, disponibilidade de barcaças, pressão semanal por terminal, backtest | `hidrovia/estimativas.py` | ESTIMADO |
+| Relatório e resumo curto (só agregados) | `hidrovia/relatorio.py`, `hidrovia/relatorio_curto.py` | — |
+| Extrato da réplica ANTAQ 2010–2025 (revisão fixada, SHA-256 no manifesto) | `src/nivon/experimental/hidrovia_extrato_replica.py` | fonte SECUNDÁRIA, não canônica |
+| Rodada de homologação de leitura no Cloud Shell | `scripts/hidrovia_homologacao.sh` | só leitura |
+
+Testes novos (dados inventados, offline): `tests/test_hidrovia.py`, `tests/test_hidrovia_extrato_replica.py`,
+`tests/test_fonte_ons_hidrologia.py` — 53 testes. Suíte inteira em 18/12: 1.392 passaram, 0 falhas
+(com as dependências do workflow de testes instaladas).
+
+### Premissas do pedido e como cada uma foi tratada
+
+| Premissa | Tratamento |
+|---|---|
+| Fontes gratuitas | ANTAQ (réplica CC-BY-4.0), ANA, ONS, clima já coletado. Nada pago. |
+| Separar origem, destino e sentido | 8 sentidos; descida (carregada) e subida (vazia/fertilizante) nunca somados. |
+| Nível, vazão, correnteza, calado, chuva, restrições | Nível: régua ANA por rota. Vazão: ONS. Chuva: `clima.acum_7d` (Miritituba e Santarém). Calado: **sinal indireto** pela carga por barcaça por fase do rio. Correnteza e restrições de navegação (avisos da Marinha): **sem série gratuita estruturada** — lacuna. |
+| Carregadas, vazias, fertilizantes | Embarque = sai carregada (declarado); desembarque = sai descarregada. No ciclo seguinte da mesma barcaça: RETORNO_VAZIO (próximo embarque na origem sem carga no meio, INFERIDO) x RETORNO_COM_CARGA (embarque no destino, ex.: fertilizante capítulo 31 subindo). |
+| Separar navegação, carga, descarga, espera, formação | Espera (chegada → atracação), operação (atracação → desatracação), formação do comboio, navegação (limite superior) e retorno, cada um em seção própria. |
+| Barcaças-pulmão | Não há campo que a identifique. Espera chegada → atracação acima de 120 h no destino é contada como fração de "espera longa" (INFERIDO) por terminal; na origem, a pulmão entra na formação do comboio. Nunca é somada à navegação. |
+| Atracação ≠ viagem confirmada | Todo vínculo é `CANDIDATO_NAO_CONFIRMADO` / INFERIDO. |
+| Estimativa ≠ observado | Cada número leva natureza; nenhum cálculo sai como OBSERVADO. |
+| Reaproveitar o NIVON | ANA, clima e BigQuery existentes; coletor ONS no mesmo contrato e no mesmo job. |
+
+## 3. Evidência com dados reais (2025, só agregados)
+
+Rodada local sobre a réplica 2025, cota ANA do BigQuery e ONS 2015/2020/2025/2026; corte do backtest
+em 01/07/2025 (treino 1.182 vínculos, teste 1.614).
+
+**Viagem da barcaça, saída → chegada (h, P10 | P50 | P90):** Itaituba → Barcarena milho 174,7 | 249,3 |
+316,4 (n=1.099), soja 146,9 | 218,6 | 307,0 (n=987); Itaituba → Santarém milho 42,2 | 87,1 | 290,2 (n=120),
+soja 36,5 | 70,6 | 204,2 (n=43); Porto Velho → Itacoatiara soja 77,9 | 109,1 | 167,9 (n=371), milho
+109,5 | 213,2 | 395,3 (n=232).
+
+**Comboios (INFERIDO):** Itaituba → Barcarena, destino BRPA018: 41 comboios, navegação P50 121,5 h,
+formação P50 68,0 h. Porto Velho → Itacoatiara: BRAM014 57 comboios, navegação P50 99,6 h, formação
+23,4 h; BRAM091 13 comboios (amostra pequena). A navegação do comboio (≈100–120 h) fica perto dos
+tempos publicados (TCU 60–92 h na descida do Madeira; 5–6 dias Miritituba → Barcarena); a diferença
+para o intervalo por barcaça (≈220–250 h) é formação, espera e pulmão.
+
+**Calado (sinal indireto):** Porto Velho → Itacoatiara, carga por barcaça na descida: rio BAIXO P50
+1.223,5 t (n=42) x NORMAL 1.842 t x ALTO 1.906 t. Nas rotas do Tapajós a régua de Itaituba tem
+falhas e a diferença por fase é pequena.
+
+**Backtest de chegada (erro absoluto mediano h / cobertura P10–P90):**
+
+| Rota e grupo | Sem rio | Fase da cota ANA | Vazão ONS |
+|---|---|---|---|
+| Itaituba → Barcarena milho (n=1.092) | 57,2 / 0,89 | 59,8 / 0,89 | 59,8 / 0,86 |
+| Itaituba → Barcarena soja (n=72) | 58,0 / 0,69 | 36,8 / 0,72 | 38,1 / 0,54 |
+| Itaituba → Santarém milho (n=114) | 38,1 / 0,71 | 38,1 / 0,71 | 41,9 / 0,65 |
+| Porto Velho → Itacoatiara soja (n=89) | 37,3 / 0,58 | 39,1 / 0,49 | 38,0 / 0,58 |
+| Porto Velho → Itacoatiara milho (n=232) | 111,4 / 0,29 | 110,4 / 0,32 | 110,7 / 0,29 |
+
+Conclusão honesta: o rio **não melhora de forma consistente** a estimativa de chegada; só ajuda em
+Itaituba → Barcarena soja. O milho do Madeira é mal estimado (cobertura 0,29): a variação vem da
+operação (espera, pulmão), não do rio. Estimativas de chegada são indicativas, não ETA.
+
+**Disponibilidade de barcaças vazias voltando em 14 dias (esperadas x vistas depois):**
+Itacoatiara → Porto Velho 91/80, 77/75, 36/41, 7/32, 46/44 (erro agregado ≈ 16,5%); Barcarena →
+Miritituba 80/58, 83/88, 93/91, 58/79, 71/60 (≈ 16,2%). Rotas pequenas (Santarém) ficam ruidosas.
+
+**Pressão:** 44 de 345 semanas-terminal sinalizadas (fila e tempo acima do histórico do terminal).
+
+Chuva: a série `clima.acum_7d` está completa de 01/01/2010 a 30/06/2025 para Miritituba e Santarém
+(5.660 dias cada, sem negativos). Tercis antes do corte: Miritituba 19,7 / 57,9 mm; Santarém 25,1 /
+76,2 mm. O cruzamento chuva x navegação sai na rodada do Cloud Shell (ainda sem resultado real).
+
+## 4. Maturidade por objetivo
+
+| Objetivo | Situação |
+|---|---|
+| Identificar empurradores | **Não estimável com fonte gratuita.** A ANTAQ registra a barcaça; o empurrador não aparece. AIS do Amazonas é parcial e o marítimo/AIS foi desligado em 16/12. |
+| Barcaças e composição dos comboios | Barcaças: sim (inscrição). Comboio: INFERIDO por chegada conjunta; composição = barcaças vinculadas, não o comboio declarado. |
+| Movimentações e viagens | Reconstrução retrospectiva (INFERIDO), com a defasagem de publicação da ANTAQ. |
+| Chegadas, atracações, carga e descarga | Histórico: sim, por terminal. Futuro: P10/P50/P90 com backtest; qualidade varia por rota (tabela acima). |
+| Line-up por terminal | Line-up **reconstruído** (realizado), nunca programado. Line-up programado público (AGEO) tem direito de uso desconhecido = bloqueado. |
+| Disponibilidade futura de barcaças | ESTIMADO, calibrado (≈16% de erro nas duas rotas grandes). Empurradores: não estimável. |
+| Gargalos e pressões | Índice semanal por terminal; validação externa pendente. |
+
+## 5. Fontes e direitos
+
+| Fonte | Uso | Direito | Situação |
+|---|---|---|---|
+| ANTAQ SDP oficial | eventos | aberto oficial | download bloqueado por Cloudflare desde 08/12 (DECISOES) |
+| Réplica Hugging Face `vinicius-souza/antaq`, revisão `ff0349fa…` | eventos 2010–2025 | CC-BY-4.0 declarada por terceiro | secundária, não canônica; não grava no BigQuery |
+| ANA (telemetria/HidroWeb) | cota diária das réguas 17730000, 17900000, 15400000, 16030000 | aberto oficial | já coletada |
+| ONS dados abertos (CSV anual) | vazão e nível das usinas | CC-BY 4.0 (portal do ONS) | coletor novo, aguarda implantação |
+| Clima NIVON (`clima.acum_7d`) | chuva no Tapajós | dado derivado próprio | já coletado; sem polo no Madeira |
+| AGEO Novo Remanso (line-up) | — | desconhecido | bloqueado |
+| AIS | empurradores | — | sem fonte gratuita com cobertura; desligado |
+| Avisos aos navegantes / restrições | restrições | — | sem série estruturada gratuita; lacuna |
+
+## 6. Limitações registradas
+
+1. Vínculos e comboios são inferências; não há contrato de viagem nem AIS para confirmar.
+2. O ano da ANTAQ traz chegadas do ano anterior; bordas de ano têm vínculos a menos.
+3. Barcarena não tem régua da ANA (estuário com maré); o trecho baixo usa Santarém.
+4. A usina de São Manoel mede só parte da água do Tapajós (sem Juruena/Jamanxim): proxy parcial.
+5. Vazão não é correnteza; correnteza e calado oficial não têm série gratuita.
+6. O "limites trocados" do boletim de 11/12 (Itaituba e Porto Velho) não se reproduziu nos dados
+   atuais da ANA no BigQuery.
+7. Chegadas do Madeira (milho) têm cobertura baixa no backtest; usar só como ordem de grandeza.
+
+## 7. Homologação — passos do Bruno
+
+1. Revisar e mesclar a PR (Codex revisa antes).
+2. Implantar como de costume: `bash scripts/atualizar_hoje.sh` no Cloud Shell. O coletor `ons_hidrologia`
+   entra no job (fonte `ons`, intervalo 24 h).
+3. Carregar o histórico do ONS 2010+ (etapa 5 de `scripts/rodada_cloud_shell.sh`, já incluída).
+4. Rodar a homologação de leitura: `bash scripts/hidrovia_homologacao.sh` (2010–2025, corte 2024-01-01)
+   e colar o resumo final na conversa.
+
+Critérios para declarar o módulo homologado:
+
+- `nivon_core.saude_fontes` com `ons_hidrologia` OK por 5 dias seguidos e `conferir.sh` com "Vazão ONS
+  das hidrovias (2010+)" acima do mínimo.
+- Rodada 2010–2025 com ≥ 14 dos 16 anos extraídos e 2025 com o mesmo SHA-256 da prova de conceito.
+- Backtest com corte em 2024-01-01: cobertura P10–P90 ≥ 0,6 em Itaituba → Barcarena (milho e soja) e
+  Porto Velho → Itacoatiara soja; disponibilidade com erro agregado ≤ 25% nas duas rotas grandes.
+- Rotas que não atingirem o critério ficam marcadas "indicativo" no produto.
+
+Próximo degrau, depois da homologação: gravar os agregados (não os vínculos) numa tabela própria do
+BigQuery e levar ao boletim — decisão do Bruno.

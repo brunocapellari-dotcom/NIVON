@@ -149,7 +149,7 @@ gcloud logging read 'resource.type="cloud_run_job" AND resource.labels.job_name=
 etapa "4/7 Coleta das fontes novas"
 # Uma fonte com erro não para as outras; a rodada termina com a lista das que falharam.
 FALHARAM=(); AVISOS=()
-for f in porto_paranagua conab_dados conab_logistico conab_armazens porto_santos anp_biocombustiveis ibge_sidra abiove secex portwatch wasde \
+for f in porto_paranagua conab_dados conab_logistico conab_armazens porto_santos anp_biocombustiveis ibge_sidra abiove secex portwatch wasde ons_hidrologia \
          clima clima_grade; do
   H "$f" || FALHARAM+=("$f")
 done
@@ -224,6 +224,18 @@ else
       fim="$ano-12-31"; [[ "$ano" == "$(date +%Y)" ]] && fim="$(date -d yesterday +%F)"
       H ana_telemetria "$ano-01-01" "$fim" || FALHARAM+=("ana_telemetria (histórico $ano)")
     done
+  fi
+  # Vazão e nível das usinas dos rios das hidrovias (ONS) desde 2010: um arquivo anual por pedido,
+  # RAW reduzido às 5 usinas (~300 KB/ano). Completo = vazão natural de 5 usinas x dias desde 2010 (98%).
+  o="$(bq query -q --nouse_legacy_sql --format=csv "SELECT COUNT(*) FROM \`$T\` WHERE data_referencia >= '2010-01-01' AND dataset_id = 'ONS_HIDROLOGIA_RESERVATORIOS' AND JSON_VALUE(campos,'$.serie') = 'ons.vazao_natural'" | tr -d '\r' | grep -Eo '^[0-9]+$' | tail -n 1 || true)"
+  esperado=$(( 5 * ( ($(date -d '2 days ago' +%s) - $(date -d 2010-01-01 +%s)) / 86400 ) * 98 / 100 ))
+  if (( ${o:-0} >= esperado )); then echo "ONS hidrologia: histórico presente ($o dias-usina)"
+  else
+    echo "ONS hidrologia: $o de ~$esperado dias-usina; carregando 2010 em diante (faixas de 6 anos)"
+    for b in 2010:2015 2016:2021; do
+      H ons_hidrologia "${b%:*}-01-01" "${b#*:}-12-31" || FALHARAM+=("ons_hidrologia (${b%:*})")
+    done
+    H ons_hidrologia 2022-01-01 "$(date -d yesterday +%F)" || FALHARAM+=("ons_hidrologia (2022)")
   fi
   # Progresso semanal de safra (Conab) desde 2021, para o gráfico de evolução do relatório Plantio e Colheita.
   # Uma execução (ZIPs anuais 2021-2024 + páginas semanais desde 2025); só roda enquanto houver menos de 3 safras.

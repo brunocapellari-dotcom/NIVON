@@ -1,0 +1,406 @@
+"""Módulo de inteligência hidroviária. Eventos, inscrições e pesos INVENTADOS no teste, nunca dado real."""
+import unittest
+from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
+
+from nivon.hidrovia import comboios, estimativas, eventos, hidrologia, rotas, vinculos
+from nivon.hidrovia.eventos import ErroEvento
+
+_SEQ = iter(range(1, 10**6))
+
+
+def carga(*, tup, org, dst, sentido, merc="1005", cap="12345", peso="2000",
+          chegada="01/03/2025 10:00:00", atracacao="01/03/2025 12:00:00", inicio="01/03/2025 13:00:00",
+          termino="01/03/2025 20:00:00", desatracacao="01/03/2025 22:00:00", ida=None):
+    return {"IDAtracacao": str(ida if ida is not None else next(_SEQ)), "CDTUP": tup, "Sentido": sentido,
+            "CDMercadoria": merc, "Origem": org, "Destino": dst, "Nº da Capitania": cap,
+            "VLPesoCargaBruta": peso, "Data Chegada": chegada, "Data Atracação": atracacao,
+            "Data Início Operação": inicio, "Data Término Operação": termino,
+            "Data Desatracação": desatracacao}
+
+
+def emb(tup="BRPA038", dst="BRPA018", org=None, **kw):
+    return carga(tup=tup, org=org or tup, dst=dst, sentido="Embarcados", **kw)
+
+
+def des(tup="BRPA018", org="BRPA038", **kw):
+    return carga(tup=tup, org=org, dst=tup, sentido="Desembarcados", **kw)
+
+
+def ler(*linhas):
+    evs, _ = eventos.ler_eventos(linhas)
+    return evs
+
+
+def utc(*a):
+    return datetime(*a, tzinfo=UTC)
+
+
+class TestRotas(unittest.TestCase):
+    def test_oito_rotas_com_sentido(self):
+        self.assertEqual(len(rotas.ROTAS), 8)
+        self.assertEqual(rotas.sentido_rio(rotas.PORTO_VELHO, rotas.BARCARENA), "DESCIDA")
+        self.assertEqual(rotas.sentido_rio(rotas.BARCARENA, rotas.PORTO_VELHO), "SUBIDA")
+        with self.assertRaises(KeyError):
+            rotas.sentido_rio(rotas.SANTAREM, rotas.BARCARENA)
+
+    def test_todas_as_rotas_tem_piso_regua_e_usina(self):
+        for r in rotas.ROTAS:
+            self.assertIn(r, rotas.PISO_HORAS)
+            self.assertIn(r, rotas.REGUA_DA_ROTA)
+            self.assertIn(r, rotas.USINA_ONS_DA_ROTA)
+
+
+class TestEventos(unittest.TestCase):
+    def test_capitania_restaura_zeros_e_rejeita_invalida(self):
+        self.assertEqual(eventos.capitania("12345"), "0000012345")
+        self.assertEqual(eventos.capitania("12345.0"), "0000012345")
+        self.assertIsNone(eventos.capitania(""))
+        self.assertIsNone(eventos.capitania("0"))
+        self.assertIsNone(eventos.capitania("12345678901"))
+
+    def test_hora_local_vira_utc_pelo_fuso_do_terminal(self):
+        self.assertEqual(eventos.data_local("01/03/2025 10:00:00", rotas.BARCARENA), utc(2025, 3, 1, 13))
+        self.assertEqual(eventos.data_local("01/03/2025 10:00:00", rotas.PORTO_VELHO), utc(2025, 3, 1, 14))
+        self.assertIsNone(eventos.data_local("", rotas.BARCARENA))
+        with self.assertRaises(ErroEvento):
+            eventos.data_local("31/31/2025", rotas.BARCARENA)
+
+    def test_filtra_mercadoria_rota_e_lado(self):
+        evs, diag = eventos.ler_eventos([
+            emb(),                                      # vale
+            emb(merc="2601"),                           # minério: fora
+            emb(tup="BRPA038", dst="BRSP001"),          # destino fora do escopo
+            carga(tup="BRPA018", org="BRPA038", dst="BRPA018", sentido="Embarcados"),  # lado trocado
+            emb(peso="0"),                              # sem peso
+        ])
+        self.assertEqual(len(evs), 1)
+        self.assertEqual((diag["mercadoria_fora"], diag["fora_de_rota"], diag["lado_trocado"], diag["sem_peso"]),
+                         (1, 1, 1, 1))
+        self.assertEqual(diag["terminal_nao_catalogado"], {"BRSP001": 1})
+        e = evs[0]
+        self.assertEqual((e.operacao, e.grupo, e.rota, e.sentido_rio, e.estado_na_saida),
+                         ("EMBARQUE", "MILHO", (rotas.ITAITUBA, rotas.BARCARENA), "DESCIDA", "CARREGADA"))
+
+    def test_fertilizante_na_subida(self):
+        e = ler(emb(tup="BRPA018", dst="BRPA038", merc="3105"))[0]
+        self.assertEqual((e.grupo, e.sentido_rio), ("FERTILIZANTES", "SUBIDA"))
+
+    def test_cargas_da_mesma_atracacao_e_sh4_somam(self):
+        evs = ler(emb(ida=7, peso="1000"), emb(ida=7, peso="500"))
+        self.assertEqual(len(evs), 1)
+        self.assertEqual(evs[0].peso_t, Decimal("1500"))
+
+    def test_mesma_atracacao_com_rota_diferente_falha(self):
+        with self.assertRaises(ErroEvento):
+            ler(emb(ida=8), emb(ida=8, dst="BRSTM"))
+
+    def test_duracoes_e_incoerencias(self):
+        e = ler(emb())[0]
+        d = e.duracoes_h()
+        self.assertEqual((d["espera_atracacao"], d["operacao"], d["estadia"]), (2.0, 7.0, 12.0))
+        ruim = ler(emb(atracacao="28/02/2025 12:00:00", inicio="01/03/2025 13:00:00",
+                       termino="01/03/2025 13:00:00"))[0].duracoes_h()
+        self.assertIsNone(ruim["espera_atracacao"])  # atracou antes de chegar
+        self.assertIsNone(ruim["operacao"])          # 0 h = sem operação registrada
+
+
+class TestVinculos(unittest.TestCase):
+    def _par(self, **kw_des):
+        base = dict(chegada="06/03/2025 10:00:00", atracacao="06/03/2025 20:00:00",
+                    inicio="06/03/2025 21:00:00", termino="07/03/2025 05:00:00", desatracacao="07/03/2025 06:00:00")
+        base.update(kw_des)
+        return [emb(), des(**base)]
+
+    def test_vinculo_candidato_inferido(self):
+        vs, diag = vinculos.vincular(ler(*self._par()))
+        self.assertEqual(len(vs), 1)
+        v = vs[0]
+        self.assertEqual((v.status, v.natureza, v.horas), (vinculos.STATUS_OK, "INFERIDO", 108.0))
+        self.assertEqual(diag["checagem_chegada_intermediaria"], "so_eventos_das_rotas")
+
+    def test_peso_fora_da_tolerancia_nao_vincula(self):
+        self.assertEqual(vinculos.vincular(ler(*self._par(peso="2030")))[0], [])
+        self.assertEqual(len(vinculos.vincular(ler(*self._par(peso="1990")))[0]), 1)
+
+    def test_origem_municipal_britb_aceita_so_contra_terminal_de_itaituba(self):
+        self.assertEqual(len(vinculos.vincular(ler(*self._par(org="BRITB")))[0]), 1)
+        self.assertEqual(vinculos.vincular(ler(*self._par(org="BRPA045")))[0], [])
+
+    def test_tempo_curto_fica_marcado(self):
+        vs, diag = vinculos.vincular(ler(*self._par(chegada="02/03/2025 10:00:00")))
+        self.assertEqual(vs[0].status, vinculos.STATUS_CURTO)
+        self.assertEqual(diag["inconsistentes_tempo_curto"], 1)
+
+    def test_fora_da_janela_nao_vincula(self):
+        self.assertEqual(vinculos.vincular(ler(*self._par(chegada="05/04/2025 10:00:00")))[0], [])
+
+    def test_ambiguo_e_descartado_nao_escolhido(self):
+        linhas = self._par() + [des(chegada="08/03/2025 10:00:00", atracacao="08/03/2025 12:00:00",
+                                    inicio="08/03/2025 13:00:00", termino="08/03/2025 20:00:00",
+                                    desatracacao="08/03/2025 22:00:00")]
+        vs, diag = vinculos.vincular(ler(*linhas))
+        self.assertEqual(vs, [])
+        self.assertEqual(diag["ambiguos_descartados"], 2)
+
+    def test_chegada_intermediaria_em_outro_terminal_descarta(self):
+        evs = ler(*self._par())
+        e = next(x for x in evs if x.operacao == "EMBARQUE")
+        outras = {e.capitania: [("999", utc(2025, 3, 4))]}
+        vs, diag = vinculos.vincular(evs, outras)
+        self.assertEqual(vs, [])
+        self.assertEqual((diag["chegada_intermediaria_descartados"], diag["checagem_chegada_intermediaria"]),
+                         (1, "atracacoes_completas"))
+
+    def test_fuso_porto_velho_barcarena_em_utc(self):
+        linhas = [emb(tup="BRRO002", dst="BRPA018", desatracacao="01/03/2025 22:00:00"),
+                  des(tup="BRPA018", org="BRRO002", chegada="06/03/2025 22:00:00", atracacao="06/03/2025 23:00:00",
+                      inicio="07/03/2025 00:00:00", termino="07/03/2025 08:00:00", desatracacao="07/03/2025 09:00:00")]
+        v = vinculos.vincular(ler(*linhas))[0][0]
+        self.assertEqual(v.horas, 119.0)  # 120 h no relógio local, 119 h de fato (UTC-4 -> UTC-3)
+
+    def test_sem_capitania_nao_vincula(self):
+        linhas = [emb(cap=""), des(cap="", chegada="06/03/2025 10:00:00", atracacao="06/03/2025 20:00:00",
+                                   inicio="06/03/2025 21:00:00", termino="07/03/2025 05:00:00",
+                                   desatracacao="07/03/2025 06:00:00")]
+        self.assertEqual(vinculos.vincular(ler(*linhas))[0], [])
+
+
+def _comboio(n_barcacas, terminal="BRPA018", chegada="10/03/2025 10:00:00", saidas_h=None, cap0=100):
+    linhas = []
+    saidas_h = saidas_h or [0] * n_barcacas
+    for i in range(n_barcacas):
+        cap = str(cap0 + i)
+        s = datetime(2025, 3, 1, 8) + timedelta(hours=saidas_h[i])
+        linhas.append(emb(dst=terminal, cap=cap, desatracacao=s.strftime("%d/%m/%Y %H:%M:%S"),
+                          chegada="28/02/2025 10:00:00", atracacao="28/02/2025 11:00:00",
+                          inicio="28/02/2025 12:00:00", termino="28/02/2025 20:00:00"))
+        linhas.append(des(tup=terminal, cap=cap, chegada=chegada, atracacao="11/03/2025 10:00:00",
+                          inicio="11/03/2025 11:00:00", termino="11/03/2025 18:00:00",
+                          desatracacao="11/03/2025 19:00:00"))
+    return linhas
+
+
+class TestComboios(unittest.TestCase):
+    def test_pratica_de_declaracao(self):
+        evs = ler(*_comboio(25))
+        p = comboios.praticas_declaracao(evs)
+        self.assertEqual(p[("BRPA018", "DESEMBARQUE")]["pratica"], comboios.POR_COMBOIO)
+        self.assertEqual(p[("BRPA018", "DESEMBARQUE")]["maior_grupo"], 25)
+        poucos = comboios.praticas_declaracao(ler(*_comboio(3, cap0=500)))
+        self.assertEqual(poucos[("BRPA018", "DESEMBARQUE")]["pratica"], comboios.POUCOS_DADOS)
+
+    def test_formacao_e_navegacao(self):
+        evs = ler(*_comboio(21, saidas_h=[0] * 20 + [24]))
+        vs, _ = vinculos.vincular(evs)
+        cs = comboios.reconstruir(vs, comboios.praticas_declaracao(evs))
+        self.assertEqual(len(cs), 1)
+        c = cs[0]
+        self.assertEqual((c.barcacas, c.formacao_h, c.natureza), (21, 24.0, "INFERIDO"))
+        # chegada 10/03 10:00 local; última saída 02/03 08:00 local -> 194 h (limite superior da navegação)
+        self.assertEqual(c.navegacao_max_h, 194.0)
+        self.assertEqual(c.toneladas, Decimal(21 * 2000))
+
+    def test_terminal_que_declara_por_barcaca_nao_forma_comboio(self):
+        evs = ler(*_comboio(21))
+        vs, _ = vinculos.vincular(evs)
+        praticas = {("BRPA018", "DESEMBARQUE"): {"pratica": comboios.POR_BARCACA}}
+        self.assertEqual(comboios.reconstruir(vs, praticas), [])
+
+
+def _serie(anos, valor_ano_alvo, dia=date(2025, 3, 15)):
+    s = {}
+    for k, ano in enumerate(range(dia.year - anos, dia.year)):
+        for off in range(-15, 16):
+            s[date(ano, dia.month, dia.day) + timedelta(days=off)] = Decimal(500 + 10 * k)
+    s[dia] = Decimal(valor_ano_alvo)
+    return s
+
+
+class TestHidrologia(unittest.TestCase):
+    def test_fase_so_com_anos_anteriores(self):
+        dia = date(2025, 3, 15)
+        s = _serie(6, 400, dia)
+        s[date(2025, 3, 10)] = Decimal(10)  # mesmo ano: não pode entrar na referência
+        f = hidrologia.fase(s, dia)
+        self.assertEqual((f["fase"], f["percentil"], f["anos_referencia"], f["natureza"]),
+                         ("MUITO_BAIXA", 0.0, 6, "ESTIMADO"))
+        self.assertEqual(hidrologia.fase(_serie(6, 900, dia), dia)["fase"], "MUITO_ALTA")
+
+    def test_poucos_anos_sem_referencia(self):
+        dia = date(2025, 3, 15)
+        self.assertEqual(hidrologia.fase(_serie(4, 400, dia), dia)["fase"], "SEM_REFERENCIA")
+        self.assertEqual(hidrologia.fase({}, dia)["fase"], "SEM_REFERENCIA")
+
+    def test_tendencia(self):
+        d = date(2025, 3, 15)
+        s = {d - timedelta(days=7): Decimal(500), d: Decimal(520)}
+        self.assertEqual(hidrologia.tendencia(s, d), "SUBINDO")
+        s[d] = Decimal(495)
+        self.assertEqual(hidrologia.tendencia(s, d), "ESTAVEL")
+        self.assertIsNone(hidrologia.tendencia({}, d))
+
+    def test_cota_repetida_com_valor_diferente_falha(self):
+        self.assertEqual(hidrologia.ler_cotas([("1", "2025-01-01", "5"), ("1", "2025-01-01", "5")]),
+                         {"1": {date(2025, 1, 1): Decimal(5)}})
+        with self.assertRaises(ValueError):
+            hidrologia.ler_cotas([("1", "2025-01-01", "5"), ("1", "2025-01-01", "6")])
+
+
+class TestEstimativas(unittest.TestCase):
+    def test_resumo_com_limiares_de_amostra(self):
+        self.assertEqual(estimativas.resumo([1, 2, 3, 4])["situacao"], "NAO_ESTIMAVEL")
+        r = estimativas.resumo(list(range(1, 11)))
+        self.assertEqual((r["situacao"], r["p50"], r["natureza"]), ("AMOSTRA_PEQUENA", 5.5, "ESTIMADO"))
+        self.assertEqual(estimativas.resumo(list(range(40)))["situacao"], "OK")
+        self.assertEqual(estimativas.resumo([None] * 9 + [1])["situacao"], "NAO_ESTIMAVEL")
+
+    def test_percentil_linear(self):
+        self.assertEqual(estimativas.percentil([0, 10], 0.25), 2.5)
+        with self.assertRaises(ValueError):
+            estimativas.percentil([], 0.5)
+
+    def _viagens(self, n, inicio, horas, cap0):
+        linhas = []
+        for i in range(n):
+            s = inicio + timedelta(days=i)
+            c = s + timedelta(hours=horas)
+            linhas.append(emb(cap=str(cap0 + i), desatracacao=s.strftime("%d/%m/%Y %H:%M:%S"),
+                              chegada=(s - timedelta(hours=10)).strftime("%d/%m/%Y %H:%M:%S"),
+                              atracacao=(s - timedelta(hours=9)).strftime("%d/%m/%Y %H:%M:%S"),
+                              inicio=(s - timedelta(hours=8)).strftime("%d/%m/%Y %H:%M:%S"),
+                              termino=(s - timedelta(hours=1)).strftime("%d/%m/%Y %H:%M:%S")))
+            linhas.append(des(cap=str(cap0 + i), chegada=c.strftime("%d/%m/%Y %H:%M:%S"),
+                              atracacao=(c + timedelta(hours=40)).strftime("%d/%m/%Y %H:%M:%S"),
+                              inicio=(c + timedelta(hours=41)).strftime("%d/%m/%Y %H:%M:%S"),
+                              termino=(c + timedelta(hours=50)).strftime("%d/%m/%Y %H:%M:%S"),
+                              desatracacao=(c + timedelta(hours=51)).strftime("%d/%m/%Y %H:%M:%S")))
+        return linhas
+
+    def test_backtest_sem_vazamento_e_com_recuo(self):
+        linhas = self._viagens(10, datetime(2025, 1, 1), 200, 1000) + self._viagens(6, datetime(2025, 7, 2), 200, 2000)
+        vs, _ = vinculos.vincular(ler(*linhas))
+        corte = utc(2025, 7, 1)
+        r = estimativas.backtest_chegadas(vs, corte)
+        self.assertEqual((r["n_treino"], r["n_teste"]), (10, 6))
+        linha = r["sem_rio"]["Miritituba (Itaituba) -> Barcarena | MILHO"]
+        self.assertEqual((linha["n_teste"], linha["erro_abs_mediano_h"], linha["cobertura_p10_p90"]), (6, 0.0, 1.0))
+        # classificador que põe o teste numa faixa sem treino: recua para TODAS, não fica sem base
+        cls = {"fixo": lambda rota, t: "A" if t < corte else "B"}
+        self.assertEqual(estimativas.backtest_chegadas(vs, corte, cls)["fixo"][
+            "Miritituba (Itaituba) -> Barcarena | MILHO"]["sem_base"], 0)
+
+    def test_chegada_estimada_sem_base(self):
+        e = ler(emb())[0]
+        self.assertEqual(estimativas.chegada_estimada(e, {})["situacao"], "NAO_ESTIMAVEL")
+
+    def test_lineup_e_realizado_reconstruido(self):
+        evs = ler(des(chegada="06/03/2025 10:00:00", atracacao="07/03/2025 10:00:00",
+                      inicio="07/03/2025 11:00:00", termino="07/03/2025 18:00:00", desatracacao="07/03/2025 19:00:00"))
+        self.assertEqual(estimativas.lineup(evs, utc(2025, 3, 6, 20))["BRPA018"]["fila"], 1)
+        r = estimativas.lineup(evs, utc(2025, 3, 7, 15))["BRPA018"]
+        self.assertEqual((r["fila"], r["atracadas"], r["natureza"]), (0, 1, "INFORMADO"))
+        self.assertEqual(estimativas.lineup(evs, utc(2025, 3, 8)), {})
+
+    def test_ciclo_retorno_vazio_e_com_carga(self):
+        linhas = [des(cap="77", chegada="06/03/2025 10:00:00", atracacao="06/03/2025 11:00:00",
+                      inicio="06/03/2025 12:00:00", termino="06/03/2025 20:00:00", desatracacao="06/03/2025 22:00:00"),
+                  emb(cap="77", chegada="16/03/2025 10:00:00", atracacao="16/03/2025 11:00:00",
+                      inicio="16/03/2025 12:00:00", termino="16/03/2025 20:00:00", desatracacao="16/03/2025 22:00:00"),
+                  des(cap="88", chegada="06/03/2025 10:00:00", atracacao="06/03/2025 11:00:00",
+                      inicio="06/03/2025 12:00:00", termino="06/03/2025 20:00:00", desatracacao="06/03/2025 22:00:00"),
+                  emb(tup="BRPA018", dst="BRPA038", cap="88", merc="3105", chegada="07/03/2025 10:00:00",
+                      atracacao="07/03/2025 11:00:00", inicio="07/03/2025 12:00:00", termino="07/03/2025 20:00:00",
+                      desatracacao="07/03/2025 22:00:00")]
+        cs = {c["capitania"]: c for c in estimativas.ciclos(ler(*linhas))}
+        self.assertEqual((cs["0000000077"]["tipo"], cs["0000000077"]["horas"]), ("RETORNO_VAZIO", 228.0))
+        self.assertEqual((cs["0000000088"]["tipo"], cs["0000000088"]["grupo_volta"]),
+                         ("RETORNO_COM_CARGA", "FERTILIZANTES"))
+
+    def test_disponibilidade_so_com_o_passado_e_taxa_de_volta(self):
+        def descarga(cap, dia):
+            c = datetime(2025, 1, 1) + timedelta(days=dia)
+            f = "%d/%m/%Y %H:%M:%S"
+            return des(cap=str(cap), chegada=c.strftime(f), atracacao=(c + timedelta(hours=1)).strftime(f),
+                       inicio=(c + timedelta(hours=2)).strftime(f), termino=(c + timedelta(hours=9)).strftime(f),
+                       desatracacao=(c + timedelta(hours=10)).strftime(f))
+
+        def volta(cap, dia):
+            c = datetime(2025, 1, 1) + timedelta(days=dia)
+            f = "%d/%m/%Y %H:%M:%S"
+            return emb(cap=str(cap), chegada=c.strftime(f), atracacao=(c + timedelta(hours=1)).strftime(f),
+                       inicio=(c + timedelta(hours=2)).strftime(f), termino=(c + timedelta(hours=9)).strftime(f),
+                       desatracacao=(c + timedelta(hours=10)).strftime(f))
+        linhas = []
+        for i in range(10):  # 10 descargas antigas, metade volta vazia 5 dias depois
+            linhas.append(descarga(3000 + i, 10 + i))
+            if i % 2 == 0:
+                linhas.append(volta(3000 + i, 15 + i))
+        for i in range(4):  # descargas recentes: volta prevista dentro do horizonte
+            linhas.append(descarga(4000 + i, 95 + i))
+        evs = ler(*linhas)
+        r = estimativas.disponibilidade(estimativas.ciclos(evs), evs, utc(2025, 4, 10))
+        v = r["por_volta"]["Barcarena -> Miritituba (Itaituba)"]
+        self.assertEqual((v["descargas_com_volta_no_horizonte"], v["taxa_volta_vazia"], v["barcacas_esperadas"]),
+                         (4, 0.5, 2))
+        self.assertEqual(r["natureza"], "ESTIMADO")
+
+    def test_pressao_semanal(self):
+        linhas = []
+        f = "%d/%m/%Y %H:%M:%S"
+        for semana in range(8):
+            for i in range(6):
+                c = datetime(2025, 1, 6) + timedelta(weeks=semana, hours=i)
+                espera = 100 if semana == 6 else 10
+                a = c + timedelta(hours=espera)
+                linhas.append(des(cap=str(semana * 10 + i + 5000), chegada=c.strftime(f), atracacao=a.strftime(f),
+                                  inicio=(a + timedelta(hours=1)).strftime(f), termino=(a + timedelta(hours=8)).strftime(f),
+                                  desatracacao=(a + timedelta(hours=9)).strftime(f)))
+        semanas = estimativas.pressao_semanal(ler(*linhas))
+        marcadas = [s for s in semanas if s["indice_espera"] and s["indice_espera"] > 1.5]
+        self.assertEqual([s["semana"] for s in marcadas], ["2025-02-17"])
+        self.assertTrue(all(s["natureza"] == "ESTIMADO" for s in semanas))
+        self.assertNotIn("2025-01-06", [s["semana"] for s in semanas])  # borda do extrato fica de fora
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+class TestChuva(unittest.TestCase):
+    """Chuva de 7 dias (clima.acum_7d, ESTIMADO) como faixa na origem; números inventados."""
+
+    def _serie(self):
+        inicio = date(2023, 1, 1)
+        return {"miritituba": {inicio + timedelta(days=i): float(i % 90) for i in range(400)}}
+
+    def test_ler_chuva_vazio_e_ausencia_e_divergencia_falha(self):
+        from nivon.hidrovia import relatorio
+        c = relatorio.ler_chuva([["miritituba", "2025-01-01", "12.5"], ["miritituba", "2025-01-02", ""],
+                                 ["miritituba", "2025-01-01", "12.5"]])
+        self.assertEqual(c, {"miritituba": {date(2025, 1, 1): 12.5}})
+        with self.assertRaises(ValueError):
+            relatorio.ler_chuva([["santarem", "2025-01-01", "1"], ["santarem", "2025-01-01", "2"]])
+        with self.assertRaises(ValueError):
+            relatorio.ler_chuva([["santarem", "2025-01-01", "-1"]])
+
+    def test_tercis_so_com_o_passado_e_minimo_de_um_ano(self):
+        from nivon.hidrovia import relatorio
+        s = self._serie()
+        self.assertEqual(relatorio.tercis_chuva(s, date(2023, 6, 1)), {})  # menos de 365 dias antes
+        lim = relatorio.tercis_chuva(s, date(2024, 2, 1))
+        self.assertIn("miritituba", lim)
+        p33, p67 = lim["miritituba"]
+        self.assertLess(p33, p67)
+
+    def test_faixa_por_municipio_de_origem(self):
+        from nivon.hidrovia import relatorio
+        s = {"miritituba": {date(2025, 3, 1): 5.0, date(2025, 3, 2): 50.0, date(2025, 3, 3): 90.0}}
+        lim = {"miritituba": (20.0, 60.0)}
+        # 02:00 UTC de 2/3 ainda é 1/3 em Itaituba (UTC-3)
+        self.assertEqual(relatorio.faixa_chuva(s, lim, rotas.ITAITUBA, datetime(2025, 3, 2, 2, tzinfo=UTC)), "SECO")
+        self.assertEqual(relatorio.faixa_chuva(s, lim, rotas.ITAITUBA, datetime(2025, 3, 2, 12, tzinfo=UTC)), "MEDIO")
+        self.assertEqual(relatorio.faixa_chuva(s, lim, rotas.ITAITUBA, datetime(2025, 3, 3, 12, tzinfo=UTC)), "CHUVOSO")
+        self.assertEqual(relatorio.faixa_chuva(s, lim, rotas.ITAITUBA, datetime(2025, 4, 1, 12, tzinfo=UTC)), "SEM_DADO")
+        self.assertEqual(relatorio.faixa_chuva(s, lim, rotas.PORTO_VELHO, datetime(2025, 3, 2, 12, tzinfo=UTC)),
+                         "SEM_REFERENCIA")
