@@ -50,7 +50,7 @@ arquitetura do NIVON.
 | Rodada de homologação de leitura no Cloud Shell | `scripts/hidrovia_homologacao.sh` | só leitura |
 
 Testes novos (dados inventados, offline): `tests/test_hidrovia.py`, `tests/test_hidrovia_extrato_replica.py`,
-`tests/test_fonte_ons_hidrologia.py` — 74 testes. Suíte inteira em 18/12 (após as dez revisões do Codex e a série semanal): 1.413 passaram,
+`tests/test_fonte_ons_hidrologia.py` — 74 testes. Suíte inteira em 18/12 (após as doze revisões do Codex e a série semanal): 1.415 passaram,
 0 falhas (com as dependências do workflow de testes instaladas).
 
 Correções das revisões do Codex na PR 364 (cada uma com teste que falha sem ela):
@@ -77,6 +77,14 @@ Correções das revisões do Codex na PR 364 (cada uma com teste que falha sem e
   carregamento começa (campo `desfecho_conhecido_em`): chegar ao terminal ainda não diz se a barcaça vai
   carregar, então o retrato não usa esse desfecho antes da hora. Em 2025 só mudaram duas contagens de
   `ja_seguiram_outro_ciclo` em Miritituba -> Santarém; previsões e erro não mudaram;
+- a próxima atracação na origem com desembarque declarado (ex.: fertilizante subindo para Itaituba) conta como
+  volta carregada, nunca como volta vazia, mesmo sem o embarque no destino registrado; o desfecho fica
+  conhecido na chegada. Em 2025 nenhuma volta vazia mudou (3.160, 389, 2.706 e 30); casos antes "outro"
+  passaram a volta carregada (ex.: Miritituba -> Barcarena com fertilizante de 9 para 56), e as horas
+  dessa volta ficam largas (P90 acima de 1.400 h) porque a barcaça pode ter feito viagens fora do escopo no
+  meio. Disponibilidade, previsões e erro não mudaram;
+- a cobertura do ano no manifesto aceita também a data ISO que o extrator grava quando o Parquet traz
+  timestamp, então o ano corrente não some do resumo curto;
 - `por_atracacao` junta pela rota municipal: parcelas de dois terminais do mesmo município na mesma
   atracação são uma barcaça (contagens, carga por barcaça, ciclos e disponibilidade); o volume em toneladas
   não muda. Em 2025 só os retratos de disponibilidade mudaram;
@@ -94,7 +102,7 @@ Correções das revisões do Codex na PR 364 (cada uma com teste que falha sem e
 | Fontes gratuitas | ANTAQ (réplica CC-BY-4.0), ANA, ONS, clima já coletado. Nada pago. |
 | Separar origem, destino e sentido | 8 sentidos; descida (carregada) e subida (vazia/fertilizante) nunca somados. |
 | Nível, vazão, correnteza, calado, chuva, restrições | Nível: régua ANA por rota. Vazão: ONS. Chuva: `clima.acum_7d` (Miritituba e Santarém). Calado: **sinal indireto** pela carga por barcaça por fase do rio. Correnteza e restrições de navegação (avisos da Marinha): **sem série gratuita estruturada** — lacuna. |
-| Carregadas, vazias, fertilizantes | Embarque = sai carregada (declarado); desembarque = sai descarregada. No ciclo seguinte da mesma barcaça: RETORNO_VAZIO (próximo embarque na origem sem carga no meio, INFERIDO) x RETORNO_COM_CARGA (embarque no destino, ex.: fertilizante capítulo 31 subindo). |
+| Carregadas, vazias, fertilizantes | Embarque = sai carregada (declarado); desembarque = sai descarregada. No ciclo seguinte da mesma barcaça: RETORNO_VAZIO (próximo embarque na origem sem carga no meio, INFERIDO) x RETORNO_COM_CARGA (embarque no destino ou desembarque declarado na origem, ex.: fertilizante capítulo 31 subindo). |
 | Separar navegação, carga, descarga, espera, formação | Espera (chegada → atracação), operação (atracação → desatracação), formação do comboio, navegação (limite superior) e retorno, cada um em seção própria. |
 | Barcaças-pulmão | Não há campo que a identifique. Espera chegada → atracação acima de 120 h no destino é contada como fração de "espera longa" (INFERIDO) por terminal; na origem, a pulmão entra na formação do comboio. Nunca é somada à navegação. |
 | Atracação ≠ viagem confirmada | Todo vínculo é `CANDIDATO_NAO_CONFIRMADO` / INFERIDO. |

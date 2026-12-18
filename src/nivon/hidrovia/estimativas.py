@@ -230,6 +230,8 @@ def ciclos(eventos: list[Evento]) -> list[dict]:
     """Depois de descarregar no destino, o que a mesma barcaça fez a seguir (INFERIDO):
        RETORNO_COM_CARGA   próximo evento é embarque no mesmo município do destino (ex.: fertilizante),
                            inclusive na própria atracação da descarga (aí 0 h);
+                           ou desembarque com carga declarada na origem da viagem (voltou carregada,
+                           mesmo sem o embarque no destino registrado);
        RETORNO_VAZIO       próximo evento é embarque na origem da viagem, sem carga declarada no meio;
        OUTRO               próximo evento em outro lugar.
     Horas de retorno = desatracação no destino -> chegada na origem do próximo embarque lá.
@@ -244,7 +246,10 @@ def ciclos(eventos: list[Evento]) -> list[dict]:
         parcelas[e.capitania].append(e)
         v = visitas[e.capitania].setdefault(e.id, {"id": e.id, "inicio": e.chegada or e.desatracacao,
                                                    "chegada": e.chegada, "municipio": e.municipio,
-                                                   "embarque_grupos": set(), "embarque_inicio": None})
+                                                   "embarque_grupos": set(), "embarque_inicio": None,
+                                                   "desembarque_grupos": set()})
+        if e.operacao == "DESEMBARQUE":
+            v["desembarque_grupos"].update(e.grupo.split("+"))
         if e.operacao == "EMBARQUE":
             v["embarque_grupos"].update(e.grupo.split("+"))
             ini = e.inicio or e.atracacao or e.chegada  # quando o carregamento começou (melhor carimbo disponível)
@@ -268,20 +273,26 @@ def ciclos(eventos: list[Evento]) -> list[dict]:
             if not b or not b["chegada"] or b["chegada"] <= a.desatracacao:
                 continue
             embarque = bool(b["embarque_grupos"])
+            chegou_carregada = bool(b["desembarque_grupos"]) and b["municipio"] == a.origem_mun
+            grupo_volta = None
             if embarque and b["municipio"] == a.municipio:
-                tipo = "RETORNO_COM_CARGA"
+                tipo, grupo_volta = "RETORNO_COM_CARGA", b["embarque_grupos"]
+            elif chegou_carregada:
+                # desembarcou carga na origem: voltou carregada, mesmo sem o embarque no destino registrado
+                tipo, grupo_volta = "RETORNO_COM_CARGA", b["desembarque_grupos"]
             elif embarque and b["municipio"] == a.origem_mun:
                 tipo = "RETORNO_VAZIO"
             else:
                 tipo = "OUTRO"
             out.append({"capitania": cap, "id_descarga": a.id, "rota": a.rota, "grupo_ida": a.grupo, "tipo": tipo,
-                        "grupo_volta": "+".join(sorted(b["embarque_grupos"])) if tipo == "RETORNO_COM_CARGA" else None,
+                        "grupo_volta": "+".join(sorted(grupo_volta)) if grupo_volta else None,
                         "horas": (b["chegada"] - a.desatracacao).total_seconds() / 3600,
                         "saida_destino": a.desatracacao,
                         # quando o desfecho passa a ser conhecido: volta carregada = início do carregamento
                         # (chegar ao terminal ainda não diz se vai carregar); vazia ou outro lugar = chegada
-                        "desfecho_conhecido_em": (b["embarque_inicio"] or b["chegada"]) if tipo == "RETORNO_COM_CARGA"
-                        else b["chegada"],
+                        # (chegada à origem com carga declarada já mostra que voltou carregada)
+                        "desfecho_conhecido_em": (b["embarque_inicio"] or b["chegada"])
+                        if tipo == "RETORNO_COM_CARGA" and not chegou_carregada else b["chegada"],
                         "natureza": "INFERIDO"})
     return out
 

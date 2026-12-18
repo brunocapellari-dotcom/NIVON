@@ -242,10 +242,12 @@ def cobertura(linhas: list[dict]) -> dict:
     for ln in linhas:
         for col in (COL_DATAS["chegada"], COL_DATAS["desatracacao"]):
             txt = (ln.get(col) or "").strip()[:10]
-            try:
-                datas.append(datetime.strptime(txt, "%d/%m/%Y").date())
-            except ValueError:
-                continue
+            for fmt in ("%d/%m/%Y", "%Y-%m-%d"):  # texto da ANTAQ ou timestamp do Parquet serializado por _texto()
+                try:
+                    datas.append(datetime.strptime(txt, fmt).date())
+                    break
+                except ValueError:
+                    continue
     if not datas:
         return {"primeira_data": None, "ultima_data": None}
     return {"primeira_data": min(datas).isoformat(), "ultima_data": max(datas).isoformat()}

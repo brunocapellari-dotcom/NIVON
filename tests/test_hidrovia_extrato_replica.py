@@ -3,6 +3,7 @@ import csv
 import json
 import tempfile
 import unittest
+from datetime import datetime
 from pathlib import Path
 
 from nivon.experimental import hidrovia_extrato_replica as ex
@@ -82,6 +83,11 @@ class TestCobertura(unittest.TestCase):
                   {"Data Chegada": "lixo", "Data Desatracação": "30/11/2026 23:00:00"}]
         self.assertEqual(ex.cobertura(linhas), {"primeira_data": "2026-01-05", "ultima_data": "2026-11-30"})
         self.assertEqual(ex.cobertura([]), {"primeira_data": None, "ultima_data": None})
+
+    def test_cobertura_aceita_timestamp_do_parquet(self):
+        linhas = [{"Data Chegada": ex._texto(datetime(2026, 2, 3, 10)),
+                   "Data Desatracação": ex._texto(datetime(2026, 11, 29, 23, 30))}]
+        self.assertEqual(ex.cobertura(linhas), {"primeira_data": "2026-02-03", "ultima_data": "2026-11-29"})
 
     def test_resumo_curto_mostra_ate_que_dia_vai_o_ano_mais_recente(self):
         man = {"revisao": "abc", "anos": {"2025": {"situacao": "OK", "ultima_data": "2025-12-31",

@@ -397,6 +397,16 @@ class TestEstimativas(unittest.TestCase):
         self.assertEqual((cs["0000000088"]["tipo"], cs["0000000088"]["grupo_volta"]),
                          ("RETORNO_COM_CARGA", "FERTILIZANTES"))
 
+    def test_ciclo_volta_com_fertilizante_desembarcado_na_origem_nao_e_vazio(self):
+        # descarga em Barcarena; a próxima atracação em Itaituba desembarca fertilizante e embarca grão
+        kw = dict(ida=555, cap="66", chegada="16/03/2025 10:00:00", atracacao="16/03/2025 11:00:00",
+                  inicio="16/03/2025 12:00:00", termino="16/03/2025 20:00:00", desatracacao="16/03/2025 22:00:00")
+        linhas = [des(cap="66", chegada="06/03/2025 10:00:00", atracacao="06/03/2025 11:00:00",
+                      inicio="06/03/2025 12:00:00", termino="06/03/2025 20:00:00", desatracacao="06/03/2025 22:00:00"),
+                  des(tup="BRPA038", org="BRPA018", merc="3105", **kw), emb(**kw)]
+        cs = [c for c in estimativas.ciclos(ler(*linhas)) if c["rota"][0] == rotas.ITAITUBA]
+        self.assertEqual([(c["tipo"], c["grupo_volta"]) for c in cs], [("RETORNO_COM_CARGA", "FERTILIZANTES")])
+
     def test_ciclo_usa_proxima_atracacao_fisica_nao_outra_parcela(self):
         kw = dict(ida=888, cap="99", chegada="06/03/2025 10:00:00", atracacao="06/03/2025 11:00:00",
                   inicio="06/03/2025 12:00:00", termino="06/03/2025 20:00:00", desatracacao="06/03/2025 22:00:00")
