@@ -188,13 +188,16 @@ def por_atracacao(eventos: list[Evento], por_grupo: bool = False, por_rota: bool
     ler_eventos gera um evento por SH4, então uma barcaça com milho e soja, ou com dois fertilizantes,
     vira mais de um evento. Para CONTAR barcaças/atracações ou medir a carga de uma barcaça, as parcelas
     têm de virar uma só: peso somado, SH4 e grupos juntados com "+". Vínculos continuam por SH4.
-    Por padrão a rota (origem e destino declarados) fica na chave: parcelas da mesma atracação para
-    destinos diferentes não se juntam, e cada rota fica com o seu peso. por_rota=False junta também
-    essas, só para contar a presença física da barcaça no terminal (espera, pressão, prática); aí a rota
-    da entrada resultante não deve ser usada."""
+    Por padrão a rota MUNICIPAL (município de origem e de destino) fica na chave: parcelas da mesma
+    atracação para municípios diferentes não se juntam, e cada rota fica com o seu peso; parcelas de dois
+    terminais do mesmo município (ex.: milho de um terminal de Itaituba e soja de outro) são a mesma
+    barcaça na mesma rota e se juntam. Na entrada juntada, os códigos de terminal `origem`/`destino` são
+    os da primeira parcela e não devem ser usados; volume por terminal sai dos eventos, não daqui.
+    por_rota=False junta também rotas diferentes, só para contar a presença física da barcaça no terminal
+    (espera, pressão, prática); aí a rota da entrada resultante não deve ser usada."""
     grupos: dict[tuple, list[Evento]] = {}
     for e in eventos:
-        chave = (e.id, e.operacao) + ((e.origem, e.destino) if por_rota else ()) + ((e.grupo,) if por_grupo else ())
+        chave = (e.id, e.operacao) + (e.rota if por_rota else ()) + ((e.grupo,) if por_grupo else ())
         grupos.setdefault(chave, []).append(e)
     out = []
     for parcelas in grupos.values():

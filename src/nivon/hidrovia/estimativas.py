@@ -279,11 +279,12 @@ def disponibilidade(ciclos_lista: list[dict], descargas: list[Evento], instante:
       - tempo de volta = P50 dos retornos vazios da rota já concluídos;
       - taxa de volta vazia = fração das descargas de 30 a 120 dias antes que voltaram vazias à origem
         (parte das barcaças volta com carga, vai para outro lugar ou some do registro).
-    barcacas_esperadas = descargas cuja volta prevista cai no horizonte x taxa; descarga que já voltou vazia
-    antes do instante sai da previsão (conta em ja_voltaram). Conferência
+    barcacas_esperadas = descargas cuja volta prevista cai no horizonte x taxa; descarga cujo ciclo já se
+    encerrou antes do instante sai da previsão: voltou vazia (ja_voltaram) ou voltou carregada / foi a outro
+    lugar (ja_seguiram_outro_ciclo). Conferência
     retrospectiva (observadas_depois): retornos vazios que de fato aconteceram no horizonte.
     Não cobre empurradores: não há dado aberto deles."""
-    descargas = por_atracacao(descargas)  # uma barcaça com dois SH4 é uma descarga
+    descargas = por_atracacao(descargas)  # dois SH4 ou dois terminais do mesmo município = uma descarga
     vazios = [c for c in ciclos_lista if c["tipo"] == "RETORNO_VAZIO"]
     concluidos = [c for c in vazios if c["saida_destino"] + timedelta(hours=c["horas"]) <= instante]
     base = defaultdict(list)
@@ -291,6 +292,9 @@ def disponibilidade(ciclos_lista: list[dict], descargas: list[Evento], instante:
         base[c["rota"]].append(c["horas"])
     res = {r: resumo(hs) for r, hs in base.items()}
     voltou = {(c["id_descarga"], c["rota"]) for c in concluidos}  # a rota na chave: a volta de uma rota não conta para outra
+    # ciclo já encerrado de outro jeito (voltou carregada, foi a outro lugar): não volta vazia no horizonte
+    encerrou_outro = {(c["id_descarga"], c["rota"]) for c in ciclos_lista if c["tipo"] != "RETORNO_VAZIO"
+                      and c["saida_destino"] + timedelta(hours=c["horas"]) <= instante}
     taxa_n, taxa_ok = defaultdict(int), defaultdict(int)
     for d in descargas:
         if (d.operacao == "DESEMBARQUE" and d.desatracacao
@@ -300,15 +304,17 @@ def disponibilidade(ciclos_lista: list[dict], descargas: list[Evento], instante:
     taxa = {r: taxa_ok[r] / n for r, n in taxa_n.items() if n >= N_MIN_ESTIMAR}
     previstas = defaultdict(lambda: {"descargas_com_volta_no_horizonte": 0, "sem_base": 0,
                                      "taxa_volta_vazia": None, "barcacas_esperadas": None,
-                                     "observadas_depois": 0, "ja_voltaram": 0})
+                                     "observadas_depois": 0, "ja_voltaram": 0,
+                                     "ja_seguiram_outro_ciclo": 0})
     limite = instante + timedelta(days=horizonte_dias)
     for d in descargas:
         if d.operacao != "DESEMBARQUE" or not d.desatracacao or not (instante - timedelta(days=30) <= d.desatracacao <= instante):
             continue
         chave = (d.destino_mun, d.origem_mun)  # volta = destino -> origem
-        if (d.id, d.rota) in voltou:  # já voltou vazia antes do instante: não é chegada futura
-            previstas[chave]["ja_voltaram"] += 1
-            if d.rota in taxa:
+        if (d.id, d.rota) in voltou or (d.id, d.rota) in encerrou_outro:  # desfecho já conhecido no instante
+            previstas[chave]["ja_voltaram" if (d.id, d.rota) in voltou else "ja_seguiram_outro_ciclo"] += 1
+            r = res.get(d.rota)
+            if r and r["situacao"] != "NAO_ESTIMAVEL" and d.rota in taxa:
                 previstas[chave]["taxa_volta_vazia"] = round(taxa[d.rota], 3)
             continue
         r = res.get(d.rota)

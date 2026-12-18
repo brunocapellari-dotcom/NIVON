@@ -50,7 +50,7 @@ arquitetura do NIVON.
 | Rodada de homologação de leitura no Cloud Shell | `scripts/hidrovia_homologacao.sh` | só leitura |
 
 Testes novos (dados inventados, offline): `tests/test_hidrovia.py`, `tests/test_hidrovia_extrato_replica.py`,
-`tests/test_fonte_ons_hidrologia.py` — 66 testes. Suíte inteira em 18/12 (após as sete revisões do Codex): 1.405 passaram,
+`tests/test_fonte_ons_hidrologia.py` — 68 testes. Suíte inteira em 18/12 (após as oito revisões do Codex): 1.407 passaram,
 0 falhas (com as dependências do workflow de testes instaladas).
 
 Correções das revisões do Codex na PR 364 (cada uma com teste que falha sem ela):
@@ -71,8 +71,11 @@ Correções das revisões do Codex na PR 364 (cada uma com teste que falha sem e
   depende da ordem das linhas. Em 2025 o resumo saiu idêntico;
 - a taxa de volta vazia da disponibilidade conta o retorno por descarga e rota, então a volta de uma rota
   não vira sucesso de outra rota da mesma descarga;
-- a disponibilidade não prevê de novo a volta de descarga que já voltou vazia antes do retrato (campo
-  `ja_voltaram`);
+- a disponibilidade não prevê a volta de descarga cujo ciclo já se encerrou antes do retrato (campos
+  `ja_voltaram` e `ja_seguiram_outro_ciclo`);
+- `por_atracacao` junta pela rota municipal: parcelas de dois terminais do mesmo município na mesma
+  atracação são uma barcaça (contagens, carga por barcaça, ciclos e disponibilidade); o volume em toneladas
+  não muda. Em 2025 só os retratos de disponibilidade mudaram;
 - a extração apaga manifesto e extratos da rodada anterior antes de tocar a fonte: se a rodada nova falhar
   cedo, `--listar-validados` sai com erro e a homologação para em vez de analisar dado antigo;
 - linha do ONS truncada ou com colunas a mais falha fechado;
@@ -130,10 +133,10 @@ operação (espera, pulmão), não do rio. Estimativas de chegada são indicativ
 
 **Disponibilidade de barcaças vazias voltando em 14 dias (esperadas x vistas depois):**
 Itacoatiara → Porto Velho 81/80, 75/75, 34/41, 7/32, 45/44 (erro agregado ≈ 12,5%); Barcarena →
-Miritituba 73/58, 70/88, 84/91, 48/79, 60/60 (≈ 18,9%). Rotas pequenas (Santarém) ficam ruidosas.
-Desde a sétima revisão do Codex a descarga que já voltou vazia antes do retrato sai da previsão (antes ela
-entrava de novo); com isso o erro somado das duas rotas foi de 106 para 105 barcaças em 648 vistas
-(≈ 16%). A taxa de volta continua sendo a fração simples das descargas de 30 a 120 dias antes, o que
+Miritituba 72/58, 70/88, 84/91, 48/79, 60/60 (≈ 18,6%). Rotas pequenas (Santarém) ficam ruidosas.
+Desde a sétima e a oitava revisões do Codex a descarga cujo ciclo já se encerrou antes do retrato (voltou
+vazia, voltou carregada ou foi a outro lugar) sai da previsão (antes ela entrava de novo); com isso o erro
+somado das duas rotas foi de 106 para 104 barcaças em 648 vistas (≈ 16%). A taxa de volta continua sendo a fração simples das descargas de 30 a 120 dias antes, o que
 tende a subestimar a volta das que ainda não voltaram (as rápidas já saíram da conta): limitação conhecida.
 
 **Pressão:** 44 de 345 semanas-terminal sinalizadas (fila e tempo acima do histórico do terminal).

@@ -490,6 +490,38 @@ class TestEstimativas(unittest.TestCase):
         self.assertEqual((v["descargas_com_volta_no_horizonte"], v["barcacas_esperadas"], v["ja_voltaram"]),
                          (0, 0, 1))
 
+    def test_dois_terminais_do_mesmo_municipio_sao_uma_descarga(self):
+        kw = dict(ida=4242, cap="4242", chegada="06/03/2025 10:00:00", atracacao="06/03/2025 11:00:00",
+                  inicio="06/03/2025 12:00:00", termino="06/03/2025 20:00:00", desatracacao="06/03/2025 22:00:00")
+        evs = ler(des(org="BRPA038", merc="1005", peso="1000", **kw), des(org="BRPA045", merc="1201", peso="500", **kw),
+                  emb(cap="4242", chegada="16/03/2025 10:00:00", atracacao="16/03/2025 11:00:00",
+                      inicio="16/03/2025 12:00:00", termino="16/03/2025 20:00:00", desatracacao="16/03/2025 22:00:00"))
+        juntas = [e for e in eventos.por_atracacao(evs) if e.operacao == "DESEMBARQUE"]
+        self.assertEqual([(e.rota, e.peso_t) for e in juntas], [((rotas.ITAITUBA, rotas.BARCARENA), Decimal("1500"))])
+        self.assertEqual([c["tipo"] for c in estimativas.ciclos(evs)], ["RETORNO_VAZIO"])
+
+    def test_descarga_que_ja_voltou_carregada_sai_da_previsao(self):
+        f = "%d/%m/%Y %H:%M:%S"
+
+        def horas(c):
+            return dict(chegada=c.strftime(f), atracacao=(c + timedelta(hours=1)).strftime(f),
+                        inicio=(c + timedelta(hours=2)).strftime(f), termino=(c + timedelta(hours=9)).strftime(f),
+                        desatracacao=(c + timedelta(hours=10)).strftime(f))
+        base = datetime(2025, 1, 1)
+        linhas = []
+        for i in range(5):
+            linhas += [des(cap=str(7200 + i), **horas(base + timedelta(days=i))),
+                       emb(cap=str(7200 + i), **horas(base + timedelta(days=i + 10)))]
+        # descarga recente seguida, ontem, de embarque de fertilizante em Barcarena (volta carregada)
+        linhas += [des(cap="7300", **horas(base + timedelta(days=98))),
+                   emb(tup="BRPA018", dst="BRPA038", cap="7300", merc="3105", **horas(base + timedelta(days=99)))]
+        evs = ler(*linhas)
+        cs = estimativas.ciclos(evs)
+        self.assertIn("RETORNO_COM_CARGA", {c["tipo"] for c in cs})
+        v = estimativas.disponibilidade(cs, evs, utc(2025, 4, 11))["por_volta"]["Barcarena -> Miritituba (Itaituba)"]
+        self.assertEqual((v["descargas_com_volta_no_horizonte"], v["barcacas_esperadas"], v["ja_seguiram_outro_ciclo"]),
+                         (0, 0, 1))
+
     def test_pressao_semanal(self):
         linhas = []
         f = "%d/%m/%Y %H:%M:%S"
