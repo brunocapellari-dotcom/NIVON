@@ -768,7 +768,7 @@ class SafraInternacional(unittest.TestCase):
         self.assertGreaterEqual(round(menor, 1), 7.5)
 
 
-    def test_argentina_mapa_por_provincia_evolucao_e_regra(self):
+    def test_argentina_evolucao_quadro_por_provincia_e_regra(self):
         import html as h_
         d, ref = date(2026, 12, 4), date(2026, 12, 3)
         base = {"data_edicao": d, "data_referencia": ref}
@@ -788,16 +788,18 @@ class SafraInternacional(unittest.TestCase):
         lista.append({**base, "item": "argentina.progresso_provincia", "entidade": "girassol|siembra|CORDOBA",
                       "valor": Decimal("100"), "detalhe": {}})
         h = e._tabela_safra_int(lista, h_.escape)
-        self.assertEqual(h.count("por província</b>"), 1)  # girassol terminado: sem mapa
-        self.assertIn("Soja — plantio por província", h)
-        self.assertIn(">Córdoba</text>", h)
-        self.assertIn("Córdoba: 58,0% (26/27) x — (25/26)", h)  # sem campanha anterior: traço, nunca zero
+        self.assertNotIn("<path", h)                      # sem mapa (pedido do dono em 18/12)
+        self.assertEqual(h.count("evolução no país</b>"), 1)  # girassol terminado: sem bloco
+        self.assertIn("<td>Soja (plantio)</td><td class='c'>26/27</td><td class='c'>25/26</td>", h)
+        self.assertIn("<tr><td>Córdoba</td><td class='c pr'>58,0%</td><td class='c'>—</td><td class='c'>—</td></tr>", h)
+        self.assertIn("<tr><td>Buenos Aires</td><td class='c pr'>51,0%</td><td class='c'>45,0%</td>"
+                      "<td class='c'>+6,0 p.p.</td></tr>", h)
         self.assertIn("Soja (plantio): país com 48,0% da área, 3,0 p.p. à frente da campanha 25/26 na mesma semana.", h)
         self.assertIn("Mais avançada: La Pampa (74,0%); menos: Buenos Aires (51,0%).", h)
         self.assertIn("Campanha 25/26</text>", h)       # legenda do gráfico de evolução
         self.assertIn("<td class='c'>45,0%</td><td class='c pr'>+3,0 p.p.</td>", h)
         self.assertIn("Maior avanço na semana: Soja (plantio), +12,0 p.p.", h)
-        self.assertNotIn(">Santa Fe</text>", h)  # província do informe anterior não aparece como atual
+        self.assertNotIn("Santa Fe", h)  # província do informe anterior não aparece como atual
         # eixo do gráfico em ordem de data mesmo com as chaves em ordem alfabética
         self.assertLess(h.index(">29/10</text>"), h.index(">03/12</text>"))
 
@@ -816,13 +818,6 @@ class SafraInternacional(unittest.TestCase):
                                 h_.escape)
         self.assertNotIn("Ano-safra 2025/26", h)
         self.assertIn("ano anterior: sem dado carregado.", h)
-
-    def test_malha_argentina_tem_as_provincias_do_informe(self):
-        from nivon.carga import mapa_ar
-        for p in ("BUENOS AIRES", "CORDOBA", "SANTA FE", "ENTRE RIOS", "LA PAMPA"):
-            self.assertIn(p, mapa_ar.CONTORNO)
-            x, y = mapa_ar.CENTRO[p]
-            self.assertTrue(0 < x < mapa_ar.LARGURA and 0 < y < mapa_ar.ALTURA)
 
 
 class FluxoRodoviario(unittest.TestCase):
