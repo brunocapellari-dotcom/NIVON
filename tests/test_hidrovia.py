@@ -522,6 +522,30 @@ class TestEstimativas(unittest.TestCase):
         self.assertEqual((v["descargas_com_volta_no_horizonte"], v["barcacas_esperadas"], v["ja_seguiram_outro_ciclo"]),
                          (0, 0, 1))
 
+    def test_descarga_recarregada_na_propria_atracacao_sai_da_previsao(self):
+        f = "%d/%m/%Y %H:%M:%S"
+
+        def horas(c):
+            return dict(chegada=c.strftime(f), atracacao=(c + timedelta(hours=1)).strftime(f),
+                        inicio=(c + timedelta(hours=2)).strftime(f), termino=(c + timedelta(hours=9)).strftime(f),
+                        desatracacao=(c + timedelta(hours=10)).strftime(f))
+        base = datetime(2025, 1, 1)
+        linhas = []
+        for i in range(5):
+            linhas += [des(cap=str(7400 + i), **horas(base + timedelta(days=i))),
+                       emb(cap=str(7400 + i), **horas(base + timedelta(days=i + 10)))]
+        # mesma atracação: descarrega milho e embarca fertilizante para Itaituba
+        mesma = dict(ida=7777, cap="7500", **horas(base + timedelta(days=98)))
+        linhas += [des(**mesma), emb(tup="BRPA018", dst="BRPA038", merc="3105", **mesma)]
+        evs = ler(*linhas)
+        cs = [c for c in estimativas.ciclos(evs) if c["capitania"] == "0000007500"]
+        self.assertEqual([(c["tipo"], c["grupo_volta"], c["horas"]) for c in cs],
+                         [("RETORNO_COM_CARGA", "FERTILIZANTES", 0.0)])
+        v = estimativas.disponibilidade(estimativas.ciclos(evs), evs, utc(2025, 4, 11))["por_volta"][
+            "Barcarena -> Miritituba (Itaituba)"]
+        self.assertEqual((v["descargas_com_volta_no_horizonte"], v["barcacas_esperadas"], v["ja_seguiram_outro_ciclo"]),
+                         (0, 0, 1))
+
     def test_pressao_semanal(self):
         linhas = []
         f = "%d/%m/%Y %H:%M:%S"

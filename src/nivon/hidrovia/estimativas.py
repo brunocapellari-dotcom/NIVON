@@ -228,7 +228,8 @@ def esperas_destino(eventos: list[Evento], praticas: dict) -> dict:
 
 def ciclos(eventos: list[Evento]) -> list[dict]:
     """Depois de descarregar no destino, o que a mesma barcaça fez a seguir (INFERIDO):
-       RETORNO_COM_CARGA   próximo evento é embarque no mesmo município do destino (ex.: fertilizante);
+       RETORNO_COM_CARGA   próximo evento é embarque no mesmo município do destino (ex.: fertilizante),
+                           inclusive na própria atracação da descarga (aí 0 h);
        RETORNO_VAZIO       próximo evento é embarque na origem da viagem, sem carga declarada no meio;
        OUTRO               próximo evento em outro lugar.
     Horas de retorno = desatracação no destino -> chegada na origem do próximo embarque lá.
@@ -251,13 +252,17 @@ def ciclos(eventos: list[Evento]) -> list[dict]:
         ordem = sorted(visitas[cap].values(), key=lambda v: (v["inicio"], v["id"]))
         seguinte = {a["id"]: b for a, b in zip(ordem, ordem[1:])}
         for a in evs:
+            if a.operacao != "DESEMBARQUE" or not a.desatracacao:
+                continue
+            propria = visitas[cap][a.id]["embarque_grupos"]
+            if propria:  # recarregou na própria atracação: saiu carregada, desfecho já conhecido, 0 h de espera
+                out.append({"capitania": cap, "id_descarga": a.id, "rota": a.rota, "grupo_ida": a.grupo,
+                            "tipo": "RETORNO_COM_CARGA", "grupo_volta": "+".join(sorted(propria)), "horas": 0.0,
+                            "saida_destino": a.desatracacao, "natureza": "INFERIDO"})
+                continue
             b = seguinte.get(a.id)
-            if a.operacao != "DESEMBARQUE" or not a.desatracacao or not b or not b["chegada"]:
+            if not b or not b["chegada"] or b["chegada"] <= a.desatracacao:
                 continue
-            if b["chegada"] <= a.desatracacao:
-                continue
-            if visitas[cap][a.id]["embarque_grupos"]:
-                continue  # carregou na mesma atracação: como antes, não vira ciclo de retorno
             embarque = bool(b["embarque_grupos"])
             if embarque and b["municipio"] == a.municipio:
                 tipo = "RETORNO_COM_CARGA"
