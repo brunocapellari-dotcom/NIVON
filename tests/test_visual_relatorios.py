@@ -392,7 +392,7 @@ class PlantioColheita(unittest.TestCase):
         e.anexar_evolucao(itens, evolucao)
         return itens
 
-    def test_bloco_por_cultura_comparacao_nacional_e_duas_paginas(self):
+    def test_bloco_por_cultura_sem_comparacao_nacional_e_duas_paginas(self):
         h = e.render_html(self.itens(), self.D, repeticao=False, gerado_em=AGORA, relatorio="Plantio e Colheita",
                           distribuicao=True)
         for c in ("Soja", "Milho 1ª safra", "Algodão"):
@@ -402,9 +402,7 @@ class PlantioColheita(unittest.TestCase):
         self.assertIn("Plantio no Brasil em 78,0% da área, −2,0 p.p. contra a safra 2025/26 na mesma semana e "
                       "+2,0 p.p. contra a média de 5 anos. Maior avanço sobre a safra anterior: PR (+10,0 p.p.). "
                       "Maior atraso: MT (−2,0 p.p.).", h)
-        self.assertIn("<tr><td>Algodão</td><td class='c pr'>78,0%</td><td class='c'>80,0%</td>"
-                      "<td class='c'>76,0%</td><td class='c pr'>−2,0 p.p.</td></tr>", h)
-        self.assertIn("<td class='c'>Safra 2025/26</td>", h)
+        self.assertNotIn("Comparação nacional", h)  # tabela retirada em 18/12, pedido do dono
         self.assertNotIn("Fonte: Conab", h)  # nota de fonte fica só no HTML
         r = pdf_de(h)
         if r is None:
@@ -412,7 +410,7 @@ class PlantioColheita(unittest.TestCase):
         paginas, menor, textos = r
         self.assertEqual(paginas, 2)
         self.assertGreaterEqual(round(menor, 1), 7.5)
-        self.assertIn("COMPARAÇÃO NACIONAL", textos[1].upper())
+        self.assertNotIn("COMPARAÇÃO NACIONAL", " ".join(textos).upper())
 
     def test_grafico_usa_o_valor_publicado_da_safra_anterior(self):
         from datetime import timedelta

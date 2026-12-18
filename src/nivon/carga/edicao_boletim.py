@@ -2455,14 +2455,14 @@ def _comentario_conab(nome_op: str, valores: dict[str, tuple], brasil: tuple | N
 
 def _tabela_conab(lista: list[dict], e) -> str:
     """Plantio e Colheita — Brasil (Conab, semanal; layout do pacote de 16/12): por cultura, faixa com o nome,
-    mapa por UF (safra atual x anterior) ao lado da evolução nacional e comentário por regra; no fim a comparação
-    nacional (atual, safra anterior, média de 5 anos e diferença anual em p.p.)."""
+    mapa por UF (safra atual x anterior) ao lado da evolução nacional e comentário por regra. A tabela de
+    comparação nacional no fim saiu em 18/12 (pedido do dono: repetia o que o mapa e o comentário já mostram)."""
     grupos: dict[tuple, list[dict]] = {}
     for i in lista:
         partes_ent = str(i.get("entidade") or "").split("|")
         if len(partes_ent) == 3:
             grupos.setdefault((partes_ent[0], partes_ent[1]), []).append(i)
-    blocos, omitidos, nacional = [], [], []
+    blocos, omitidos = [], []
     ordem = ("soja", "milho_1a", "milho", "milho_2a", "algodao")
     ops_por_cultura: dict[str, int] = {}
     for cultura, _ in grupos:
@@ -2504,26 +2504,11 @@ def _tabela_conab(lista: list[dict], e) -> str:
                     f"</figcaption>{graf}</figure>")
         rot_faixa = nome_c if ops_por_cultura.get(cultura) == 1 and op == "semeadura" else nome
         blocos.append((rot_faixa, fig, graf, _comentario_conab(nome_op, valores, brasil, rotulos[1])))
-        nacional.append((nome if ops_por_cultura.get(cultura) > 1 or op != "semeadura" else nome_c, rotulos[1],
-                         brasil))
     out = []
     for rot_faixa, fig, graf, com in blocos:  # um bloco por cultura: faixa, mapa | evolução + comentário
         out.append(f"<div class='cult'><div class='faixa'>{e(rot_faixa)}</div>"
                    f"<div class='mapas'><div class='mp'>{fig}</div><div class='mp'>{graf}{_comentario(com)}</div>"
                    "</div></div>")
-    if nacional:
-        anteriores = {r for _, r, _ in nacional}
-        cab_ant = f"Safra {next(iter(anteriores))}" if len(anteriores) == 1 else "Safra anterior"
-        linhas = []
-        for nome, _, br in nacional:
-            atual, ant, med = br if br else (None, None, None)
-            dif = _pp_txt(float(atual) - float(ant)) if atual is not None and ant is not None else "—"
-            linhas.append(f"<tr><td>{e(nome)}</td><td class='c pr'>{_pct_txt(atual)}</td><td class='c'>"
-                          f"{_pct_txt(ant)}</td><td class='c'>{_pct_txt(med)}</td><td class='c pr'>{dif}</td></tr>")
-        out.append("<div class='cult'><div class='faixa'>Comparação nacional<span class='fx-d'>% da área · "
-                   "diferença em p.p.</span></div><table class='tab cnb'><tr class='c2'><td>Cultura</td>"
-                   f"<td class='c'>Atual</td><td class='c'>{e(cab_ant)}</td><td class='c'>Média 5 anos</td>"
-                   "<td class='c'>Dif. anual</td></tr>" + "".join(linhas) + "</table></div>")
     if omitidos:
         out.append("<p class='nota'>Sem mapa por falta de algum estado no levantamento Conab: "
                    + e(", ".join(omitidos)) + ".</p>")
