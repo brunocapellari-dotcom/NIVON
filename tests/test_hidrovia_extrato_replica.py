@@ -75,7 +75,6 @@ class TestFuncoes(unittest.TestCase):
         self.assertEqual(set(linhas[0]), set(ex.SAIDA))
 
 
-@unittest.skipIf(pq is None, "pyarrow não instalado")
 class TestCobertura(unittest.TestCase):
     def test_cobertura_do_ano_vai_da_primeira_a_ultima_data(self):
         linhas = [{"Data Chegada": "05/01/2026 10:00:00", "Data Desatracação": "06/01/2026 02:00:00"},
@@ -137,6 +136,7 @@ class TestRodadaAnteriorInvalidada(unittest.TestCase):
             self.assertEqual(ex.main(["--anos", "2025", "--saida", str(d), "--listar-validados"]), 1)
 
 
+@unittest.skipIf(pq is None, "pyarrow não instalado")
 class TestParquet(unittest.TestCase):
     def _gravar(self, pasta, nome, linhas):
         p = Path(pasta) / nome
