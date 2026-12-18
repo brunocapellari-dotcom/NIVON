@@ -31,7 +31,7 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
-from nivon.carga import entrega_email, grafico_rios, mapa_br, mapa_clima
+from nivon.carga import entrega_email, grafico_rios, mapa_br, mapa_clima, previsao_colheita
 from nivon.carga.coletor import FOLGA, PROJETO_ESPERADO, registrar_saude, ultimas_execucoes_ok
 from nivon.carga.registro_fontes import FONTES
 from nivon.fontes import usda as usda_fonte
@@ -317,6 +317,72 @@ def anexar_evolucao(itens: list[dict], consultar) -> None:
     for ent, i in alvo.items():
         if dados.get(ent):
             i["evolucao"] = dados[ent]
+
+
+# Previsão de colheita (projeção NIVON, aprovada pelo dono em 18/12/2026): UFs da tabela por cultura; as duas
+# primeiras viram gráfico. Histórico com a coluna "mesma semana do ano anterior" (preenche semanas faltantes).
+PREVISAO_UFS = {"soja": (("mato_grosso", "Mato Grosso"), ("amostra_nacional", "Brasil (Conab)"),
+                         ("goias", "Goiás"), ("parana", "Paraná")),
+                "milho_1a": (("amostra_nacional", "Brasil (Conab)"), ("goias", "Goiás"),
+                             ("minas_gerais", "Minas Gerais")),
+                "algodao": (("mato_grosso", "Mato Grosso"), ("amostra_nacional", "Brasil (Conab)"),
+                            ("goias", "Goiás"))}
+
+
+def consultar_historico_progresso(projeto, dataset, d: date, entidades: list[str], *, cliente=None,
+                                  sdk=None) -> list[tuple]:
+    """[(entidade, semana, valor, mesma_semana_ano_anterior)] do progresso Conab até `d` (última coleta de cada
+    semana), para a previsão de colheita."""
+    if not entidades:
+        return []
+    if sdk is None:
+        from google.cloud import bigquery as sdk
+    cliente = cliente or sdk.Client(project=projeto, location="southamerica-east1")
+    sql = (
+        "SELECT JSON_VALUE(campos, '$.entidade') AS entidade, data_referencia, valor, "
+        "SAFE_CAST(JSON_VALUE(campos, '$.mesma_semana_ano_anterior') AS FLOAT64) AS ant "
+        f"FROM `{projeto}.{dataset}.nivon_observacoes` "
+        "WHERE data_referencia BETWEEN @desde AND @d AND JSON_VALUE(campos, '$.serie') = 'conab.progresso_safra' "
+        "AND JSON_VALUE(campos, '$.entidade') IN UNNEST(@ents) "
+        "QUALIFY ROW_NUMBER() OVER (PARTITION BY identidade ORDER BY data_coleta DESC) = 1")
+    P = sdk.ScalarQueryParameter
+    cfg = sdk.QueryJobConfig(query_parameters=[P("desde", "DATE", EVOLUCAO_DESDE), P("d", "DATE", d),
+                                               sdk.ArrayQueryParameter("ents", "STRING", sorted(entidades))],
+                             maximum_bytes_billed=LIMITE_BYTES)
+    return [(r["entidade"], r["data_referencia"], r["valor"], r["ant"])
+            for r in cliente.query(sql, job_config=cfg).result()]
+
+
+def anexar_previsao(itens: list[dict], consultar) -> None:
+    """Previsão de colheita por cultura (PREVISAO_UFS) no item Brasil do plantio daquela cultura
+    (i["previsao"] = [(nome da UF, resultado)]). Falha ou histórico curto = relatório sem a previsão."""
+    alvo = {}
+    for i in itens:
+        partes = str(i.get("entidade") or "").split("|")
+        if (i.get("item") == "conab.progresso_safra" and len(partes) == 3 and partes[0] in PREVISAO_UFS
+                and partes[1] == "semeadura" and partes[2] == "amostra_nacional" and i.get("data_referencia")):
+            alvo[partes[0]] = i
+    if not alvo:
+        return
+    ents = sorted(f"{c}|{op}|{uf}" for c in alvo for uf, _ in PREVISAO_UFS[c] for op in ("semeadura", "colheita"))
+    try:
+        hist = previsao_colheita.Historico(consultar(ents))
+    except Exception as exc:
+        print(json.dumps({"aviso": "PREVISAO_COLHEITA_INDISPONIVEL", "erro": type(exc).__name__}))
+        return
+    for c, i in alvo.items():
+        res = []
+        for uf, nome in PREVISAO_UFS[c]:
+            try:
+                r = previsao_colheita.prever(hist, c, uf, i["data_referencia"])
+            except Exception as exc:  # um estado com série estranha não derruba os outros
+                print(json.dumps({"aviso": "PREVISAO_COLHEITA_UF", "cultura": c, "uf": uf,
+                                  "erro": type(exc).__name__}))
+                r = None
+            if r:
+                res.append((nome, r))
+        if res:
+            i["previsao"] = res
 
 
 # Média de referência 2010-2024 (decisão do Bruno em 15/12/2026: histórico só de 2010 em diante). Não é a normal
@@ -874,6 +940,10 @@ figure.mapa figcaption span{display:block;color:var(--nivon-texto-2);font-size:.
         "table.cot .ref{font-size:.68rem;font-weight:400}"
         # plantio e colheita: bloco por cultura inteiro na mesma página; tabela nacional com números centralizados
         ".cult{break-inside:avoid}.cult .mapas{margin-top:4pt}.cult .coment{margin:6pt 0 0}"
+        ".produto{break-inside:avoid}.produto.quebra{break-before:page}.cult.prev{margin-top:6pt}"
+        "table.cnb.prv{font-size:8pt}.fen{margin-top:4pt;font-size:8.5pt}.fen span{font-size:7.5pt;color:#586B60}"
+        ".fenb{width:100%;white-space:nowrap;font-size:0;border:1px solid #E3E7E4;margin-top:2pt;height:12px}"
+        ".fenb i{display:inline-block;height:12px}.fent{font-size:7.5pt;color:#586B60;margin-top:2pt}"
         "table.cnb td.c{text-align:center;font-variant-numeric:tabular-nums}table.cnb td.pr{font-weight:700}"
         "table.cnb td{padding:3pt 6pt}"
         # comércio exterior: quadro mensal com base e variação na mesma célula; barras de contribuição e de corredor
@@ -2453,6 +2523,159 @@ def _comentario_conab(nome_op: str, valores: dict[str, tuple], brasil: tuple | N
     return " ".join(frases)
 
 
+_MESES_CURTOS = ("jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez")
+# eixo do gráfico de previsão por cultura: (mês, deslocamento de ano) do início e do fim, a partir de 1º/jul da safra
+_EIXO_PREVISAO = {"soja": ((9, 0), (5, 1)), "milho_1a": ((8, 0), (7, 1)), "algodao": ((11, 0), (10, 1))}
+_ESTADIOS = (("emergencia", "Emergência"), ("desenvolvimento_vegetativo", "Desenv. vegetativo"),
+             ("floracao", "Floração"), ("enchimento_de_graos", "Enchimento de grãos"),
+             ("formacao_de_macas", "Formação de maçãs"), ("maturacao", "Maturação"), ("colheita", "Colheita"))
+_COR_ESTADIO = {"emergencia": "#DCEBDF", "desenvolvimento_vegetativo": "#A9D1B4", "floracao": "#E9C46A",
+                "enchimento_de_graos": "#C8961E", "formacao_de_macas": "#C8961E", "maturacao": "#7A5A10",
+                "colheita": "#4A3A0C"}
+
+
+def grafico_previsao(r: dict, cultura: str, hoje: date) -> str:
+    """Plantio observado, plantio previsto (pontilhado), colheita prevista (tracejada), colhido e colheita da
+    safra anterior deslocada um ano (cinza), em % da área."""
+    a = int(r["safra"][:4])
+    (m0, a0), (m1, a1) = _EIXO_PREVISAO.get(cultura, ((8, 0), (7, 1)))
+    x0, x1 = date(a + a0, m0, 1), date(a + a1, m1, 28)
+    tem_colhido = bool(r["colhido"] and r["colhido"][-1][1] > 0)
+    W, H, L, R_, T, B = 300, (108 if tem_colhido else 100), 30, 10, 6, (38 if tem_colhido else 30)
+    pw, ph = W - L - R_, H - T - B
+    X = lambda d: L + pw * (d - x0).days / (x1 - x0).days
+    Y = lambda v: T + ph * (1 - v / 100)
+    t = _SVG_TXT
+    p = [f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 {W} {H}' width='100%'>"]
+    for v in (0, 25, 50, 75, 100):
+        p.append(f"<line x1='{L}' x2='{L + pw}' y1='{Y(v):.1f}' y2='{Y(v):.1f}' stroke='#E3E7E4' stroke-width='0.6'/>"
+                 f"<text x='{L - 3}' y='{Y(v) + 3:.1f}' text-anchor='end' {t} font-size='8.6' fill='#586B60'>{v}%</text>")
+    n = (x1.year - x0.year) * 12 + x1.month - x0.month
+    for m in range(0, n + 1, 2 if n <= 10 else 3):
+        d = date(x0.year + (x0.month + m - 1) // 12, (x0.month + m - 1) % 12 + 1, 1)
+        p.append(f"<text x='{X(d):.1f}' y='{T + ph + 11}' text-anchor='middle' {t} font-size='8.6' "
+                 f"fill='#586B60'>{_MESES_CURTOS[d.month - 1]}</text>")
+    if x0 <= hoje <= x1:
+        p.append(f"<line x1='{X(hoje):.1f}' x2='{X(hoje):.1f}' y1='{T}' y2='{T + ph}' stroke='#9AA8A0' "
+                 f"stroke-width='0.8' stroke-dasharray='2 2'/><text x='{X(hoje) + 2:.1f}' y='{T + 8}' {t} "
+                 "font-size='7.5' fill='#586B60'>hoje</text>")
+
+    def linha(pts, cor, tr=""):
+        pts = [(d, v) for d, v in pts if x0 <= d <= x1]
+        if len(pts) > 1:
+            p.append(f"<polyline points='{' '.join(f'{X(d):.1f},{Y(v):.1f}' for d, v in pts)}' fill='none' "
+                     f"stroke='{cor}' stroke-width='2' {tr}/>")
+    linha([(_desloca(d, 1), v) for d, v in r["colheita_anterior"]], "#B9C4BE")
+    linha(r["plantio"], "#1F6B45")
+    if r["plantio_previsto"] and r["plantio"]:
+        linha([r["plantio"][-1]] + r["plantio_previsto"], "#1F6B45",
+              "stroke-dasharray='1.5 2.5' stroke-linecap='round'")
+    linha(r["colheita_prevista"], "#C8961E", "stroke-dasharray='5 3'")
+    colhido = r["colhido"] if r["colhido"] and r["colhido"][-1][1] > 0 else []
+    linha(colhido, "#7A5A10")
+    leg = [("Plantio", "#1F6B45", ""), ("Plantio previsto", "#1F6B45", "stroke-dasharray='1.5 2.5'"),
+           ("Colheita prevista", "#C8961E", "stroke-dasharray='5 3'")]
+    leg += [("Colhido", "#7A5A10", "")] if colhido else []
+    leg += [(f"Colheita {_safra_anterior(r['safra'])}", "#B9C4BE", "")]
+    pos = ([(2, 0), (46, 0), (128, 0), (2, 9), (60, 9)] if colhido else [(2, 0), (46, 0), (128, 0), (212, 0)])
+    for (nm, c, tr), (gx, gy) in zip(leg, pos):
+        p.append(f"<g transform='translate({gx},{T + ph + 21 + gy})'><line x1='0' x2='12' y1='-3' y2='-3' stroke='{c}' "
+                 f"stroke-width='2' {tr}/><text x='15' y='0' {t} font-size='7.8' fill='#20332A'>{nm}</text></g>")
+    return "".join(p) + "</svg>"
+
+
+def _dm(d) -> str:
+    return f"{d:%d/%m}" if d else "—"
+
+
+def _barra_fenologia(fen: dict[str, float]) -> str:
+    seg = "".join(f"<i style='width:{fen[k]:.2f}%;background:{_COR_ESTADIO[k]}'></i>"
+                  for k, _ in _ESTADIOS if fen.get(k))
+    txt = " · ".join(f"{n} {_num_br(fen[k], 1)}%" for k, n in _ESTADIOS if fen.get(k))
+    return f"<div class='fenb'>{seg}</div><div class='fent'>{html.escape(txt)}</div>"
+
+
+def _bloco_previsao(cultura: str, prev: list[tuple[str, dict]], fen: list[dict], e) -> str:
+    """Previsão de colheita da cultura (gráficos das 2 primeiras UFs, tabela de marcos, comentário por regra)
+    e a fase das lavouras (fenologia Conab, média nacional) logo abaixo."""
+    if not prev:
+        return ""
+    nome_c = _CULTURAS.get(cultura, cultura.title())
+    r0 = prev[0][1]
+    hoje = max(d for _, r in prev for d, _ in r["plantio"])
+    figs = "".join(f"<div class='mp'><figure class='mapa'><figcaption><b>{e(nome)}</b><span>% da área · plantio e "
+                   f"previsão de colheita</span></figcaption>{grafico_previsao(r, cultura, hoje)}</figure></div>"
+                   for nome, r in prev[:2])
+    ant = _safra_anterior(r0["safra"])
+    linhas = []
+    for nome, r in prev:
+        err = r["erro_dias"].get(50)
+        linhas.append(f"<tr><td>{e(nome)}</td><td class='c'>{_num_br(r['plantado'], 1)}%</td>"
+                      + "".join(f"<td class='c pr'>{_dm(r['marcos'][p])}</td>" for p in (10, 50, 90))
+                      + f"<td class='c'>{_dm(r['anterior_50'])}</td>"
+                      f"<td class='c'>{'± ' + str(round(err)) + ' dias' if err is not None else '—'}</td></tr>")
+    tab = ("<table class='tab cnb prv'><tr class='c2'><td>Colheita prevista</td><td class='c'>Plantado</td>"
+           "<td class='c'>10%</td><td class='c'>50%</td><td class='c'>90%</td>"
+           f"<td class='c'>50% em {e(ant)}</td><td class='c'>Margem de erro (50%)</td></tr>" + "".join(linhas)
+           + "</table>")
+    frases = []
+    n0, r0 = prev[0]
+    lugar = "no Brasil" if n0.startswith("Brasil") else f"em {n0}"
+    plantio = ("concluído" if r0["plantado"] >= 99 else f"em {_num_br(r0['plantado'], 1)}%")
+    if r0["marcos"][50]:
+        e50 = r0["erro_dias"].get(50)
+        frases.append(f"Plantio de {nome_c.lower()} {plantio} {lugar}. Com ciclo médio de {r0['ciclo_50']} dias do "
+                      f"plantio à colheita, a colheita {lugar} deve chegar a 50% por volta de {_dm(r0['marcos'][50])}"
+                      + (f" (± {round(e50)} dias" if e50 is not None else " (")
+                      + (f"; em {ant} foi {_dm(r0['anterior_50'])})." if r0["anterior_50"] else ")."))
+    if len(prev) > 1 and prev[1][1]["marcos"][50]:
+        n1, r1 = prev[1]
+        e1 = r1["erro_dias"].get(50)
+        frases.append(f"{'No Brasil' if n1.startswith('Brasil') else 'Em ' + n1}, 50% por volta de "
+                      f"{_dm(r1['marcos'][50])}" + (f" (± {round(e1)} dias)." if e1 is not None else "."))
+    if r0["plantado"] < 50:
+        frases.append("Com o plantio no início, a previsão ainda se apoia no calendário médio das últimas safras e "
+                      "vai sendo ajustada pelo ritmo de plantio.")
+    # só a semana mais recente da cultura, até 10 dias da semana do plantio e somando ~100% (um estádio da
+    # safra passada que sumiu da planilha nunca se mistura com a semana atual)
+    fen = [i for i in fen if str(i.get("entidade") or "").startswith(cultura + "|") and i.get("valor") is not None
+           and i.get("data_referencia")]
+    ult = max((i["data_referencia"] for i in fen), default=None)
+    fen = [i for i in fen if i["data_referencia"] == ult and abs((ult - hoje).days) <= 10]
+    fen_c = {str(i["entidade"]).split("|")[1]: float(i["valor"]) for i in fen}
+    if fen_c and not 99 <= sum(fen_c.values()) <= 101:
+        fen, fen_c = [], {}
+    ench = fen_c.get("enchimento_de_graos") or fen_c.get("formacao_de_macas")
+    if ench:
+        fase = "enchimento de grãos" if fen_c.get("enchimento_de_graos") else "formação de maçãs"
+        frases.append(f"Pela fenologia da Conab, {_num_br(ench, 1)}% da área semeada do país já está em {fase}.")
+    bloco_fen = ""
+    if fen_c:
+        i0 = next(i for i in fen if str(i.get("entidade") or "").startswith(cultura + "|"))
+        ini = _d_iso((i0.get("detalhe") or {}).get("semana_inicio"))
+        ref = i0.get("data_referencia")
+        semana = (f"semana de {ini:%d/%m} a {ref:%d/%m/%Y}" if ini and ref else
+                  f"semana até {ref:%d/%m/%Y}" if ref else "")
+        bloco_fen = (f"<div class='fen'><b>Fase das lavouras — Brasil</b> <span>(Conab, {e(semana)}, % da área "
+                     f"semeada)</span>{_barra_fenologia(fen_c)}</div>")
+    return (f"<div class='cult prev'><div class='faixa'>{e(nome_c)} — previsão de colheita<span class='fx-d'>"
+            f"PROJEÇÃO NIVON</span></div><div class='mapas'>{figs}</div>{tab}{_comentario(' '.join(frases))}"
+            f"{bloco_fen}</div>")
+
+
+def _d_iso(v):
+    try:
+        return date.fromisoformat(str(v)[:10]) if v else None
+    except ValueError:
+        return None
+
+
+NOTA_PREVISAO = ("Previsão de colheita: projeção NIVON (estimativa, não é dado da Conab) com o progresso semanal da "
+                 "Conab desde a safra 2021/22: ciclo médio do plantio à colheita, ajustado pela data de plantio e pelo "
+                 "calendário médio enquanto o plantio está no início. Margem de erro = erro médio ao prever as "
+                 "últimas safras com os dados da mesma semana de cada ano. Não considera o clima. ")
+
+
 def _tabela_conab(lista: list[dict], e) -> str:
     """Plantio e Colheita — Brasil (Conab, semanal; layout do pacote de 16/12): por cultura, faixa com o nome,
     mapa por UF (safra atual x anterior) ao lado da evolução nacional e comentário por regra. A tabela de
@@ -2462,7 +2685,7 @@ def _tabela_conab(lista: list[dict], e) -> str:
         partes_ent = str(i.get("entidade") or "").split("|")
         if len(partes_ent) == 3:
             grupos.setdefault((partes_ent[0], partes_ent[1]), []).append(i)
-    blocos, omitidos = [], []
+    blocos, omitidos, previsoes = [], [], {}
     ordem = ("soja", "milho_1a", "milho", "milho_2a", "algodao")
     ops_por_cultura: dict[str, int] = {}
     for cultura, _ in grupos:
@@ -2503,19 +2726,32 @@ def _tabela_conab(lista: list[dict], e) -> str:
                     " no Brasil, % da área (total Conab), semana a semana</span>"
                     f"</figcaption>{graf}</figure>")
         rot_faixa = nome_c if ops_por_cultura.get(cultura) == 1 and op == "semeadura" else nome
-        blocos.append((rot_faixa, fig, graf, _comentario_conab(nome_op, valores, brasil, rotulos[1])))
+        blocos.append((cultura, rot_faixa, fig, graf, _comentario_conab(nome_op, valores, brasil, rotulos[1])))
+        if br and br.get("previsao") and op == "semeadura":
+            previsoes[cultura] = br["previsao"]
+    fen = [i for i in lista if i.get("item") == "conab.fenologia"]
+    por_cultura: dict[str, list[str]] = {}
+    for cultura, rot_faixa, fig, graf, com in blocos:  # faixa, mapa | evolução + comentário
+        por_cultura.setdefault(cultura, []).append(
+            f"<div class='cult'><div class='faixa'>{e(rot_faixa)}</div>"
+            f"<div class='mapas'><div class='mp'>{fig}</div><div class='mp'>{graf}{_comentario(com)}</div>"
+            "</div></div>")
+    fn = "Estados em cinza claro não são acompanhados pela Conab para o produto."
     out = []
-    for rot_faixa, fig, graf, com in blocos:  # um bloco por cultura: faixa, mapa | evolução + comentário
-        out.append(f"<div class='cult'><div class='faixa'>{e(rot_faixa)}</div>"
-                   f"<div class='mapas'><div class='mp'>{fig}</div><div class='mp'>{graf}{_comentario(com)}</div>"
-                   "</div></div>")
+    # com previsão: uma página por produto (mapa, evolução, previsão e fase das lavouras juntos; pedido de 18/12)
+    for n, (cultura, partes) in enumerate(por_cultura.items()):
+        prev = _bloco_previsao(cultura, previsoes.get(cultura) or [], fen, e)
+        ultimo = n == len(por_cultura) - 1
+        nota = (f"<p class='fn'>{e((NOTA_PREVISAO if previsoes else '') + fn)}</p>" if ultimo else "")
+        classe = "produto" + (" quebra" if previsoes and n else "")
+        out.append(f"<div class='{classe}'>" + "".join(partes) + prev + nota + "</div>")
     if omitidos:
         out.append("<p class='nota'>Sem mapa por falta de algum estado no levantamento Conab: "
                    + e(", ".join(omitidos)) + ".</p>")
     if not blocos:
-        out.append("<p class='leg'>Sem progresso de safra Conab para soja, milho ou algodão: sem dado.</p>")
-    return "".join(out) + ("<p class='fn'>Estados em cinza claro não são acompanhados pela Conab para o "
-                           "produto.</p>")
+        out.append("<p class='leg'>Sem progresso de safra Conab para soja, milho ou algodão: sem dado.</p>"
+                   f"<p class='fn'>{e(fn)}</p>")
+    return "".join(out)
 
 
 _TERMINAIS = (("rondonopolis", "Rondonópolis (MT)"), ("alto_araguaia", "Alto Araguaia (MT)"),
@@ -3968,7 +4204,7 @@ def _tabela_fretes(lista: list[dict], e) -> str:
     """Fretes Rodoviários (refeito em 17/12, 2 páginas): pág. 1 = mapa das 9 rotas prioritárias com o frete de
     hoje e um quadro único (hoje, cotação anterior, mesmo mês do ano anterior e média do mês) + análise por regra;
     pág. 2 = frete mensal ao longo do ano dos corredores com tabela informada. "—" = sem dado (nunca zero)."""
-    from nivon.carga.fretes_informados import ORIGENS, ROTAS_IMEA
+    from nivon.carga.fretes_informados import ORIGENS, ROTAS_IMEA, SPREAD_SINOP, frete_arredondado
     from nivon.fontes.antt_mdfe import DESTINOS_BOLETIM
     from nivon.nucleo import referencias
     if not lista:
@@ -3979,7 +4215,12 @@ def _tabela_fretes(lista: list[dict], e) -> str:
         if i["valor"] is None or not i.get("entidade"):
             continue
         if i["item"] == "imea.frete_graos" and str(i["entidade"]) in ROTAS_IMEA:
-            atual[ROTAS_IMEA[str(i["entidade"])]] = i
+            # regra imea_frete_v1 (dono, 18/12): arredonda para cima de R$ 5 em R$ 5; Sinop × Miritituba =
+            # Sorriso × Miritituba arredondado − R$ 20 (calculado pelo NIVON, nunca cotação observada)
+            sp = SPREAD_SINOP if str(i["entidade"]) == "imea_sorriso_miritituba" else 0
+            ant = frete_arredondado(i.get("valor_anterior"))
+            atual[ROTAS_IMEA[str(i["entidade"])]] = {**i, "valor": frete_arredondado(i["valor"]) - sp,
+                                                     "valor_anterior": None if ant is None else ant - sp}
         elif i["item"] == "fretes_informados.frete_historico":
             hist[tuple(str(i["entidade"]).split("|", 1))] = dict(i.get("historico") or [])
     mes = _MES_CURTO[d.month - 1]
@@ -4510,7 +4751,7 @@ def main(argv=None, *, env=None, consultar=consultar_observacoes, ultimas=ultima
          gravar=gravar_gcs, registrar=registrar_saude, agora=lambda: datetime.now(timezone.utc), pdf=gerar_pdfs,
          email=entrega_email.enviar, curvas=consultar_curvas_rios, normais=consultar_normais_clima,
          evolucao=consultar_evolucao_safra, diesel=consultar_curvas_diesel,
-         comparacoes=consultar_comparacoes_clima):
+         comparacoes=consultar_comparacoes_clima, historico_progresso=consultar_historico_progresso):
     env = os.environ if env is None else env
     p = argparse.ArgumentParser(description="NIVON boletim diário (Cloud Run Job)")
     p.add_argument("--data", type=date.fromisoformat, help="edição AAAA-MM-DD (padrão: hoje em Brasília)")
@@ -4558,6 +4799,7 @@ def main(argv=None, *, env=None, consultar=consultar_observacoes, ultimas=ultima
         anexar_curvas(itens, lambda est: curvas(projeto, dataset, d, est))
         anexar_normais(itens, lambda: normais(projeto, dataset, d))
         anexar_evolucao(itens, lambda ents: evolucao(projeto, dataset, d, ents))
+        anexar_previsao(itens, lambda ents: historico_progresso(projeto, dataset, d, ents))
         anexar_comparacoes(itens, lambda ref: comparacoes(projeto, dataset, ref))  # focos INPE: fora desde 17/12
         anexar_curvas_diesel(itens, lambda: diesel(projeto, dataset, d))
         com_valor = sum(1 for i in itens if i["valor"] is not None)

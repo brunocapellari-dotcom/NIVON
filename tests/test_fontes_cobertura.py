@@ -463,9 +463,12 @@ class Conab(unittest.TestCase):
         html = (f"<a href='{s}/fenologia-das-lavouras-28-11-a-04-12/view'>f</a>"
                 f"<a href='{s}/plantio-e-colheita-28-11-a-04-12/view'>p</a>"
                 f"<a href='{s}/plantio-e-colheita-28-11-a-04-12/@@download/file'>d</a>").encode()
-        [p] = conab.seguintes(Pedido("s", s, conab.HTML, contexto={"tipo": "semana"}), html, AGORA)
+        # desde 18/12/2026 a mesma página também gera o pedido da fenologia (logo depois do progresso)
+        [p, f] = conab.seguintes(Pedido("s", s, conab.HTML, contexto={"tipo": "semana"}), html, AGORA)
         self.assertEqual(p.url, s + "/plantio-e-colheita-28-11-a-04-12")
         self.assertEqual(p.contexto["tipo"], "progresso")
+        self.assertEqual(f.url, s + "/fenologia-das-lavouras-28-11-a-04-12")
+        self.assertEqual(f.contexto["tipo"], "fenologia")
 
     def test_progresso_planilha_antiga_sem_media(self):
         d = [datetime(2023, 11, 25), datetime(2024, 11, 17), datetime(2024, 11, 24)]

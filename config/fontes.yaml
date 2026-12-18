@@ -1007,6 +1007,15 @@
             "algodao|"
           ]
         },
+        "fenologia": {
+          "unidade": "%",
+          "rotulo": "Fenologia das lavouras, média nacional (Conab)",
+          "entidades": [
+            "soja|",
+            "milho_1a|",
+            "algodao|"
+          ]
+        },
         "levantamento": {
           "unidade": "mil t",
           "rotulo": "Produção estimada (levantamento Conab)"
@@ -1054,7 +1063,7 @@
           "comparar_anos": 5
         }
       },
-      "nota": "conab_boletim lê o XLSX do levantamento mensal e a planilha semanal plantio-e-colheita (links descobertos nas páginas-índice); o coletor conab legado segue com o histórico. 07/12/2026, pedido do Bruno: conab_dados lê os TXT abertos do Portal de Informações (portaldeinformacoes.conab.gov.br, atualizados aos domingos; cada arquivo traz a série inteira, então o histórico vem junto): Frete, PrecosSemanalUF, OfertaDemanda, PrecosInsumosMensalMunicipio (MT), LevantamentoGraos e SerieHistoricaGraos. Produtividade desses arquivos vem arredondada e não é usada. Chave repetida com valor diferente no arquivo é descartada, nunca escolhida. Fora por enquanto: Leilão (38 MB), preços por município (22 MB), estoques públicos, custo de produção, preço mínimo e venda balcão. 07/12/2026: conab_logistico lê as tabelas \"Preços de fretes praticados\" do Boletim Logístico mensal (gov.br/conab, PDF), série conab.frete_boletim separada de conab.frete: sai cerca de um mês antes do Frete.txt e traz rotas nomeadas. Tabela com célula mesclada ambígua, variação publicada que não bate com os valores ou rota repetida é descartada inteira (diagnóstico no log), nunca adivinhada. 11/12/2026 (Bruno): conab_armazens lê o cadastro de armazéns (ArmazensCadastrados.txt, SICARM) de MT e UFs vizinhas, com coordenadas, para o mapa de armazéns e a capacidade num raio de 150 km das usinas de etanol de milho e esmagadoras. E-mail e endereço descartados; pessoa física sem nome (a Conab já publica assim)."
+      "nota": "conab_boletim lê o XLSX do levantamento mensal e a planilha semanal plantio-e-colheita (links descobertos nas páginas-índice); o coletor conab legado segue com o histórico. 07/12/2026, pedido do Bruno: conab_dados lê os TXT abertos do Portal de Informações (portaldeinformacoes.conab.gov.br, atualizados aos domingos; cada arquivo traz a série inteira, então o histórico vem junto): Frete, PrecosSemanalUF, OfertaDemanda, PrecosInsumosMensalMunicipio (MT), LevantamentoGraos e SerieHistoricaGraos. Produtividade desses arquivos vem arredondada e não é usada. Chave repetida com valor diferente no arquivo é descartada, nunca escolhida. Fora por enquanto: Leilão (38 MB), preços por município (22 MB), estoques públicos, custo de produção, preço mínimo e venda balcão. 07/12/2026: conab_logistico lê as tabelas \"Preços de fretes praticados\" do Boletim Logístico mensal (gov.br/conab, PDF), série conab.frete_boletim separada de conab.frete: sai cerca de um mês antes do Frete.txt e traz rotas nomeadas. Tabela com célula mesclada ambígua, variação publicada que não bate com os valores ou rota repetida é descartada inteira (diagnóstico no log), nunca adivinhada. 11/12/2026 (Bruno): conab_armazens lê o cadastro de armazéns (ArmazensCadastrados.txt, SICARM) de MT e UFs vizinhas, com coordenadas, para o mapa de armazéns e a capacidade num raio de 150 km das usinas de etanol de milho e esmagadoras. E-mail e endereço descartados; pessoa física sem nome (a Conab já publica assim). 18/12/2026 (aprovado pelo dono): conab_boletim também lê a planilha semanal Fenologia das Lavouras (série conab.fenologia, % da área semeada em cada estádio, média nacional; bloco que não soma 100%, com estádio desconhecido ou semana futura é descartado). A previsão de colheita do relatório Plantio e Colheita é projeção NIVON calculada no momento do relatório a partir de conab.progresso_safra (não é gravada como dado da Conab)."
     },
     "usda": {
       "nome": "USDA (FAS Export Sales, FAS PSD/WASDE, NASS Crop Progress)",
@@ -1272,12 +1281,16 @@
           "rotulo": "Frete histórico informado (média mensal)",
           "comparar_anos": 5
         },
+        "frete_semanal": {
+          "unidade": "R$/t",
+          "rotulo": "Frete de grãos IMEA semanal tratado (regra imea_frete_v1: múltiplo de R$ 5 para cima; Sinop × Miritituba = Sorriso × Miritituba − R$ 20, calculado)"
+        },
         "frete_mercado": {
           "unidade": "R$/t",
           "rotulo": "Frete mercado"
         }
       },
-      "nota": "Histórico mensal de frete por rota (tabela 'MT Históricos' do Bruno, PDF) na raiz ou em entrada/ do bucket privado (hoje gs://nivon-data-raw-2026/entrada/fretes/; o arquivo nunca vai ao GitHub). Lido por posição (nivon.carga.fretes_informados) e conferido contra a coluna Média do próprio PDF; códigos: TRO=Rondonópolis, STOS=Santos, TIA=Araguari, TIA / TIUB=corredor agregado Araguari/Uberaba (araguari_uberaba, sem rateio), PVH/MTBA=Porto Velho (Sapezal) ou Miritituba/Itaituba-PA (Sorriso/Sinop), TIPA=Palmeirante. frete_mercado (CSV semanal, contrato em config/fretes_rotas.yaml) segue opcional. imea.frete_graos é o frete atual."
+      "nota": "Histórico mensal de frete por rota (tabela 'MT Históricos' do Bruno, PDF) na raiz ou em entrada/ do bucket privado (hoje gs://nivon-data-raw-2026/entrada/fretes/; o arquivo nunca vai ao GitHub). Lido por posição (nivon.carga.fretes_informados) e conferido contra a coluna Média do próprio PDF; códigos: TRO=Rondonópolis, STOS=Santos, TIA=Araguari, TIA / TIUB=corredor agregado Araguari/Uberaba (araguari_uberaba, sem rateio), PVH/MTBA=Porto Velho (Sapezal) ou Miritituba/Itaituba-PA (Sorriso/Sinop), TIPA=Palmeirante. frete_mercado (CSV semanal, contrato em config/fretes_rotas.yaml) segue opcional. imea.frete_graos é o frete atual (valor original do IMEA no RAW). 18/12/2026 (dono): regra imea_frete_v1 no relatório e na planilha semanal XLSX (frete_semanal, uma observação por publicação desde jan/2023): arredonda para cima ao múltiplo de R$ 5; Sinop × Miritituba = Sorriso × Miritituba arredondado − R$ 20/t, natureza ESTIMADO (spread do NIVON, não do IMEA)."
     },
     "porto_santos": {
       "nome": "Porto de Santos (APS) — Mensário Estatístico",
@@ -1697,7 +1710,8 @@
           "qua"
         ],
         "itens": [
-          "conab.progresso_safra"
+          "conab.progresso_safra",
+          "conab.fenologia"
         ]
       },
       "safra_eua_argentina": {

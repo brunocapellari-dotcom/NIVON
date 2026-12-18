@@ -220,7 +220,7 @@ _DETALHE = ("titulo", "resumo", "link", "veiculo", "categoria", "tags", "posicao
             "por_produto", "principais", "produto", "abrangencia", "diaria", "grade",
             "safra", "media_5_anos", "safra_anterior_valor", "dia_parcial", "navios_mes", "base_mes",
             "data_coleta", "urf_nome", "semanas", "semanas_anterior", "campanha", "campanha_anterior",
-            "pais", "vendas_semana")
+            "pais", "vendas_semana", "semana_inicio", "area_semeada")
 
 
 def montar(d: date, observacoes: list[dict], *, fontes_ok_hoje: set[str], modo: str | None = None,
