@@ -261,7 +261,7 @@ def registros_xlsx(raw: bytes, *, sha256: str, arquivo: str, agora: datetime) ->
     linhas = list(wb.worksheets[0].iter_rows(values_only=True))
     if not linhas or tuple(_sem_acento(c) for c in linhas[0][:8]) != CAB_XLSX:
         raise ErroFonte("fretes XLSX: cabeçalho diferente de Origem, Destino, Data, Semana, Mês, Ano, Unidade, Valor")
-    out, vistos = [], set()
+    out, valores = [], {}
     for n, l in enumerate(linhas[1:], start=2):
         if not any(c not in (None, "") for c in l[:8]):
             continue
@@ -281,9 +281,9 @@ def registros_xlsx(raw: bytes, *, sha256: str, arquivo: str, agora: datetime) ->
         if not FAIXA[0] <= val <= FAIXA[1] or val % 5:
             raise ErroFonte(f"fretes XLSX linha {n}: valor fora da faixa ou não múltiplo de 5")
         chave = (origem, dest, d)
-        if chave in vistos:
+        if chave in valores:
             raise ErroFonte(f"fretes XLSX linha {n}: publicação repetida")
-        vistos.add(chave)
+        valores[chave] = val
         calculado = origem == "sinop" and dest == "itaituba"
         out.append(obs(fonte=NOME, serie=SERIE_SEMANAL, entidade=f"{origem}|{dest}", referencia=d, valor=val,
                        unidade="R$/t", publicacao=d, natureza="ESTIMADO" if calculado else "INFORMADO",
@@ -297,6 +297,12 @@ def registros_xlsx(raw: bytes, *, sha256: str, arquivo: str, agora: datetime) ->
                               "tipo_referencia": "data_publicacao", "arquivo": arquivo, "arquivo_sha256": sha256,
                               "formato_arquivo": "xlsx", "informante": "Bruno (planilha semanal IMEA tratada)",
                               "data_coleta": agora.isoformat()}))
+    # Planilhas parciais podem trazer apenas uma ponta do par.
+    for (origem, dest, d), valor in valores.items():
+        if origem == "sinop" and dest == "itaituba":
+            base = valores.get(("sorriso", dest, d))
+            if base is not None and valor != base - SPREAD_SINOP:
+                raise ErroFonte(f"fretes XLSX: spread Sinop/Sorriso divergente em {d}")
     if not out:
         raise ErroFonte("fretes XLSX: nenhuma linha")
     return out
@@ -341,7 +347,7 @@ def executar(*, base, projeto, dataset, bucket, agora=None, ler=None, carregar=N
     from nivon.carga import cadeia_observacoes
     agora = agora or datetime.now(timezone.utc)
     cadeia_observacoes.preflight(projeto=projeto, dataset=dataset, bucket=bucket, checker=preflight, erro=ErroFonte)
-    arquivos = list((ler or _arquivos_gcs)(bucket))
+    arquivos = (ler or _arquivos_gcs)(bucket)
     cargas, ignorados = [], []
     for i, (nome, raw) in enumerate(arquivos):
         # pasta/arquivo com "frete" no nome: formato errado é falha visível; fora disso, PDF/CSV que não é
@@ -382,7 +388,7 @@ def executar(*, base, projeto, dataset, bucket, agora=None, ler=None, carregar=N
 
 
 def main(argv=None) -> int:
-    p = argparse.ArgumentParser(description="NIVON: fretes do Bruno (PDF histórico e CSV semanal no GCS) -> nivon_observacoes")
+    p = argparse.ArgumentParser(description="NIVON: fretes do Bruno (PDF histórico e CSV/XLSX semanal no GCS) -> nivon_observacoes")
     p.add_argument("--base", required=True)
     p.add_argument("--executar", action="store_true")
     p.add_argument("--arquivo", help="PDF local para conferir a leitura (não grava nada)")

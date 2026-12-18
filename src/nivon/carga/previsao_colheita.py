@@ -1,8 +1,7 @@
 """Previsão de colheita por cultura e UF a partir do progresso semanal da Conab (projeção NIVON, natureza
 PROJETADO; nunca é dado da Conab). Aprovada pelo dono em 18/12/2026 (teste v5 do relatório Plantio e Colheita).
 
-Método "misto", escolhido em backtest (safras 2021/22 a 2025/26, cada uma prevista só com o que se sabia na
-mesma data do ano e sem ela no treino):
+Método "misto", com validação temporal por data de referência e treino em safras anteriores:
   1. curva de plantio da safra atual até hoje; o que falta plantar segue o ritmo médio das safras anteriores;
   2. cada ponto p% do plantio é levado à colheita pelo ciclo (dias) médio entre plantio p% e colheita p% das
      safras anteriores, metade "ciclo médio" e metade "ciclo ajustado pela data de plantio" (regressão com
@@ -34,9 +33,10 @@ CULTURAS = frozenset(c for c, _ in _JANELA)
 
 class Historico:
     def __init__(self, linhas):
+        self.linhas = list(linhas)
         self.obs: dict[str, dict[date, float]] = {}
         ant: dict[str, dict[date, float]] = {}
-        for ent, d, v, a in linhas:
+        for ent, d, v, a in self.linhas:
             if v is not None:
                 self.obs.setdefault(ent, {})[d] = float(v)
             if a is not None and not ent.startswith("algodao|colheita"):
@@ -184,12 +184,19 @@ def _misto(h, cultura, uf, a, asof, treino):
 
 
 def backtest(h: Historico, cultura: str, uf: str, hoje: date, safras: list[int]) -> dict[int, float | None]:
-    """Erro absoluto médio (dias) por marco, prevendo cada safra sem ela no treino e com o que se sabia em
-    `hoje` daquele ano."""
+    """Erro absoluto médio (dias) por marco, com safras anteriores e corte pela data de referência.
+    A entrada não distingue revisões publicadas posteriormente."""
     errs = {p: [] for p in MARCOS}
     for a in safras:
-        treino = [b for b in safras if b != a]
-        pts, _, _ = _misto(h, cultura, uf, a, _mesma_data(hoje, a), treino)
+        corte = _mesma_data(hoje, a)
+        # Filtrar antes de reconstruir semanas com a coluna do ano anterior.
+        passado = Historico(l for l in h.linhas if l[1] <= corte)
+        treino = [b for b in safras_completas(passado, cultura, uf, a) if b in safras]
+        if len(treino) < MIN_SAFRAS:
+            continue
+        pts, atual, _ = _misto(passado, cultura, uf, a, corte, treino)
+        if atual <= 0:
+            continue
         prev, real = {p: d for d, p in pts}, h.curva(cultura, "colheita", uf, a)
         for p in MARCOS:
             if prev.get(p) and (r := t_de(real, p)):

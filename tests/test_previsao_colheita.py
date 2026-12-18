@@ -79,6 +79,28 @@ class TestPrevisao(unittest.TestCase):
         h = pc.Historico([("algodao|colheita|mato_grosso", date(2027, 7, 1), None, 40.0)])
         self.assertEqual(h.curva("algodao", "colheita", "mato_grosso", 2025), [])
 
+    def test_backtest_sem_treino_anterior_nao_publica_erro(self):
+        anos = list(range(2021, 2024))
+        h = pc.Historico(_linhas(anos=anos))
+        erros = pc.backtest(h, "soja", "mato_grosso", AGORA.date(), anos)
+        self.assertEqual(erros, {10: None, 50: None, 90: None})
+
+    def test_backtest_nao_reconstroi_plantio_com_planilha_futura(self):
+        linhas = _linhas(anos=range(2021, 2025), atual=False)
+        linhas = [l for l in linhas if not ("semeadura" in l[0] and l[1].year == 2024)]
+        linhas.append(("soja|semeadura|mato_grosso", date(2025, 10, 19), None, 50))
+        h = pc.Historico(linhas)
+        erros = pc.backtest(h, "soja", "mato_grosso", AGORA.date(), list(range(2021, 2025)))
+        self.assertIsNone(erros[50])
+
+    def test_previsao_sem_erro_estimavel_nao_gera_parenteses_vazios(self):
+        h = pc.Historico(_linhas(anos=range(2023, 2026)))
+        r = pc.prever(h, "soja", "mato_grosso", date(2026, 10, 20))
+        self.assertIsNone(r["erro_dias"][50])
+        texto = eb._bloco_previsao("soja", [("Brasil", r)], [], eb.html.escape)
+        self.assertNotIn("(; em", texto)
+        self.assertNotIn("±", texto)
+
     def test_backtest_capta_atraso_do_plantio(self):
         # safras com plantio deslocado: o ciclo é o mesmo; com metade plantada a previsão já segue o plantio
         # (o calendário médio ainda pesa a outra metade, então o erro fica pequeno, não zero)
@@ -173,6 +195,21 @@ class TestFenologia(unittest.TestCase):
         self.assertEqual(x["referencia"], "2026-12-04")
         self.assertEqual(x["campos"]["semana_inicio"], "2026-11-28")
         self.assertEqual(x["campos"]["area_semeada"], "80.5")
+
+    def test_limites_por_estadio(self):
+        for a, b in [(-0.1, 1.1), (1.005, 0)]:
+            with self.subTest(a=a), self.assertRaises(ErroFonte):
+                conab.ler_fenologia([["Soja - Safra 2026/27", "Emergência", a],
+                                     [FEN[4][0], "Floração", b]], AGORA)
+
+    def test_semana_invalida_preserva_virada_de_ano_valida(self):
+        valido = [["Soja - Safra 2025/26", "Emergência", 1],
+                  ["Semana de 28 de dezembro a 3 de janeiro de 2026."]]
+        for semana in ("12 a 6 de dezembro", "31 de novembro a 4 de dezembro"):
+            with self.subTest(semana=semana):
+                ruim = [["Arroz - Safra 2026/27", "Emergência", 1], [f"Semana de {semana} de 2026."]]
+                regs = conab.ler_fenologia(ruim + valido, AGORA)
+                self.assertEqual([r["campos"]["semana_inicio"] for r in regs], ["2025-12-28"])
 
     def test_estadio_desconhecido_ou_semana_futura_falha(self):
         ruim = [l[:] for l in FEN[:6]]

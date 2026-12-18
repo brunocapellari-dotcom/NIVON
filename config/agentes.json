@@ -1,0 +1,146 @@
+{
+  "analista-estatistico": {
+    "skill": "nivon-coleta-qualidade",
+    "testes": [
+      "tests/test_consulta_analitica_bq.py",
+      "tests/test_previsao_colheita.py"
+    ],
+    "requisitos": [
+      "bigquery"
+    ],
+    "editar": false
+  },
+  "auditor-cobertura": {
+    "skill": "nivon-coleta-qualidade",
+    "testes": [
+      "tests/test_contrato_observacoes.py",
+      "tests/test_fingerprint_observacoes.py"
+    ],
+    "requisitos": [
+      "bigquery"
+    ],
+    "editar": false
+  },
+  "diagnosticador-coletas": {
+    "skill": "nivon-coleta-qualidade",
+    "testes": [
+      "tests/test_coletor_cloud_run_job.py",
+      "tests/test_fontes_cobertura.py"
+    ],
+    "requisitos": [
+      "bigquery"
+    ],
+    "editar": true
+  },
+  "vigia-divulgacoes": {
+    "skill": "nivon-coleta-qualidade",
+    "testes": [
+      "tests/test_agenda_fontes_ibge_wdi.py",
+      "tests/test_fontes_semana.py"
+    ],
+    "requisitos": [
+      "bigquery",
+      "web"
+    ],
+    "editar": false
+  },
+  "revisor-codex": {
+    "skill": "nivon-aceite-de-entrega",
+    "testes": [
+      "tests/test_seguranca_workflows_acessos.py"
+    ],
+    "requisitos": [
+      "github"
+    ],
+    "editar": false
+  },
+  "revisor-dados": {
+    "skill": "nivon-coleta-qualidade",
+    "testes": [
+      "tests/test_contrato_carga_fontes.py",
+      "tests/test_fretes_semanal_imea.py"
+    ],
+    "requisitos": [],
+    "editar": false
+  },
+  "revisor-relatorio": {
+    "skill": "nivon-relatorio-auditado",
+    "testes": [
+      "tests/test_visual_relatorios.py"
+    ],
+    "requisitos": [
+      "pdftoppm",
+      "pdftotext"
+    ],
+    "editar": false
+  },
+  "revisor-seguranca": {
+    "skill": "nivon-operacao",
+    "testes": [
+      "tests/test_seguranca_workflows_acessos.py",
+      "tests/test_auditoria_permissoes_gcp.py"
+    ],
+    "requisitos": [],
+    "editar": false
+  },
+  "engenheiro-coletores": {
+    "skill": "nivon-coleta-qualidade",
+    "testes": [
+      "tests/test_fontes_catalogo.py",
+      "tests/test_fontes_cobertura.py"
+    ],
+    "requisitos": [],
+    "editar": true
+  },
+  "engenheiro-bigquery": {
+    "skill": "nivon-coleta-qualidade",
+    "testes": [
+      "tests/test_bigquery_merge_simulado.py",
+      "tests/test_carga_bigquery_fontes.py"
+    ],
+    "requisitos": [],
+    "editar": true
+  },
+  "engenheiro-relatorios": {
+    "skill": "nivon-relatorio-auditado",
+    "testes": [
+      "tests/test_edicao_boletim.py",
+      "tests/test_terminal_boletim.py"
+    ],
+    "requisitos": [
+      "pdftoppm"
+    ],
+    "editar": true
+  },
+  "engenheiro-testes": {
+    "skill": "nivon-aceite-de-entrega",
+    "testes": [
+      "tests/test_contrato_observacoes.py",
+      "tests/test_coletor_cloud_run_job.py",
+      "tests/test_terminal_web.py"
+    ],
+    "requisitos": [],
+    "editar": true
+  },
+  "engenheiro-infra": {
+    "skill": "nivon-operacao",
+    "testes": [
+      "tests/test_auditoria_gcp_readonly.py",
+      "tests/test_auditoria_permissoes_gcp.py"
+    ],
+    "requisitos": [
+      "gcloud",
+      "bq"
+    ],
+    "editar": true
+  },
+  "auditor-arquitetura": {
+    "skill": "nivon-aceite-de-entrega",
+    "testes": [
+      "tests/test_referencias.py",
+      "tests/test_fontes_catalogo.py"
+    ],
+    "requisitos": [],
+    "editar": false
+  }
+}
