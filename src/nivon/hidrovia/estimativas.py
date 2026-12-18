@@ -150,7 +150,7 @@ def backtest_chegadas(vinculos: list[Vinculo], corte: datetime, classificadores:
             acc["dentro"] += est["p10"] <= real <= est["p90"]
         out[nome] = {
             f"{rotas.rotulo_rota(*rota)} | {grupo}": {
-                "n_teste": a["n"], "sem_base": a["sem_base"],
+                "natureza": "ESTIMADO", "n_teste": a["n"], "sem_base": a["sem_base"],
                 "erro_abs_mediano_h": round(percentil(a["erros"], 0.5), 1) if a["erros"] else None,
                 "cobertura_p10_p90": round(a["dentro"] / a["n"], 3) if a["n"] else None}
             for (rota, grupo), a in sorted(por_rota.items())}

@@ -50,7 +50,7 @@ arquitetura do NIVON.
 | Rodada de homologação de leitura no Cloud Shell | `scripts/hidrovia_homologacao.sh` | só leitura |
 
 Testes novos (dados inventados, offline): `tests/test_hidrovia.py`, `tests/test_hidrovia_extrato_replica.py`,
-`tests/test_fonte_ons_hidrologia.py` — 53 testes. Suíte inteira em 18/12: 1.392 passaram, 0 falhas
+`tests/test_fonte_ons_hidrologia.py` — 55 testes. Suíte inteira em 18/12 (após a revisão do Codex): 1.394 passaram, 0 falhas
 (com as dependências do workflow de testes instaladas).
 
 ### Premissas do pedido e como cada uma foi tratada

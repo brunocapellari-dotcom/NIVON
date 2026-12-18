@@ -207,6 +207,18 @@ class TestComboios(unittest.TestCase):
         praticas = {("BRPA018", "DESEMBARQUE"): {"pratica": comboios.POR_BARCACA}}
         self.assertEqual(comboios.reconstruir(vs, praticas), [])
 
+    def test_minimo_conta_barcacas_distintas_nao_vinculos(self):
+        # duas barcaças, cada uma com três vínculos (três SH4): seis vínculos, duas barcaças, abaixo do mínimo 3
+        evs = ler(*_comboio(25))
+        vs, _ = vinculos.vincular(evs)
+        praticas = comboios.praticas_declaracao(evs)
+        duas = [v for v in vs if v.capitania in {vs[0].capitania, vs[1].capitania}]
+        repetidos = duas * 3
+        self.assertEqual(len(repetidos), 6)
+        self.assertEqual(comboios.reconstruir(repetidos, praticas), [])
+        (c,) = comboios.reconstruir(repetidos, praticas, minimo=2)
+        self.assertEqual(c.barcacas, 2)
+
 
 def _serie(anos, valor_ano_alvo, dia=date(2025, 3, 15)):
     s = {}
@@ -289,6 +301,8 @@ class TestEstimativas(unittest.TestCase):
         cls = {"fixo": lambda rota, t: "A" if t < corte else "B"}
         self.assertEqual(estimativas.backtest_chegadas(vs, corte, cls)["fixo"][
             "Miritituba (Itaituba) -> Barcarena | MILHO"]["sem_base"], 0)
+        self.assertTrue(all(m["natureza"] == "ESTIMADO" for nome in ("sem_rio", "fixo")
+                            for m in estimativas.backtest_chegadas(vs, corte, cls)[nome].values()))
 
     def test_chegada_estimada_sem_base(self):
         e = ler(emb())[0]
@@ -363,9 +377,6 @@ class TestEstimativas(unittest.TestCase):
         self.assertNotIn("2025-01-06", [s["semana"] for s in semanas])  # borda do extrato fica de fora
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class TestChuva(unittest.TestCase):
     """Chuva de 7 dias (clima.acum_7d, ESTIMADO) como faixa na origem; números inventados."""
@@ -404,3 +415,34 @@ class TestChuva(unittest.TestCase):
         self.assertEqual(relatorio.faixa_chuva(s, lim, rotas.ITAITUBA, datetime(2025, 4, 1, 12, tzinfo=UTC)), "SEM_DADO")
         self.assertEqual(relatorio.faixa_chuva(s, lim, rotas.PORTO_VELHO, datetime(2025, 3, 2, 12, tzinfo=UTC)),
                          "SEM_REFERENCIA")
+
+
+class TestRelatorioCsv(unittest.TestCase):
+    def test_csvs_de_auditoria_trazem_status_e_natureza(self):
+        import csv
+        import tempfile
+        from pathlib import Path
+
+        from nivon.hidrovia import relatorio
+        linhas = _comboio(25)
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            with open(d / "eventos.csv", "w", newline="", encoding="utf-8") as f:
+                w = csv.DictWriter(f, fieldnames=list(linhas[0]))
+                w.writeheader()
+                w.writerows(linhas)
+            (d / "cotas.csv").write_text("", encoding="utf-8")
+            self.assertEqual(relatorio.main(["--eventos", str(d / "eventos.csv"), "--cotas", str(d / "cotas.csv"),
+                                             "--saida", str(d / "out")]), 0)
+            with open(d / "out" / "vinculos.csv", encoding="utf-8") as f:
+                vs = list(csv.DictReader(f))
+            with open(d / "out" / "comboios.csv", encoding="utf-8") as f:
+                cs = list(csv.DictReader(f))
+        self.assertEqual(len(vs), 25)
+        self.assertEqual({(v["status"], v["natureza"]) for v in vs}, {(vinculos.STATUS_OK, "INFERIDO")})
+        self.assertEqual([(c["barcacas"], c["status"], c["natureza"]) for c in cs],
+                         [("25", vinculos.STATUS_OK, "INFERIDO")])
+
+
+if __name__ == "__main__":
+    unittest.main()

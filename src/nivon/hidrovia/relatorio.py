@@ -275,19 +275,20 @@ def main(argv=None) -> int:
     with open(a.saida / "vinculos.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(["capitania", "rota", "grupo", "id_embarque", "id_desembarque", "tup_origem", "tup_destino",
-                    "saida_utc", "chegada_utc", "horas", "dif_peso", "status"])
+                    "saida_utc", "chegada_utc", "horas", "dif_peso", "status", "natureza"])
         for v in vincs:
             w.writerow([v.capitania, _r(v.rota), v.embarque.grupo, v.embarque.id, v.desembarque.id,
                         v.embarque.cdtup, v.desembarque.cdtup, v.embarque.desatracacao.isoformat(),
-                        v.desembarque.chegada.isoformat(), f"{v.horas:.3f}", f"{v.dif_peso:.5f}", v.status])
+                        v.desembarque.chegada.isoformat(), f"{v.horas:.3f}", f"{v.dif_peso:.5f}", v.status,
+                        v.natureza])
     with open(a.saida / "comboios.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(["rota", "terminal_destino", "chegada_utc", "barcacas", "toneladas", "formacao_h",
-                    "navegacao_max_h", "grupos", "terminais_origem"])
+                    "navegacao_max_h", "grupos", "terminais_origem", "status", "natureza"])
         for c in combs:
             w.writerow([_r(c.rota), c.terminal_destino, c.chegada.isoformat(), c.barcacas, c.toneladas,
                         f"{c.formacao_h:.1f}", f"{c.navegacao_max_h:.1f}", "+".join(c.grupos),
-                        "+".join(c.terminais_origem)])
+                        "+".join(c.terminais_origem), vinculos.STATUS_OK, c.natureza])
     print(json.dumps({"eventos": len(evs), "vinculos": len(vincs), "comboios": len(combs),
                       "saida": str(a.saida)}, ensure_ascii=False))
     return 0

@@ -110,6 +110,10 @@ def ler(raw: bytes, agora: datetime, *, ano: int, desde: date | None = None,
         rid = (ln["id_reservatorio"] or "").strip()
         if rid not in RESERVATORIOS:
             continue
+        # linha truncada (DictReader preenche com None) ou com colunas a mais (chave None) é erro de
+        # estrutura, não ausência: célula vazia vem como "" e só ela é ausência.
+        if None in ln or any(ln.get(c) is None for c in COLUNAS):
+            raise ErroFonte(f"ONS: linha com número de colunas diferente do cabeçalho ({rid})")
         dia = _dia(ln["din_instante"])
         if dia.year != ano or dia > hoje:
             raise ErroFonte(f"ONS: data fora do arquivo {ano}: {dia.isoformat()} ({rid})")

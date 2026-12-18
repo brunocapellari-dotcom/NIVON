@@ -101,6 +101,8 @@ class Normalizar(unittest.TestCase):
             "absurdo": arquivo(linha("AMUSSN", "2026-12-15", nat="900000")),
             "texto": arquivo(linha("AMUSSN", "2026-12-15", afl="abc")),
             "html": b"<html><body>erro</body></html>",
+            "truncada": arquivo(";".join(linha("AMUSSN", "2026-12-15").split(";")[:10])),
+            "colunas_a_mais": arquivo(linha("AMUSSN", "2026-12-15") + ";9"),
         }
         for nome, raw in casos.items():
             with self.subTest(nome), self.assertRaises(ErroFonte):

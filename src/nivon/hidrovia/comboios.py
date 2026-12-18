@@ -66,7 +66,8 @@ class Comboio:
 
     @property
     def barcacas(self) -> int:
-        return len(self.vinculos)
+        """Barcaças físicas distintas (inscrição): uma barcaça com dois SH4 tem dois vínculos, uma barcaça."""
+        return len({v.capitania for v in self.vinculos})
 
     @property
     def toneladas(self) -> Decimal:
@@ -108,4 +109,4 @@ def reconstruir(vinculos: list[Vinculo], praticas: dict, minimo: int = MIN_BARCA
             continue
         grupos[(v.rota, d.cdtup, d.chegada)].append(v)
     return sorted((Comboio(rota, tup, cheg, tuple(vs)) for (rota, tup, cheg), vs in grupos.items()
-                   if len(vs) >= minimo), key=lambda c: (c.chegada, c.terminal_destino))
+                   if len({v.capitania for v in vs}) >= minimo), key=lambda c: (c.chegada, c.terminal_destino))
