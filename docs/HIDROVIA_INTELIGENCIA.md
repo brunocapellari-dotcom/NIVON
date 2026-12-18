@@ -50,7 +50,7 @@ arquitetura do NIVON.
 | Rodada de homologação de leitura no Cloud Shell | `scripts/hidrovia_homologacao.sh` | só leitura |
 
 Testes novos (dados inventados, offline): `tests/test_hidrovia.py`, `tests/test_hidrovia_extrato_replica.py`,
-`tests/test_fonte_ons_hidrologia.py` — 69 testes. Suíte inteira em 18/12 (após as nove revisões do Codex): 1.408 passaram,
+`tests/test_fonte_ons_hidrologia.py` — 70 testes. Suíte inteira em 18/12 (após as dez revisões do Codex): 1.409 passaram,
 0 falhas (com as dependências do workflow de testes instaladas).
 
 Correções das revisões do Codex na PR 364 (cada uma com teste que falha sem ela):
@@ -73,7 +73,10 @@ Correções das revisões do Codex na PR 364 (cada uma com teste que falha sem e
   não vira sucesso de outra rota da mesma descarga;
 - a disponibilidade não prevê a volta de descarga cujo ciclo já se encerrou antes do retrato (campos
   `ja_voltaram` e `ja_seguiram_outro_ciclo`); barcaça que descarrega e embarca na mesma atracação conta
-  como volta carregada com 0 h e também sai da previsão;
+  como volta carregada com 0 h e também sai da previsão. A volta carregada só encerra o ciclo quando o
+  carregamento começa (campo `desfecho_conhecido_em`): chegar ao terminal ainda não diz se a barcaça vai
+  carregar, então o retrato não usa esse desfecho antes da hora. Em 2025 só mudaram duas contagens de
+  `ja_seguiram_outro_ciclo` em Miritituba -> Santarém; previsões e erro não mudaram;
 - `por_atracacao` junta pela rota municipal: parcelas de dois terminais do mesmo município na mesma
   atracação são uma barcaça (contagens, carga por barcaça, ciclos e disponibilidade); o volume em toneladas
   não muda. Em 2025 só os retratos de disponibilidade mudaram;

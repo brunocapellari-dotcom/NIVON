@@ -244,9 +244,12 @@ def ciclos(eventos: list[Evento]) -> list[dict]:
         parcelas[e.capitania].append(e)
         v = visitas[e.capitania].setdefault(e.id, {"id": e.id, "inicio": e.chegada or e.desatracacao,
                                                    "chegada": e.chegada, "municipio": e.municipio,
-                                                   "embarque_grupos": set()})
+                                                   "embarque_grupos": set(), "embarque_inicio": None})
         if e.operacao == "EMBARQUE":
             v["embarque_grupos"].update(e.grupo.split("+"))
+            ini = e.inicio or e.atracacao or e.chegada  # quando o carregamento começou (melhor carimbo disponível)
+            if ini and (v["embarque_inicio"] is None or ini < v["embarque_inicio"]):
+                v["embarque_inicio"] = ini
     out = []
     for cap, evs in parcelas.items():
         ordem = sorted(visitas[cap].values(), key=lambda v: (v["inicio"], v["id"]))
@@ -258,7 +261,8 @@ def ciclos(eventos: list[Evento]) -> list[dict]:
             if propria:  # recarregou na própria atracação: saiu carregada, desfecho já conhecido, 0 h de espera
                 out.append({"capitania": cap, "id_descarga": a.id, "rota": a.rota, "grupo_ida": a.grupo,
                             "tipo": "RETORNO_COM_CARGA", "grupo_volta": "+".join(sorted(propria)), "horas": 0.0,
-                            "saida_destino": a.desatracacao, "natureza": "INFERIDO"})
+                            "saida_destino": a.desatracacao, "desfecho_conhecido_em": a.desatracacao,
+                            "natureza": "INFERIDO"})
                 continue
             b = seguinte.get(a.id)
             if not b or not b["chegada"] or b["chegada"] <= a.desatracacao:
@@ -273,7 +277,12 @@ def ciclos(eventos: list[Evento]) -> list[dict]:
             out.append({"capitania": cap, "id_descarga": a.id, "rota": a.rota, "grupo_ida": a.grupo, "tipo": tipo,
                         "grupo_volta": "+".join(sorted(b["embarque_grupos"])) if tipo == "RETORNO_COM_CARGA" else None,
                         "horas": (b["chegada"] - a.desatracacao).total_seconds() / 3600,
-                        "saida_destino": a.desatracacao, "natureza": "INFERIDO"})
+                        "saida_destino": a.desatracacao,
+                        # quando o desfecho passa a ser conhecido: volta carregada = início do carregamento
+                        # (chegar ao terminal ainda não diz se vai carregar); vazia ou outro lugar = chegada
+                        "desfecho_conhecido_em": (b["embarque_inicio"] or b["chegada"]) if tipo == "RETORNO_COM_CARGA"
+                        else b["chegada"],
+                        "natureza": "INFERIDO"})
     return out
 
 
@@ -298,8 +307,10 @@ def disponibilidade(ciclos_lista: list[dict], descargas: list[Evento], instante:
     res = {r: resumo(hs) for r, hs in base.items()}
     voltou = {(c["id_descarga"], c["rota"]) for c in concluidos}  # a rota na chave: a volta de uma rota não conta para outra
     # ciclo já encerrado de outro jeito (voltou carregada, foi a outro lugar): não volta vazia no horizonte
+    # (volta carregada só conta quando o carregamento começou, não na chegada ao terminal)
     encerrou_outro = {(c["id_descarga"], c["rota"]) for c in ciclos_lista if c["tipo"] != "RETORNO_VAZIO"
-                      and c["saida_destino"] + timedelta(hours=c["horas"]) <= instante}
+                      and (c.get("desfecho_conhecido_em")
+                           or c["saida_destino"] + timedelta(hours=c["horas"])) <= instante}
     taxa_n, taxa_ok = defaultdict(int), defaultdict(int)
     for d in descargas:
         if (d.operacao == "DESEMBARQUE" and d.desatracacao

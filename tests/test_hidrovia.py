@@ -522,6 +522,33 @@ class TestEstimativas(unittest.TestCase):
         self.assertEqual((v["descargas_com_volta_no_horizonte"], v["barcacas_esperadas"], v["ja_seguiram_outro_ciclo"]),
                          (0, 0, 1))
 
+    def test_volta_carregada_so_encerra_quando_o_embarque_comeca(self):
+        f = "%d/%m/%Y %H:%M:%S"
+
+        def horas(c, inicio=None):
+            return dict(chegada=c.strftime(f), atracacao=(c + timedelta(hours=1)).strftime(f),
+                        inicio=(inicio or c + timedelta(hours=2)).strftime(f),
+                        termino=((inicio or c) + timedelta(hours=9)).strftime(f),
+                        desatracacao=((inicio or c) + timedelta(hours=10)).strftime(f))
+        base = datetime(2025, 1, 1)
+        linhas = []
+        for i in range(5):
+            linhas += [des(cap=str(7600 + i), **horas(base + timedelta(days=i))),
+                       emb(cap=str(7600 + i), **horas(base + timedelta(days=i + 10)))]
+        # descarga em 09/04; chega de novo a Barcarena em 10/04, mas só começa a carregar fertilizante em 12/04
+        linhas += [des(cap="7700", **horas(base + timedelta(days=98))),
+                   emb(tup="BRPA018", dst="BRPA038", cap="7700", merc="3105",
+                       **horas(base + timedelta(days=99), inicio=base + timedelta(days=101)))]
+        evs = ler(*linhas)
+        cs = estimativas.ciclos(evs)
+        self.assertIn("RETORNO_COM_CARGA", {c["tipo"] for c in cs if c["capitania"] == "0000007700"})
+        # retrato de 11/04: o carregamento ainda não começou, o desfecho não era conhecido
+        v = estimativas.disponibilidade(cs, evs, utc(2025, 4, 11))["por_volta"]["Barcarena -> Miritituba (Itaituba)"]
+        self.assertEqual((v["descargas_com_volta_no_horizonte"], v["ja_seguiram_outro_ciclo"]), (1, 0))
+        # retrato de 13/04: o carregamento já começou, a descarga sai da previsão
+        v = estimativas.disponibilidade(cs, evs, utc(2025, 4, 13))["por_volta"]["Barcarena -> Miritituba (Itaituba)"]
+        self.assertEqual((v["descargas_com_volta_no_horizonte"], v["ja_seguiram_outro_ciclo"]), (0, 1))
+
     def test_descarga_recarregada_na_propria_atracacao_sai_da_previsao(self):
         f = "%d/%m/%Y %H:%M:%S"
 
