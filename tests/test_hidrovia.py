@@ -397,6 +397,17 @@ class TestEstimativas(unittest.TestCase):
         self.assertEqual((cs["0000000088"]["tipo"], cs["0000000088"]["grupo_volta"]),
                          ("RETORNO_COM_CARGA", "FERTILIZANTES"))
 
+    def test_ciclo_usa_proxima_atracacao_fisica_nao_outra_parcela(self):
+        kw = dict(ida=888, cap="99", chegada="06/03/2025 10:00:00", atracacao="06/03/2025 11:00:00",
+                  inicio="06/03/2025 12:00:00", termino="06/03/2025 20:00:00", desatracacao="06/03/2025 22:00:00")
+        milho_itaituba = des(merc="1005", **kw)
+        soja_porto_velho = des(org="BRRO002", merc="1201", **kw)
+        volta = emb(cap="99", chegada="16/03/2025 10:00:00", atracacao="16/03/2025 11:00:00",
+                    inicio="16/03/2025 12:00:00", termino="16/03/2025 20:00:00", desatracacao="16/03/2025 22:00:00")
+        for ordem in ([milho_itaituba, soja_porto_velho], [soja_porto_velho, milho_itaituba]):
+            cs = {c["rota"][0]: c["tipo"] for c in estimativas.ciclos(ler(*ordem, volta))}
+            self.assertEqual(cs, {rotas.ITAITUBA: "RETORNO_VAZIO", rotas.PORTO_VELHO: "OUTRO"})
+
     def test_disponibilidade_so_com_o_passado_e_taxa_de_volta(self):
         def descarga(cap, dia):
             c = datetime(2025, 1, 1) + timedelta(days=dia)

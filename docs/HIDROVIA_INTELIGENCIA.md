@@ -50,7 +50,7 @@ arquitetura do NIVON.
 | Rodada de homologação de leitura no Cloud Shell | `scripts/hidrovia_homologacao.sh` | só leitura |
 
 Testes novos (dados inventados, offline): `tests/test_hidrovia.py`, `tests/test_hidrovia_extrato_replica.py`,
-`tests/test_fonte_ons_hidrologia.py` — 62 testes. Suíte inteira em 18/12 (após as quatro revisões do Codex): 1.401 passaram,
+`tests/test_fonte_ons_hidrologia.py` — 63 testes. Suíte inteira em 18/12 (após as cinco revisões do Codex): 1.402 passaram,
 0 falhas (com as dependências do workflow de testes instaladas).
 
 Correções das revisões do Codex na PR 364 (cada uma com teste que falha sem ela):
@@ -66,6 +66,9 @@ Correções das revisões do Codex na PR 364 (cada uma com teste que falha sem e
 - estatísticas de viagem (base de previsão, backtest, viagens por rota, ano e fase, barcaças a caminho) usam
   `vinculos.por_viagem`: uma observação por par de atracações e grupo, e uma por par no recuo TODOS. Em 2025
   os 2.860 vínculos são 2.860 viagens distintas, e o resumo saiu idêntico;
+- o ciclo pós-descarga compara cada rota da descarga com a próxima atracação física distinta da barcaça,
+  nunca com outra parcela da mesma descarga, então a classificação (volta vazia, volta com carga, outro) não
+  depende da ordem das linhas. Em 2025 o resumo saiu idêntico;
 - linha do ONS truncada ou com colunas a mais falha fechado;
 - `vinculos.csv` e `comboios.csv` trazem status e natureza, e o backtest sai como ESTIMADO;
 - a rodada de homologação analisa só os anos que a própria rodada validou (situação OK no manifesto); extrato

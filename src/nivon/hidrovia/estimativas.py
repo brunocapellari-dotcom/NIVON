@@ -231,28 +231,43 @@ def ciclos(eventos: list[Evento]) -> list[dict]:
        RETORNO_COM_CARGA   próximo evento é embarque no mesmo município do destino (ex.: fertilizante);
        RETORNO_VAZIO       próximo evento é embarque na origem da viagem, sem carga declarada no meio;
        OUTRO               próximo evento em outro lugar.
-    Horas de retorno = desatracação no destino -> chegada na origem do próximo embarque lá."""
-    por_barcaca = defaultdict(list)
+    Horas de retorno = desatracação no destino -> chegada na origem do próximo embarque lá.
+    O "próximo evento" é a próxima ATRACAÇÃO física distinta da barcaça, nunca outra parcela da mesma
+    descarga: uma descarga com cargas de rotas diferentes vira uma entrada por rota, e cada uma é
+    comparada com a mesma atracação seguinte, sem depender da ordem das linhas."""
+    parcelas = defaultdict(list)  # descargas por rota (o lado "ida" do ciclo)
+    visitas: dict[str, dict[str, dict]] = defaultdict(dict)  # capitania -> id da atracação -> visita física
     for e in por_atracacao(eventos):
-        if e.capitania and (e.chegada or e.desatracacao):
-            por_barcaca[e.capitania].append(e)
+        if not e.capitania or not (e.chegada or e.desatracacao):
+            continue
+        parcelas[e.capitania].append(e)
+        v = visitas[e.capitania].setdefault(e.id, {"id": e.id, "inicio": e.chegada or e.desatracacao,
+                                                   "chegada": e.chegada, "municipio": e.municipio,
+                                                   "embarque_grupos": set()})
+        if e.operacao == "EMBARQUE":
+            v["embarque_grupos"].update(e.grupo.split("+"))
     out = []
-    for cap, evs in por_barcaca.items():
-        evs.sort(key=lambda e: e.chegada or e.desatracacao)
-        for a, b in zip(evs, evs[1:]):
-            if a.operacao != "DESEMBARQUE" or not a.desatracacao or not b.chegada:
+    for cap, evs in parcelas.items():
+        ordem = sorted(visitas[cap].values(), key=lambda v: (v["inicio"], v["id"]))
+        seguinte = {a["id"]: b for a, b in zip(ordem, ordem[1:])}
+        for a in evs:
+            b = seguinte.get(a.id)
+            if a.operacao != "DESEMBARQUE" or not a.desatracacao or not b or not b["chegada"]:
                 continue
-            if b.chegada <= a.desatracacao:
+            if b["chegada"] <= a.desatracacao:
                 continue
-            if b.operacao == "EMBARQUE" and b.municipio == a.municipio:
+            if visitas[cap][a.id]["embarque_grupos"]:
+                continue  # carregou na mesma atracação: como antes, não vira ciclo de retorno
+            embarque = bool(b["embarque_grupos"])
+            if embarque and b["municipio"] == a.municipio:
                 tipo = "RETORNO_COM_CARGA"
-            elif b.operacao == "EMBARQUE" and b.municipio == a.origem_mun:
+            elif embarque and b["municipio"] == a.origem_mun:
                 tipo = "RETORNO_VAZIO"
             else:
                 tipo = "OUTRO"
             out.append({"capitania": cap, "id_descarga": a.id, "rota": a.rota, "grupo_ida": a.grupo, "tipo": tipo,
-                        "grupo_volta": b.grupo if tipo == "RETORNO_COM_CARGA" else None,
-                        "horas": (b.chegada - a.desatracacao).total_seconds() / 3600,
+                        "grupo_volta": "+".join(sorted(b["embarque_grupos"])) if tipo == "RETORNO_COM_CARGA" else None,
+                        "horas": (b["chegada"] - a.desatracacao).total_seconds() / 3600,
                         "saida_destino": a.desatracacao, "natureza": "INFERIDO"})
     return out
 
