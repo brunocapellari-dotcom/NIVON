@@ -134,7 +134,7 @@ if [[ "$cad_n" == 0 ]]; then
   cad_tmp="$(mktemp)"
   trap 'rm -f "$cad_tmp"' EXIT
   PYTHONPATH=src python3 -m nivon.nucleo.referencias cadastro "$cad_sha" >"$cad_tmp"
-  bq load -q --noreplace --source_format=NEWLINE_DELIMITED_JSON "$CAD" "$cad_tmp"
+  bq load -q --noreplace --source_format=NEWLINE_DELIMITED_JSON "${CAD/./:}" "$cad_tmp"  # bq load exige projeto:dataset.tabela
   rm -f "$cad_tmp"; trap - EXIT
   echo "cadastro agroindustrial acrescentado em $CAD (sha256 ${cad_sha:0:12})"
 else
