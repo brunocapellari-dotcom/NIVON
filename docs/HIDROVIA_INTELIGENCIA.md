@@ -245,3 +245,24 @@ Santarém, que o coletor `portos` já lê todo dia, traz linhas de barcaça que 
 (carga < 10 mil t, `CDP_NAVIO_MIN_T`). Antes de transformar isso em série é preciso ver a página real
 (o ambiente do Claude não acessa o cdpport) para saber se cada linha é uma barcaça ou um comboio e como o
 status muda. Cobre só a chegada em Santarém, não Barcarena nem Itacoatiara.
+
+### 8.1 Fontes pesquisadas para a semana corrente (18/12)
+
+Perguntas do Bruno: o line-up da CDP tem todas as barcaças? Porto Velho não entra na CDP; e os projetos do
+GitHub e os documentos públicos? Resultado da pesquisa (nada abaixo foi incorporado ao código ainda):
+
+| Fonte | Cobre nas 4 rotas | Frequência e atraso | Gratuito / uso | Conclusão |
+|---|---|---|---|---|
+| Line-up CDP (cdpport, domínio 6) | Só o porto organizado de Santarém (inclui o terminal da Cargill): chegadas de Miritituba -> Santarém. Não cobre ETCs de Miritituba, TUPs de Barcarena/Vila do Conde, Itacoatiara nem Porto Velho | diário, programado (não realizado) | público | candidata só para Santarém; falta ver a página real para saber se cada linha < 10 mil t é barcaça ou comboio |
+| SOPH (Porto Velho) | — | sem line-up nem estatística mensal publicada; no site há PDZ, plano de contingência de cheia/seca, relatório ambiental semestral (RMA, sem movimentação) e pagamentos | público | sem fonte de movimentação |
+| Portarias da Capitania Fluvial de Porto Velho (publicadas no site da SOPH) | restrições de calado/comboio no Madeira | quando há portaria | público | candidata a registro de restrições (PDF, irregular) |
+| TUPs de Itacoatiara, Barcarena e ETCs de Miritituba | — | nenhum line-up público de barcaças encontrado | — | lacuna |
+| SGB/SACE boletins de alerta hidrológico (Amazonas e Madeira) | nível e previsão de nível em Porto Velho, Itacoatiara, Óbidos, Santarém | semanal | público, sem termos explícitos | candidata: previsão de nível (PROJETADO) para navegabilidade; falta ver o formato bruto |
+| ANTAQ Estatístico Aquaviário | todas as rotas (atracações por barcaça) | publicações anual (2025, saiu em 11/02/2026) e semestral; boletim trimestral mais recente encontrado 3T2025; arquivos do ano corrente no site oficial atrás de Cloudflare | público | já é a base do módulo; ano corrente segue bloqueado |
+| Relatório trimestral Hidrovias do Brasil | corredor Norte agregado (Miritituba -> Barcarena), sem rota/semana | trimestral, ~6 semanas após o trimestre (3T26: 1.944 mil t, -14% a/a) | público | referência de conferência trimestral (INFORMADO), não semanal |
+| Cargill, Bunge, Amaggi, ADM, Cianport | — | não encontrei volume por rota publicado | — | lacuna |
+| GitHub | projetos de análise dos arquivos anuais da ANTAQ (mesma base, sem dado novo); nenhum coletor de barcaças | — | — | nada a reaproveitar |
+| AIS aberto (Open Waters aiscast, Global Fishing Watch) | aiscast é beta, sem SLA, cobertura no norte da Europa e agregado AISHub; GFW exige conta e é para uso não comercial; empurradores e barcaças da Amazônia têm AIS irregular | — | conta/termos | sem cobertura confirmada nas rotas |
+
+Conclusão: não há fonte gratuita que dê as barcaças da semana corrente nas 4 rotas. O mais próximo é o
+line-up da CDP só para Santarém e, como contexto semanal, a previsão de nível do SGB.
