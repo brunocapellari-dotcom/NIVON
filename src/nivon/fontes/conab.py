@@ -368,9 +368,13 @@ def ler_fenologia(linhas: list[list], agora: datetime) -> list[dict]:
                 mf, ano = MESES_EXT.get(m.group(4)), int(m.group(5))
                 mi = MESES_EXT.get(m.group(2)) if m.group(2) else mf
                 if mf and mi:
-                    fim = date(ano, mf, int(m.group(3)))
-                    ini = date(ano - (1 if mi > mf else 0), mi, int(m.group(1)))
-                    atual["semana"] = (ini, fim)
+                    try:
+                        fim = date(ano, mf, int(m.group(3)))
+                        ini = date(ano - (1 if mi > mf else 0), mi, int(m.group(1)))
+                    except ValueError:
+                        atual["semana"] = None
+                    else:
+                        atual["semana"] = (ini, fim) if ini <= fim else None
             elif atual and (m := RX_AREA_FEN.match(n)):
                 atual["area"] = decimal(m.group(1).replace(".", "").replace(",", "."))
         if atual and len(l) >= 2 and isinstance(l[-2], str) and isinstance(l[-1], (int, float)) \
@@ -381,6 +385,8 @@ def ler_fenologia(linhas: list[list], agora: datetime) -> list[dict]:
         if not b["semana"] or not b["estadios"]:
             continue
         nomes = [ESTADIOS.get(n) for n, _ in b["estadios"]]
+        if any(not v.is_finite() or not 0 <= v <= 100 for _, v in b["estadios"]):
+            continue
         total = sum(v for _, v in b["estadios"])
         if None in nomes or not Decimal(99) <= total <= Decimal(101) or b["semana"][1] > hoje:
             continue

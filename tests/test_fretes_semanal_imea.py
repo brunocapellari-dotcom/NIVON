@@ -43,6 +43,17 @@ class TestPlanilha(unittest.TestCase):
                          ("ESTIMADO", "calculado_spread", "-20"))
         self.assertEqual(sinop["referencia"], "2026-12-04")
 
+    def test_spread_por_data_independe_da_ordem(self):
+        def linha(origem, dia, valor):
+            return [origem, "Miritituba", datetime(2026, 12, dia), 49, 12, 2026, "R$/Ton", valor]
+
+        base = linha("Sorriso", 4, 300)
+        for par in ([base, linha("Sinop", 4, 295)], [linha("Sinop", 4, 295), base]):
+            with self.assertRaises(ErroFonte):
+                f.registros_xlsx(_xlsx([CAB, *par]), sha256="x", arquivo="a.xlsx", agora=AGORA)
+        raw = _xlsx([CAB, linha("Sinop", 4, 280), base, linha("Sorriso", 2, 315)])
+        self.assertEqual(len(f.registros_xlsx(raw, sha256="x", arquivo="a.xlsx", agora=AGORA)), 3)
+
     def test_falha_fechada(self):
         ruins = [["Sorriso", "Santos", datetime(2026, 12, 4), 48, 12, 2026, "R$/Ton", 540],  # semana ISO errada
                  ["Sorriso", "Santos", datetime(2026, 12, 4), 49, 12, 2026, "R$/Ton", 541],  # não múltiplo de 5

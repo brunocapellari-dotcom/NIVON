@@ -2624,10 +2624,12 @@ def _bloco_previsao(cultura: str, prev: list[tuple[str, dict]], fen: list[dict],
     plantio = ("concluído" if r0["plantado"] >= 99 else f"em {_num_br(r0['plantado'], 1)}%")
     if r0["marcos"][50]:
         e50 = r0["erro_dias"].get(50)
+        detalhes = [f"± {round(e50)} dias"] if e50 is not None else []
+        if r0["anterior_50"]:
+            detalhes.append(f"em {ant} foi {_dm(r0['anterior_50'])}")
         frases.append(f"Plantio de {nome_c.lower()} {plantio} {lugar}. Com ciclo médio de {r0['ciclo_50']} dias do "
                       f"plantio à colheita, a colheita {lugar} deve chegar a 50% por volta de {_dm(r0['marcos'][50])}"
-                      + (f" (± {round(e50)} dias" if e50 is not None else " (")
-                      + (f"; em {ant} foi {_dm(r0['anterior_50'])})." if r0["anterior_50"] else ")."))
+                      + (" (" + "; ".join(detalhes) + ")" if detalhes else "") + ".")
     if len(prev) > 1 and prev[1][1]["marcos"][50]:
         n1, r1 = prev[1]
         e1 = r1["erro_dias"].get(50)
@@ -2673,7 +2675,7 @@ def _d_iso(v):
 NOTA_PREVISAO = ("Previsão de colheita: projeção NIVON (estimativa, não é dado da Conab) com o progresso semanal da "
                  "Conab desde a safra 2021/22: ciclo médio do plantio à colheita, ajustado pela data de plantio e pelo "
                  "calendário médio enquanto o plantio está no início. Margem de erro = erro médio ao prever as "
-                 "últimas safras com os dados da mesma semana de cada ano. Não considera o clima. ")
+                 "safras com pelo menos três anteriores no treino, por data de referência. Não considera o clima. ")
 
 
 def _tabela_conab(lista: list[dict], e) -> str:
