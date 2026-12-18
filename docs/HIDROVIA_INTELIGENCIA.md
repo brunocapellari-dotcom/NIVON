@@ -50,8 +50,17 @@ arquitetura do NIVON.
 | Rodada de homologação de leitura no Cloud Shell | `scripts/hidrovia_homologacao.sh` | só leitura |
 
 Testes novos (dados inventados, offline): `tests/test_hidrovia.py`, `tests/test_hidrovia_extrato_replica.py`,
-`tests/test_fonte_ons_hidrologia.py` — 55 testes. Suíte inteira em 18/12 (após a revisão do Codex): 1.394 passaram, 0 falhas
-(com as dependências do workflow de testes instaladas).
+`tests/test_fonte_ons_hidrologia.py` — 57 testes. Suíte inteira em 18/12 (após as duas revisões do Codex): 1.396 passaram,
+0 falhas (com as dependências do workflow de testes instaladas).
+
+Correções das revisões do Codex na PR 364 (cada uma com teste que falha sem ela):
+- comboio e prática de declaração contam barcaças e atracações distintas, não parcelas de SH4. Reprocessado o
+  extrato de 2025 do pacote: as práticas por terminal e os 111 comboios (41 + 57 + 13) não mudaram, porque nesses
+  terminais cada atracação traz um SH4;
+- linha do ONS truncada ou com colunas a mais falha fechado;
+- `vinculos.csv` e `comboios.csv` trazem status e natureza, e o backtest sai como ESTIMADO;
+- a rodada de homologação analisa só os anos que a própria rodada validou (situação OK no manifesto); extrato
+  de rodada anterior ou de ano que falhou é apagado e não entra.
 
 ### Premissas do pedido e como cada uma foi tratada
 

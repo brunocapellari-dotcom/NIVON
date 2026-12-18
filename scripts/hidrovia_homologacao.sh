@@ -29,7 +29,10 @@ export PYTHONPATH="$PWD/src"
 etapa "2/5 Extrato das 4 rotas na réplica ANTAQ ($ANOS)"
 "$V/bin/python" -m nivon.experimental.hidrovia_extrato_replica --anos "$ANOS" --saida "$D" \
   --aceitar-fonte-terceira || echo "AVISO: algum ano falhou; ver $D/manifesto.json (os demais seguem)"
-ls "$D"/eventos_*.csv >/dev/null 2>&1 || { echo "nenhum ano extraído; parando"; exit 1; }
+mapfile -t EVENTOS < <("$V/bin/python" -m nivon.experimental.hidrovia_extrato_replica --anos "$ANOS" \
+  --saida "$D" --listar-validados)  # só os anos que ESTA rodada validou (situação OK no manifesto)
+(( ${#EVENTOS[@]} )) || { echo "nenhum ano extraído; parando"; exit 1; }
+echo "${#EVENTOS[@]} ano(s) validado(s) entram na análise"
 
 etapa "3/5 Cota da ANA das 4 réguas e chuva de 7 dias do Tapajós (BigQuery, só leitura)"
 bq query -q --nouse_legacy_sql --format=csv --max_rows=200000 \
@@ -51,7 +54,7 @@ for ano in $(seq 2010 "$(date +%Y)"); do
 done
 
 etapa "5/5 Análise (vínculos, comboios, fase do rio, backtest com corte em $CORTE)"
-"$V/bin/python" -m nivon.hidrovia.relatorio --eventos "$D"/eventos_*.csv --terminais "$D/terminais.json" \
+"$V/bin/python" -m nivon.hidrovia.relatorio --eventos "${EVENTOS[@]}" --terminais "$D/terminais.json" \
   --cotas "$D/cotas_ana.csv" --chuva "$D/chuva_7d.csv" --ons "$D"/ons/*.csv --corte "$CORTE" --saida "$D/resultado"
 
 etapa "Resumo para colar na conversa (só agregados, sem inscrição de barcaça)"

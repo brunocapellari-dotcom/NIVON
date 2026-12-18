@@ -31,11 +31,16 @@ MIN_BARCACAS = 3  # grupo menor que isto não entra nas estatísticas de comboio
 
 
 def praticas_declaracao(eventos: list[Evento]) -> dict[tuple[str, str], dict]:
-    """(terminal, operação) -> fração de eventos cuja Data Chegada é compartilhada com outro evento."""
-    grupos = defaultdict(Counter)
+    """(terminal, operação) -> fração de atracações cuja Data Chegada é compartilhada com outra atracação.
+    Conta atracações distintas (IDAtracacao): uma barcaça com dois SH4 gera dois eventos, uma atracação."""
+    vistos = defaultdict(set)
     for e in eventos:
         if e.chegada:
-            grupos[(e.cdtup, e.operacao)][e.chegada] += 1
+            vistos[(e.cdtup, e.operacao)].add((e.id, e.chegada))
+    grupos = defaultdict(Counter)
+    for chave, atrs in vistos.items():
+        for _, chegada in atrs:
+            grupos[chave][chegada] += 1
     out = {}
     for chave, cont in grupos.items():
         n = sum(cont.values())

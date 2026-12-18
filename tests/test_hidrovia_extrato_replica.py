@@ -76,6 +76,20 @@ class TestFuncoes(unittest.TestCase):
 
 
 @unittest.skipIf(pq is None, "pyarrow não instalado")
+class TestValidados(unittest.TestCase):
+    def test_so_anos_ok_do_manifesto_atual_entram(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            for ano in (2019, 2020, 2021):  # 2019 sobrou de rodada anterior, fora do manifesto atual
+                (d / f"eventos_{ano}.csv").write_text("x\n", encoding="utf-8")
+            (d / "manifesto.json").write_text(json.dumps({"anos": {
+                "2020": {"situacao": "OK"}, "2021": {"situacao": "FALHOU"}}}), encoding="utf-8")
+            self.assertEqual(ex.eventos_validados(d), [d / "eventos_2020.csv"])
+            (d / "eventos_2020.csv").unlink()
+            with self.assertRaises(ex.ErroExtrato):
+                ex.eventos_validados(d)
+
+
 class TestParquet(unittest.TestCase):
     def _gravar(self, pasta, nome, linhas):
         p = Path(pasta) / nome

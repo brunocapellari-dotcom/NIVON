@@ -190,6 +190,19 @@ class TestComboios(unittest.TestCase):
         poucos = comboios.praticas_declaracao(ler(*_comboio(3, cap0=500)))
         self.assertEqual(poucos[("BRPA018", "DESEMBARQUE")]["pratica"], comboios.POUCOS_DADOS)
 
+    def test_pratica_conta_atracacoes_nao_parcelas_de_sh4(self):
+        # 20 atracações com chegadas distintas, cada uma com dois SH4: nenhuma chegada é compartilhada
+        linhas = []
+        for i in range(20):
+            cheg = (datetime(2025, 3, 1, 8) + timedelta(hours=6 * i)).strftime("%d/%m/%Y %H:%M:%S")
+            for merc in ("1005", "1201"):
+                linhas.append(des(ida=9000 + i, cap=str(300 + i), merc=merc, chegada=cheg))
+        evs = ler(*linhas)
+        self.assertEqual(len(evs), 40)
+        p = comboios.praticas_declaracao(evs)[("BRPA018", "DESEMBARQUE")]
+        self.assertEqual((p["eventos"], p["fracao_chegada_compartilhada"], p["pratica"]),
+                         (20, 0.0, comboios.POR_BARCACA))
+
     def test_formacao_e_navegacao(self):
         evs = ler(*_comboio(21, saidas_h=[0] * 20 + [24]))
         vs, _ = vinculos.vincular(evs)

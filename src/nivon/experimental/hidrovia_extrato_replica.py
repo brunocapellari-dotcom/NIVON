@@ -238,6 +238,8 @@ def extrair(anos: range, saida: Path) -> dict:
     for ano in anos:
         reg: dict = {"arquivos": {}}
         manifesto["anos"][str(ano)] = reg
+        destino = saida / f"eventos_{ano}.csv"
+        destino.unlink(missing_ok=True)  # extrato de rodada anterior nunca passa por validado nesta
         try:
             caminhos = {}
             for tab, nomes in arquivos_do_ano(todos, ano).items():
@@ -260,12 +262,16 @@ def extrair(anos: range, saida: Path) -> dict:
                     raise ErroExtrato(f"terminal {tup} mudou de município entre anos")
                 terminais[tup] = mun
             linhas, cont = filtrar(atr, car, mapa)
-            reg.update(cont, atracacoes_lidas=len(atr), situacao="OK")
-            with open(saida / f"eventos_{ano}.csv", "w", newline="", encoding="utf-8") as f:
+            tmp = destino.with_suffix(".csv.parcial")
+            with open(tmp, "w", newline="", encoding="utf-8") as f:
                 w = csv.DictWriter(f, fieldnames=SAIDA)
                 w.writeheader()
                 w.writerows(linhas)
+            tmp.replace(destino)
+            reg.update(cont, atracacoes_lidas=len(atr), situacao="OK")
         except (ErroExtrato, OSError, KeyError) as exc:
+            destino.with_suffix(".csv.parcial").unlink(missing_ok=True)
+            destino.unlink(missing_ok=True)
             reg.update(situacao="FALHOU", motivo=str(exc)[:300])
         print(json.dumps({"ano": ano, **{k: v for k, v in reg.items() if k != "arquivos"}}, ensure_ascii=False),
               file=sys.stderr)
@@ -274,6 +280,21 @@ def extrair(anos: range, saida: Path) -> dict:
     (saida / "terminais.json").write_text(json.dumps(terminais, ensure_ascii=False, indent=1, sort_keys=True))
     (saida / "manifesto.json").write_text(json.dumps(manifesto, ensure_ascii=False, indent=1))
     return manifesto
+
+
+def eventos_validados(saida: Path) -> list[Path]:
+    """Extratos que a ÚLTIMA rodada validou (situação OK no manifesto atual), só eles entram na análise.
+    Arquivo citado como OK que não existe é erro: o manifesto e a pasta não batem."""
+    m = json.loads((saida / "manifesto.json").read_text(encoding="utf-8"))
+    out = []
+    for ano, reg in sorted(m["anos"].items()):
+        if reg.get("situacao") != "OK":
+            continue
+        p = saida / f"eventos_{ano}.csv"
+        if not p.is_file():
+            raise ErroExtrato(f"manifesto diz OK para {ano}, mas {p.name} não existe")
+        out.append(p)
+    return out
 
 
 def _anos(txt: str) -> range:
@@ -289,7 +310,12 @@ def main(argv=None) -> int:
     ap.add_argument("--anos", type=_anos, required=True, help="AAAA ou AAAA:AAAA (2010 em diante)")
     ap.add_argument("--saida", type=Path, required=True)
     ap.add_argument("--aceitar-fonte-terceira", action="store_true")
+    ap.add_argument("--listar-validados", action="store_true",
+                    help="só imprime, um por linha, os eventos_AAAA.csv que o manifesto atual dá como OK")
     a = ap.parse_args(argv)
+    if a.listar_validados:
+        print("\n".join(str(p) for p in eventos_validados(a.saida.expanduser())))
+        return 0
     if not a.aceitar_fonte_terceira:
         print(json.dumps({"estado": "BLOQUEADO_SEM_CONFIRMACAO_FONTE_TERCEIRA"}), file=sys.stderr)
         return 2
