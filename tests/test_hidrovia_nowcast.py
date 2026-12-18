@@ -70,6 +70,17 @@ class TestVariaveis(unittest.TestCase):
         sinais = {PW: {s - nc.SEMANA: (500.0, 5)}}
         self.assertIsNone(nc.externos(ROTA, s, sinais)["pw"])
 
+    def test_cota_so_da_semana_anterior_fechada(self):
+        s = date(2025, 3, 10)
+        nome = f"ana_cota|{nc.rotas.REGUA_DA_ROTA[ROTA]}"
+        # a semana s (corrente, parcial na estimativa real) nunca entra, nem no backtest
+        sinais = {nome: {s - nc.SEMANA: (400.0, 7), s: (900.0, 3)}}
+        self.assertEqual(nc.externos(ROTA, s, sinais)["cota"], 400.0)
+        sinais = {nome: {s: (900.0, 7)}}
+        self.assertIsNone(nc.externos(ROTA, s, sinais)["cota"])
+        sinais = {nome: {s - nc.SEMANA: (400.0, nc.DIAS_MIN_COTA - 1)}}
+        self.assertIsNone(nc.externos(ROTA, s, sinais)["cota"])
+
     def test_mdfe_do_mes_ja_publicado(self):
         sinais = {"mdfe_graos_t|itaituba:mes": {date(2025, 1, 1): (100.0, 2), date(2025, 2, 1): (200.0, 2)}}
         self.assertEqual(nc.externos(ROTA, date(2025, 3, 10), sinais)["mdfe"], 100.0)  # 45 dias antes = janeiro

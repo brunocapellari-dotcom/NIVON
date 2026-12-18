@@ -11,7 +11,9 @@ Três métodos, todos usando só o que se sabia antes da semana estimada:
                 os sinais diários do NIVON mudaram entre a janela e a semana:
                   pw    exportação de granel no porto de destino da descida (IMF PortWatch, AIS, ESTIMADO),
                         da semana anterior, porque o PortWatch publica com cerca de uma semana de atraso;
-                  cota  cota média da semana na régua da ANA que limita a rota (OBSERVADO);
+                  cota  cota média da semana anterior, já fechada, na régua da ANA que limita a rota
+                        (OBSERVADO); a semana corrente, ainda incompleta, nunca entra, para o backtest
+                        não usar dias que na estimativa real ainda não aconteceram;
                   mdfe  soja e milho chegando de caminhão ao município de origem da descida (ANTT, MDF-e,
                         INFORMADO), do mês mais recente já publicado (cerca de 45 dias antes).
 
@@ -48,6 +50,8 @@ N_MIN_TREINO = 20
 N_MIN_SERIE = 26         # semanas cobertas para a série entrar
 LAMBDA = 2.0             # encolhimento total (equivale a 2 semanas fictícias), com sinais padronizados
 DEFASAGEM_PW = 1         # semanas
+DEFASAGEM_COTA = 1       # semanas: só a última semana fechada, igual no backtest e na semana corrente
+DIAS_MIN_COTA = 4        # dias com leitura na semana para a média da régua valer
 DEFASAGEM_MDFE_DIAS = 45
 DEFASAGENS_BACKTEST = (4, 13, 26, 52)
 
@@ -124,9 +128,9 @@ def sazonal(serie, cobertas, s: date, defasagem: int, alvo: int) -> float | None
     return sum(vals) / len(vals) if len(vals) >= 2 * JANELA_SAZONAL + 1 else None  # ao menos um ano
 
 
-def _semanal(sinais, nome, s: date, completo: bool) -> float | None:
+def _semanal(sinais, nome, s: date, dias_min: int) -> float | None:
     v = (sinais.get(nome) or {}).get(s)
-    if v is None or (completo and v[1] < 7):
+    if v is None or v[1] < dias_min:
         return None
     return v[0]
 
@@ -141,8 +145,8 @@ def externos(rota: tuple[str, str], s: date, sinais: dict) -> dict[str, float | 
     """Sinais externos disponíveis na semana s (independem da defasagem da ANTAQ)."""
     o, d = rota
     a, b = (o, d) if rotas.sentido_rio(o, d) == "DESCIDA" else (d, o)
-    pw = _semanal(sinais, f"pw_exportacao_granel_t|{PORTO_PW[b]}", s - SEMANA * DEFASAGEM_PW, True)
-    cota = _semanal(sinais, f"ana_cota|{rotas.REGUA_DA_ROTA[rota]}", s, False)
+    pw = _semanal(sinais, f"pw_exportacao_granel_t|{PORTO_PW[b]}", s - SEMANA * DEFASAGEM_PW, 7)
+    cota = _semanal(sinais, f"ana_cota|{rotas.REGUA_DA_ROTA[rota]}", s - SEMANA * DEFASAGEM_COTA, DIAS_MIN_COTA)
     mdfe = _mensal(sinais, f"mdfe_graos_t|{MUNICIPIO_MDFE[a]}:mes", s)
     return {"pw": pw, "cota": cota, "mdfe": mdfe}
 

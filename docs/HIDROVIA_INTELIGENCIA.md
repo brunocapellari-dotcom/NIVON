@@ -293,7 +293,8 @@ sentido e lado (embarque/desembarque). **Tudo sai com natureza ESTIMADO**; nada 
 - Sinais usados (todos já coletados pelo NIVON):
   - escalas e toneladas exportadas de graneleiros no porto de destino da descida (PortWatch: Vila do
     Conde para Barcarena, Santarém, Itacoatiara), semana anterior completa, ESTIMADO (AIS), 2019+;
-  - cota média da régua da rota (ANA, OBSERVADO, 2010+);
+  - cota média da régua da rota na semana anterior já fechada (ANA, OBSERVADO, 2010+); a semana
+    corrente, incompleta, não entra, para o backtest não usar dias que ainda não teriam acontecido;
   - chegada de soja e milho por caminhão no município de origem (MDF-e/ANTT, INFORMADO, mensal,
     2024-07+, com 45 dias de atraso).
 - Três métodos, escolhidos por série conforme o erro no backtest:
@@ -317,10 +318,10 @@ sentido e lado (embarque/desembarque). **Tudo sai com natureza ESTIMADO**; nada 
 
 | Defasagem | Modelo | Persistência | Sazonal | Faixa P10–P90 do modelo |
 |---|---|---|---|---|
-| 1 semana | 0,267 | 0,252 | 0,252 | 75% |
-| 2 semanas | 0,289 | 0,264 | 0,264 | 76% |
-| 4 semanas | 0,343 | 0,306 | 0,306 | 75% |
-| 8 semanas | 0,459 | 0,362 | 0,362 | 55% |
+| 1 semana | 0,260 | 0,252 | 0,252 | 76% |
+| 2 semanas | 0,279 | 0,264 | 0,264 | 76% |
+| 4 semanas | 0,327 | 0,306 | 0,306 | 74% |
+| 8 semanas | 0,415 | 0,362 | 0,362 | 58% |
 
 Com um só ano de treino os sinais **não** ganham da persistência e o sazonal não tem anos anteriores
 (fica igual à persistência), então a seleção escolhe persistência e marca AMOSTRA_PEQUENA. A
