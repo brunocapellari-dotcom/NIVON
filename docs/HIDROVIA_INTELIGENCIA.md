@@ -200,7 +200,8 @@ Chuva: a série `clima.acum_7d` está completa de 01/01/2010 a 30/06/2025 para M
    entra no job (fonte `ons`, intervalo 24 h).
 3. Carregar o histórico do ONS 2010+ (etapa 5 de `scripts/rodada_cloud_shell.sh`, já incluída).
 4. Rodar a homologação de leitura: `bash scripts/hidrovia_homologacao.sh` (2010 até o ano atual, corte 2024-01-01)
-   e colar o resumo final na conversa.
+   e colar o resumo final na conversa. Rodar de novo toda semana atualiza a estimativa semanal (8.2) e
+   confere a anterior.
 
 Critérios para declarar o módulo homologado:
 
@@ -279,3 +280,62 @@ GitHub e os documentos públicos? Resultado da pesquisa (nada abaixo foi incorpo
 
 Conclusão: não há fonte gratuita que dê as barcaças da semana corrente nas 4 rotas. O mais próximo é o
 line-up da CDP só para Santarém e, como contexto semanal, a previsão de nível do SGB.
+
+### 8.2 Estimativa semanal das barcaças até a semana corrente (18/12)
+
+Pedido do Bruno: "Montar a estimativa". Como não há fonte gratuita com as barcaças da semana em curso
+(8.1), o módulo estima as semanas que faltam entre a última semana completa da ANTAQ e hoje, por rota,
+sentido e lado (embarque/desembarque). **Tudo sai com natureza ESTIMADO**; nada disso é observado.
+
+- Código: `src/nivon/hidrovia/nowcast.py` (sem dependência externa). Sinais: `scripts/hidrovia_sinais_semanais.sql`
+  (só leitura no `nivon_raw.nivon_observacoes`, agregado por semana). Rodado na etapa 6/6 de
+  `scripts/hidrovia_homologacao.sh`.
+- Sinais usados (todos já coletados pelo NIVON):
+  - escalas e toneladas exportadas de graneleiros no porto de destino da descida (PortWatch: Vila do
+    Conde para Barcarena, Santarém, Itacoatiara), semana anterior completa, ESTIMADO (AIS), 2019+;
+  - cota média da régua da rota (ANA, OBSERVADO, 2010+);
+  - chegada de soja e milho por caminhão no município de origem (MDF-e/ANTT, INFORMADO, mensal,
+    2024-07+, com 45 dias de atraso).
+- Três métodos, escolhidos por série conforme o erro no backtest:
+  - **persistência**: média das 4 últimas semanas que a ANTAQ já publicou;
+  - **sazonal**: persistência + quanto a mesma época dos anos anteriores muda entre a janela e a semana;
+  - **modelo**: persistência + regressão com encolhimento (ridge) do desvio sobre a mudança sazonal e
+    sobre quanto cada sinal mudou. Um sinal só entra se cobre ≥ 80% das 104 semanas de treino mais
+    recentes (PortWatch 2019+ e MDF-e 2024+ não derrubam o treino desde 2010).
+- Backtest de origem móvel: para cada semana desde o corte, estima como se a ANTAQ tivesse publicado só
+  até 4, 13, 26 ou 52 semanas antes e compara com o registrado. Erro = WAPE (soma dos erros / soma do
+  registrado); faixa P10–P90 tirada dos resíduos. O método da semana corrente é o de menor erro na
+  defasagem mais próxima (empate vai para o mais simples).
+- Semana sem registro dentro do período coberto conta como zero registrado só para calibrar (é
+  ausência de registro, não zero confirmado de movimento).
+- Troca pelo observado: rodar de novo depois que a ANTAQ publicar guarda a estimativa anterior
+  (`nowcast_anterior.csv`) e a compara com o registrado (`nowcast_conferencia.csv`, erro e se caiu na
+  faixa). A estimativa nunca substitui a série; ela fica ao lado, rotulada.
+
+**Evidência local (só 2025, único ano disponível no ambiente do Claude).** Backtest desde 07/07/2025,
+275 semanas-série, WAPE modelo | persistência | sazonal:
+
+| Defasagem | Modelo | Persistência | Sazonal | Faixa P10–P90 do modelo |
+|---|---|---|---|---|
+| 1 semana | 0,267 | 0,252 | 0,252 | 75% |
+| 2 semanas | 0,289 | 0,264 | 0,264 | 76% |
+| 4 semanas | 0,343 | 0,306 | 0,306 | 75% |
+| 8 semanas | 0,459 | 0,362 | 0,362 | 55% |
+
+Com um só ano de treino os sinais **não** ganham da persistência e o sazonal não tem anos anteriores
+(fica igual à persistência), então a seleção escolhe persistência e marca AMOSTRA_PEQUENA. A
+calibração de verdade, com 2010–2025 e PortWatch 2019+, só sai na rodada do Cloud Shell. Correlações
+de 2025 que justificam testar os sinais: Miritituba → Barcarena desembarque × PortWatch Vila do Conde
+0,53; Miritituba → Santarém × PortWatch Santarém 0,49; Porto Velho → Itacoatiara × régua 0,77 (em
+grande parte sazonal) e × PortWatch Itacoatiara só 0,06.
+
+**Limitações.** Em dezembro de 2026 a ANTAQ disponível termina em 22/12/2025: a estimativa da semana
+corrente fica a ~51 semanas do último dado, onde o erro é o da defasagem de 52 semanas do backtest.
+PortWatch é AIS com cobertura parcial e só de navios; MDF-e é mensal, por caminhão e só desde
+2024-07; a régua de Itaituba tem falhas. Empurradores não entram.
+
+**Critério para usar a estimativa no produto:** na rodada 2010–2025 com corte em 2024-01-01, o método
+escolhido precisa ter WAPE ≤ 0,35 em 13 semanas e faixa P10–P90 entre 60% e 90% nas rotas grandes
+(Miritituba → Barcarena e Porto Velho → Itacoatiara, embarque); série que não atingir fica
+"indicativa".
+
