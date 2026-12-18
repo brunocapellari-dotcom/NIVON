@@ -46,8 +46,10 @@ NOME = "fretes_informados"
 DATASET = "FRETES_INFORMADOS_HISTORICO_PDF"
 SERIE = "fretes_informados.frete_historico"
 SERIE_CSV = "fretes_informados.frete_mercado"
-SERIES = frozenset({SERIE, SERIE_CSV})
+SERIE_SEMANAL = "fretes_informados.frete_semanal"
+SERIES = frozenset({SERIE, SERIE_CSV, SERIE_SEMANAL})
 DATASET_CSV = "FRETES_INFORMADOS_SEMANAL_CSV"
+DATASET_XLSX = "FRETES_INFORMADOS_SEMANAL_XLSX"
 MAX_PDF = 10_000_000
 MESES = ("JANEIRO", "FEVEREIRO", "MARÇO", "ABRIL", "MAIO", "JUNHO", "JULHO", "AGOSTO", "SETEMBRO",
          "OUTUBRO", "NOVEMBRO", "DEZEMBRO")
@@ -66,7 +68,9 @@ PVH_MTBA = {"sapezal": "porto_velho", "sorriso": "itaituba", "sinop": "itaituba"
 NOMES_DESTINO = {"itaituba": "Miritituba (Itaituba/PA)", DESTINO_TIA_TIUB: "Araguari/Uberaba (TIA/TIUB)"}
 # Rotas do frete IMEA (imea.frete_graos) na mesma chave origem|destino do histórico e do MDF-e
 ROTAS_IMEA = {"sorriso_rondonopolis": ("sorriso", "rondonopolis"), "sorriso_santos": ("sorriso", "santos_guaruja"),
-              "sorriso_paranagua": ("sorriso", "paranagua"), "sapezal_porto_velho": ("sapezal", "porto_velho")}
+              "sorriso_paranagua": ("sorriso", "paranagua"), "sapezal_porto_velho": ("sapezal", "porto_velho"),
+              # Sorriso × Miritituba entra só como base do Sinop × Miritituba (spread, REGRA_FRETE)
+              "imea_sorriso_miritituba": ("sinop", "itaituba")}
 ORIGENS = {"sorriso": "Sorriso", "sinop": "Sinop", "sapezal": "Sapezal", "querencia": "Querência",
            "rondonopolis": "Rondonópolis"}
 FAIXA = (Decimal(5), Decimal(2000))
@@ -213,6 +217,91 @@ def registros(linhas: list[dict], *, sha256: str, arquivo: str, agora: datetime)
     return out
 
 
+# Regras do frete IMEA para o NIVON (dono, 18/12/2026; versão "imea_frete_v1"):
+# 1) cada publicação arredondada para cima ao múltiplo de R$ 5 (165 continua 165; 166 vira 170);
+# 2) Sinop × Miritituba = Sorriso × Miritituba arredondado − R$ 20/t (spread do NIVON, não do IMEA):
+#    valor CALCULADO, natureza ESTIMADO, nunca cotação observada; a rota Sorriso × Miritituba segue no RAW.
+REGRA_FRETE = "imea_frete_v1"
+SPREAD_SINOP = Decimal(20)
+
+
+def frete_arredondado(v) -> Decimal | None:
+    """ceil(v / 5) * 5, em Decimal (sem erro de ponto flutuante)."""
+    if v is None:
+        return None
+    from decimal import ROUND_CEILING
+    return (Decimal(str(v)) / 5).to_integral_value(rounding=ROUND_CEILING) * 5
+
+
+# planilha semanal (Origem, Destino, Data, Semana, Mês, Ano, Unidade, Valor) -> chave origem|destino
+DESTINOS_XLSX = {"santos": "santos_guaruja", "paranagua": "paranagua", "rondonopolis": "rondonopolis",
+                 "porto velho": "porto_velho", "miritituba": "itaituba"}
+ORIGENS_XLSX = {"sorriso": "sorriso", "campo novo do parecis": "campo_novo_do_parecis", "sapezal": "sapezal",
+                "sinop": "sinop"}
+CAB_XLSX = ("origem", "destino", "data", "semana", "mes", "ano", "unidade", "valor")
+MAX_XLSX = 5_000_000
+
+
+def _sem_acento(s) -> str:
+    s = "".join(c for c in unicodedata.normalize("NFKD", str(s or "")) if not unicodedata.combining(c))
+    return re.sub(r"\s+", " ", s).strip().lower()
+
+
+def registros_xlsx(raw: bytes, *, sha256: str, arquivo: str, agora: datetime) -> list[dict]:
+    """Histórico semanal de fretes de grãos (valores do IMEA já tratados pela regra imea_frete_v1), uma
+    observação por publicação. Fail-closed: cabeçalho, rota, unidade, semana ISO/mês/ano que não batem com
+    a data, data futura, valor fora da faixa ou que não é múltiplo de 5, ou publicação repetida abortam."""
+    import openpyxl
+    if len(raw) > MAX_XLSX:
+        raise ErroFonte("fretes XLSX acima do limite")
+    try:
+        wb = openpyxl.load_workbook(io.BytesIO(raw), read_only=True, data_only=True)
+    except Exception as exc:  # zip/xml inválido
+        raise ErroFonte(f"fretes XLSX ilegível: {type(exc).__name__}") from exc
+    linhas = list(wb.worksheets[0].iter_rows(values_only=True))
+    if not linhas or tuple(_sem_acento(c) for c in linhas[0][:8]) != CAB_XLSX:
+        raise ErroFonte("fretes XLSX: cabeçalho diferente de Origem, Destino, Data, Semana, Mês, Ano, Unidade, Valor")
+    out, vistos = [], set()
+    for n, l in enumerate(linhas[1:], start=2):
+        if not any(c not in (None, "") for c in l[:8]):
+            continue
+        o, de, dt, sem, mes, ano, un, v = l[:8]
+        origem, dest = ORIGENS_XLSX.get(_sem_acento(o)), DESTINOS_XLSX.get(_sem_acento(de))
+        if not origem or not dest:
+            raise ErroFonte(f"fretes XLSX linha {n}: rota desconhecida")
+        if not isinstance(dt, datetime) or _sem_acento(un) not in ("r$/ton", "r$/t"):
+            raise ErroFonte(f"fretes XLSX linha {n}: data ou unidade inválida")
+        d = dt.date()
+        iso = d.isocalendar()
+        if (sem, mes, ano) != (iso[1], d.month, d.year) or d > agora.date():
+            raise ErroFonte(f"fretes XLSX linha {n}: semana/mês/ano não batem com a data ou data futura")
+        if isinstance(v, bool) or not isinstance(v, (int, float)):
+            raise ErroFonte(f"fretes XLSX linha {n}: valor não numérico")
+        val = Decimal(str(v))
+        if not FAIXA[0] <= val <= FAIXA[1] or val % 5:
+            raise ErroFonte(f"fretes XLSX linha {n}: valor fora da faixa ou não múltiplo de 5")
+        chave = (origem, dest, d)
+        if chave in vistos:
+            raise ErroFonte(f"fretes XLSX linha {n}: publicação repetida")
+        vistos.add(chave)
+        calculado = origem == "sinop" and dest == "itaituba"
+        out.append(obs(fonte=NOME, serie=SERIE_SEMANAL, entidade=f"{origem}|{dest}", referencia=d, valor=val,
+                       unidade="R$/t", publicacao=d, natureza="ESTIMADO" if calculado else "INFORMADO",
+                       extra={"origem_nome": str(o).strip(), "destino_nome": str(de).strip(),
+                              "semana_iso": iso[1], "ano_iso": iso[0], "mes": d.month, "ano": d.year,
+                              "indicador": "Preço disponível do frete de grãos (IMEA)",
+                              "tipo_registro": "calculado_spread" if calculado else "observado_arredondado",
+                              "spread_rs_t": str(-SPREAD_SINOP) if calculado else None,
+                              "origem_original": "Sorriso" if calculado else str(o).strip(),
+                              "valor_original": None, "regra": REGRA_FRETE,
+                              "tipo_referencia": "data_publicacao", "arquivo": arquivo, "arquivo_sha256": sha256,
+                              "formato_arquivo": "xlsx", "informante": "Bruno (planilha semanal IMEA tratada)",
+                              "data_coleta": agora.isoformat()}))
+    if not out:
+        raise ErroFonte("fretes XLSX: nenhuma linha")
+    return out
+
+
 def ler_pdf(raw: bytes) -> list[dict]:
     if not raw.startswith(b"%PDF") or len(raw) > MAX_PDF:
         raise ErroFonte("fretes: arquivo não é PDF ou acima do limite")
@@ -227,7 +316,7 @@ def ler_pdf(raw: bytes) -> list[dict]:
 def _arquivos_gcs(bucket: str):
     """(nome, bytes | None) de PDFs e CSVs da raiz ou de entrada/ do bucket (SEG-007)."""
     from nivon.carga.historico_informado import objetos_entrada
-    return objetos_entrada(bucket, (".pdf", ".csv"), MAX_PDF)
+    return objetos_entrada(bucket, (".pdf", ".csv", ".xlsx"), MAX_PDF)
 
 
 def registros_csv(raw: bytes, *, sha256: str, arquivo: str, agora: datetime) -> list[dict]:
@@ -266,8 +355,10 @@ def executar(*, base, projeto, dataset, bucket, agora=None, ler=None, carregar=N
         sha = hashlib.sha256(raw).hexdigest()
         arq = nome.rsplit("/", 1)[-1]
         pdf = arq.lower().endswith(".pdf")
+        xlsx = arq.lower().endswith(".xlsx")
         try:
             regs = (registros(ler_pdf(raw), sha256=sha, arquivo=arq, agora=agora) if pdf
+                    else registros_xlsx(raw, sha256=sha, arquivo=arq, agora=agora) if xlsx
                     else registros_csv(raw, sha256=sha, arquivo=arq, agora=agora))
         except ErroFonte:
             if dedicado:
@@ -280,9 +371,11 @@ def executar(*, base, projeto, dataset, bucket, agora=None, ler=None, carregar=N
             base=Path(base) / f"arq{i}", projeto=projeto, dataset=dataset, bucket=bucket,
             # o ledger só aceita origem https e MIME da lista fechada: endereço HTTPS do objeto no GCS
             # (sem credencial) e PDF como octet-stream (formato registrado em cada observação)
-            dataset_id=DATASET if pdf else DATASET_CSV, origem=_origem(bucket, nome), raw=raw,
-            tipo="application/octet-stream" if pdf else "text/csv", registros=regs, coletado_em=agora,
-            nome_stage="fretes_historico.jsonl" if pdf else "fretes_mercado.jsonl", erro=ErroFonte)
+            dataset_id=DATASET if pdf else DATASET_XLSX if xlsx else DATASET_CSV, origem=_origem(bucket, nome),
+            raw=raw, tipo="application/octet-stream" if pdf or xlsx else "text/csv", registros=regs,
+            coletado_em=agora,
+            nome_stage=("fretes_historico.jsonl" if pdf else "fretes_semanal.jsonl" if xlsx
+                        else "fretes_mercado.jsonl"), erro=ErroFonte)
         cargas.append({"arquivo": nome, "sha256": sha, "observacoes": len(regs), "carga": r})
     return {"fonte": NOME, "status": "OK" if cargas else "SEM_DADO_NOVO", "arquivos": len(cargas), "cargas": cargas,
             "ignorados": ignorados[:20]}

@@ -3,10 +3,13 @@
 Fluxo (links mudam a cada edição, nunca fixados no código):
   índice do boletim da safra  -> XLSX "site_previsao_de_safra-por_produto-<mes>-<ano>.xlsx" mais recente
   índice do progresso de safra -> página da semana mais recente -> XLSX "plantio-e-colheita-*.xlsx"
+                                   (e, na mesma página, XLSX "fenologia-das-lavouras-*": desde 18/12/2026)
 
 Levantamento: estimativa do mês corrente para a safra corrente = PROJETADO (a safra ainda
 pode mudar); referência = mês do levantamento. Progresso: % semeado/colhido por UF na semana
 (OBSERVADO, pesquisa Conab), referência = último dia da semana informado na planilha.
+Fenologia: % da área semeada em cada estádio, média nacional ponderada publicada pela Conab (não há por UF),
+OBSERVADO; referência = último dia da semana escrita na planilha ("Semana de 5 a 11 de dezembro de 2026.").
 """
 from __future__ import annotations
 
@@ -25,7 +28,7 @@ from nivon.fontes.base import ErroFonte, Pedido, decimal, obs, periodo_historico
 NOME = "conab"
 DATASET = "CONAB_LEVANTAMENTO_PROGRESSO"
 HOSTS = frozenset({"www.gov.br", "arquivosportal.conab.gov.br"})
-SERIES = frozenset({"conab.progresso_safra", "conab.levantamento", "conab.area", "conab.produtividade"})
+SERIES = frozenset({"conab.progresso_safra", "conab.fenologia", "conab.levantamento", "conab.area", "conab.produtividade"})
 SAFRAS = "https://www.gov.br/conab/pt-br/atuacao/informacoes-agropecuarias/safras/"
 IDX_LEV = SAFRAS + "safra-de-graos/boletim-da-safra-de-graos"
 IDX_PROG = SAFRAS + "progresso-de-safra"
@@ -47,6 +50,7 @@ RX_SEMANA = re.compile(r"/progresso-de-safra/acompanhamento-das-lavouras-(\d{2})
 # planilha da semana: link direto .xlsx (até 2025) ou item do portal (".../plantio-e-colheita-28-11-a-04-12",
 # com "/view" ou "/@@download/file"), que também entrega o XLSX
 RX_PC = re.compile(r"/plantio-e-colheita[^/]*?(?:\.xlsx)?(?:/view|/@@download/file)?$", re.I)
+RX_FEN = re.compile(r"/fenologia-das-lavouras[^/]*?(?:\.xlsx)?(?:/view|/@@download/file)?$", re.I)
 # linha da planilha (normalizada) -> produto
 PRODUTOS = {"SOJA": "soja", "MILHO TOTAL": "milho", "MILHO 1A SAFRA": "milho_1", "MILHO 2A SAFRA": "milho_2",
             "ALGODAO EM PLUMA": "algodao_pluma", "ALGODAO - PLUMA": "algodao_pluma", "TRIGO": "trigo"}
@@ -181,8 +185,14 @@ def seguintes(pedido: Pedido, raw: bytes, agora: datetime) -> list[Pedido]:
     if not xs:
         raise ErroFonte("Conab: planilha plantio-e-colheita não encontrada na página da semana")
     nome = xs[0].rstrip("/").rsplit("/", 1)[-1]
-    return [Pedido("progresso" if t == "semana" and not pedido.contexto.get("hist") else f"progresso_{nome}",
-                   xs[0], XLSX, contexto={"tipo": "progresso"})]
+    out = [Pedido("progresso" if t == "semana" and not pedido.contexto.get("hist") else f"progresso_{nome}",
+                  xs[0], XLSX, contexto={"tipo": "progresso"})]
+    if not pedido.contexto.get("hist"):  # fenologia só da semana corrente; ausência não derruba o progresso
+        fen = sorted({re.sub(r"/(view|@@download/file)$", "", u) for u in hrefs if RX_FEN.search(u) and _url_ok(u)},
+                     key=lambda u: (not u.lower().endswith(".xlsx"), u))
+        if fen:
+            out.append(Pedido("fenologia", fen[0], XLSX, contexto={"tipo": "fenologia"}))
+    return out
 
 
 _ESTILO_MINIMO = (b'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
@@ -326,6 +336,66 @@ def ler_progresso(linhas: list[list], agora: datetime) -> list[dict]:
     return regs
 
 
+MESES_EXT = {m: i + 1 for i, m in enumerate(("JANEIRO", "FEVEREIRO", "MARCO", "ABRIL", "MAIO", "JUNHO", "JULHO",
+                                              "AGOSTO", "SETEMBRO", "OUTUBRO", "NOVEMBRO", "DEZEMBRO"))}
+# "SEMANA DE 5 A 11 DE DEZEMBRO DE 2026." ou "SEMANA DE 28 DE NOVEMBRO A 4 DE DEZEMBRO DE 2026."
+RX_SEMANA_FEN = re.compile(r"^SEMANA DE (\d{1,2})(?: DE ([A-Z]+))? A (\d{1,2}) DE ([A-Z]+) DE (\d{4})\.?$")
+RX_AREA_FEN = re.compile(r"^PERCENTUAL DA AREA SEMEADA NACIONAL: ([\d.,]+)%$")
+ESTADIOS = {"EMERGENCIA": "emergencia", "DESENVOLVIMENTO VEGETATIVO": "desenvolvimento_vegetativo",
+            "FLORACAO": "floracao", "ENCHIMENTO DE GRAOS": "enchimento_de_graos",
+            "FORMACAO DE MACAS": "formacao_de_macas", "MATURACAO": "maturacao", "COLHEITA": "colheita"}
+
+
+def ler_fenologia(linhas: list[list], agora: datetime) -> list[dict]:
+    """Planilha "Fenologia das Lavouras": por cultura, % da área semeada em cada estádio (média nacional).
+    Bloco de cultura sem semana reconhecida, com estádio desconhecido ou que não soma ~100% é descartado
+    inteiro (nunca adivinhado)."""
+    hoje = agora.date()
+    blocos, atual = [], None
+    for l in linhas:
+        if not l:
+            continue
+        for c in l:
+            if not isinstance(c, str):
+                continue
+            n = _norm(c)
+            m = RX_CULTURA.match(n)
+            if m:
+                atual = {"cultura": _slug(m.group(1)), "safra": m.group(2), "estadios": [], "semana": None,
+                         "area": None, "rotulo": c.strip()}
+                blocos.append(atual)
+            elif atual and (m := RX_SEMANA_FEN.match(n)):
+                mf, ano = MESES_EXT.get(m.group(4)), int(m.group(5))
+                mi = MESES_EXT.get(m.group(2)) if m.group(2) else mf
+                if mf and mi:
+                    fim = date(ano, mf, int(m.group(3)))
+                    ini = date(ano - (1 if mi > mf else 0), mi, int(m.group(1)))
+                    atual["semana"] = (ini, fim)
+            elif atual and (m := RX_AREA_FEN.match(n)):
+                atual["area"] = decimal(m.group(1).replace(".", "").replace(",", "."))
+        if atual and len(l) >= 2 and isinstance(l[-2], str) and isinstance(l[-1], (int, float)) \
+                and not isinstance(l[-1], bool):
+            atual["estadios"].append((_norm(l[-2]), Decimal(str(l[-1])) * 100))
+    regs = []
+    for b in blocos:
+        if not b["semana"] or not b["estadios"]:
+            continue
+        nomes = [ESTADIOS.get(n) for n, _ in b["estadios"]]
+        total = sum(v for _, v in b["estadios"])
+        if None in nomes or not Decimal(99) <= total <= Decimal(101) or b["semana"][1] > hoje:
+            continue
+        for est, (_, v) in zip(nomes, b["estadios"]):
+            regs.append(obs(fonte="conab", serie="conab.fenologia", entidade=f"{b['cultura']}|{est}",
+                            referencia=b["semana"][1], valor=v.quantize(Decimal("0.01")), unidade="%",
+                            extra={"safra": b["safra"], "semana_inicio": b["semana"][0].isoformat(),
+                                   "area_semeada": str(b["area"]) if b["area"] is not None else None,
+                                   "abrangencia": "média nacional ponderada (Conab)",
+                                   "data_coleta": agora.isoformat()}))
+    if not regs:
+        raise ErroFonte("Conab fenologia: nenhuma cultura reconhecida (layout mudou?)")
+    return regs
+
+
 def normalizar(pedido: Pedido, raw: bytes, agora: datetime) -> list[dict]:
     t = pedido.contexto["tipo"]
     if t == "levantamento":
@@ -333,6 +403,8 @@ def normalizar(pedido: Pedido, raw: bytes, agora: datetime) -> list[dict]:
     if t == "progresso":
         abas = _linhas_xlsx(raw)
         return ler_progresso(next(iter(abas.values())), agora)
+    if t == "fenologia":
+        return ler_fenologia(next(iter(_linhas_xlsx(raw).values())), agora)
     if t == "progresso_zip":
         c = pedido.contexto
         return ler_zip_progresso(raw, agora, date.fromisoformat(c["desde"]), date.fromisoformat(c["ate"]))

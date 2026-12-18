@@ -1,0 +1,60 @@
+"""Regra imea_frete_v1 e planilha semanal de fretes (dados fictícios)."""
+import io
+import unittest
+from datetime import datetime, timezone
+from decimal import Decimal
+
+from nivon.carga import fretes_informados as f
+from nivon.fontes.base import ErroFonte
+
+AGORA = datetime(2026, 12, 18, tzinfo=timezone.utc)
+CAB = ["Origem", "Destino", "Data", "Semana", "Mês", "Ano", "Unidade", "Valor"]
+
+
+def _xlsx(linhas):
+    import openpyxl
+    wb = openpyxl.Workbook()
+    for l in linhas:
+        wb.active.append(l)
+    b = io.BytesIO()
+    wb.save(b)
+    return b.getvalue()
+
+
+class TestRegra(unittest.TestCase):
+    def test_arredonda_para_cima_de_5_em_5(self):
+        for v, esp in ((161, 165), (162, 165), (165, 165), (166, 170), (277, 280), ("300.0", 300), ("536.12", 540)):
+            self.assertEqual(f.frete_arredondado(v), Decimal(esp))
+        self.assertIsNone(f.frete_arredondado(None))
+        # Sinop × Miritituba = Sorriso × Miritituba arredondado − 20
+        self.assertEqual([f.frete_arredondado(v) - f.SPREAD_SINOP for v in (277, 262, 291, 300)],
+                         [260, 245, 275, 280])
+
+
+class TestPlanilha(unittest.TestCase):
+    def test_le_publicacoes_e_marca_spread(self):
+        raw = _xlsx([CAB, ["Sorriso", "Santos", datetime(2026, 12, 4), 49, 12, 2026, "R$/Ton", 540],
+                     ["Sinop", "Miritituba", datetime(2026, 12, 4), 49, 12, 2026, "R$/Ton", 280],
+                     ["Sorriso", "Santos", datetime(2026, 12, 2), 49, 12, 2026, "R$/Ton", 535]])
+        r = f.registros_xlsx(raw, sha256="x", arquivo="a.xlsx", agora=AGORA)
+        self.assertEqual(len(r), 3)  # duas publicações na mesma semana ficam separadas
+        sinop = [x for x in r if x["campos"]["entidade"] == "sinop|itaituba"][0]
+        self.assertEqual((sinop["natureza"], sinop["campos"]["tipo_registro"], sinop["campos"]["spread_rs_t"]),
+                         ("ESTIMADO", "calculado_spread", "-20"))
+        self.assertEqual(sinop["referencia"], "2026-12-04")
+
+    def test_falha_fechada(self):
+        ruins = [["Sorriso", "Santos", datetime(2026, 12, 4), 48, 12, 2026, "R$/Ton", 540],  # semana ISO errada
+                 ["Sorriso", "Santos", datetime(2026, 12, 4), 49, 12, 2026, "R$/Ton", 541],  # não múltiplo de 5
+                 ["Sorriso", "Recife", datetime(2026, 12, 4), 49, 12, 2026, "R$/Ton", 540],  # rota desconhecida
+                 ["Sorriso", "Santos", datetime(2027, 1, 8), 1, 1, 2027, "R$/Ton", 540]]  # data futura
+        for l in ruins:
+            with self.assertRaises(ErroFonte):
+                f.registros_xlsx(_xlsx([CAB, l]), sha256="x", arquivo="a.xlsx", agora=AGORA)
+        dup = [CAB] + [["Sorriso", "Santos", datetime(2026, 12, 4), 49, 12, 2026, "R$/Ton", 540]] * 2
+        with self.assertRaises(ErroFonte):
+            f.registros_xlsx(_xlsx(dup), sha256="x", arquivo="a.xlsx", agora=AGORA)
+
+
+if __name__ == "__main__":
+    unittest.main()

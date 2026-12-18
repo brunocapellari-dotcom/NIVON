@@ -142,11 +142,11 @@ class Relatorios(unittest.TestCase):
                o("conab.levantamento", ref, "172800.0", "soja|brasil|2026/27", safra_anterior_valor="164500.0"),
                o("conab.produtividade", ref, "3700", "soja|mt|2026/27", safra_anterior_valor="3700")]
         html = self.montar(obs, "especial_mensal")
-        self.assertIn("Conab — safra 2026/27, Brasil", html)
-        self.assertIn("Conab — safra 2026/27, Mato Grosso", html)
-        self.assertIn("48.000,0 <span class='up vc'>+2,1%</span>", html)
-        self.assertIn("3.600 <span class='up vc'>+2,9%</span>", html)
-        self.assertIn("3.700 <span class='nt vc'>0,0%</span>", html)
+        # pacote visual 16/12: Brasil e MT lado a lado, variação contra a safra anterior embaixo do valor
+        self.assertIn("Conab — safra 2026/27, Brasil e Mato Grosso", html)
+        self.assertIn("48.000,0<br><span class='up vc'>+2,1%</span>", html)
+        self.assertIn("3.600<br><span class='up vc'>+2,9%</span>", html)
+        self.assertIn("<td class='c gs'>—</td><td class='c'>3.700<br><span class='nt vc'>0,0%</span>", html)
 
     def test_especial_esmagamento_abiove_sem_misturar_medidas(self):
         obs = []
@@ -155,7 +155,7 @@ class Relatorios(unittest.TestCase):
         for m in range(1, 10):
             obs.append(o("abiove.balanco_mensal", date(2026, m, 1), "4500000", "soja|processamento|reportado"))
         html = self.montar(obs, "especial_mensal")
-        self.assertIn("ABIOVE — esmagamento de soja, Brasil (Set/26)", html)
+        self.assertIn("ABIOVE — esmagamento de soja, Brasil (set/26)", html)
         self.assertIn("<tr><td>Soja processada (esmagamento)</td><td class='v'>4.500</td><td class='v'>4.000</td>"
                       "<td class='v'>40.500</td><td class='v'>36.000</td></tr>", html)
         self.assertIn("não calcula variação entre elas", html)
@@ -166,9 +166,14 @@ class Relatorios(unittest.TestCase):
                o("conab.levantamento", date(2026, 11, 1), "50000.0", "soja|mt|2026/27"),
                o("conab.levantamento", date(2026, 11, 1), "52000.0", "milho|mt|2026/27")]
         html = self.montar(obs, "especial_mensal")
-        self.assertIn("Armazenagem × produção — safra 2026/27", html)
-        self.assertIn("<tr><td>Mato Grosso</td><td class='v'>62,0</td><td class='v'>102,0</td>"
-                      "<td class='v'>61%</td><td class='v'><span class='dn'>40,0</span></td></tr>", html)
+        # barras: capacidade 62.000 x produção 102.000 mil t e a razão capacidade/produção (sem coluna de "déficit")
+        self.assertIn("Armazenagem × produção de soja e milho — safra 2026/27", html)
+        self.assertIn("<div class='bv'>62.000</div>", html)   # mil t (unidade padronizada do Especial)
+        self.assertIn("<div class='bv'>102.000</div>", html)
+        self.assertIn("<b class='gr'>61%</b>", html)
+        self.assertIn("A capacidade estática equivale a 61% da produção estimada de soja e milho em Mato Grosso.",
+                      html)
+        self.assertNotIn("class='dn'>40,0", html)
         self.assertNotIn("5107925", html)
 
     def test_fertilizantes_volume_e_preco_cif(self):
@@ -178,12 +183,20 @@ class Relatorios(unittest.TestCase):
                o("secex.importacao_fert_cif_usd_t", set26, "450.00", "ureia"),
                o("secex.importacao_fert_cif_usd_t", out26, "468.00", "ureia")]
         html = self.montar(obs, "exportacao")
-        self.assertIn("Importação de fertilizantes — ", html)
-        self.assertIn("<tr><td>Ureia</td><td class='v'>900</td>", html)
-        self.assertIn("preço médio de importação", html)
-        self.assertIn("<tr><td>Ureia</td><td class='v'>468</td><td class='v'>450<br>"
-                      "<span class='up vc'>atual +4,0%</span></td>", html)
+        # pacote visual 16/12: volume e preço CIF no mesmo quadro; base em cima, variação embaixo
+        self.assertIn("Fertilizantes — volume e preço no mesmo quadro", html)
+        self.assertIn("<tr><td class='nm'>Ureia<br><span class='ref'>vol. (mil t)</span></td><td class='c pr'>900</td>",
+                      html)
+        self.assertIn("<tr class='pc'><td class='nm'>preço CIF (US$/t)</td><td class='c pr'>468</td><td class='c'>—</td>"
+                      "<td class='c'>—</td><td class='c'>450<br><span class='up vc'>+4,0%</span></td>", html)
+        self.assertIn("preço médio calculado, não cotação", html)
 
+    def test_fertilizante_so_com_preco_cif_sem_volume_mostra_traco(self):
+        obs = [o("secex.importacao_fert_cif_usd_t", date(2026, 10, 1), "450.00", "ureia")]
+        html = self.montar(obs, "exportacao")   # antes: TypeError em _d(None) / 1000
+        self.assertIn("Fertilizantes — preço CIF", html)
+        self.assertIn("<span class='ref'>vol. (mil t)</span></td><td class='c pr'>—</td>", html)
+        self.assertIn("<td class='nm'>preço CIF (US$/t)</td><td class='c pr'>450</td>", html)
 
 if __name__ == "__main__":
     unittest.main()

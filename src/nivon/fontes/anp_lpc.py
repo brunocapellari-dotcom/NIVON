@@ -1,7 +1,8 @@
 """ANP, levantamento semanal de preços (dados abertos, últimas 4 semanas): diesel S-10 e S-500.
 
 Média simples do preço de revenda por UF e semana (domingo a sábado, como a ANP),
-para MT, PA, RO, MS, GO, MG, SP e PR, e por cidade nos polos do agro (CIDADES).
+para MT, PA, RO, MS, GO, MG, SP e PR, por cidade nos polos do agro (CIDADES) e a média
+nacional (entidade "BR": todas as revendas pesquisadas no país na semana).
 Agregado calculado aqui -> INFERIDO, com nº de postos.
 No arquivo, "DIESEL" sem sufixo é o S-500.
 """
@@ -65,23 +66,39 @@ def _grupos(raw: bytes) -> dict[tuple[str, str, date], list[Decimal]]:
         raise ErroFonte(f"ANP: colunas ausentes {faltam}")
     grupos: dict[tuple[str, str, date], list[Decimal]] = {}
     for lin in leitor:
-        serie, uf = PRODUTOS.get(lin["Produto"].strip()), lin["Estado - Sigla"].strip()
+        serie, uf = PRODUTOS.get((lin["Produto"] or "").strip()), (lin["Estado - Sigla"] or "").strip()
         cidade = (uf, _sem_acento(lin.get("Municipio") or ""))
-        if serie is None or (uf not in UFS and cidade not in CIDADES):
+        if serie is None:
             continue
-        if lin["Unidade de Medida"].replace(" ", "") != "R$/litro":
-            raise ErroFonte(f"ANP: unidade inesperada {lin['Unidade de Medida']!r}")
-        preco = decimal(lin["Valor de Venda"], decimal_br=True)
-        if preco is None:
+        if uf in UFS or cidade in CIDADES:
+            preco, dia = _ler(lin)  # UF/polo acompanhado: linha ruim derruba a coleta (ErroFonte)
+            if preco is None:
+                continue
+            grupos.setdefault((serie, "BR", fim_semana(dia)), []).append(preco)
+            if uf in UFS:
+                grupos.setdefault((serie, uf, fim_semana(dia)), []).append(preco)
+            if cidade in CIDADES:
+                grupos.setdefault((f"{serie}_cidade", "|".join(cidade), fim_semana(dia)), []).append(preco)
             continue
-        if not Decimal("2") <= preco <= Decimal("20"):
-            raise ErroFonte(f"ANP: preço fora da faixa plausível {preco}")
-        dia = datetime.strptime(lin["Data da Coleta"].strip(), "%d/%m/%Y").date()
-        if uf in UFS:
-            grupos.setdefault((serie, uf, fim_semana(dia)), []).append(preco)
-        if cidade in CIDADES:
-            grupos.setdefault((f"{serie}_cidade", "|".join(cidade), fim_semana(dia)), []).append(preco)
+        # demais UFs só entram na média nacional: linha ilegível ou implausível sai da média, sem derrubar a coleta
+        try:
+            preco, dia = _ler(lin)
+        except (ErroFonte, ValueError, AttributeError, TypeError):
+            continue
+        if preco is not None:
+            grupos.setdefault((serie, "BR", fim_semana(dia)), []).append(preco)
     return grupos
+
+
+def _ler(lin: dict) -> tuple[Decimal | None, date | None]:
+    if (lin["Unidade de Medida"] or "").replace(" ", "") != "R$/litro":
+        raise ErroFonte(f"ANP: unidade inesperada {lin['Unidade de Medida']!r}")
+    preco = decimal(lin["Valor de Venda"], decimal_br=True)
+    if preco is None:
+        return None, None
+    if not Decimal("2") <= preco <= Decimal("20"):
+        raise ErroFonte(f"ANP: preço fora da faixa plausível {preco}")
+    return preco, datetime.strptime(lin["Data da Coleta"].strip(), "%d/%m/%Y").date()
 
 
 def _sem_acento(t: str) -> str:

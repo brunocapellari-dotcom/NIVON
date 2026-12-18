@@ -93,7 +93,7 @@ class Anp(unittest.TestCase):
         linhas += [f"CO;MT;SORRISO;Q{i};DIESEL;24/11/2026;7,00;R$ / litro\n" for i in range(4)]  # 4 postos: fora
         linhas += ["S;SC;X;Z;DIESEL S10;24/11/2026;6,00;R$ / litro\n"]  # UF fora do boletim
         todos = anp_lpc.normalizar(self.P, csv_anp(linhas), AGORA)
-        r = [x for x in todos if not x["campos"]["serie"].endswith("_cidade")]
+        r = [x for x in todos if not x["campos"]["serie"].endswith("_cidade") and x["campos"]["entidade"] != "BR"]
         self.assertEqual(len(r), 1)
         self.assertEqual((r[0]["identidade"], r[0]["valor"], r[0]["campos"]["postos"]),
                          ("anp.diesel_s10|MT|2026-11-28", "7.420", 5))
@@ -101,6 +101,17 @@ class Anp(unittest.TestCase):
         self.assertEqual(sorted(x["identidade"] for x in todos if x["campos"]["serie"].endswith("_cidade")),
                          ["anp.diesel_s10_cidade|MT|SORRISO|2026-11-28", "anp.diesel_s500_cidade|MT|SORRISO|2026-11-28"])
         self.assertEqual(r[0]["campos"]["semana_inicio"], "2026-11-22")
+
+    def test_media_nacional_br_com_todas_as_ufs(self):
+        linhas = [f"CO;MT;SORRISO;P{i};DIESEL S10;24/11/2026;7,40;R$ / litro\n" for i in range(3)]
+        linhas += [f"S;SC;X;Z{i};DIESEL S10;24/11/2026;6,40;R$ / litro\n" for i in range(2)]  # UF fora do boletim entra
+        linhas += ["S;RS;Y;W;DIESEL S10;24/11/2026;64,0;R$ / litro\n"]  # implausível fora do boletim: só sai da média
+        linhas += ["N;AC;RIO BRANCO;Z;DIESEL S10;24/11/2026;abc;R$ / litro\n",  # ilegíveis fora do boletim
+                   "N;AC;RIO BRANCO;Z;DIESEL S10;31/02/2026;6,00;R$ / litro\n", "N;AC;RIO BRANCO;Z;DIESEL S10\n"]
+        br = {x["identidade"]: x for x in anp_lpc.normalizar(self.P, csv_anp(linhas), AGORA)}
+        r = br["anp.diesel_s10|BR|2026-11-28"]
+        self.assertEqual((r["valor"], r["campos"]["postos"], r["natureza"]), ("7.000", 5, "INFERIDO"))
+        self.assertNotIn("anp.diesel_s10|MT|2026-11-28", br)  # MT com 3 postos continua abaixo do mínimo
 
     def test_semana_em_andamento_e_preco_absurdo(self):
         andamento = [f"CO;MT;S;P{i};DIESEL S10;01/12/2026;7,40;R$ / litro\n" for i in range(6)]
@@ -201,6 +212,47 @@ class Lineup(unittest.TestCase):
         self.assertEqual((k("navios", "exportacao|acucar"), k("tonelagem", "exportacao|acucar")), ("1", "50000"))
         self.assertEqual(k("navios", "exportacao|ddgs"), "1")
         self.assertFalse(any("|importacao|milho|" in i for i in r))
+
+    def test_mes_previsto_de_carregamento(self):
+        M = lineup_portos.mes_previsto
+        base = datetime(2026, 12, 29, 9, 0)
+        d = lambda *a: datetime(*a)
+        # atracação publicada pelo porto prevalece
+        self.assertEqual(M({"atracacao_prevista": d(2027, 1, 3), "chegada": d(2026, 12, 20)}, base, Decimal(2)),
+                         (d(2027, 1, 3), "publicado"))
+        # fundeado em 29/12, chegou em 27/12, espera média de 10 dias: carrega em janeiro, não em dezembro
+        self.assertEqual(M({"chegada": d(2026, 12, 27)}, base, Decimal(10)), (d(2027, 1, 6), "estimado"))
+        # na barra sem data de chegada: coleta + espera
+        self.assertEqual(M({"chegada": None, "situacao": "Fundeado"}, base, Decimal(10))[0].month, 1)
+        # esperando há mais que a média: carrega a partir da coleta
+        self.assertEqual(M({"chegada": d(2026, 12, 1)}, base, Decimal(10)), (base, "estimado"))
+        # sem espera de referência ou sem data: nunca um mês chutado
+        self.assertEqual(M({"chegada": d(2026, 12, 27)}, base, None), (None, "sem_data"))
+        self.assertEqual(M({"chegada": None, "situacao": "Esperado"}, base, Decimal(10)), (None, "sem_data"))
+
+    def test_tonelagem_por_mes_previsto_e_estimada(self):
+        raw = santos([("A", "01/12/2026 06:00:00", "EMB", "MILHO A GRANEL", "60000", "T1"),
+                      ("B", "05/12/2026", "EMB", "MILHO A GRANEL", "70000", "T1"),
+                      ("C", "31/12/2026", "EMB", "MILHO A GRANEL", "40000", "T1")])
+        r = por_id(lineup_portos.normalizar(self.PS["santos"], raw, AGORA))
+        dez = r["portos.tonelagem_mes|santos|exportacao|milho|2026-12|2026-12-03"]
+        jan = r["portos.tonelagem_mes|santos|exportacao|milho|2027-01|2026-12-03"]
+        self.assertEqual((dez["valor"], jan["valor"]), ("130000", "40000"))  # 31/12 + 2 dias de espera = janeiro
+        self.assertEqual(dez["natureza"], "ESTIMADO")
+        self.assertEqual((dez["campos"]["navios_mes"], jan["campos"]["navios_mes"]), (2, 1))
+        # a soma por mês fecha com a tonelagem total da fila
+        self.assertEqual(r["portos.tonelagem|santos|exportacao|milho|2026-12-03"]["valor"], "170000")
+
+    def test_atracacao_publicada_define_o_mes(self):
+        # Serveporto (agência): BERTHING futura publicada leva o navio ao mês dela, base "publicado"
+        raw = serveporto([("Navio Jan", "Corn", "30.000", "LOADING", "02/12/2026", "05/01/2027", ""),
+                          ("Navio Dez", "Corn", "20.000", "LOADING", "01/12/2026", "10/12/2026", "")])
+        r = {x["identidade"]: x for x in lineup_portos.normalizar(self.PS["vila_do_conde"], raw, AGORA)}
+        jan = [x for i, x in r.items() if "tonelagem_mes|vila_do_conde|exportacao|milho|2027-01" in i]
+        dez = [x for i, x in r.items() if "tonelagem_mes|vila_do_conde|exportacao|milho|2026-12" in i]
+        self.assertEqual((len(jan), len(dez)), (1, 1))
+        self.assertEqual(jan[0]["campos"]["base_mes"], ["publicado"])
+        self.assertEqual(Decimal(jan[0]["valor"]) + Decimal(dez[0]["valor"]), Decimal(50000))
 
     def test_appa_secoes_e_sentido(self):
         raw = appa({

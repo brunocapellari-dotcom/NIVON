@@ -1,7 +1,7 @@
 {
   "versao": 1,
   "modo_distribuicao": "interno",
-  "_doc": "Catálogo único do NIVON (JSON válido como YAML 1.2). modo_distribuicao: interno exibe tudo; externo oculta direito_uso=uso_interno_ia e informado_bruno (dados próprios do dono, SEG-007). situacao: ativa (no coletor) | em_construcao (código existe) | pendente (sem código). series_intermediarias (por fonte): gravadas no BigQuery pelo coletor só para derivar séries do boletim; nunca entram no boletim. series_descontinuadas: existem no BigQuery, sem coletor atual.",
+  "_doc": "Catálogo único do NIVON (JSON válido como YAML 1.2). modo_distribuicao: interno exibe tudo; externo oculta direito_uso=uso_interno_ia e informado_bruno (dados próprios do dono, SEG-007). situacao: ativa (no coletor) | em_construcao (código existe) | pendente (sem código) | pausada (código e histórico guardados, fora do coletor por decisão do dono). series_intermediarias (por fonte): gravadas no BigQuery pelo coletor só para derivar séries do boletim; nunca entram no boletim. series_descontinuadas: existem no BigQuery, sem coletor atual.",
   "direitos_exibiveis_externo": [
     "aberto_oficial",
     "autorizado"
@@ -251,10 +251,8 @@
     "inpe": {
       "nome": "INPE Programa Queimadas (focos do satélite de referência)",
       "direito_uso": "aberto_oficial",
-      "situacao": "ativa",
-      "coletor": [
-        "inpe_queimadas"
-      ],
+      "situacao": "pausada",
+      "coletor": [],
       "intervalo_h": 24,
       "backfill_desde": "2010-01-01",
       "segredos": [],
@@ -264,7 +262,7 @@
           "rotulo": "Focos de queimada (satélite de referência AQUA_M-T)"
         }
       },
-      "nota": "Dado aberto do INPE. Só o satélite de referência, o único comparável entre anos; os demais satélites detectam mais focos e não entram na série."
+      "nota": "Dado aberto do INPE. Só o satélite de referência, o único comparável entre anos; os demais satélites detectam mais focos e não entram na série. Pausada em 17/12/2026 (decisão do dono): focos saíram do relatório de Clima; o código (nivon.fontes.inpe_queimadas) e o histórico no BigQuery ficam guardados para religar."
     },
     "cftc": {
       "nome": "CFTC Commitments of Traders (desagregado, só futuros)",
@@ -715,9 +713,29 @@
         "umidade_solo": {
           "unidade": "%",
           "rotulo": "Umidade do solo (% volume, 9–27 cm)"
+        },
+        "tmax_dia": {
+          "unidade": "°C",
+          "rotulo": "Temperatura máxima do dia (reanálise ERA5)"
+        },
+        "tmin_dia": {
+          "unidade": "°C",
+          "rotulo": "Temperatura mínima do dia (reanálise ERA5)"
+        },
+        "ur_media_dia": {
+          "unidade": "%",
+          "rotulo": "Umidade relativa do ar média do dia (reanálise ERA5)"
+        },
+        "ur_min_dia": {
+          "unidade": "%",
+          "rotulo": "Umidade relativa do ar mínima do dia (reanálise ERA5)"
+        },
+        "solo_reanalise": {
+          "unidade": "%",
+          "rotulo": "Umidade do solo às 06h (% volume, 7–28 cm, reanálise ERA5)"
         }
       },
-      "nota": "Previsão = PROJETADO. Plano gratuito da Open-Meteo é para uso não comercial; distribuição externa paga exige plano comercial."
+      "nota": "Previsão = PROJETADO. Reanálise ERA5 (séries *_dia, solo_reanalise e o histórico de acum/umidade_solo) = ESTIMADO, com ~5 dias de atraso; base das comparações com o ano anterior e a média 2010-2024 no relatório de Clima. Plano gratuito da Open-Meteo é para uso não comercial; distribuição externa paga exige plano comercial."
     },
     "portos": {
       "nome": "Autoridades portuárias (line-up por fluxo e produto)",
@@ -755,6 +773,17 @@
         "espera_media": {
           "unidade": "dias",
           "rotulo": "Espera média desde a chegada, por porto/fluxo/produto",
+          "entidades": [
+            "paranagua|",
+            "santos|",
+            "sao_francisco_do_sul|",
+            "santarem|",
+            "itaqui|"
+          ]
+        },
+        "tonelagem_mes": {
+          "unidade": "t",
+          "rotulo": "Toneladas na fila por mês previsto de carregamento (atracação publicada ou chegada + espera média; estimado), por porto/fluxo/produto/mês",
           "entidades": [
             "paranagua|",
             "santos|",
@@ -805,6 +834,10 @@
         "espera_media": {
           "unidade": "dias",
           "rotulo": "Espera média (agência), por porto/fluxo/produto"
+        },
+        "tonelagem_mes": {
+          "unidade": "t",
+          "rotulo": "Toneladas na fila (agência) por mês previsto de carregamento, por porto/fluxo/produto/mês"
         },
         "consulta_disponivel": {
           "unidade": "0/1",
@@ -974,6 +1007,15 @@
             "algodao|"
           ]
         },
+        "fenologia": {
+          "unidade": "%",
+          "rotulo": "Fenologia das lavouras, média nacional (Conab)",
+          "entidades": [
+            "soja|",
+            "milho_1a|",
+            "algodao|"
+          ]
+        },
         "levantamento": {
           "unidade": "mil t",
           "rotulo": "Produção estimada (levantamento Conab)"
@@ -1021,7 +1063,7 @@
           "comparar_anos": 5
         }
       },
-      "nota": "conab_boletim lê o XLSX do levantamento mensal e a planilha semanal plantio-e-colheita (links descobertos nas páginas-índice); o coletor conab legado segue com o histórico. 07/12/2026, pedido do Bruno: conab_dados lê os TXT abertos do Portal de Informações (portaldeinformacoes.conab.gov.br, atualizados aos domingos; cada arquivo traz a série inteira, então o histórico vem junto): Frete, PrecosSemanalUF, OfertaDemanda, PrecosInsumosMensalMunicipio (MT), LevantamentoGraos e SerieHistoricaGraos. Produtividade desses arquivos vem arredondada e não é usada. Chave repetida com valor diferente no arquivo é descartada, nunca escolhida. Fora por enquanto: Leilão (38 MB), preços por município (22 MB), estoques públicos, custo de produção, preço mínimo e venda balcão. 07/12/2026: conab_logistico lê as tabelas \"Preços de fretes praticados\" do Boletim Logístico mensal (gov.br/conab, PDF), série conab.frete_boletim separada de conab.frete: sai cerca de um mês antes do Frete.txt e traz rotas nomeadas. Tabela com célula mesclada ambígua, variação publicada que não bate com os valores ou rota repetida é descartada inteira (diagnóstico no log), nunca adivinhada. 11/12/2026 (Bruno): conab_armazens lê o cadastro de armazéns (ArmazensCadastrados.txt, SICARM) de MT e UFs vizinhas, com coordenadas, para o mapa de armazéns e a capacidade num raio de 150 km das usinas de etanol de milho e esmagadoras. E-mail e endereço descartados; pessoa física sem nome (a Conab já publica assim)."
+      "nota": "conab_boletim lê o XLSX do levantamento mensal e a planilha semanal plantio-e-colheita (links descobertos nas páginas-índice); o coletor conab legado segue com o histórico. 07/12/2026, pedido do Bruno: conab_dados lê os TXT abertos do Portal de Informações (portaldeinformacoes.conab.gov.br, atualizados aos domingos; cada arquivo traz a série inteira, então o histórico vem junto): Frete, PrecosSemanalUF, OfertaDemanda, PrecosInsumosMensalMunicipio (MT), LevantamentoGraos e SerieHistoricaGraos. Produtividade desses arquivos vem arredondada e não é usada. Chave repetida com valor diferente no arquivo é descartada, nunca escolhida. Fora por enquanto: Leilão (38 MB), preços por município (22 MB), estoques públicos, custo de produção, preço mínimo e venda balcão. 07/12/2026: conab_logistico lê as tabelas \"Preços de fretes praticados\" do Boletim Logístico mensal (gov.br/conab, PDF), série conab.frete_boletim separada de conab.frete: sai cerca de um mês antes do Frete.txt e traz rotas nomeadas. Tabela com célula mesclada ambígua, variação publicada que não bate com os valores ou rota repetida é descartada inteira (diagnóstico no log), nunca adivinhada. 11/12/2026 (Bruno): conab_armazens lê o cadastro de armazéns (ArmazensCadastrados.txt, SICARM) de MT e UFs vizinhas, com coordenadas, para o mapa de armazéns e a capacidade num raio de 150 km das usinas de etanol de milho e esmagadoras. E-mail e endereço descartados; pessoa física sem nome (a Conab já publica assim). 18/12/2026 (aprovado pelo dono): conab_boletim também lê a planilha semanal Fenologia das Lavouras (série conab.fenologia, % da área semeada em cada estádio, média nacional; bloco que não soma 100%, com estádio desconhecido ou semana futura é descartado). A previsão de colheita do relatório Plantio e Colheita é projeção NIVON calculada no momento do relatório a partir de conab.progresso_safra (não é gravada como dado da Conab)."
     },
     "usda": {
       "nome": "USDA (FAS Export Sales, FAS PSD/WASDE, NASS Crop Progress)",
@@ -1055,6 +1097,14 @@
         "compromissos_safra": {
           "unidade": "t",
           "rotulo": "Compromissos de exportação na safra"
+        },
+        "vendas_destino": {
+          "unidade": "t",
+          "rotulo": "Compromissos de exportação na safra por destino",
+          "entidades": [
+            "soja|",
+            "milho|"
+          ]
         },
         "vendas_pendentes": {
           "unidade": "t",
@@ -1133,9 +1183,18 @@
             "milho|",
             "trigo|"
           ]
+        },
+        "progresso_provincia": {
+          "unidade": "%",
+          "rotulo": "avanço de plantio e colheita por província (% da área)",
+          "entidades": [
+            "soja|",
+            "milho|",
+            "trigo|"
+          ]
         }
       },
-      "nota": "Substitui a Bolsa de Cereales (403 a coletores identificados). Avance de siembra/cosecha nacional (TOTAL PAÍS) do PDF semanal do Ministério; entidade = cultura|siembra/cosecha."
+      "nota": "Substitui a Bolsa de Cereales (403 a coletores identificados). Avance de siembra/cosecha nacional (TOTAL PAÍS) do PDF semanal do Ministério; entidade = cultura|siembra/cosecha. Desde 17/12/2026 também as províncias com subtotal no PDF (entidade = cultura|operação|PROVÍNCIA) e a campanha anterior na mesma semana (mesma_semana_ano_anterior)."
     },
     "antt": {
       "nome": "ANTT (SIADE ferroviário)",
@@ -1222,12 +1281,16 @@
           "rotulo": "Frete histórico informado (média mensal)",
           "comparar_anos": 5
         },
+        "frete_semanal": {
+          "unidade": "R$/t",
+          "rotulo": "Frete de grãos IMEA semanal tratado (regra imea_frete_v1: múltiplo de R$ 5 para cima; Sinop × Miritituba = Sorriso × Miritituba − R$ 20, calculado)"
+        },
         "frete_mercado": {
           "unidade": "R$/t",
           "rotulo": "Frete mercado"
         }
       },
-      "nota": "Histórico mensal de frete por rota (tabela 'MT Históricos' do Bruno, PDF) na raiz ou em entrada/ do bucket privado (hoje gs://nivon-data-raw-2026/entrada/fretes/; o arquivo nunca vai ao GitHub). Lido por posição (nivon.carga.fretes_informados) e conferido contra a coluna Média do próprio PDF; códigos: TRO=Rondonópolis, STOS=Santos, TIA=Araguari, TIA / TIUB=corredor agregado Araguari/Uberaba (araguari_uberaba, sem rateio), PVH/MTBA=Porto Velho (Sapezal) ou Miritituba/Itaituba-PA (Sorriso/Sinop), TIPA=Palmeirante. frete_mercado (CSV semanal, contrato em config/fretes_rotas.yaml) segue opcional. imea.frete_graos é o frete atual."
+      "nota": "Histórico mensal de frete por rota (tabela 'MT Históricos' do Bruno, PDF) na raiz ou em entrada/ do bucket privado (hoje gs://nivon-data-raw-2026/entrada/fretes/; o arquivo nunca vai ao GitHub). Lido por posição (nivon.carga.fretes_informados) e conferido contra a coluna Média do próprio PDF; códigos: TRO=Rondonópolis, STOS=Santos, TIA=Araguari, TIA / TIUB=corredor agregado Araguari/Uberaba (araguari_uberaba, sem rateio), PVH/MTBA=Porto Velho (Sapezal) ou Miritituba/Itaituba-PA (Sorriso/Sinop), TIPA=Palmeirante. frete_mercado (CSV semanal, contrato em config/fretes_rotas.yaml) segue opcional. imea.frete_graos é o frete atual (valor original do IMEA no RAW). 18/12/2026 (dono): regra imea_frete_v1 no relatório e na planilha semanal XLSX (frete_semanal, uma observação por publicação desde jan/2023): arredonda para cima ao múltiplo de R$ 5; Sinop × Miritituba = Sorriso × Miritituba arredondado − R$ 20/t, natureza ESTIMADO (spread do NIVON, não do IMEA)."
     },
     "porto_santos": {
       "nome": "Porto de Santos (APS) — Mensário Estatístico",
@@ -1589,7 +1652,6 @@
           "clima.grade_umidade_solo",
           "clima.grade_ur_7d",
           "clima.grade_ur_min_7d",
-          "inpe.focos_ref",
           "enso.oni"
         ]
       },
@@ -1605,21 +1667,21 @@
           "portos_agencia.navios",
           "portos_agencia.tonelagem",
           "portos_agencia.espera_media",
+          "portos.tonelagem_mes",
+          "portos_agencia.tonelagem_mes",
+          "secex.exportacao_porto_t",
           "anec.embarque_semanal",
-          "portwatch.escalas_granel",
-          "portwatch.exportacao_granel_t"
+          "anec.embarque_mensal"
         ],
         "historico_dias": 40
       },
       "exportacao": {
         "dias": [
-          "ter"
+          "especial_mensal"
         ],
         "itens": [
           "secex.media_diaria_embarque",
           "secex.exportacao_t",
-          "anec.embarque_semanal",
-          "anec.embarque_mensal",
           "secex.importacao_fert_t",
           "secex.importacao_fert_cif_usd_t"
         ]
@@ -1648,7 +1710,8 @@
           "qua"
         ],
         "itens": [
-          "conab.progresso_safra"
+          "conab.progresso_safra",
+          "conab.fenologia"
         ]
       },
       "safra_eua_argentina": {
@@ -1660,8 +1723,12 @@
           "usda.crop_condition",
           "usda.export_sales",
           "usda.embarques_semana",
-          "argentina.progresso_ar"
-        ]
+          "usda.compromissos_safra",
+          "usda.vendas_destino",
+          "argentina.progresso_ar",
+          "argentina.progresso_provincia"
+        ],
+        "historico_dias": 110
       },
       "fluxo_rodoviario": {
         "dias": [
@@ -1675,6 +1742,8 @@
       }
     },
     "especial_mensal": {
+      "ativo": false,
+      "motivo_inativo": "pausado pelo dono em 17/12/2026 até fechar os relatórios semanais e diários (saem junto: fluxo_rodoviario e exportacao/Comércio Exterior, este desde 17/12 por ser dado mensal da Secex)",
       "dia": 15,
       "regra": "dia 15 ou 1º dia útil após o levantamento Conab, o que vier depois",
       "itens": [

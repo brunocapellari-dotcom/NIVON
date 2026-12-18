@@ -185,11 +185,14 @@ class Anp(unittest.TestCase):
         out = anp.normalizar(Pedido("b", "u", ("text/csv",), contexto=ctx),
                              csv_anp([("01/10/2026", "8,00")] * 3), AGORA)
         regs = anp.consolidar(set_ + out, AGORA)
-        por = {r["referencia"]: r for r in regs}
+        por = {r["referencia"]: r for r in regs if r["campos"]["entidade"] != "BR"}
         self.assertEqual(por["2026-10-03"]["valor"], "7.500")  # 3x7 + 3x8 de dois arquivos, 6 postos
         self.assertEqual(por["2026-10-03"]["campos"]["postos"], 6)
         self.assertTrue(por["2026-10-03"]["campos"]["carga_historica"])
         self.assertNotIn("2026-09-05", por)  # semana 30/08-05/09 começa antes do período: amostra parcial
+        br = {r["identidade"]: r for r in regs}["anp.diesel_s10|BR|2026-10-03"]  # média nacional na carga histórica
+        self.assertEqual((br["valor"], br["campos"]["postos"], br["natureza"]), ("7.500", 6, "INFERIDO"))
+        self.assertTrue(br["campos"]["carga_historica"])
 
     def test_coleta_semanal_inalterada(self):
         self.assertEqual([p.chave for p in anp.pedidos(AGORA, {})], ["ultimas_4_semanas"])

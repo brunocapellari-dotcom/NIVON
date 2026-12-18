@@ -17,7 +17,7 @@ RAIZ = Path(__file__).resolve().parents[3]
 CATALOGO = RAIZ / "config" / "fontes.yaml"
 MODOS = ("interno", "externo")
 DIREITOS = ("aberto_oficial", "autorizado", "uso_interno_ia", "informado_bruno")
-SITUACOES = ("ativa", "em_construcao", "pendente")
+SITUACOES = ("ativa", "em_construcao", "pendente", "pausada")
 # Nunca exibíveis no modo externo: licença sem redistribuição e dados próprios do dono (fretes de
 # transportadoras, planilhas enviadas por ele; SEG-007, auditoria 15/12/2026).
 NUNCA_EXTERNO = ("uso_interno_ia", "informado_bruno")

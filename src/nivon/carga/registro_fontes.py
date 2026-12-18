@@ -91,7 +91,7 @@ _FONTES_BOLETIM = {
     "clima_grade": ("Open-Meteo em grade de 1° do Brasil: chuva 15 dias passados/previstos, temperatura e solo", 24),
     "portos": ("Line-up de 6 portos por fluxo e produto (oficial + agência)", 12),
     "secex": ("Secex/ComexStat exportação mensal do agro", 24),
-    "anp": ("ANP diesel S10/S500 por UF (semanal)", 24),
+    "anp": ("ANP diesel S10/S500 por UF + média nacional (semanal)", 24),
     "usda": ("USDA Export Sales, WASDE (PSD) e Crop Progress", 24),
     "bcb": ("BCB PTAX venda (Olinda), meta Selic (SGS 432) e Focus (câmbio/Selic)", 6),
     "cepea": ("CEPEA soja Paranaguá, milho ESALQ/B3, açúcar cristal SP e Santos, trigo PR, algodão, café, etanol hidratado e prêmio implícito", 24),
@@ -103,7 +103,7 @@ _FONTES_BOLETIM = {
     "brent_eia": ("EIA Brent spot (FRED DCOILBRENTEU): reserva do Brent BZ=F", 24),
     "antt_mdfe": ("ANTT painel MDF-e: chegadas rodoviárias nos terminais/portos, saídas de MT por produto, fertilizantes por origem e mercado interno (MT para todo município, NCM 8 dígitos)", 24),
     "enso": ("NOAA CPC ONI: anomalia trimestral do Niño 3.4 (El Niño/La Niña)", 24),
-    "inpe_queimadas": ("INPE Queimadas: focos diários por UF do satélite de referência (AQUA_M-T)", 24),
+    # inpe_queimadas: pausada em 17/12/2026 (fora do relatório de Clima); código e histórico guardados
     "cftc": ("CFTC COT desagregado: posição dos fundos (managed money) por mercado", 24),
     "anec": ("ANEC Shipment Flow: embarques semanais por porto e mensais por produto", 24),
     "noticias_agricolas": ("Notícias Agrícolas: itens da página inicial com nota de relevância", 1),

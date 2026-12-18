@@ -463,9 +463,12 @@ class Conab(unittest.TestCase):
         html = (f"<a href='{s}/fenologia-das-lavouras-28-11-a-04-12/view'>f</a>"
                 f"<a href='{s}/plantio-e-colheita-28-11-a-04-12/view'>p</a>"
                 f"<a href='{s}/plantio-e-colheita-28-11-a-04-12/@@download/file'>d</a>").encode()
-        [p] = conab.seguintes(Pedido("s", s, conab.HTML, contexto={"tipo": "semana"}), html, AGORA)
+        # desde 18/12/2026 a mesma página também gera o pedido da fenologia (logo depois do progresso)
+        [p, f] = conab.seguintes(Pedido("s", s, conab.HTML, contexto={"tipo": "semana"}), html, AGORA)
         self.assertEqual(p.url, s + "/plantio-e-colheita-28-11-a-04-12")
         self.assertEqual(p.contexto["tipo"], "progresso")
+        self.assertEqual(f.url, s + "/fenologia-das-lavouras-28-11-a-04-12")
+        self.assertEqual(f.contexto["tipo"], "fenologia")
 
     def test_progresso_planilha_antiga_sem_media(self):
         d = [datetime(2023, 11, 25), datetime(2024, 11, 17), datetime(2024, 11, 24)]
@@ -633,6 +636,45 @@ class Argentina(unittest.TestCase):
         s = r["argentina.progresso_ar|soja|siembra|2026-12-03"]
         self.assertEqual((s["valor"], s["campos"]["area_ha"]), ("48", "16655173"))
         self.assertEqual(r["argentina.progresso_ar|trigo|cosecha|2026-12-03"]["valor"], "41")
+
+    def test_provincias_e_campanha_anterior(self):
+        # números fictícios; layout do Informe Semanal (subtotal de província + linha da campanha anterior)
+        pag = """AVANCE DE LA SIEMBRA DE SOJA                                   26
+CAMPAÑA: 2026/27(*)
+                       ÁREA       29/10   05/11   12/11   19/11   26/11   03/12
+Delegacion Uno  1ª     100.000        3      10     20      30
+         2ª            50.000
+       BUENOS AIRES                  26/27            1.000.000         2        5,5        11        21        32         44
+                                     25/26              900.000         1        3,5         9        17        28         40
+         CÓRDOBA                     26/27              800.000         4         8         16        26        35         47
+         ENTRE RÍOS                  26/27              300.000         5        10         15        22        31         39
+
+                                     25/26              290.000         4         9         14        20        30         41
+         LA PAMPA                    26/27              200.000         1         2         3         4         5          6
+                                     24/25              190.000         1         2         3         4         5          9
+         SANTA FE                    26/27              400.000         10        20        30        40        50  12.350
+         SALTA                       26/27              100.000         1         2         3         4         5        150
+         TOTAL PAIS LA               26/27              100.000         1         2         3         4         5          6
+MISIONES                                               4.000          10        20        30        40        50        60
+OTRA (Zona)                            1ª            100.000
+           TOTAL PAÍS                 26/27           5.000.000         3         7         13        23        33         45
+                                      25/26           4.800.000         2         6         12        21        31         43
+"""
+        r = por_id(argentina.ler_texto([pag], date(2026, 12, 3), AGORA))
+        pre = "argentina.progresso_provincia|soja|siembra|"
+        ba = r[pre + "BUENOS AIRES|2026-12-03"]
+        self.assertEqual((ba["valor"], ba["campos"]["mesma_semana_ano_anterior"], ba["campos"]["campanha_anterior"]),
+                         ("44", "40", "25/26"))
+        self.assertEqual((ba["campos"]["semanas"]["05/11"], ba["campos"]["semanas_anterior"]["05/11"]), ("5.5", "3.5"))
+        self.assertNotIn("mesma_semana_ano_anterior", r[pre + "CORDOBA|2026-12-03"]["campos"])  # sem linha: ausente
+        self.assertEqual(r[pre + "ENTRE RIOS|2026-12-03"]["campos"]["mesma_semana_ano_anterior"], "41")  # linha vazia no meio
+        self.assertNotIn("campanha_anterior", r[pre + "LA PAMPA|2026-12-03"]["campos"])  # 24/25 não é a anterior
+        # célula em branco + coluna de área (12.350) e % acima de 100: província fica fora, coleta segue
+        # rótulo que não é província (TOTAL PAIS LA), MISIONES (sem campanha) e delegação: fora
+        self.assertEqual(sorted(k[len(pre):-11] for k in r if k.startswith(pre)),
+                         ["BUENOS AIRES", "CORDOBA", "ENTRE RIOS", "LA PAMPA"])
+        tot = r["argentina.progresso_ar|soja|siembra|2026-12-03"]
+        self.assertEqual((tot["valor"], tot["campos"]["mesma_semana_ano_anterior"]), ("45", "43"))
 
     def test_data_divergente_ou_sem_soja(self):
         with self.assertRaises(ErroFonte):
