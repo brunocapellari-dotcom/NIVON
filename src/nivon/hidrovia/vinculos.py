@@ -113,3 +113,17 @@ def vincular(eventos: list[Evento], chegadas_por_capitania: dict[str, list[tuple
 
 def toneladas(vinculos: list[Vinculo]) -> Decimal:
     return sum((v.embarque.peso_t for v in vinculos), Decimal(0))
+
+
+def por_viagem(vinculos: list[Vinculo], por_grupo: bool = True) -> list[Vinculo]:
+    """Uma observação por viagem física: o par (atracação de embarque, atracação de desembarque),
+    e também por grupo de carga quando por_grupo. vincular() guarda um vínculo por SH4, então uma barcaça
+    com três fertilizantes daria três "viagens" iguais nas estatísticas sem isto. Horas e status são os do
+    par (as datas são da atracação, iguais em todas as parcelas)."""
+    vistos, out = set(), []
+    for v in vinculos:
+        chave = (v.embarque.id, v.desembarque.id) + ((v.embarque.grupo,) if por_grupo else ())
+        if chave not in vistos:
+            vistos.add(chave)
+            out.append(v)
+    return out

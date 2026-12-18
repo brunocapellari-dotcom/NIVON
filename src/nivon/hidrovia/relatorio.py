@@ -106,12 +106,12 @@ def analisar(evs: list[eventos.Evento], cotas: dict, ons: dict | None = None, co
 
     # viagem por barcaça (INFERIDO) -> estatística (ESTIMADO)
     por_rota = defaultdict(list)
-    for v in ok:
+    for v in vinculos.por_viagem(ok):  # uma observação por viagem e grupo, não por SH4
         por_rota[(_r(v.rota), v.embarque.grupo)].append(v.horas)
     res["viagem_barcaca_saida_ate_chegada_h"] = {f"{a} | {b}": resumo(hs) for (a, b), hs in sorted(por_rota.items())}
     res["vinculos_por_rota"] = dict(sorted(Counter(_r(v.rota) for v in vincs).items()))
     por_ano = defaultdict(list)
-    for v in ok:
+    for v in vinculos.por_viagem(ok, por_grupo=False):
         por_ano[(_r(v.rota), v.embarque.desatracacao.year)].append(v.horas)
     res["viagem_barcaca_por_ano_h"] = {f"{a} | {y}": resumo(hs) for (a, y), hs in sorted(por_ano.items())}
 
@@ -136,7 +136,7 @@ def analisar(evs: list[eventos.Evento], cotas: dict, ons: dict | None = None, co
         por_fase[(_r(c.rota), fx)].append(c.navegacao_max_h)
     res["navegacao_por_fase_do_rio_h"] = {f"{a} | {f}": resumo(hs) for (a, f), hs in sorted(por_fase.items())}
     viag_fase = defaultdict(list)
-    for v in ok:
+    for v in vinculos.por_viagem(ok):
         fx = estimativas.agrupar_fase(estimativas.fase_na_data(cotas, v.rota, v.embarque.desatracacao))
         viag_fase[(_r(v.rota), v.embarque.grupo, fx)].append(v.horas)
     res["viagem_barcaca_por_fase_do_rio_h"] = {f"{a} | {g} | {f}": resumo(hs)
@@ -183,7 +183,7 @@ def analisar(evs: list[eventos.Evento], cotas: dict, ons: dict | None = None, co
 
     res["espera_destino_h"] = estimativas.esperas_destino(evs, praticas)
     op = defaultdict(list)
-    for e in eventos.por_atracacao(evs, por_grupo=True):
+    for e in eventos.por_atracacao(evs, por_grupo=True, por_rota=False):  # duração é da atracação
         h = e.duracoes_h()["operacao"]
         if h is not None:
             op[(e.cdtup, e.operacao, e.grupo)].append(h)

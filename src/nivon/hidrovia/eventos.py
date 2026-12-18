@@ -182,15 +182,19 @@ def ler_eventos(linhas, terminais: dict | None = None) -> tuple[list[Evento], di
     return eventos, diag
 
 
-def por_atracacao(eventos: list[Evento], por_grupo: bool = False) -> list[Evento]:
-    """Uma entrada por atracação e operação (ou por atracação, operação e grupo de carga).
+def por_atracacao(eventos: list[Evento], por_grupo: bool = False, por_rota: bool = True) -> list[Evento]:
+    """Uma entrada por atracação, operação e rota (e grupo de carga, se por_grupo).
 
     ler_eventos gera um evento por SH4, então uma barcaça com milho e soja, ou com dois fertilizantes,
     vira mais de um evento. Para CONTAR barcaças/atracações ou medir a carga de uma barcaça, as parcelas
-    têm de virar uma só: peso somado, SH4 e grupos juntados com "+". Vínculos continuam por SH4."""
+    têm de virar uma só: peso somado, SH4 e grupos juntados com "+". Vínculos continuam por SH4.
+    Por padrão a rota (origem e destino declarados) fica na chave: parcelas da mesma atracação para
+    destinos diferentes não se juntam, e cada rota fica com o seu peso. por_rota=False junta também
+    essas, só para contar a presença física da barcaça no terminal (espera, pressão, prática); aí a rota
+    da entrada resultante não deve ser usada."""
     grupos: dict[tuple, list[Evento]] = {}
     for e in eventos:
-        chave = (e.id, e.operacao, e.grupo) if por_grupo else (e.id, e.operacao)
+        chave = (e.id, e.operacao) + ((e.origem, e.destino) if por_rota else ()) + ((e.grupo,) if por_grupo else ())
         grupos.setdefault(chave, []).append(e)
     out = []
     for parcelas in grupos.values():

@@ -102,6 +102,18 @@ class TestEventos(unittest.TestCase):
         self.assertEqual(g, [("11", "MILHO", Decimal("1000")), ("11", "SOJA", Decimal("500")),
                              ("12", "FERTILIZANTES", Decimal("500")), ("13", "MILHO", Decimal("2000"))])
 
+    def test_por_atracacao_nao_junta_destinos_diferentes(self):
+        evs = ler(emb(ida=21, dst="BRPA018", merc="3102", peso="1000"),
+                  emb(ida=21, dst="BRSTM", merc="3105", peso="500"))
+        por = sorted((e.rota, e.peso_t) for e in eventos.por_atracacao(evs))
+        self.assertEqual(por, [((rotas.ITAITUBA, rotas.BARCARENA), Decimal("1000")),
+                               ((rotas.ITAITUBA, rotas.SANTAREM), Decimal("500"))])
+        self.assertEqual(len(eventos.por_atracacao(evs, por_rota=False)), 1)  # uma barcaça no terminal
+        from nivon.hidrovia import relatorio
+        res, _, _ = relatorio.analisar(evs, {})
+        vol = {x["rota"]: x["toneladas"] for x in res["volume_declarado_por_lado"]}
+        self.assertEqual(sorted(vol.values()), [500.0, 1000.0])
+
     def test_mesma_atracacao_com_rota_diferente_falha(self):
         with self.assertRaises(ErroEvento):
             ler(emb(ida=8), emb(ida=8, dst="BRSTM"))
@@ -327,6 +339,28 @@ class TestEstimativas(unittest.TestCase):
             "Miritituba (Itaituba) -> Barcarena | MILHO"]["sem_base"], 0)
         self.assertTrue(all(m["natureza"] == "ESTIMADO" for nome in ("sem_rio", "fixo")
                             for m in estimativas.backtest_chegadas(vs, corte, cls)[nome].values()))
+
+    def test_base_conta_viagem_uma_vez_mesmo_com_varios_sh4(self):
+        linhas = []
+        for k in range(2):  # duas viagens de subida, cada uma com três fertilizantes
+            saida = (datetime(2025, 3, 1, 8) + timedelta(days=10 * k)).strftime("%d/%m/%Y %H:%M:%S")
+            cheg = (datetime(2025, 3, 6, 8) + timedelta(days=10 * k)).strftime("%d/%m/%Y %H:%M:%S")
+            atr = (datetime(2025, 3, 6, 9) + timedelta(days=10 * k)).strftime("%d/%m/%Y %H:%M:%S")
+            fim = (datetime(2025, 3, 6, 20) + timedelta(days=10 * k)).strftime("%d/%m/%Y %H:%M:%S")
+            for merc in ("3102", "3104", "3105"):
+                linhas.append(emb(tup="BRPA018", dst="BRPA038", ida=8000 + k, cap=str(900 + k), merc=merc,
+                                  peso="700", desatracacao=saida))
+                linhas.append(des(tup="BRPA038", org="BRPA018", ida=8100 + k, cap=str(900 + k), merc=merc,
+                                  peso="700", chegada=cheg, atracacao=atr, inicio=atr, termino=fim,
+                                  desatracacao=fim))
+        vs, _ = vinculos.vincular(ler(*linhas))
+        self.assertEqual(len(vs), 6)
+        self.assertEqual(len(vinculos.por_viagem(vs)), 2)
+        base = estimativas.linhas_base_viagem(vs)
+        rota = (rotas.BARCARENA, rotas.ITAITUBA)
+        self.assertEqual(base[(rota, "FERTILIZANTES", "TODAS")]["n"], 2)
+        self.assertEqual(base[(rota, "TODOS", "TODAS")]["n"], 2)
+        self.assertEqual(base[(rota, "TODOS", "TODAS")]["situacao"], "NAO_ESTIMAVEL")
 
     def test_chegada_estimada_sem_base(self):
         e = ler(emb())[0]

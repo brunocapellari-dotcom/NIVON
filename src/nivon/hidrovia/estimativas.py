@@ -15,7 +15,7 @@ from decimal import Decimal
 
 from nivon.hidrovia import hidrologia, rotas
 from nivon.hidrovia.eventos import Evento, por_atracacao
-from nivon.hidrovia.vinculos import STATUS_OK, Vinculo
+from nivon.hidrovia.vinculos import STATUS_OK, Vinculo, por_viagem
 
 N_MIN_ESTIMAR = 5
 N_AMOSTRA_BOA = 30
@@ -102,13 +102,14 @@ def linhas_base_viagem(vinculos: list[Vinculo], classificar=None) -> dict:
     """Horas saída da origem -> chegada declarada no destino, por (rota, grupo, faixa) e também com
     grupo TODOS e faixa TODAS (recuos quando a combinação tem pouca amostra)."""
     por = defaultdict(list)
-    for v in vinculos:
-        if v.status != STATUS_OK:
-            continue
-        fx = classificar(v.rota, v.embarque.desatracacao) if classificar else "TODAS"
-        for g in {v.embarque.grupo, "TODOS"}:
+    ok = [v for v in vinculos if v.status == STATUS_OK]
+    # uma observação por viagem e grupo; no recuo TODOS, uma por viagem (parcelas de SH4 não contam a mais)
+    for vs, grupo_de in ((por_viagem(ok), lambda v: v.embarque.grupo),
+                         (por_viagem(ok, por_grupo=False), lambda v: "TODOS")):
+        for v in vs:
+            fx = classificar(v.rota, v.embarque.desatracacao) if classificar else "TODAS"
             for f in {fx, "TODAS"}:
-                por[(v.rota, g, f)].append(v.horas)
+                por[(v.rota, grupo_de(v), f)].append(v.horas)
     return {k: resumo(vs) for k, vs in por.items()}
 
 
@@ -133,7 +134,7 @@ def backtest_chegadas(vinculos: list[Vinculo], corte: datetime, classificadores:
     Mede o erro absoluto da P50 e a cobertura da faixa P10-P90 (ideal ~80%), sem e com cada
     classificador do rio (fase da cota ANA, faixa de vazão ONS)."""
     treino = [v for v in vinculos if v.desembarque.chegada < corte]
-    teste = [v for v in vinculos if v.embarque.desatracacao >= corte and v.status == STATUS_OK]
+    teste = por_viagem([v for v in vinculos if v.embarque.desatracacao >= corte and v.status == STATUS_OK])
     out = {}
     for nome, classificar in {"sem_rio": None, **(classificadores or {})}.items():
         base = linhas_base_viagem(treino, classificar)
@@ -187,12 +188,18 @@ def a_caminho(vinculos: list[Vinculo], instante: datetime, base: dict, classific
     """Barcaças vinculadas que já tinham saído da origem e ainda não tinham chegado no instante, com a
     chegada estimada (o que um line-up de chegadas mostraria). Retrospectivo: só vale para validar o
     método enquanto a ANTAQ publica com defasagem."""
-    out = []
+    viagens = defaultdict(list)  # uma barcaça a caminho por par de atracações, não uma por SH4
     for v in vinculos:
         if v.status == STATUS_OK and v.embarque.desatracacao <= instante < v.desembarque.chegada:
-            est = chegada_estimada(v.embarque, base, classificar)
-            out.append({"terminal_destino": v.desembarque.cdtup, "rota": v.rota, "grupo": v.embarque.grupo,
-                        "toneladas": v.embarque.peso_t, "estimativa": est, "chegada_real": v.desembarque.chegada})
+            viagens[(v.embarque.id, v.desembarque.id)].append(v)
+    out = []
+    for vs in viagens.values():
+        v = max(vs, key=lambda x: x.embarque.peso_t)  # a estimativa usa o grupo da maior parcela
+        est = chegada_estimada(v.embarque, base, classificar)
+        out.append({"terminal_destino": v.desembarque.cdtup, "rota": v.rota,
+                    "grupo": "+".join(sorted({x.embarque.grupo for x in vs})),
+                    "toneladas": sum((x.embarque.peso_t for x in vs), Decimal(0)), "estimativa": est,
+                    "chegada_real": v.desembarque.chegada})
     return out
 
 
@@ -201,7 +208,7 @@ def a_caminho(vinculos: list[Vinculo], instante: datetime, base: dict, classific
 def esperas_destino(eventos: list[Evento], praticas: dict) -> dict:
     """Espera chegada -> atracação no destino, por terminal, separando a prática de declaração."""
     por = defaultdict(list)
-    for e in por_atracacao(eventos):
+    for e in por_atracacao(eventos, por_rota=False):  # presença física no terminal
         if e.operacao != "DESEMBARQUE":
             continue
         h = e.duracoes_h()["espera_atracacao"]
@@ -309,7 +316,7 @@ def pressao_semanal(eventos: list[Evento]) -> list[dict]:
     """Por terminal de destino e semana: chegadas, atracações e espera P50 contra a espera P50 do próprio
     terminal no período todo (índice > 1,5 com fila crescendo = pressão). ESTIMADO."""
     base, semana = defaultdict(list), defaultdict(lambda: {"chegadas": 0, "atracacoes": 0, "esperas": []})
-    eventos = por_atracacao(eventos)
+    eventos = por_atracacao(eventos, por_rota=False)  # presença física no terminal
     for e in eventos:
         if e.operacao != "DESEMBARQUE" or not e.chegada:
             continue
