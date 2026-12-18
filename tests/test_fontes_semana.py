@@ -53,6 +53,34 @@ class Usda(unittest.TestCase):
         with self.assertRaises(ErroFonte):
             usda.normalizar(p["esr_soja_2027"], json.dumps([{**linhas[0], "unitId": 9}]).encode(), AGORA)
 
+    def test_esr_destinos_da_ultima_semana_com_nome_oficial(self):
+        p = {p.chave: p for p in usda.pedidos(AGORA, {})}
+        base = {"commodityCode": 801, "weeklyExports": 0, "accumulatedExports": 40, "outstandingSales": 5,
+                "grossNewSales": 0, "nextMYOutstandingSales": 0, "nextMYNetSales": 0, "unitId": 1}
+        linhas = [{**base, "countryCode": c, "currentMYNetSales": v, "currentMYTotalCommitment": t, "weekEndingDate": w}
+                  for c, v, t, w in ((5700, 30, 900, "2026-11-26T00:00:00"), (9990, -10, 200, "2026-11-26T00:00:00"),
+                                     (1220, 0, 0, "2026-11-26T00:00:00"),     # sem compra: sem linha
+                                     (5700, 20, 870, "2026-11-19T00:00:00"))]  # semana anterior: sem destino
+        regs = usda.normalizar(p["esr_soja_2027"], json.dumps(linhas).encode(), AGORA)
+        paises = usda.normalizar(p["esr_paises"], json.dumps([
+            {"countryCode": 5700, "countryName": "CHINA", "countryDescription": "PAIS A   ", "gencCode": "X"},
+            {"countryCode": 9990, "countryName": "UNKNOWN", "countryDescription": "UNKNOWN", "gencCode": None}]).encode(),
+            AGORA)
+        datas = usda.normalizar(p["esr_divulgacoes"], json.dumps([
+            {"commodityCode": 801, "marketYear": 2027, "releaseTimeStamp": "2026-12-03T08:33:09"}]).encode(), AGORA)
+        r = por_id(usda.consolidar(regs + paises + datas, AGORA))
+        self.assertFalse(any(k.startswith("usda.esr_pais") for k in r))  # tabela de nomes não é gravada
+        pub = r["usda.vendas_destino|soja|5700|2026-11-26"]
+        self.assertEqual((pub["publicacao"], pub["campos"]["data_publicacao"]), ("2026-12-03", "2026-12-03"))
+        # sem a tabela de nomes: grava sem país, sem erro (nome nunca inventado)
+        sem = por_id(usda.consolidar(regs, AGORA))["usda.vendas_destino|soja|5700|2026-11-26"]
+        self.assertNotIn("pais", sem["campos"])
+        d = r["usda.vendas_destino|soja|5700|2026-11-26"]
+        self.assertEqual((d["valor"], d["campos"]["pais"], d["campos"]["vendas_semana"]), ("900", "PAIS A", "30"))
+        self.assertEqual(r["usda.vendas_destino|soja|9990|2026-11-26"]["campos"]["vendas_semana"], "-10")
+        self.assertEqual(sorted(k for k in r if k.startswith("usda.vendas_destino")),
+                         ["usda.vendas_destino|soja|5700|2026-11-26", "usda.vendas_destino|soja|9990|2026-11-26"])
+
     def test_psd_projetado_safra_corrente(self):
         p = {p.chave: p for p in usda.pedidos(AGORA, {"AGROBR_USDA_API_KEY": "k"})}
         item = {"commodityCode": "2222000", "countryCode": "BR", "calendarYear": "2026", "month": "11",

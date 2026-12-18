@@ -25,6 +25,7 @@ import math
 import os
 import re
 import statistics
+import string
 import sys
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
@@ -182,7 +183,9 @@ def consultar_observacoes(projeto, dataset, d: date, series: list[str], longas: 
         # Argentina (MAGyP, 17/12): semanas do informe da campanha atual e da anterior
         "TO_JSON_STRING(JSON_QUERY(campos, '$.semanas')) AS semanas, "
         "TO_JSON_STRING(JSON_QUERY(campos, '$.semanas_anterior')) AS semanas_anterior, "
-        "JSON_VALUE(campos, '$.campanha') AS campanha, JSON_VALUE(campos, '$.campanha_anterior') AS campanha_anterior "
+        "JSON_VALUE(campos, '$.campanha') AS campanha, JSON_VALUE(campos, '$.campanha_anterior') AS campanha_anterior, "
+        # USDA ESR por destino (18/12): nome oficial do país e vendas líquidas da semana
+        "JSON_VALUE(campos, '$.pais') AS pais, JSON_VALUE(campos, '$.vendas_semana') AS vendas_semana "
         f"FROM `{projeto}.{dataset}.nivon_observacoes` "
         "WHERE data_referencia BETWEEN DATE_SUB(@d, INTERVAL @janela_longa DAY) AND @d "
         "AND data_referencia >= IF(JSON_VALUE(campos, '$.serie') IN UNNEST(@longas), "
@@ -217,7 +220,7 @@ def consultar_observacoes(projeto, dataset, d: date, series: list[str], longas: 
                                       "mesma_semana_ano_anterior", "por_produto", "principais", "produto", "abrangencia",
                                       "diaria", "grade", "safra", "media_5_anos", "navios_mes", "base_mes",
                                       "data_coleta", "urf_nome", "semanas", "semanas_anterior", "campanha",
-                                      "campanha_anterior")
+                                      "campanha_anterior", "pais", "vendas_semana")
                   if r[k] is not None and r[k] != "null"}
         for k in ("por_produto", "principais", "diaria", "grade", "base_mes", "semanas", "semanas_anterior"):
             if isinstance(campos.get(k), str):
@@ -3019,7 +3022,7 @@ def _linhas_svg(rotulos_x: list[str], series: list[tuple[str, str, list]], ymax:
     não liga o ponto. Valor no fim de cada linha; legenda embaixo. Vazio sem pelo menos 2 pontos em alguma."""
     if not rotulos_x or not any(sum(v is not None for v in vs) >= 2 for _, _, vs in series):
         return ""
-    W, H, L, R, T, B = 300, 190, 34, 44, 8, 44
+    W, H, L, R, T, B = 300, 165, 34, 44, 8, 40
     pw, ph = W - L - R, H - T - B
     n = max(len(rotulos_x) - 1, 1)
     X = lambda k: L + pw * k / n  # noqa: E731
@@ -3062,7 +3065,7 @@ def _linhas_svg(rotulos_x: list[str], series: list[tuple[str, str, list]], ymax:
         p.append(f"<text x='{x + 5:.1f}' y='{y + 3:.1f}' {t} font-size='8.6' font-weight='700' fill='{cor}'>"
                  f"{html.escape(txt)}</text>")
     for k, (nome, cor, _) in enumerate(series):
-        gx, gy = 4 + k * 140, T + ph + 30
+        gx, gy = 4 + k * 140, T + ph + 27
         p.append(f"<g transform='translate({gx},{gy})'><line x1='0' x2='13' y1='-3' y2='-3' stroke='{cor}' "
                  f"stroke-width='2'/><text x='17' y='0' {t} font-size='8.6' fill='#20332A'>{html.escape(nome)}</text></g>")
     p.append("</svg>")
@@ -3176,6 +3179,62 @@ def _blocos_argentina(lista: list[dict], e) -> list[str]:
                                                  if avancos and round((m := _extremo(avancos, True, 1))[0], 1) > 0
                                                  else []))) + "</div>")
     return out
+
+
+# nome em português dos destinos mais comuns do ESR (o coletor grava o nome oficial em inglês)
+_PAIS_PT = {"CHINA, PEOPLES REPUBLIC OF": "China", "MEXICO": "México", "JAPAN": "Japão", "EGYPT": "Egito",
+            "SPAIN": "Espanha", "ALGERIA": "Argélia", "VIETNAM": "Vietnã", "INDONESIA": "Indonésia",
+            "BANGLADESH": "Bangladesh", "TAIWAN": "Taiwan", "TURKEY": "Turquia", "COLOMBIA": "Colômbia",
+            "KOREA, REPUBLIC OF": "Coreia do Sul", "HONDURAS": "Honduras", "ITALY": "Itália", "COSTA RICA": "Costa Rica",
+            "PANAMA": "Panamá", "NICARAGUA": "Nicarágua", "UNITED KINGDOM": "Reino Unido", "CANADA": "Canadá",
+            "GUATEMALA": "Guatemala", "EL SALVADOR": "El Salvador", "DOMINICAN REPUBLIC": "Rep. Dominicana",
+            "PERU": "Peru", "THAILAND": "Tailândia", "MALAYSIA": "Malásia", "PHILIPPINES": "Filipinas",
+            "PAKISTAN": "Paquistão", "GERMANY": "Alemanha", "NETHERLANDS": "Holanda", "PORTUGAL": "Portugal",
+            "MOROCCO": "Marrocos", "TUNISIA": "Tunísia", "SAUDI ARABIA": "Arábia Saudita", "ISRAEL": "Israel",
+            "IRAN": "Irã", "JAMAICA": "Jamaica", "VENEZUELA": "Venezuela", "ECUADOR": "Equador", "CHILE": "Chile",
+            "EUROPEAN UNION - 27": "União Europeia", "UNKNOWN": "Não informado"}
+DESTINOS_MAX = 6
+
+
+def _quadro_destinos(itens: list[dict], prod: str, e) -> str:
+    """Principais destinos das vendas do ano-safra (USDA ESR, semana mais recente): vendido (embarcado + a
+    embarcar), participação no total e vendas líquidas da semana; "Destino não informado" é a categoria oficial
+    do relatório (vendas ainda sem país declarado) e fica sempre visível; o resto vira "Demais"."""
+    ref = max(i["data_referencia"] for i in itens)
+    ds = [i for i in itens if i["data_referencia"] == ref]
+    total = sum(float(i["valor"]) for i in ds)
+    if total <= 0:
+        return ""
+    nome = lambda i: _PAIS_PT.get(str((i.get("detalhe") or {}).get("pais") or ""),  # noqa: E731
+                                  string.capwords(str((i.get("detalhe") or {}).get("pais") or "").lower())
+                                  or f"País {str(i['entidade']).split('|')[-1]}")
+    desc = [i for i in ds if not str(i["entidade"]).endswith("|9990")]
+    desc.sort(key=lambda i: -float(i["valor"]))
+    sem_info = [i for i in ds if str(i["entidade"]).endswith("|9990")]
+    top, resto = desc[:DESTINOS_MAX], desc[DESTINOS_MAX:]
+
+    def sem(i):
+        v = _d((i.get("detalhe") or {}).get("vendas_semana"))
+        return None if v is None else float(v)
+
+    def linha(rot, v, vs, cls=""):
+        vs_txt = "—" if vs is None else _num_br(_d(round(vs / 1000, 1)), 1)
+        return (f"<tr{cls}><td>{e(rot)}</td><td class='c pr'>{_num_br(_d(round(v / 1000)), 0)}</td>"
+                f"<td class='c'>{_num_br(_d(round(v / total * 100, 1)), 1)}%</td><td class='c'>{vs_txt}</td></tr>")
+    lin = [linha(nome(i), float(i["valor"]), sem(i)) for i in top]
+    if resto:
+        vs = [sem(i) for i in resto]
+        lin.append(linha(f"Demais ({len(resto)})", sum(float(i["valor"]) for i in resto),
+                         None if any(v is None for v in vs) else sum(vs)))
+    lin += [linha(nome(i), float(i["valor"]), sem(i)) for i in sem_info]
+    vs_tot = [sem(i) for i in ds]
+    lin.append(linha("Total", total, None if any(v is None for v in vs_tot) else sum(vs_tot), " class='tot'"))
+    etq = next((x.get("etiqueta") for x in ds if x.get("etiqueta")), None)
+    etq = f" <span class='etq'>{e(etq)}</span>" if etq else ""
+    return (f"<div class='mp'><table class='tab sint'><tr class='c2'><td>{e(_CULT_INT[prod])} — destinos "
+            f"(até {ref:%d/%m}){etq}</td>"
+            "<td class='c'>Vendido mil t</td><td class='c'>% do total</td><td class='c'>Semana mil t</td></tr>"
+            + "".join(lin) + "</table></div>")
 
 
 # mês de início do ano-safra ESR: a mesma tabela do coletor (fonte única)
@@ -3316,6 +3375,14 @@ def _tabela_safra_int(lista: list[dict], e) -> str:
     if figs:
         partes.append("<div class='cult'><div class='faixa'>Estados Unidos — vendas para exportação no ano-safra"
                       f"</div><div class='mapas'>{''.join(figs)}</div></div>")
+    dest = [(p, [i for i in lista if i["item"] == "usda.vendas_destino" and i["valor"] is not None
+                 and str(i["entidade"] or "").startswith(p + "|")]) for p in ("soja", "milho")]
+    quadros = [q for p, its in dest if its and (q := _quadro_destinos(its, p, e))]
+    if quadros:
+        partes.append("<div class='cult'><div class='faixa'>Estados Unidos — para onde foram as vendas no "
+                      f"ano-safra</div><div class='mapas'>{''.join(quadros)}"
+                      "</div><p class='fn'>Vendido = embarcado + a embarcar no ano-safra. Não informado: "
+                      "vendas registradas no USDA ainda sem país declarado.</p></div>")
     ar = _blocos_argentina(lista, e)
     if len(ar) > 1 and partes:  # com gráficos da Argentina, EUA começam na página 2 (só o quadro: mesma página)
         partes[0] = partes[0].replace("class='", "class='qp ", 1)

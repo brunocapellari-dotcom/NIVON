@@ -1089,6 +1089,14 @@
           "unidade": "t",
           "rotulo": "Compromissos de exportação na safra"
         },
+        "vendas_destino": {
+          "unidade": "t",
+          "rotulo": "Compromissos de exportação na safra por destino",
+          "entidades": [
+            "soja|",
+            "milho|"
+          ]
+        },
         "vendas_pendentes": {
           "unidade": "t",
           "rotulo": "Vendas a embarcar"
@@ -1702,6 +1710,7 @@
           "usda.export_sales",
           "usda.embarques_semana",
           "usda.compromissos_safra",
+          "usda.vendas_destino",
           "argentina.progresso_ar",
           "argentina.progresso_provincia"
         ],

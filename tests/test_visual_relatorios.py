@@ -820,6 +820,32 @@ class SafraInternacional(unittest.TestCase):
         self.assertIn("ano anterior: sem dado carregado.", h)
 
 
+    def test_destinos_principais_demais_nao_informado_e_total(self):
+        import html as h_
+        ref = date(2026, 12, 10)
+        base = {"item": "usda.vendas_destino", "data_referencia": ref, "data_edicao": date(2026, 12, 11)}
+        lista = [{**base, "entidade": f"soja|{100 + k}", "valor": Decimal(1000 * (10 - k)),
+                  "detalhe": {"pais": f"PAIS {k}", "vendas_semana": "100"}} for k in range(8)]
+        lista[0]["detalhe"]["pais"] = "CHINA, PEOPLES REPUBLIC OF"
+        lista.append({**base, "entidade": "soja|9990", "valor": Decimal(1500), "detalhe": {"pais": "UNKNOWN"}})
+        lista.append({**base, "data_referencia": date(2026, 12, 3), "entidade": "soja|999", "valor": Decimal(9e6),
+                      "detalhe": {}})  # semana anterior: fora
+        h = e._tabela_safra_int(lista, h_.escape)
+        self.assertIn("Estados Unidos — para onde foram as vendas", h)
+        self.assertIn("<tr><td>China</td><td class='c pr'>10</td><td class='c'>18,7%</td><td class='c'>0,1</td></tr>", h)
+        self.assertIn("<tr><td>Demais (2)</td><td class='c pr'>7</td>", h)        # 4.000 + 3.000 t
+        self.assertIn("<tr><td>Não informado</td><td class='c pr'>2</td><td class='c'>2,8%</td><td class='c'>—</td>", h)
+        self.assertIn("<tr class='tot'><td>Total</td><td class='c pr'>54</td><td class='c'>100,0%</td><td class='c'>—</td>", h)
+        self.assertIn("Soja — destinos (até 10/12)", h)
+        # reserva/contingência: a etiqueta aparece no quadro; nome fora da tabela sai legível
+        for i in lista:
+            i["etiqueta"] = "dado de 10/12"
+        lista[1]["detalhe"]["pais"] = "KOREA, DEMOCRATIC PEOPLE'S REP"
+        h = e._tabela_safra_int(lista, h_.escape)
+        self.assertIn("<span class='etq'>dado de 10/12</span>", h)
+        self.assertIn("Korea, Democratic People&#x27;s Rep", h)
+
+
 class FluxoRodoviario(unittest.TestCase):
     def test_volume_por_produto_destino_interno_e_analise_por_regra(self):
         import html as h_
