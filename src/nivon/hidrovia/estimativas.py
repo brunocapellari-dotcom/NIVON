@@ -289,13 +289,13 @@ def disponibilidade(ciclos_lista: list[dict], descargas: list[Evento], instante:
     for c in concluidos:
         base[c["rota"]].append(c["horas"])
     res = {r: resumo(hs) for r, hs in base.items()}
-    voltou = {c["id_descarga"] for c in concluidos}
+    voltou = {(c["id_descarga"], c["rota"]) for c in concluidos}  # a rota na chave: a volta de uma rota não conta para outra
     taxa_n, taxa_ok = defaultdict(int), defaultdict(int)
     for d in descargas:
         if (d.operacao == "DESEMBARQUE" and d.desatracacao
                 and instante - timedelta(days=120) <= d.desatracacao < instante - timedelta(days=30)):
             taxa_n[d.rota] += 1
-            taxa_ok[d.rota] += d.id in voltou
+            taxa_ok[d.rota] += (d.id, d.rota) in voltou
     taxa = {r: taxa_ok[r] / n for r, n in taxa_n.items() if n >= N_MIN_ESTIMAR}
     previstas = defaultdict(lambda: {"descargas_com_volta_no_horizonte": 0, "sem_base": 0,
                                      "taxa_volta_vazia": None, "barcacas_esperadas": None,

@@ -443,6 +443,32 @@ class TestEstimativas(unittest.TestCase):
             "Barcarena -> Miritituba (Itaituba)"]
         self.assertEqual((v2["descargas_com_volta_no_horizonte"], v2["barcacas_esperadas"]), (4, 2))
 
+    def test_taxa_de_volta_vazia_nao_passa_de_uma_rota_para_outra(self):
+        f = "%d/%m/%Y %H:%M:%S"
+
+        def horas(c):
+            return dict(chegada=c.strftime(f), atracacao=(c + timedelta(hours=1)).strftime(f),
+                        inicio=(c + timedelta(hours=2)).strftime(f), termino=(c + timedelta(hours=9)).strftime(f),
+                        desatracacao=(c + timedelta(hours=10)).strftime(f))
+        linhas = []
+        for i in range(5):  # descargas em Barcarena com milho de Itaituba e soja de Porto Velho; volta a Itaituba
+            c = datetime(2025, 1, 10) + timedelta(days=i)
+            kw = dict(ida=9000 + i, cap=str(5000 + i), **horas(c))
+            linhas += [des(merc="1005", **kw), des(org="BRRO002", merc="1201", **kw),
+                       emb(cap=str(5000 + i), **horas(c + timedelta(days=5)))]
+        evs = ler(*linhas)
+        cs = estimativas.ciclos(evs)
+        self.assertEqual(sorted(c["tipo"] for c in cs), ["OUTRO"] * 5 + ["RETORNO_VAZIO"] * 5)
+        # base de tempo de volta vazia para Porto Velho, de outra barcaça
+        cs.append({"capitania": "x", "id_descarga": "y", "rota": (rotas.PORTO_VELHO, rotas.BARCARENA),
+                   "grupo_ida": "SOJA", "tipo": "RETORNO_VAZIO", "grupo_volta": None, "horas": 200.0,
+                   "saida_destino": utc(2025, 1, 1), "natureza": "INFERIDO"})
+        cs += [dict(cs[-1], id_descarga=f"y{k}") for k in range(estimativas.N_MIN_ESTIMAR)]
+        recente = ler(des(org="BRRO002", merc="1201", cap="6000", **horas(datetime(2025, 2, 20))))
+        r = estimativas.disponibilidade(cs, evs + recente, utc(2025, 3, 1))
+        v = r["por_volta"]["Barcarena -> Porto Velho"]
+        self.assertEqual((v["taxa_volta_vazia"], v["barcacas_esperadas"]), (0.0, 0))
+
     def test_pressao_semanal(self):
         linhas = []
         f = "%d/%m/%Y %H:%M:%S"
