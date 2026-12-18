@@ -5,12 +5,12 @@
 # implanta nada, não cria recurso. A saída fica FORA do repositório ($NIVON_HIDROVIA_DIR) porque os
 # eventos e vínculos têm inscrição de barcaça; para o GitHub só vai o resumo agregado.
 #
-#   bash scripts/hidrovia_homologacao.sh            # 2010 a 2025, corte do backtest em 2024-01-01
+#   bash scripts/hidrovia_homologacao.sh            # 2010 até o ano atual (parcial), corte do backtest em 2024-01-01
 #   ANOS=2023:2025 CORTE=2025-01-01 bash scripts/hidrovia_homologacao.sh
 set -euo pipefail
 P=nivon-data
 T="$P.nivon_raw.nivon_observacoes"
-ANOS="${ANOS:-2010:2025}"
+ANOS="${ANOS:-2010:$(date +%Y)}"  # ano corrente entra se a réplica tiver; senão o manifesto diz que falta
 CORTE="${CORTE:-2024-01-01}"
 D="${NIVON_HIDROVIA_DIR:-$HOME/nivon_hidrovia}"
 V=/tmp/nivon-hidrovia-venv

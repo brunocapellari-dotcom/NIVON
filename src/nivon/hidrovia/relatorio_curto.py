@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import sys
+from collections import defaultdict
 from pathlib import Path
 
 
@@ -29,6 +30,10 @@ def linhas(res: dict, manifesto: dict | None = None) -> list[str]:
         for a, r in anos.items():
             if r.get("situacao") != "OK":
                 out.append(f"  {a}: {r.get('motivo', 'falhou')}")
+        ultimos = [(a, r) for a, r in sorted(anos.items()) if r.get("situacao") == "OK" and r.get("ultima_data")]
+        if ultimos:  # ano mais recente com dado: mostra até que dia a fonte vai (ano corrente sai aos poucos)
+            a, r = ultimos[-1]
+            out.append(f"  ano mais recente: {a}, de {r.get('primeira_data')} até {r['ultima_data']}")
         prova = (anos.get("2025") or {}).get("mesmo_arquivo_da_prova_de_conceito")
         if prova is not None:
             out.append(f"  2025 igual ao arquivo da prova de conceito: {prova}")
@@ -68,6 +73,15 @@ def linhas(res: dict, manifesto: dict | None = None) -> list[str]:
         txt = "; ".join(f"{k} esperadas {v['barcacas_esperadas']} x vistas {v['observadas_depois']}"
                         for k, v in disp.items() if v.get("barcacas_esperadas") is not None)
         out.append(f"Disponibilidade {r['instante'][:10]} (volta vazia em 14 dias): {txt}")
+    sem = res.get("movimentacao_semanal_recente") or []
+    if sem:
+        out.append(f"Semana a semana (INFORMADO, barcaças por atracação; fonte até {res.get('ultima_data_na_fonte')}; "
+                   "* = semana parcial; semana sem registro não aparece):")
+        por = defaultdict(list)
+        for r in sem:
+            lado = "saíram carregadas" if r["operacao"] == "EMBARQUE" else "chegaram carregadas"
+            por[f"{r['rota']} {lado}"].append(f"{r['semana_inicio'][5:]} {r['barcacas']}{'*' if r['semana_parcial'] else ''}")
+        out += [f"  {k}: " + ", ".join(v[-4:]) for k, v in sorted(por.items())]
     out.append(f"Semanas com pressão sinalizada: {len(res.get('pressao_semanas_sinalizadas', []))} de "
                f"{res.get('pressao_semanas_total')}")
     return out

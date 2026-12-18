@@ -646,6 +646,36 @@ class TestCargaPorBarcaca(unittest.TestCase):
         self.assertEqual(vol, {"MILHO": 5, "SOJA": 5})
 
 
+class TestMovimentacaoSemanal(unittest.TestCase):
+    def test_semana_conta_barcaca_por_atracacao_e_marca_semana_parcial(self):
+        from nivon.hidrovia import relatorio
+        # segunda 03/03/2025: uma barcaça com milho e soja (duas parcelas), outra só com soja;
+        # quarta 12/03: mais uma; a fonte termina em 12/03, então a semana de 10/03 é parcial
+        dia = dict(chegada="03/03/2025 08:00:00", atracacao="03/03/2025 09:00:00", inicio="03/03/2025 10:00:00",
+                   termino="03/03/2025 18:00:00", desatracacao="03/03/2025 20:00:00")
+        outra = {k: v.replace("03/03", "12/03") for k, v in dia.items()}
+        linhas = [emb(ida=900, cap="1", merc="1005", peso="1000", **dia), emb(ida=900, cap="1", merc="1201", peso="500", **dia),
+                  emb(ida=901, cap="2", merc="1201", peso="2000", **dia), emb(ida=902, cap="3", merc="1201", peso="1500", **outra)]
+        sem, ultima = relatorio.movimentacao_semanal(ler(*linhas))
+        self.assertEqual(ultima, date(2025, 3, 12))
+        todos = {(r["semana_inicio"], r["barcacas"], r["toneladas"], r["semana_parcial"])
+                 for r in sem if r["grupo"] == "TODOS"}
+        self.assertEqual(todos, {("2025-03-03", 2, 3500.0, False), ("2025-03-10", 1, 1500.0, True)})
+        self.assertEqual({r["natureza"] for r in sem}, {"INFORMADO"})
+        # por grupo, a barcaça com milho e soja conta uma vez em cada grupo
+        soja = [r for r in sem if r["grupo"] != "TODOS" and r["semana_inicio"] == "2025-03-03" and r["barcacas"] == 2]
+        self.assertEqual(len(soja), 1)
+
+    def test_desembarque_entra_na_semana_da_chegada(self):
+        from nivon.hidrovia import relatorio
+        # chega domingo 09/03 e desatraca segunda 10/03: conta na semana de 03/03 (chegada)
+        linhas = [des(ida=910, cap="9", chegada="09/03/2025 22:00:00", atracacao="10/03/2025 01:00:00",
+                      inicio="10/03/2025 02:00:00", termino="10/03/2025 08:00:00", desatracacao="10/03/2025 10:00:00")]
+        sem, _ = relatorio.movimentacao_semanal(ler(*linhas))
+        self.assertEqual({(r["semana_inicio"], r["operacao"]) for r in sem if r["grupo"] == "TODOS"},
+                         {("2025-03-03", "DESEMBARQUE")})
+
+
 class TestRelatorioCsv(unittest.TestCase):
     def test_csvs_de_auditoria_trazem_status_e_natureza(self):
         import csv
@@ -667,10 +697,13 @@ class TestRelatorioCsv(unittest.TestCase):
                 vs = list(csv.DictReader(f))
             with open(d / "out" / "comboios.csv", encoding="utf-8") as f:
                 cs = list(csv.DictReader(f))
+            with open(d / "out" / "semanal.csv", encoding="utf-8") as f:
+                sem = list(csv.DictReader(f))
         self.assertEqual(len(vs), 25)
         self.assertEqual({(v["status"], v["natureza"]) for v in vs}, {(vinculos.STATUS_OK, "INFERIDO")})
         self.assertEqual([(c["barcacas"], c["status"], c["natureza"]) for c in cs],
                          [("25", vinculos.STATUS_OK, "INFERIDO")])
+        self.assertTrue(sem and "capitania" not in sem[0] and {r["natureza"] for r in sem} == {"INFORMADO"})
 
 
 if __name__ == "__main__":

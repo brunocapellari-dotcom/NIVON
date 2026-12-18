@@ -50,7 +50,7 @@ arquitetura do NIVON.
 | Rodada de homologação de leitura no Cloud Shell | `scripts/hidrovia_homologacao.sh` | só leitura |
 
 Testes novos (dados inventados, offline): `tests/test_hidrovia.py`, `tests/test_hidrovia_extrato_replica.py`,
-`tests/test_fonte_ons_hidrologia.py` — 70 testes. Suíte inteira em 18/12 (após as dez revisões do Codex): 1.409 passaram,
+`tests/test_fonte_ons_hidrologia.py` — 74 testes. Suíte inteira em 18/12 (após as dez revisões do Codex e a série semanal): 1.413 passaram,
 0 falhas (com as dependências do workflow de testes instaladas).
 
 Correções das revisões do Codex na PR 364 (cada uma com teste que falha sem ela):
@@ -166,13 +166,13 @@ Chuva: a série `clima.acum_7d` está completa de 01/01/2010 a 30/06/2025 para M
 | Fonte | Uso | Direito | Situação |
 |---|---|---|---|
 | ANTAQ SDP oficial | eventos | aberto oficial | download bloqueado por Cloudflare desde 08/12 (DECISOES) |
-| Réplica Hugging Face `vinicius-souza/antaq`, revisão `ff0349fa…` | eventos 2010–2025 | CC-BY-4.0 declarada por terceiro | secundária, não canônica; não grava no BigQuery |
+| Réplica Hugging Face `vinicius-souza/antaq`, revisão `ff0349fa…` | eventos 2010 até o ano atual (o que a revisão tiver) | CC-BY-4.0 declarada por terceiro | secundária, não canônica; não grava no BigQuery |
 | ANA (telemetria/HidroWeb) | cota diária das réguas 17730000, 17900000, 15400000, 16030000 | aberto oficial | já coletada |
 | ONS dados abertos (CSV anual) | vazão e nível das usinas | CC-BY 4.0 (portal do ONS) | coletor novo, aguarda implantação |
 | Clima NIVON (`clima.acum_7d`) | chuva no Tapajós | dado derivado próprio | já coletado; sem polo no Madeira |
 | AGEO Novo Remanso (line-up) | — | desconhecido | bloqueado |
 | AIS | empurradores | — | sem fonte gratuita com cobertura; desligado |
-| Avisos aos navegantes / restrições | restrições | — | sem série estruturada gratuita; lacuna |
+| Avisos aos navegantes / restrições | restrições | oficial (Marinha) | sem série estruturada; candidata: portarias da Capitania Fluvial de Porto Velho sobre calado no Madeira (PDF); lacuna |
 
 ## 6. Limitações registradas
 
@@ -191,17 +191,57 @@ Chuva: a série `clima.acum_7d` está completa de 01/01/2010 a 30/06/2025 para M
 2. Implantar como de costume: `bash scripts/atualizar_hoje.sh` no Cloud Shell. O coletor `ons_hidrologia`
    entra no job (fonte `ons`, intervalo 24 h).
 3. Carregar o histórico do ONS 2010+ (etapa 5 de `scripts/rodada_cloud_shell.sh`, já incluída).
-4. Rodar a homologação de leitura: `bash scripts/hidrovia_homologacao.sh` (2010–2025, corte 2024-01-01)
+4. Rodar a homologação de leitura: `bash scripts/hidrovia_homologacao.sh` (2010 até o ano atual, corte 2024-01-01)
    e colar o resumo final na conversa.
 
 Critérios para declarar o módulo homologado:
 
 - `nivon_core.saude_fontes` com `ons_hidrologia` OK por 5 dias seguidos e `conferir.sh` com "Vazão ONS
   das hidrovias (2010+)" acima do mínimo.
-- Rodada 2010–2025 com ≥ 14 dos 16 anos extraídos e 2025 com o mesmo SHA-256 da prova de conceito.
+- Rodada com ≥ 14 dos 16 anos de 2010–2025 extraídos e 2025 com o mesmo SHA-256 da prova de conceito
+  (2026 entra se a revisão fixada da réplica tiver o ano; parcial, não conta no critério).
 - Backtest com corte em 2024-01-01: cobertura P10–P90 ≥ 0,6 em Itaituba → Barcarena (milho e soja) e
   Porto Velho → Itacoatiara soja; disponibilidade com erro agregado ≤ 25% nas duas rotas grandes.
 - Rotas que não atingirem o critério ficam marcadas "indicativo" no produto.
 
 Próximo degrau, depois da homologação: gravar os agregados (não os vínculos) numa tabela própria do
 BigQuery e levar ao boletim — decisão do Bruno.
+
+## 8. Anos cobertos e acompanhamento semana a semana (18/12)
+
+Pergunta do Bruno: "só de 2025? não puxa o histórico de antes e nem de 2026?" e "precisamos ver um
+jeito de ter essa movimentação semana a semana".
+
+**Anos.** O módulo foi feito para 2010 em diante; a evidência da seção 3 usa só 2025 porque é o extrato
+que veio no pacote e o download da réplica é bloqueado no ambiente do Claude. A homologação no Cloud
+Shell baixa de 2010 até o ano atual (`ANOS` padrão = `2010:<ano atual>`). 2026 entra se a revisão fixada
+da réplica (`ff0349fa…`, inspecionada em 23/10/2026) tiver os arquivos do ano; se não tiver, o manifesto
+diz "ausente na revisão fixada" e os outros anos seguem. O manifesto guarda a primeira e a última data de
+cada ano, e o resumo curto mostra até que dia vai o ano mais recente. O download oficial da ANTAQ segue
+bloqueado por Cloudflare (não contornado), então a réplica não acompanha o ano em curso.
+
+**Série semanal** (`nivon.hidrovia.relatorio.movimentacao_semanal`, arquivo `semanal.csv`, só agregados):
+barcaças e toneladas por semana (segunda a domingo, hora local do terminal), rota, sentido, lado e grupo.
+Embarque conta na semana em que a barcaça saiu carregada; desembarque, na semana em que chegou. Grupo
+TODOS conta a barcaça uma vez. Natureza INFORMADO (registro declarado à ANTAQ, contado por atracação).
+A última semana sai marcada parcial; semana sem linha é semana sem registro, não zero confirmado. O
+resumo traz as últimas 8 semanas. Em 2025 (dezembro): Miritituba -> Barcarena 72, 91 e 79 barcaças
+saindo carregadas por semana; Porto Velho -> Itacoatiara 76, 63 e 53.
+
+**O que dá para acompanhar toda semana com fonte gratuita**
+
+| Sinal | Fonte | Frequência e atraso | Natureza | Situação |
+|---|---|---|---|---|
+| Nível do rio nas 4 réguas | ANA telemetria | diário, dado do próprio dia | OBSERVADO | no job, em dia (18/12) |
+| Vazão e nível das usinas | ONS CSV anual | diário | INFORMADO (vazão) / OBSERVADO (nível) | entra com a implantação |
+| Chuva de 7 dias (Tapajós) | clima NIVON | diário | ESTIMADO | no job |
+| Navios na fila (Santarém, Vila do Conde, Itacoatiara) | line-up CDP oficial e agência | diário | INFORMADO (programado ≠ realizado) | no job; só navios |
+| Escalas e exportação de graneleiros | IMF PortWatch | semanal, ~1 semana de atraso | ESTIMADO (AIS) | no job; só navios |
+| Barcaças por rota e sentido | ANTAQ (réplica) | sem atualização (réplica congelada; oficial bloqueado) | INFORMADO | série semanal histórica, não do ano em curso |
+| Empurradores | — | — | — | sem fonte gratuita |
+
+**Lacuna principal:** barcaças da semana corrente. Candidata já ao alcance: o line-up oficial da CDP em
+Santarém, que o coletor `portos` já lê todo dia, traz linhas de barcaça que hoje são descartadas
+(carga < 10 mil t, `CDP_NAVIO_MIN_T`). Antes de transformar isso em série é preciso ver a página real
+(o ambiente do Claude não acessa o cdpport) para saber se cada linha é uma barcaça ou um comboio e como o
+status muda. Cobre só a chegada em Santarém, não Barcarena nem Itacoatiara.

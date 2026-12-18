@@ -80,6 +80,35 @@ def faixa_chuva(chuva: dict, lim: dict, municipio: str, instante: datetime) -> s
     return "SECO" if mm <= p33 else ("CHUVOSO" if mm > p67 else "MEDIO")
 
 
+def movimentacao_semanal(evs: list[eventos.Evento]) -> tuple[list[dict], date | None]:
+    """Barcaças e toneladas por semana (segunda a domingo, na hora local do terminal), rota, lado e grupo (INFORMADO: registro
+    declarado à ANTAQ, contado por atracação). Embarque entra na semana da desatracação (saiu carregada);
+    desembarque, na semana da chegada (chegou carregada). Grupo TODOS conta a barcaça uma vez só, mesmo com
+    dois grupos na mesma atracação. A última semana é marcada parcial quando passa da última data da fonte;
+    semana sem linha é semana sem registro no extrato (não é zero confirmado)."""
+    def quando(e):
+        t = e.desatracacao if e.operacao == "EMBARQUE" else e.chegada
+        return t.astimezone(rotas.FUSO[e.municipio]) if t else None
+    datas = [quando(e).date() for e in evs if quando(e)]
+    ultima = max(datas) if datas else None
+    acc = defaultdict(lambda: [0, Decimal(0)])
+    for por_grupo in (True, False):
+        for e in eventos.por_atracacao(evs, por_grupo=por_grupo):
+            t = quando(e)
+            if not t:
+                continue
+            d = t.date()
+            semana = d - timedelta(days=d.weekday())
+            k = (semana, _r(e.rota), e.sentido_rio, e.operacao, e.grupo if por_grupo else "TODOS")
+            acc[k][0] += 1
+            acc[k][1] += e.peso_t
+    linhas = [{"semana_inicio": k[0].isoformat(), "rota": k[1], "sentido_rio": k[2], "operacao": k[3],
+               "grupo": k[4], "barcacas": v[0], "toneladas": float(round(v[1], 1)),
+               "semana_parcial": ultima is not None and k[0] + timedelta(days=6) > ultima,
+               "natureza": "INFORMADO"} for k, v in sorted(acc.items())]
+    return linhas, ultima
+
+
 def analisar(evs: list[eventos.Evento], cotas: dict, ons: dict | None = None, corte: datetime | None = None,
              diag_eventos: dict | None = None, chuva: dict | None = None) -> tuple[dict, list, list]:
     praticas = comboios.praticas_declaracao(evs)
@@ -100,6 +129,12 @@ def analisar(evs: list[eventos.Evento], cotas: dict, ons: dict | None = None, co
     res["volume_declarado_por_lado"] = [
         {"rota": k[0], "sentido_rio": k[1], "operacao": k[2], "grupo": k[3], "atracacoes": v["atracacoes"],
          "toneladas": float(round(v["toneladas"], 1)), "natureza": "INFORMADO"} for k, v in sorted(vol.items())]
+    semanal, ultima = movimentacao_semanal(evs)
+    res["ultima_data_na_fonte"] = ultima.isoformat() if ultima else None
+    if ultima:  # últimas 8 semanas no resumo (série inteira vai para semanal.csv)
+        corte_sem = ultima - timedelta(days=ultima.weekday() + 7 * 7)
+        res["movimentacao_semanal_recente"] = [r for r in semanal if r["grupo"] == "TODOS"
+                                               and r["semana_inicio"] >= corte_sem.isoformat()]
     res["estado_barcaca_na_saida"] = [{"sentido_rio": a, "grupo": b, "estado": c, "eventos": n}
                                       for (a, b, c), n in sorted(estados.items())]
     res["pratica_declaracao"] = {f"{t}|{op}": p for (t, op), p in sorted(praticas.items())}
@@ -270,6 +305,7 @@ def main(argv=None) -> int:
         with open(a.chuva, encoding="utf-8", newline="") as f:
             chuva = ler_chuva(csv.reader(f))
     res, vincs, combs = analisar(evs, cotas, ler_ons(a.ons), corte, diag, chuva)
+    semanal, _ = movimentacao_semanal(evs)
     a.saida.mkdir(parents=True, exist_ok=True)
     (a.saida / "resumo.json").write_text(json.dumps(res, ensure_ascii=False, indent=1, default=_json))
     with open(a.saida / "vinculos.csv", "w", newline="", encoding="utf-8") as f:
@@ -289,6 +325,11 @@ def main(argv=None) -> int:
             w.writerow([_r(c.rota), c.terminal_destino, c.chegada.isoformat(), c.barcacas, c.toneladas,
                         f"{c.formacao_h:.1f}", f"{c.navegacao_max_h:.1f}", "+".join(c.grupos),
                         "+".join(c.terminais_origem), vinculos.STATUS_OK, c.natureza])
+    with open(a.saida / "semanal.csv", "w", newline="", encoding="utf-8") as f:  # só agregados, sem barcaça
+        w = csv.DictWriter(f, fieldnames=["semana_inicio", "rota", "sentido_rio", "operacao", "grupo", "barcacas",
+                                          "toneladas", "semana_parcial", "natureza"])
+        w.writeheader()
+        w.writerows(semanal)
     print(json.dumps({"eventos": len(evs), "vinculos": len(vincs), "comboios": len(combs),
                       "saida": str(a.saida)}, ensure_ascii=False))
     return 0

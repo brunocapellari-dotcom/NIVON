@@ -235,6 +235,22 @@ def invalidar_rodada_anterior(saida: Path) -> None:
         p.unlink()
 
 
+def cobertura(linhas: list[dict]) -> dict:
+    """Primeira e última data de chegada ou desatracação do extrato do ano (vai para o manifesto, sem dado de
+    barcaça): mostra até onde o ano corrente vai na fonte, porque a ANTAQ publica o ano em andamento aos poucos."""
+    datas = []
+    for ln in linhas:
+        for col in (COL_DATAS["chegada"], COL_DATAS["desatracacao"]):
+            txt = (ln.get(col) or "").strip()[:10]
+            try:
+                datas.append(datetime.strptime(txt, "%d/%m/%Y").date())
+            except ValueError:
+                continue
+    if not datas:
+        return {"primeira_data": None, "ultima_data": None}
+    return {"primeira_data": min(datas).isoformat(), "ultima_data": max(datas).isoformat()}
+
+
 def extrair(anos: range, saida: Path) -> dict:
     saida.mkdir(parents=True, exist_ok=True)
     invalidar_rodada_anterior(saida)
@@ -278,7 +294,7 @@ def extrair(anos: range, saida: Path) -> dict:
                 w.writeheader()
                 w.writerows(linhas)
             tmp.replace(destino)
-            reg.update(cont, atracacoes_lidas=len(atr), situacao="OK")
+            reg.update(cont, atracacoes_lidas=len(atr), situacao="OK", **cobertura(linhas))
         except (ErroExtrato, OSError, KeyError) as exc:
             destino.with_suffix(".csv.parcial").unlink(missing_ok=True)
             destino.unlink(missing_ok=True)

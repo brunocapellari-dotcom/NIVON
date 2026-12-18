@@ -76,6 +76,23 @@ class TestFuncoes(unittest.TestCase):
 
 
 @unittest.skipIf(pq is None, "pyarrow não instalado")
+class TestCobertura(unittest.TestCase):
+    def test_cobertura_do_ano_vai_da_primeira_a_ultima_data(self):
+        linhas = [{"Data Chegada": "05/01/2026 10:00:00", "Data Desatracação": "06/01/2026 02:00:00"},
+                  {"Data Chegada": "28/11/2026 08:00:00", "Data Desatracação": ""},
+                  {"Data Chegada": "lixo", "Data Desatracação": "30/11/2026 23:00:00"}]
+        self.assertEqual(ex.cobertura(linhas), {"primeira_data": "2026-01-05", "ultima_data": "2026-11-30"})
+        self.assertEqual(ex.cobertura([]), {"primeira_data": None, "ultima_data": None})
+
+    def test_resumo_curto_mostra_ate_que_dia_vai_o_ano_mais_recente(self):
+        man = {"revisao": "abc", "anos": {"2025": {"situacao": "OK", "ultima_data": "2025-12-31",
+                                                    "primeira_data": "2025-01-01"},
+                                           "2026": {"situacao": "OK", "ultima_data": "2026-11-30",
+                                                    "primeira_data": "2026-01-02"}}}
+        txt = "\n".join(relatorio_curto.linhas({}, man))
+        self.assertIn("ano mais recente: 2026, de 2026-01-02 até 2026-11-30", txt)
+
+
 class TestValidados(unittest.TestCase):
     def test_so_anos_ok_do_manifesto_atual_entram(self):
         with tempfile.TemporaryDirectory() as d:
