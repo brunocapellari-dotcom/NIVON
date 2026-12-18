@@ -469,6 +469,27 @@ class TestEstimativas(unittest.TestCase):
         v = r["por_volta"]["Barcarena -> Porto Velho"]
         self.assertEqual((v["taxa_volta_vazia"], v["barcacas_esperadas"]), (0.0, 0))
 
+    def test_descarga_que_ja_voltou_sai_da_previsao(self):
+        f = "%d/%m/%Y %H:%M:%S"
+
+        def horas(c):
+            return dict(chegada=c.strftime(f), atracacao=(c + timedelta(hours=1)).strftime(f),
+                        inicio=(c + timedelta(hours=2)).strftime(f), termino=(c + timedelta(hours=9)).strftime(f),
+                        desatracacao=(c + timedelta(hours=10)).strftime(f))
+        base = datetime(2025, 1, 1)
+        linhas = []
+        for i in range(5):  # cinco voltas vazias de dez dias, 90 dias antes do instante
+            linhas += [des(cap=str(7000 + i), **horas(base + timedelta(days=i))),
+                       emb(cap=str(7000 + i), **horas(base + timedelta(days=i + 10)))]
+        # descarga de dois dias antes do instante que já voltou ontem, mais rápida que a P50
+        linhas += [des(cap="7100", **horas(base + timedelta(days=98))),
+                   emb(cap="7100", **horas(base + timedelta(days=99)))]
+        evs = ler(*linhas)
+        r = estimativas.disponibilidade(estimativas.ciclos(evs), evs, utc(2025, 4, 11))
+        v = r["por_volta"]["Barcarena -> Miritituba (Itaituba)"]
+        self.assertEqual((v["descargas_com_volta_no_horizonte"], v["barcacas_esperadas"], v["ja_voltaram"]),
+                         (0, 0, 1))
+
     def test_pressao_semanal(self):
         linhas = []
         f = "%d/%m/%Y %H:%M:%S"

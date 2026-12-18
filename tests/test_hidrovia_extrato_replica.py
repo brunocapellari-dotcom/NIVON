@@ -90,6 +90,36 @@ class TestValidados(unittest.TestCase):
                 ex.eventos_validados(d)
 
 
+class TestRodadaAnteriorInvalidada(unittest.TestCase):
+    def test_falha_ao_listar_a_fonte_nao_deixa_extrato_antigo_como_validado(self):
+        import sys
+        import types
+
+        class HfApiQueFalha:
+            def list_repo_files(self, *a, **kw):
+                raise OSError("sem rede")
+        falso = types.ModuleType("huggingface_hub")
+        falso.HfApi, falso.hf_hub_download = HfApiQueFalha, None
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            (d / "eventos_2020.csv").write_text("x\n", encoding="utf-8")  # rodada anterior, que deu certo
+            (d / "manifesto.json").write_text(json.dumps({"anos": {"2020": {"situacao": "OK"}}}), encoding="utf-8")
+            antes = sys.modules.get("huggingface_hub")
+            sys.modules["huggingface_hub"] = falso
+            try:
+                with self.assertRaises(OSError):
+                    ex.extrair(range(2025, 2026), d)
+            finally:
+                if antes is None:
+                    sys.modules.pop("huggingface_hub", None)
+                else:
+                    sys.modules["huggingface_hub"] = antes
+            self.assertFalse((d / "eventos_2020.csv").exists())
+            with self.assertRaises(ex.ErroExtrato):
+                ex.eventos_validados(d)
+            self.assertEqual(ex.main(["--anos", "2025", "--saida", str(d), "--listar-validados"]), 1)
+
+
 class TestParquet(unittest.TestCase):
     def _gravar(self, pasta, nome, linhas):
         p = Path(pasta) / nome

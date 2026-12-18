@@ -226,10 +226,20 @@ def ler_tabelas(caminhos: dict[str, list[Path]]) -> tuple[list[dict], list[dict]
     return atracacoes, _ler(caminhos["Carga"], car, carga=True)
 
 
+def invalidar_rodada_anterior(saida: Path) -> None:
+    """Apaga manifesto, terminais e extratos de rodada anterior ANTES de qualquer acesso à fonte: se a
+    rodada nova falhar cedo, nada antigo passa por validado nela."""
+    for nome in ("manifesto.json", "terminais.json"):
+        (saida / nome).unlink(missing_ok=True)
+    for p in [*saida.glob("eventos_*.csv"), *saida.glob("eventos_*.csv.parcial")]:
+        p.unlink()
+
+
 def extrair(anos: range, saida: Path) -> dict:
+    saida.mkdir(parents=True, exist_ok=True)
+    invalidar_rodada_anterior(saida)
     from huggingface_hub import HfApi, hf_hub_download
 
-    saida.mkdir(parents=True, exist_ok=True)
     todos = HfApi().list_repo_files(HF_REPO, repo_type="dataset", revision=HF_REVISAO)
     manifesto = {"fonte": f"https://huggingface.co/datasets/{HF_REPO}", "revisao": HF_REVISAO,
                  "licenca_declarada": "CC BY 4.0", "natureza": "SECUNDARIA_NAO_CANONICA",
@@ -285,6 +295,8 @@ def extrair(anos: range, saida: Path) -> dict:
 def eventos_validados(saida: Path) -> list[Path]:
     """Extratos que a ÚLTIMA rodada validou (situação OK no manifesto atual), só eles entram na análise.
     Arquivo citado como OK que não existe é erro: o manifesto e a pasta não batem."""
+    if not (saida / "manifesto.json").is_file():
+        raise ErroExtrato("sem manifesto da rodada atual (a extração falhou antes de gravá-lo)")
     m = json.loads((saida / "manifesto.json").read_text(encoding="utf-8"))
     out = []
     for ano, reg in sorted(m["anos"].items()):
@@ -314,7 +326,12 @@ def main(argv=None) -> int:
                     help="só imprime, um por linha, os eventos_AAAA.csv que o manifesto atual dá como OK")
     a = ap.parse_args(argv)
     if a.listar_validados:
-        print("\n".join(str(p) for p in eventos_validados(a.saida.expanduser())))
+        try:
+            validados = eventos_validados(a.saida.expanduser())
+        except ErroExtrato as exc:
+            print(json.dumps({"estado": "SEM_ANO_VALIDADO", "motivo": str(exc)}, ensure_ascii=False), file=sys.stderr)
+            return 1
+        print("\n".join(str(p) for p in validados))
         return 0
     if not a.aceitar_fonte_terceira:
         print(json.dumps({"estado": "BLOQUEADO_SEM_CONFIRMACAO_FONTE_TERCEIRA"}), file=sys.stderr)

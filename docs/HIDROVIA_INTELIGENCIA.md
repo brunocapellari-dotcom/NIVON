@@ -50,7 +50,7 @@ arquitetura do NIVON.
 | Rodada de homologação de leitura no Cloud Shell | `scripts/hidrovia_homologacao.sh` | só leitura |
 
 Testes novos (dados inventados, offline): `tests/test_hidrovia.py`, `tests/test_hidrovia_extrato_replica.py`,
-`tests/test_fonte_ons_hidrologia.py` — 64 testes. Suíte inteira em 18/12 (após as seis revisões do Codex): 1.403 passaram,
+`tests/test_fonte_ons_hidrologia.py` — 66 testes. Suíte inteira em 18/12 (após as sete revisões do Codex): 1.405 passaram,
 0 falhas (com as dependências do workflow de testes instaladas).
 
 Correções das revisões do Codex na PR 364 (cada uma com teste que falha sem ela):
@@ -71,6 +71,10 @@ Correções das revisões do Codex na PR 364 (cada uma com teste que falha sem e
   depende da ordem das linhas. Em 2025 o resumo saiu idêntico;
 - a taxa de volta vazia da disponibilidade conta o retorno por descarga e rota, então a volta de uma rota
   não vira sucesso de outra rota da mesma descarga;
+- a disponibilidade não prevê de novo a volta de descarga que já voltou vazia antes do retrato (campo
+  `ja_voltaram`);
+- a extração apaga manifesto e extratos da rodada anterior antes de tocar a fonte: se a rodada nova falhar
+  cedo, `--listar-validados` sai com erro e a homologação para em vez de analisar dado antigo;
 - linha do ONS truncada ou com colunas a mais falha fechado;
 - `vinculos.csv` e `comboios.csv` trazem status e natureza, e o backtest sai como ESTIMADO;
 - a rodada de homologação analisa só os anos que a própria rodada validou (situação OK no manifesto); extrato
@@ -125,8 +129,12 @@ Itaituba → Barcarena soja. O milho do Madeira é mal estimado (cobertura 0,29)
 operação (espera, pulmão), não do rio. Estimativas de chegada são indicativas, não ETA.
 
 **Disponibilidade de barcaças vazias voltando em 14 dias (esperadas x vistas depois):**
-Itacoatiara → Porto Velho 91/80, 77/75, 36/41, 7/32, 46/44 (erro agregado ≈ 16,5%); Barcarena →
-Miritituba 80/58, 83/88, 93/91, 58/79, 71/60 (≈ 16,2%). Rotas pequenas (Santarém) ficam ruidosas.
+Itacoatiara → Porto Velho 81/80, 75/75, 34/41, 7/32, 45/44 (erro agregado ≈ 12,5%); Barcarena →
+Miritituba 73/58, 70/88, 84/91, 48/79, 60/60 (≈ 18,9%). Rotas pequenas (Santarém) ficam ruidosas.
+Desde a sétima revisão do Codex a descarga que já voltou vazia antes do retrato sai da previsão (antes ela
+entrava de novo); com isso o erro somado das duas rotas foi de 106 para 105 barcaças em 648 vistas
+(≈ 16%). A taxa de volta continua sendo a fração simples das descargas de 30 a 120 dias antes, o que
+tende a subestimar a volta das que ainda não voltaram (as rápidas já saíram da conta): limitação conhecida.
 
 **Pressão:** 44 de 345 semanas-terminal sinalizadas (fila e tempo acima do histórico do terminal).
 
@@ -143,7 +151,7 @@ Chuva: a série `clima.acum_7d` está completa de 01/01/2010 a 30/06/2025 para M
 | Movimentações e viagens | Reconstrução retrospectiva (INFERIDO), com a defasagem de publicação da ANTAQ. |
 | Chegadas, atracações, carga e descarga | Histórico: sim, por terminal. Futuro: P10/P50/P90 com backtest; qualidade varia por rota (tabela acima). |
 | Line-up por terminal | Line-up **reconstruído** (realizado), nunca programado. Line-up programado público (AGEO) tem direito de uso desconhecido = bloqueado. |
-| Disponibilidade futura de barcaças | ESTIMADO, calibrado (≈16% de erro nas duas rotas grandes). Empurradores: não estimável. |
+| Disponibilidade futura de barcaças | ESTIMADO, calibrado (≈16% de erro somado nas duas rotas grandes). Empurradores: não estimável. |
 | Gargalos e pressões | Índice semanal por terminal; validação externa pendente. |
 
 ## 5. Fontes e direitos

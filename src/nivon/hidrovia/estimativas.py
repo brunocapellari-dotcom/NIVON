@@ -279,7 +279,8 @@ def disponibilidade(ciclos_lista: list[dict], descargas: list[Evento], instante:
       - tempo de volta = P50 dos retornos vazios da rota já concluídos;
       - taxa de volta vazia = fração das descargas de 30 a 120 dias antes que voltaram vazias à origem
         (parte das barcaças volta com carga, vai para outro lugar ou some do registro).
-    barcacas_esperadas = descargas cuja volta prevista cai no horizonte x taxa. Conferência
+    barcacas_esperadas = descargas cuja volta prevista cai no horizonte x taxa; descarga que já voltou vazia
+    antes do instante sai da previsão (conta em ja_voltaram). Conferência
     retrospectiva (observadas_depois): retornos vazios que de fato aconteceram no horizonte.
     Não cobre empurradores: não há dado aberto deles."""
     descargas = por_atracacao(descargas)  # uma barcaça com dois SH4 é uma descarga
@@ -299,13 +300,18 @@ def disponibilidade(ciclos_lista: list[dict], descargas: list[Evento], instante:
     taxa = {r: taxa_ok[r] / n for r, n in taxa_n.items() if n >= N_MIN_ESTIMAR}
     previstas = defaultdict(lambda: {"descargas_com_volta_no_horizonte": 0, "sem_base": 0,
                                      "taxa_volta_vazia": None, "barcacas_esperadas": None,
-                                     "observadas_depois": 0})
+                                     "observadas_depois": 0, "ja_voltaram": 0})
     limite = instante + timedelta(days=horizonte_dias)
     for d in descargas:
         if d.operacao != "DESEMBARQUE" or not d.desatracacao or not (instante - timedelta(days=30) <= d.desatracacao <= instante):
             continue
-        r = res.get(d.rota)
         chave = (d.destino_mun, d.origem_mun)  # volta = destino -> origem
+        if (d.id, d.rota) in voltou:  # já voltou vazia antes do instante: não é chegada futura
+            previstas[chave]["ja_voltaram"] += 1
+            if d.rota in taxa:
+                previstas[chave]["taxa_volta_vazia"] = round(taxa[d.rota], 3)
+            continue
+        r = res.get(d.rota)
         if not r or r["situacao"] == "NAO_ESTIMAVEL" or d.rota not in taxa:
             previstas[chave]["sem_base"] += 1
             continue
