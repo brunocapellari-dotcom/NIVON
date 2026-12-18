@@ -60,6 +60,7 @@ ADAPTADORES = {
     "abiove": "nivon.fontes.abiove",
     "portwatch": "nivon.fontes.portwatch",
     "wasde": "nivon.fontes.wasde",
+    "ons_hidrologia": "nivon.fontes.ons_hidrologia",
 }
 
 

@@ -1402,6 +1402,41 @@
         }
       },
       "nota": "08/12/2026: terminais privados sem line-up público (Itacoatiara/Hermasa, Tubarão/Vale). PortWatch (FMI/Oxford, API ArcGIS aberta, citar a fonte) mede o realizado com ~10 dias de defasagem, não o line-up. Cobertura AIS parcial no Amazonas (Itacoatiara 2025: 3,9 Mt contra ~6 Mt no Comex). Granel em Itaqui, Tubarão e Vila do Conde inclui minério/bauxita. Tudo ESTIMADO."
+    },
+
+    "ons": {
+      "nome": "ONS dados abertos — dados hidrológicos diários dos reservatórios (CSV anual, sem chave)",
+      "direito_uso": "aberto_oficial",
+      "situacao": "ativa",
+      "coletor": [
+        "ons_hidrologia"
+      ],
+      "intervalo_h": 24,
+      "backfill_desde": "2010-01-01",
+      "segredos": [],
+      "series": {
+        "vazao_defluente": {
+          "unidade": "m3/s",
+          "rotulo": "Vazão defluente da usina (ONS; Santo Antônio = vazão do Madeira em Porto Velho)"
+        },
+        "vazao_afluente": {
+          "unidade": "m3/s",
+          "rotulo": "Vazão afluente da usina (ONS)"
+        },
+        "vazao_natural": {
+          "unidade": "m3/s",
+          "rotulo": "Vazão natural reconstituída (ONS; série comparável desde 2010)"
+        },
+        "nivel_montante": {
+          "unidade": "m",
+          "rotulo": "Nível de montante do reservatório (ONS)"
+        },
+        "nivel_jusante": {
+          "unidade": "m",
+          "rotulo": "Nível de jusante da usina (ONS; só parte dos dias)"
+        }
+      },
+      "nota": "18/12/2026: módulo de inteligência hidroviária (docs/HIDROVIA_INTELIGENCIA.md). Portal de Dados Abertos do ONS (CC-BY 4.0, citar a fonte), bucket público ons-aws-prod-opendata. Usinas: Santo Antônio e Jirau (Madeira, logo acima de Porto Velho), São Manoel e Teles Pires (Teles Pires: proxy parcial do Tapajós em Itaituba, sem Juruena/Jamanxim), Tucuruí (contexto do estuário do rio Pará/Barcarena). Vazões calculadas pelo ONS = INFORMADO; níveis = OBSERVADO. Vazão 0 antes da operação da usina é ausência. Vazão não é correnteza. Complementa, não substitui, a cota da ANA."
     }
   },
   "series_descontinuadas": {

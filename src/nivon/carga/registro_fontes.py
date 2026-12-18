@@ -127,6 +127,9 @@ _FONTES_BOLETIM = {
                    "Vila do Conde, Itaqui, Tubarão e São Francisco do Sul"), 24),
     # um relatório por mês; diário só baixa o CSV quando o ESMIS mostra edição nova (identidade evita duplicar)
     "wasde": ("USDA WASDE como publicado em cada mês (ESMIS): oferta e demanda de soja, milho, trigo e algodão", 24),
+    # arquivo anual do ONS atualizado 1x/dia; diário com janela de 45 dias cobre as revisões
+    "ons_hidrologia": (("ONS dados hidrológicos diários: vazão e nível de Santo Antônio, Jirau, São Manoel, "
+                        "Teles Pires e Tucuruí (rios das rotas de barcaças)"), 24),
 }
 
 
