@@ -3,6 +3,9 @@ from __future__ import annotations
 
 import io
 import unittest
+from collections import defaultdict
+from unittest.mock import Mock
+from xml.etree import ElementTree
 from datetime import date, datetime, timedelta, timezone
 
 from nivon.carga import edicao_boletim as eb
@@ -29,6 +32,63 @@ def _linhas(uf="mato_grosso", ciclo=110, anos=range(2021, 2026), atual=True, des
     if atual:
         out += [(f"soja|semeadura|{uf}", x, v, None) for x, v in _curva(date(2026, 9, 15), 5, 10)]
     return out
+
+
+class TestRelatorioPrevisao(unittest.TestCase):
+    def setUp(self):
+        self.d = date(2026, 10, 20)
+        self.r = pc.prever(pc.Historico(_linhas()), "soja", "mato_grosso", self.d)
+
+    def test_data_acima_da_linha_de_referencia(self):
+        svg = ElementTree.fromstring(eb.grafico_previsao(self.r, "soja", self.d))
+        linha = svg.find("{*}line[@stroke-dasharray='2 2']")
+        data = next(t for t in svg.findall("{*}text") if t.text == "20/10")
+        self.assertEqual(data.get("x"), linha.get("x1"))
+        self.assertLess(float(data.get("y")), float(linha.get("y1")))
+
+    def test_legenda_exclui_series_vazias_isoladas_ou_fora_do_eixo(self):
+        r = dict(self.r, plantio_previsto=[], colhido=[(self.d, 2)],
+                 colheita_anterior=_curva(date(2023, 1, 1), 3, 10))
+        svg = ElementTree.fromstring(eb.grafico_previsao(r, "soja", self.d))
+        self.assertEqual(len(svg.findall("{*}polyline")), 2)
+        self.assertEqual([t.text for t in svg.findall("{*}g/{*}text")], ["Plantio", "Colheita prevista"])
+
+    def test_cabecalhos_da_previsao(self):
+        h = eb._bloco_previsao("soja", [("Mato Grosso", self.r)], [], eb.html.escape)
+        self.assertIn("<tr class='c2'><td>Local</td>", h)
+        self.assertIn(">Erro médio no marco de 50%</td>", h)
+
+    def test_quadrados_das_fases(self):
+        h = eb._barra_fenologia({"emergencia": 20, "desenvolvimento_vegetativo": 80})
+        self.assertNotEqual(eb._COR_ESTADIO["emergencia"], "#DCEBDF")
+        for chave, nome in (("emergencia", "Emergência"), ("desenvolvimento_vegetativo", "Desenvolvimento vegetativo")):
+            self.assertIn(f"<i class='chip' style='background:{eb._COR_ESTADIO[chave]}'></i>{nome}", h)
+
+    def test_comentario_soma_fases_e_identifica_local(self):
+        fen = [{"entidade": "soja|" + fase, "valor": v, "data_referencia": self.d}
+               for fase, v in (("floracao", 60), ("enchimento_de_graos", 25), ("maturacao", 15))]
+        h = eb._bloco_previsao("soja", [("Mato Grosso", self.r)], fen, eb.html.escape)
+        self.assertIn("40,0% já em enchimento de grãos ou maturação", h)
+        h = eb._bloco_previsao("algodao", [("Mato Grosso", dict(self.r, plantado=1))], [], eb.html.escape)
+        self.assertIn("Em Mato Grosso, o plantio de algodão está em 1,0% da área.", h)
+
+    def test_consulta_preserva_campos_da_fenologia(self):
+        cliente = Mock()
+        campos = {"area_semeada": "81.5", "semana_inicio": "2026-10-14"}
+        cliente.query.return_value.result.return_value = [defaultdict(lambda: None, campos)]
+        obs = eb.consultar_observacoes("p", "d", self.d, ["conab.fenologia"], cliente=cliente, sdk=Mock())
+        for campo in campos:
+            self.assertIn(f"JSON_VALUE(campos, '$.{campo}') AS {campo}", cliente.query.call_args.args[0])
+        self.assertEqual(obs[0]["campos"], campos)
+
+    def test_historico_corta_coleta_antes_de_escolher_revisao(self):
+        cliente = Mock()
+        cliente.query.return_value.result.return_value = []
+        eb.consultar_historico_progresso("p", "d", self.d, ["soja|semeadura|goias"], cliente=cliente, sdk=Mock())
+        filtro, revisao = cliente.query.call_args.args[0].split("QUALIFY")
+        self.assertIn("STARTS_WITH(identidade, 'conab.progresso_safra|')", filtro)
+        self.assertIn("DATE(data_coleta, 'America/Sao_Paulo') <= @d", filtro)
+        self.assertIn("PARTITION BY identidade ORDER BY data_coleta DESC", revisao)
 
 
 class TestPrevisao(unittest.TestCase):
@@ -156,7 +216,7 @@ class TestAnexarPrevisao(unittest.TestCase):
         self.assertIn("Fase das lavouras — Brasil", out)
         self.assertIn("Emergência 40,0%", out)
         self.assertIn("± 0 dias", out)
-        self.assertIn("projeção NIVON (estimativa, não é dado da Conab)", out)
+        self.assertIn("projeção (projetado, não é dado da Conab)", out)
         self.assertIn("Estados em cinza claro", out)
         self.assertNotIn("Comparação nacional", out)
         self.assertEqual(out.count("class='produto quebra'"), 1)  # algodão começa página nova
@@ -184,6 +244,18 @@ FEN = [["Fenologia das Lavouras"], [],
 
 
 class TestFenologia(unittest.TestCase):
+    def test_log_por_descarte_e_datas_da_virada(self):
+        linhas = [["Soja - Safra 2025/26", "Emergência", 1],
+                  ["Semana de 29 de dezembro a 4 de janeiro de 2026."]]
+        with self.assertLogs(conab.__name__, level="WARNING") as log:
+            regs = conab.ler_fenologia(FEN[-2:] + [["Milho - Safra 2025/26"]] + linhas, AGORA)
+        self.assertEqual(len(log.output), 2)
+        self.assertIn("soma", log.output[0])
+        self.assertIn("semana", log.output[1])
+        self.assertEqual(len(regs), 1)
+        self.assertEqual(regs[0]["campos"]["semana_inicio"], "2025-12-29")
+        self.assertEqual(regs[0]["referencia"], "2026-01-04")
+
     def test_le_semana_entre_meses_e_descarta_bloco_que_nao_soma_100(self):
         r = conab.normalizar(Pedido("fenologia", "https://x/f.xlsx", "x", contexto={"tipo": "fenologia"}),
                              _xlsx(FEN), AGORA)
