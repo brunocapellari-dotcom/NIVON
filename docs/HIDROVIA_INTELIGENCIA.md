@@ -271,6 +271,11 @@ GitHub e os documentos públicos? Resultado da pesquisa (nada abaixo foi incorpo
 | Cargill, Bunge, Amaggi, ADM, Cianport | — | não encontrei volume por rota publicado | — | lacuna |
 | GitHub | projetos de análise dos arquivos anuais da ANTAQ (mesma base, sem dado novo); nenhum coletor de barcaças | — | — | nada a reaproveitar |
 | AIS aberto (Open Waters aiscast, Global Fishing Watch) | aiscast é beta, sem SLA, cobertura no norte da Europa e agregado AISHub; GFW exige conta e é para uso não comercial; empurradores e barcaças da Amazônia têm AIS irregular | — | conta/termos | sem cobertura confirmada nas rotas |
+| MDF-e aquaviário | — | consulta pública só por chave de acesso de cada manifesto, com reCAPTCHA, e mostra resumo mascarado; dados completos só para emitente e autorizados com certificado digital; não há base pública agregada | público só por documento | inviável para série (sem lista de chaves, sem conteúdo) |
+| Painel de Movimentação da ANTT (MDF-e + RNTRC) | só rodoviário | — | público | não cobre barcaça (o NIVON já coleta `antt_*`) |
+| AIS de empurrador | a NORMAM-511 (equipamentos da navegação interior) não exige AIS para embarcações de navegação interior abaixo do regime SOLAS; transmissão é voluntária e irregular | — | agregadores (MarineTraffic, VesselFinder) proíbem extração; AISHub exige receptor próprio; GFW exige conta | sem fonte gratuita e permitida |
+| Despacho e autorização de saída da Capitania | — | sistema da Marinha sem consulta pública | — | lacuna |
+| Notas fiscais (NF-e) | — | sigilo fiscal; consulta só por chave | — | inviável |
 
 Conclusão: não há fonte gratuita que dê as barcaças da semana corrente nas 4 rotas. O mais próximo é o
 line-up da CDP só para Santarém e, como contexto semanal, a previsão de nível do SGB.
