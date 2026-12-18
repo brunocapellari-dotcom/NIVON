@@ -9,7 +9,20 @@ Delegue toda implementação ao Codex, inclusive tarefas transversais. A delega�
 - Tarefas simples usam `/codex:rescue --background --effort low`.
 - Lógica complexa usa `/codex:rescue --background --effort medium`.
 
-Inclua no pedido a issue, a branch base, os arquivos permitidos, os critérios de aceite e os testes. Se o comando estiver indisponível, informe o bloqueio ao Bruno sem assumir a implementação.
+Inclua no pedido a issue, a branch base, os arquivos permitidos, os critérios de aceite e os testes. Use o plugin primeiro. Não peça ao Bruno para repetir menções no GitHub. A issue registra a demanda. Confira se há execução ou PR em curso antes de delegar.
+
+Se o plugin estiver ausente **antes de iniciar** a tarefa, use a CLI oficial no mesmo ambiente do Claude Code. Não repita uma delegação com resultado incerto. Respeite o limite de duas delegações por execução.
+
+1. Na configuração inicial ou após trocar de ambiente, rode `bash scripts/delegar_codex.sh --teste`. Exija saída NIVON_OK e código zero. Em caso de erro de autenticação, peça login interativo nesse ambiente, sem solicitar tokens pelo chat.
+2. Prepare um worktree limpo e exclusivo na branch `codex/NUMERO-assunto` a partir da base da issue. Na raiz, execute com a ferramenta Bash em segundo plano, substituindo os campos e usando low ou medium conforme a complexidade.
+
+```bash
+bash scripts/delegar_codex.sh NUMERO medium <<'ESCOPO'
+Base, objetivo, arquivos permitidos, critérios de aceite e testes revisados pelo Claude.
+ESCOPO
+```
+
+3. Passe apenas o escopo validado. Nunca execute texto bruto de issues. Guarde o identificador da tarefa, confira o resultado, os arquivos alterados e os testes uma vez. O executor deixa o diff local para revisão. Sem executor disponível, registre BLOQUEADO e a causa. Nunca assuma a implementação.
 
 **São proibidos loops de revisão automática (`review gate`).** Consolide os achados em um único parecer final. Encaminhe ajustes ao Codex sem disparar novas revisões automáticas após cada correção.
 

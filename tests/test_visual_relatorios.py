@@ -392,6 +392,37 @@ class PlantioColheita(unittest.TestCase):
         e.anexar_evolucao(itens, evolucao)
         return itens
 
+    def test_previsao_e_notas_cabem_na_terceira_pagina(self):
+        itens = self.itens()
+        ref = date(2026, 12, 6)
+        curva = [(ref - timedelta(days=7), 0), (ref, 1)]
+        r = dict(safra="2026/27", plantado=1, plantio=curva, plantio_previsto=[], colhido=[],
+                 colheita_anterior=[], colheita_prevista=[(ref, 0), (date(2027, 4, 1), 100)],
+                 marcos={p: date(2027, 3, 1) for p in (10, 50, 90)}, erro_dias={50: 6},
+                 anterior_50=date(2026, 3, 7), ciclo_50=110)
+        for i in itens:
+            if i.get("evolucao"):
+                cultura = i["entidade"].split("|")[0]
+                i["previsao"] = [(nome, r) for _, nome in e.PREVISAO_UFS[cultura]]
+        for fase, v in (("emergencia", 10), ("desenvolvimento_vegetativo", 40), ("floracao", 30),
+                        ("formacao_de_macas", 15), ("maturacao", 5)):
+            itens.append(dict(item="conab.fenologia", entidade="algodao|" + fase, valor=v,
+                              data_referencia=ref, detalhe={"semana_inicio": "2026-11-30"}, modulo="safra_brasil"))
+        h = e.render_html(itens, self.D, repeticao=False, gerado_em=AGORA, relatorio="Plantio e Colheita",
+                          distribuicao=True)
+        self.assertIn("projeção (projetado, não é dado da Conab)", h)
+        self.assertIn("</p><p class='fn'>Estados em cinza claro", h)
+        pdf = pdf_de(h)
+        if pdf is None:
+            self.skipTest("WeasyPrint ausente")
+        paginas, menor, textos = pdf
+        self.assertEqual(paginas, 3)
+        self.assertGreaterEqual(round(menor, 1), 7.5)
+        self.assertIn("Estados em cinza claro", textos[2])
+        self.assertIn("Fase das lavouras", textos[2])
+        for proibido in ("Fonte: Conab", "IMEA", "CEPEA"):
+            self.assertNotIn(proibido, " ".join(textos))
+
     def test_bloco_por_cultura_sem_comparacao_nacional_e_duas_paginas(self):
         h = e.render_html(self.itens(), self.D, repeticao=False, gerado_em=AGORA, relatorio="Plantio e Colheita",
                           distribuicao=True)

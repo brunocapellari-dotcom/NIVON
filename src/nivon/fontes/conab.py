@@ -14,6 +14,7 @@ OBSERVADO; referência = último dia da semana escrita na planilha ("Semana de 5
 from __future__ import annotations
 
 import io
+import logging
 import re
 import unicodedata
 from datetime import date, datetime, timedelta
@@ -381,14 +382,23 @@ def ler_fenologia(linhas: list[list], agora: datetime) -> list[dict]:
                 and not isinstance(l[-1], bool):
             atual["estadios"].append((_norm(l[-2]), Decimal(str(l[-1])) * 100))
     regs = []
-    for b in blocos:
-        if not b["semana"] or not b["estadios"]:
-            continue
+    for numero, b in enumerate(blocos, 1):
         nomes = [ESTADIOS.get(n) for n, _ in b["estadios"]]
-        if any(not v.is_finite() or not 0 <= v <= 100 for _, v in b["estadios"]):
-            continue
-        total = sum(v for _, v in b["estadios"])
-        if None in nomes or not Decimal(99) <= total <= Decimal(101) or b["semana"][1] > hoje:
+        motivo = None
+        if not b["semana"]:
+            motivo = "semana ausente ou inválida"
+        elif b["semana"][1] > hoje:
+            motivo = "semana futura"
+        elif not nomes:
+            motivo = "sem estádios"
+        elif None in nomes:
+            motivo = "estádio desconhecido"
+        elif any(not v.is_finite() or not 0 <= v <= 100 for _, v in b["estadios"]):
+            motivo = "percentual inválido"
+        elif not Decimal(99) <= sum(v for _, v in b["estadios"]) <= Decimal(101):
+            motivo = "soma fora de 99% a 101%"
+        if motivo:
+            logging.getLogger(__name__).warning("Conab fenologia: bloco %d descartado por %s", numero, motivo)
             continue
         for est, (_, v) in zip(nomes, b["estadios"]):
             regs.append(obs(fonte="conab", serie="conab.fenologia", entidade=f"{b['cultura']}|{est}",
