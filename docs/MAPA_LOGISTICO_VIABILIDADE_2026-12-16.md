@@ -130,6 +130,9 @@ MapLibre (dentro do terminal) ◄── tiles vetoriais estáticos (PMTiles no C
 
 ## 9. Plano de implementação (para aprovação)
 
+Protótipo navegável (só para aprovação, fora do terminal e sem produção): artifact privado com os corredores, as praças ANTT, os postos fixos PRF, os 450 maiores armazéns PJ de MT e o piso ANTT.
+
+
 | Fase | Entrega | Depende de |
 |---|---|---|
 | 2 — Base geográfica | Tabelas no BigQuery: `geo_unidades` (armazém, usina, esmagadora, terminal, PRF, praça) com fonte, data e confiabilidade; SICARM nacional; praças e postos da ANTT; cadastro manual de usinas e esmagadoras com coordenada e evidência | Aprovação |
@@ -137,6 +140,41 @@ MapLibre (dentro do terminal) ◄── tiles vetoriais estáticos (PMTiles no C
 | 5 — Piso homologado | Casos-teste contra a calculadora ANTT; histórico de vigências | — |
 | 3/6 — Tela | MapLibre dentro do terminal (IAP) | Terminal F2/F3/F5 |
 | 7 — Homologação | Conferência independente, documentação e publicação só no terminal | Todas |
+
+## 9a. Modelo de dados geográficos (status Proposto)
+
+Regra: não criar segundo cadastro. As unidades já existentes continuam na fonte canônica (`nivon_observacoes` para SICARM, `nivon_silver.cadastro_agroindustrial_evidencias` para usinas e esmagadoras, CSVs da ANTT para praças e postos). O mapa lê uma **view** que junta essas fontes, mais uma tabela pequena só com o que não existe em lugar nenhum: a coordenada conferida e a correção de localização.
+
+**Tabela nova `nivon_silver.geo_localizacao`** (só acrescenta linhas; a vigente é a última por `unidade_ref`):
+
+| Campo | Tipo | Regra |
+|---|---|---|
+| `unidade_ref` | STRING | chave da fonte canônica: `sicarm:<CDA>`, `cadastro:<unidade_id>`, `antt_praca:<rodovia>_<km>`, `antt_prf:<rodovia>_<km>` |
+| `lat`, `lon` | FLOAT64 | NULL quando não há coordenada conferida; nunca centroide inventado |
+| `origem_coord` | STRING | `FONTE` (veio da fonte oficial), `GEOCODIFICADO` (endereço → coordenada, ESTIMADO), `CENTROIDE_MUNICIPIO` (só para desenho, marcado no mapa), `CONFERIDO_MANUAL` |
+| `cod_ibge_municipio` | STRING | IBGE 7 dígitos |
+| `checagem_municipio` | STRING | `DENTRO`, `FORA`, `SEM_COORD`: ponto dentro do polígono do município declarado (malha IBGE) |
+| `correcao` | STRING | JSON `{campo, de, para, motivo}`; o valor original fica preservado |
+| `data_coleta`, `carregado_em` | DATE, TIMESTAMP | point-in-time |
+
+**View `nivon_silver.geo_unidades_vigente`** (uma linha por unidade, o que o mapa mostra):
+
+| Campo | De onde vem |
+|---|---|
+| `unidade_ref`, `categoria` (armazem, usina_etanol_milho, esmagadora, terminal, praca_pedagio, posto_prf), `subcategoria` | fonte canônica |
+| `nome`, `nome_padronizado`, `empresa`, `cnpj` (só PJ; pessoa física não entra) | fonte canônica |
+| `municipio`, `uf`, `cod_ibge_municipio`, `lat`, `lon`, `origem_coord`, `checagem_municipio` | `geo_localizacao` |
+| `atributos` (JSON: capacidade estática, tipo de armazenagem, capacidade de processamento, rodovia/km...) com unidade de medida explícita | fonte canônica, sem converter t/ano em t/dia |
+| `natureza` (OFICIAL, INFORMADO, ESTIMADO, PROJETADO), `situacao`, `fonte_nome`, `fonte_url`, `data_referencia`, `data_coleta` | fonte canônica |
+| `confiabilidade` (A: fonte oficial com coordenada da fonte; B: oficial geocodificado e DENTRO do município; C: centroide ou FORA; D: sem coordenada, não desenha) | calculado na view |
+
+Regras de qualidade (viram teste antes da Fase 2 terminar):
+- duplicidade: mesma categoria + CNPJ/CDA, ou mesmo nome padronizado a menos de 500 m → uma unidade, a outra vira `correcao`;
+- coordenada `FORA` do município não desenha como confiável (classe C) e entra na lista de pendências;
+- capacidade ausente aparece "sem dado", nunca zero;
+- `data_referencia` a partir de 2010, como no resto do NIVON.
+
+Rotas e pedágio ficam fora desta view: o traçado é calculado na hora (Valhalla) e só os 10 corredores do boletim viram linha em `nivon_silver.fretes_rotas` (já existe, com `distancia_km` e pedágio por eixo); na Fase 4a ela ganharia motor, versão do OSM e lista de praças, sem criar outra tabela.
 
 ## 10. Critérios de homologação
 
