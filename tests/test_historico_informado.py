@@ -218,6 +218,98 @@ class Carga(unittest.TestCase):
         self.assertEqual((r["status"], r["arquivos"]), ("PARCIAL", 2))
         self.assertIn("entrada/historico/cepea/soja.xls#marca", r["falhas"])
 
+    def test_gcs_lento_adia_sem_baixar_os_proximos_e_retoma_por_geracao(self):
+        from unittest.mock import Mock, patch
+        tempo, marcas = [0], set()
+        a, b = Mock(size=1, generation=1), Mock(size=1, generation=2)
+        a.name, b.name = "a.xls", "b.xls"
+        a.download_as_bytes.return_value = b"a"
+        b.download_as_bytes.return_value = b"b"
+
+        def carregar(**kwargs):
+            tempo[0] += 610
+            return {}
+
+        def rodada():
+            with patch.object(h, "_arquivos_gcs", return_value=[(a.name, a), (b.name, b)]), \
+                    patch.object(h, "identificar", return_value=("cepea", planilha(
+                        "Dólar | Dólar", cab=("Data", "À vista R$"), valor=lambda n: "5,10"))) as abrir:
+                r = h.executar(base="/tmp/x", projeto="p", dataset="d", bucket="b", preflight=PRE,
+                               relogio=lambda: tempo[0], carregar=carregar, feitos=lambda b: marcas.copy(),
+                               marcar=lambda b, chave, nome: marcas.add(chave))
+                abrir.assert_called_once()
+                return r
+
+        r = rodada()
+        self.assertEqual((r["status"], r["adiados"], tempo[0]), ("PARCIAL", ["b.xls"], 610))
+        b.download_as_bytes.assert_not_called()
+        r = rodada()
+        self.assertEqual((r["status"], r["ja_carregados"]), ("OK", 1))
+        a.download_as_bytes.assert_called_once()
+        a.generation = 3
+        a.download_as_bytes.return_value = b"corrigido"
+        rodada()
+        self.assertIn(self.chave(b"corrigido"), marcas)
+
+    def test_marca_antiga_vincula_geracao_sem_abrir_nem_recarregar(self):
+        from unittest.mock import Mock, patch
+        marcas = {self.chave(b"antigo")}
+        blob = Mock(size=6, generation=8)
+        blob.download_as_bytes.return_value = b"antigo"
+        with patch.object(h, "_arquivos_gcs", return_value=[("a.xls", blob)]), patch.object(h, "identificar") as abrir:
+            for _ in range(2):
+                r = h.executar(base="/tmp/x", projeto="p", dataset="d", bucket="b", preflight=PRE,
+                               relogio=lambda: 0, feitos=lambda b: marcas.copy(),
+                               marcar=lambda b, chave, nome: marcas.add(chave))
+                self.assertEqual((r["status"], r["ja_carregados"]), ("SEM_DADO_NOVO", 1))
+            abrir.assert_not_called()
+            blob.download_as_bytes.assert_called_once()
+
+    def test_alarme_interrompe_operacao_antes_do_timeout_do_coletor(self):
+        import signal
+        from unittest.mock import patch
+        from nivon.carga import coletor
+
+        def travada(**kwargs):
+            self.assertTrue(0 < signal.alarm(0) < coletor.TIMEOUT_ETAPA_S)
+            signal.raise_signal(signal.SIGALRM)
+
+        anterior = signal.getsignal(signal.SIGALRM)
+        with tempfile.TemporaryDirectory() as base, patch.dict(h.os.environ, coletor.FONTES[h.NOME].env), \
+                patch.object(h, "executar", side_effect=travada):
+            self.assertEqual(h.main(["--base", base, "--executar"]), coletor.SAIDA_HISTORICO_PARCIAL)
+        self.assertEqual(signal.getsignal(signal.SIGALRM), anterior)
+
+    def test_preflight_e_leitura_contam_antes_da_carga(self):
+        from unittest.mock import patch
+        tempo = [0]
+
+        def pre(**kwargs):
+            tempo[0] += 200
+            return PRE()
+
+        def abrir(raw):
+            tempo[0] += 410
+            return "cepea", planilha()
+
+        with patch.object(h, "identificar", side_effect=abrir):
+            r = h.executar(base="/tmp/x", projeto="p", dataset="d", bucket="b", preflight=pre,
+                           ler=lambda b: [("a.xls", b"a"), ("b.xls", b"b")], relogio=lambda: tempo[0],
+                           carregar=lambda **k: self.fail("carga fora do orçamento"))
+        self.assertEqual((r["status"], r["n_adiados"], tempo[0]), ("PARCIAL", 2, 610))
+
+    def test_coletor_preserva_parcial_e_falha_do_historico(self):
+        from unittest.mock import Mock, patch
+        from nivon.carga import coletor
+        fonte = coletor.FONTES[h.NOME]
+        with tempfile.TemporaryDirectory() as base:
+            ctx = coletor.Contexto("p", "d", "b", Path(base), 2026)
+            for status in ("PARCIAL", "FALHA"):
+                with patch.dict(h.os.environ, fonte.env), patch.object(h, "executar", return_value={"status": status}):
+                    codigo = h.main(["--base", base, "--executar"])
+                r = coletor.executar_fonte(fonte, ctx, runner=lambda *a, **k: Mock(returncode=codigo))
+                self.assertEqual(r["status"], status)
+
     def test_orcamento_de_tempo_adia_o_resto_e_a_rodada_sai_parcial(self):
         tempos = iter([0, 0, 700, 700])
         r = h.executar(base="/tmp/x", projeto="p", dataset="d", bucket="b", agora=AGORA, preflight=PRE,

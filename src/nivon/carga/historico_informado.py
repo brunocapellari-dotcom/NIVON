@@ -25,11 +25,13 @@ import io
 import json
 import os
 import re
+import signal
 import time
 import unicodedata
 from collections import Counter
 from datetime import date, datetime, timezone
 from decimal import Decimal
+from itertools import chain
 from pathlib import Path
 
 from nivon.fontes.base import ErroFonte, decimal, obs
@@ -404,28 +406,30 @@ EXT_HISTORICO = (".xls", ".xlsx", ".zip")
 DICAS = ("cepea", "imea", "historico")   # caminho com estas palavras: formato não reconhecido é falha visível
 
 
-def objetos_entrada(bucket: str, extensoes: tuple[str, ...], limite: int, *, cliente=None):
-    """(nome, bytes | None) dos objetos enviados pelo Bruno; None = acima do limite (não baixa).
-
-    Lista só a raiz do bucket e a área de entrada (`entrada/`, inclusive subpastas como entrada/fretes/).
-    Nenhuma outra pasta é lida nem baixada (SEG-007); as áreas do sistema ficam sempre fora.
-    """
+def _objetos_gcs(bucket, extensoes, cliente=None):
+    """Lista apenas a raiz e entrada/ (SEG-007), sem baixar o conteúdo."""
     if cliente is None:
         from google.cloud import storage
         cliente = storage.Client()
     vistos = set()
-    for b in [*cliente.list_blobs(bucket, delimiter="/"), *cliente.list_blobs(bucket, prefix=PREFIXO_ENTRADA)]:
+    for b in chain(cliente.list_blobs(bucket, delimiter="/"), cliente.list_blobs(bucket, prefix=PREFIXO_ENTRADA)):
         n = b.name
         permitido = "/" not in n or (n.startswith(PREFIXO_ENTRADA) and not n.endswith("/"))
         if (n in vistos or not permitido or n.startswith(PREFIXOS_SISTEMA)
                 or not n.lower().endswith(extensoes)):
             continue
         vistos.add(n)
+        yield n, b
+
+
+def objetos_entrada(bucket: str, extensoes: tuple[str, ...], limite: int, *, cliente=None):
+    """Mantém a interface (nome, bytes | None) usada pelos fretes."""
+    for n, b in _objetos_gcs(bucket, extensoes, cliente):
         yield n, (None if (b.size or 0) > limite else b.download_as_bytes())
 
 
 def _arquivos_gcs(bucket: str):
-    return objetos_entrada(bucket, EXT_HISTORICO, MAX_ARQUIVO)
+    return _objetos_gcs(bucket, EXT_HISTORICO)
 
 
 RECONHECE = {"cepea": lambda linhas: bool(linhas and linhas[0] and _norm(linhas[0][0]) in CEPEA),
@@ -468,31 +472,56 @@ def marcar_gcs(bucket: str, chave: str, nome: str) -> None:
 def executar(*, base, projeto, dataset, bucket, agora=None, ler=None, carregar=None, preflight=None,
              cbot=None, feitos=lambda b: set(), marcar=lambda b, chave, nome: None, relogio=time.monotonic,
              orcamento_s=ORCAMENTO_S) -> dict:
+    prazo = relogio() + orcamento_s
     from nivon.carga import cadeia_observacoes
     from nivon.carga.fretes_informados import _origem
     agora = agora or datetime.now(timezone.utc)
     cadeia_observacoes.preflight(projeto=projeto, dataset=dataset, bucket=bucket, checker=preflight, erro=ErroFonte)
     cargas, falhas, vazios, ignorados, ja_carregados, adiados = [], {}, [], [], 0, []
-    t0, prontos = relogio(), feitos(bucket)
+    prontos = feitos(bucket)
+    prefixo = f"{projeto}.{dataset}/v{VERSAO_LEITOR}/"
 
-    def marca(chave, nome):  # falha ao marcar não derruba a rodada: a carga já foi confirmada e o MERGE é idempotente
+    def adiar(nome):
+        if relogio() < prazo:
+            return False
+        adiados.append(nome)
+        return True
+
+    def marca(chave, nome, geracao=None):  # falha ao marcar não derruba a rodada: a carga já foi confirmada e o MERGE é idempotente
         try:
             marcar(bucket, chave, nome)
+            prontos.add(chave)
+            if geracao:
+                marcar(bucket, geracao, nome)
+                prontos.add(geracao)
         except Exception as exc:  # noqa: BLE001
             falhas[nome + "#marca"] = f"marca não gravada ({type(exc).__name__}); o arquivo volta na próxima rodada"
 
     for i, (nome, raw) in enumerate((ler or _arquivos_gcs)(bucket)):
-        if relogio() - t0 > orcamento_s:
-            adiados.append(nome)
+        geracao = None
+        if ler is None:
+            blob = raw
+            # A geração identifica o conteúdo imutável, inclusive se o nome for reutilizado.
+            if blob.generation is not None:
+                geracao = f"{prefixo}geracao/{hashlib.sha256(nome.encode()).hexdigest()}/{blob.generation}"
+                if geracao in prontos:
+                    ja_carregados += 1
+                    continue
+            if adiar(nome):
+                continue
+            raw = None if (blob.size or 0) > MAX_ARQUIVO else blob.download_as_bytes()
+        if adiar(nome):
             continue
         com_dica = any(d in nome.lower() for d in DICAS)
         if raw is None:
             (falhas.__setitem__(nome, "acima do limite de tamanho") if com_dica else ignorados.append(nome))
             continue
         sha = hashlib.sha256(raw).hexdigest()
-        chave = f"{projeto}.{dataset}/v{VERSAO_LEITOR}/{sha}"
+        chave = prefixo + sha
         if chave in prontos:   # antes de abrir a planilha: reler xls/zip grande também custa tempo
             ja_carregados += 1
+            if geracao:  # marca antiga só tem SHA, exige um download único para vincular a geração
+                marca(geracao, nome)
             continue
         so_premio = f"{chave}.sem_premio" in prontos
         assunto, linhas = identificar(raw)
@@ -502,6 +531,8 @@ def executar(*, base, projeto, dataset, bucket, agora=None, ler=None, carregar=N
             else:
                 ignorados.append(nome)
             continue
+        if adiar(nome):
+            continue
         _, montar, tipo, _ = LEITORES[assunto]
         try:
             metadados = {"resumo": {}} if assunto == "imea" else {}
@@ -509,9 +540,11 @@ def executar(*, base, projeto, dataset, bucket, agora=None, ler=None, carregar=N
             series = Counter(r["campos"]["serie"] for r in regs)
             if not regs:   # só cabeçalho (o IMEA quebra em arquivos de 65.536 linhas) ou tudo antes de 2010
                 vazios.append(nome)
-                marca(chave, nome)   # mesmo sha + mesma versão do leitor = continua vazio: não reabrir a cada rodada
+                marca(chave, nome, geracao)   # mesmo sha + mesma versão do leitor = continua vazio: não reabrir a cada rodada
                 continue
             if not so_premio:
+                if adiar(nome):
+                    continue
                 r = (carregar or cadeia_observacoes.carregar)(
                     base=Path(base) / f"arq{i}", projeto=projeto, dataset=dataset, bucket=bucket,
                     dataset_id=DATASETS[assunto], origem=_origem(bucket, nome), raw=raw, tipo=tipo, registros=regs,
@@ -521,24 +554,30 @@ def executar(*, base, projeto, dataset, bucket, agora=None, ler=None, carregar=N
             falhas[nome] = str(exc)[:300]
             continue
         if "cepea.soja_paranagua" not in series:
-            marca(chave, nome)
+            marca(chave, nome, geracao)
             continue
         if not so_premio:
             marca(f"{chave}.sem_premio", nome)
+        if adiar(nome):
+            continue
         try:
             refs = sorted(x["referencia"] for x in regs)
             url, raw_cbot = (cbot or baixar_cbot)(date.fromisoformat(refs[0]), date.fromisoformat(refs[-1]))
+            if adiar(nome):
+                continue
             premios = registros_premio(regs, raw_cbot, agora=agora, arquivo=nome.rsplit("/", 1)[-1], sha256=sha)
+            if adiar(nome):
+                continue
             r = (carregar or cadeia_observacoes.carregar)(
                 base=Path(base) / f"arq{i}_premio", projeto=projeto, dataset=dataset, bucket=bucket,
                 dataset_id=DATASET_PREMIO, origem=url, raw=raw_cbot, tipo="application/json", registros=premios,
                 coletado_em=agora, nome_stage="historico_cepea_premio.jsonl", erro=ErroFonte)
             cargas.append({"arquivo": nome + "#premio", "sha256": hashlib.sha256(raw_cbot).hexdigest(),
                            "series": {"cepea.premio_paranagua": len(premios)}, "carga": r})
-            marca(chave, nome)
+            marca(chave, nome, geracao)
         except ErroFonte as exc:
             falhas[nome + "#premio"] = str(exc)[:300]
-    if adiados:   # fica visível em saude_fontes (main sai 1) até a fila zerar
+    if adiados:   # fica visível em saude_fontes (saída própria do histórico) até a fila zerar
         falhas["adiados"] = f"{len(adiados)} arquivo(s) para a próxima rodada (orçamento de {orcamento_s} s)"
     status = "PARCIAL" if falhas and cargas else "FALHA" if falhas else "OK" if cargas else "SEM_DADO_NOVO"
     if adiados and not cargas and set(falhas) == {"adiados"}:
@@ -583,9 +622,27 @@ def main(argv=None) -> int:
     if env.get("NIVON_FONTES_BOLETIM_WRITE_APPROVED") != "true":
         raise PermissionError("gate de escrita das fontes do boletim fechado")
     Path(a.base).mkdir(parents=True, exist_ok=True)
-    r = executar(base=a.base, projeto=env.get("NIVON_BQ_PROJECT"), dataset=env.get("NIVON_BQ_DATASET"),
-                 bucket=env.get("NIVON_GCS_BUCKET"), feitos=feitos_gcs, marcar=marcar_gcs)
+    from nivon.carga.coletor import SAIDA_HISTORICO_PARCIAL, TIMEOUT_ETAPA_S
+
+    class PrazoEsgotado(BaseException):
+        """Interrompe também chamadas que tratam Exception e tentam novamente."""
+
+    def interromper(sinal, quadro):
+        raise PrazoEsgotado
+
+    anterior = signal.signal(signal.SIGALRM, interromper)
+    signal.alarm(TIMEOUT_ETAPA_S - 60)  # margem para encerrar o processo se uma operação travar
+    try:
+        r = executar(base=a.base, projeto=env.get("NIVON_BQ_PROJECT"), dataset=env.get("NIVON_BQ_DATASET"),
+                     bucket=env.get("NIVON_GCS_BUCKET"), feitos=feitos_gcs, marcar=marcar_gcs)
+    except PrazoEsgotado:
+        r = {"fonte": NOME, "status": "PARCIAL", "falhas": {"adiados": "prazo esgotado durante a operação"}}
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, anterior)
     print(json.dumps(r, ensure_ascii=False, default=str))
+    if r["status"] == "PARCIAL":
+        return SAIDA_HISTORICO_PARCIAL
     return 0 if r["status"] in ("OK", "SEM_DADO_NOVO") else 1
 
 

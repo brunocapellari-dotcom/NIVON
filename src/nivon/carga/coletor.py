@@ -23,6 +23,7 @@ from nivon.carga.registro_fontes import FONTES, Contexto
 
 TABELA_SAUDE = "nivon_core.saude_fontes"
 TIMEOUT_ETAPA_S = 900
+SAIDA_HISTORICO_PARCIAL = 75
 PROJETO_ESPERADO = "nivon-data"
 EXECUCAO = re.compile(r"^[A-Za-z0-9_.:-]{1,120}$")
 # Início das execuções varia alguns minutos; sem folga, 11:15 -> 17:15 pularia a fonte de 6 h.
@@ -66,6 +67,9 @@ def executar_fonte(fonte, ctx, *, runner=subprocess.run, relogio=time.monotonic,
             codigo = r.returncode
         except subprocess.TimeoutExpired:
             codigo = 124
+        if fonte.nome == "historico_informado" and codigo == SAIDA_HISTORICO_PARCIAL:
+            status = "PARCIAL"
+            break
         if codigo != 0:
             status, etapa_falha = "FALHA", f"{n}:{modulo}"
             break
