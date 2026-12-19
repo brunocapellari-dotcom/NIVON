@@ -27,6 +27,10 @@ class ErroArquivoConabGCS(ValueError):
     pass
 
 
+class ErroSemEdicaoNova(ErroArquivoConabGCS):
+    pass
+
+
 BUCKET=re.compile(r"^[a-z0-9][a-z0-9._-]{1,61}[a-z0-9]$")
 _SHA=re.compile(r"^[a-f0-9]{64}$")
 MAX_BYTES=20_000_000
@@ -46,6 +50,9 @@ def preparar_lote(*,banco:str|Path,raw_dir:str|Path,bucket:str)->dict:
         raise ErroArquivoConabGCS("nome do bucket invalido")
     bank=Path(banco)
     root=Path(raw_dir)
+    # Rodada sem edição candidata: o incremental não cria o banco nem baixa XLSX. Isso é "nada novo", não falha.
+    if not bank.exists() and root.is_dir() and not any(root.iterdir()):
+        raise ErroSemEdicaoNova("sem edição candidata nesta rodada")
     _privado(bank,diretorio=False)
     _privado(root,diretorio=True)
     items=[]
@@ -102,6 +109,8 @@ def preparar_lote(*,banco:str|Path,raw_dir:str|Path,bucket:str)->dict:
     finally:
         db.close()
     if not items:
+        if not any(root.iterdir()):
+            raise ErroSemEdicaoNova("pasta RAW CONAB vazia")
         raise ErroArquivoConabGCS("nenhum XLSX CONAB real verificavel para arquivar")
     return {"status":"PREFLIGHT_LOCAL_GCS_SEM_ESCRITA","bucket":bucket,
             "edicoes":items,"total_edicoes":len(items),"cloud_gravado":False}
@@ -188,10 +197,13 @@ def main():
     p.add_argument("--direitos-armazenamento",action="store_true")
     p.add_argument("--custos-autorizados",action="store_true")
     a=p.parse_args()
-    result=arquivar_lote(banco=a.banco,raw_dir=a.pasta_raw,
-        bucket=a.bucket,executar=a.executar,
-        direitos_armazenamento=a.direitos_armazenamento,
-        custos_autorizados=a.custos_autorizados)
+    try:
+        result=arquivar_lote(banco=a.banco,raw_dir=a.pasta_raw,
+            bucket=a.bucket,executar=a.executar,
+            direitos_armazenamento=a.direitos_armazenamento,
+            custos_autorizados=a.custos_autorizados)
+    except ErroSemEdicaoNova:
+        result={"status":"SEM_DADO_NOVO","total_edicoes":0,"cloud_gravado":False}
     # Apenas metadados, paths de objetos e SHA; nenhum XLSX no stdout.
     print(json.dumps(result,ensure_ascii=False,sort_keys=True))
 

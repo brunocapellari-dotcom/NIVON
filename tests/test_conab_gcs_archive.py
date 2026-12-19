@@ -1,10 +1,17 @@
+import unittest
 """Testes de escrita imutável GCS sem rede, contas Google ou custos."""
+import json
+import sqlite3
+import subprocess
+import sys
+from contextlib import closing
 from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
 
+from nivon import conab_fila_publicacoes, conab_resolver_anexo
 from nivon.conab_gcs_archive import (
     _guardar,arquivar_lote,ErroArquivoConabGCS
 )
@@ -70,6 +77,24 @@ class TestArquivoConabGCS(TestCase):
         self.plano={'total_edicoes':1,'edicoes':[self.item],
                     'status':'PREFLIGHT_LOCAL_GCS_SEM_ESCRITA'}
 
+    def test_pasta_sem_pacote_retorna_sem_dado_novo(self):
+        banco = self.root / "conab.sqlite"
+        banco.touch(mode=0o600)
+        with closing(sqlite3.connect(banco)) as db:
+            db.executescript(conab_fila_publicacoes._SCHEMA)
+            db.executescript(conab_resolver_anexo._SCHEMA)
+        pasta = self.root / "conab_raw"
+        pasta.mkdir(mode=0o700)
+        resultado = subprocess.run([
+            sys.executable, "-m", "nivon.conab_gcs_archive", "--banco", str(banco),
+            "--pasta-raw", str(pasta), "--bucket", self.bucket.name, "--executar",
+            "--direitos-armazenamento", "--custos-autorizados",
+        ], capture_output=True, text=True)
+        self.assertEqual(resultado.returncode, 0, resultado.stderr)
+        saida = json.loads(resultado.stdout)
+        self.assertEqual(saida["status"], "SEM_DADO_NOVO")
+        self.assertFalse(saida["cloud_gravado"])
+
     def _executar(self,**overrides):
         args=dict(banco='nao-acessado-no-mock',raw_dir='privado',
             bucket=self.bucket.name,executar=True,
@@ -120,3 +145,25 @@ class TestArquivoConabGCS(TestCase):
 if __name__=='__main__':
     import unittest
     unittest.main()
+
+
+class SemEdicaoCandidataTests(unittest.TestCase):
+    def test_rodada_sem_banco_e_pasta_vazia_nao_e_falha(self):
+        import tempfile
+        from nivon.conab_gcs_archive import ErroSemEdicaoNova, preparar_lote
+        with tempfile.TemporaryDirectory() as d:
+            raw = Path(d) / "conab_raw"
+            raw.mkdir(mode=0o700)
+            with self.assertRaises(ErroSemEdicaoNova):
+                preparar_lote(banco=Path(d) / "conab.sqlite", raw_dir=raw, bucket="nivon-data-raw-2026")
+
+    def test_banco_ausente_com_pasta_com_arquivo_continua_falha(self):
+        import tempfile
+        from nivon.conab_gcs_archive import ErroArquivoConabGCS, ErroSemEdicaoNova, preparar_lote
+        with tempfile.TemporaryDirectory() as d:
+            raw = Path(d) / "conab_raw"
+            raw.mkdir(mode=0o700)
+            (raw / "lixo.txt").write_text("x")
+            with self.assertRaises(ErroArquivoConabGCS) as cm:
+                preparar_lote(banco=Path(d) / "conab.sqlite", raw_dir=raw, bucket="nivon-data-raw-2026")
+            self.assertNotIsInstance(cm.exception, ErroSemEdicaoNova)
