@@ -36,7 +36,7 @@ def ultimas_execucoes_ok(projeto, *, cliente=None, sdk=None):
     cliente = cliente or sdk.Client(project=projeto, location="southamerica-east1")
     sql = (f"SELECT fonte, MAX(inicio) AS ultima FROM `{projeto}.{TABELA_SAUDE}` "
            "WHERE status = 'OK' AND DATE(inicio) >= DATE_SUB(CURRENT_DATE(), INTERVAL 8 DAY) "
-           "GROUP BY fonte")
+           "AND inicio <= CURRENT_TIMESTAMP() GROUP BY fonte")
     cfg = sdk.QueryJobConfig(maximum_bytes_billed=100_000_000)
     return {linha["fonte"]: linha["ultima"] for linha in cliente.query(sql, job_config=cfg).result()}
 
@@ -46,7 +46,7 @@ def fontes_vencidas(nomes, ultimas, agora):
     vencidas = []
     for nome in nomes:
         ultima = ultimas.get(nome)
-        if ultima is None or agora - ultima >= FONTES[nome].intervalo - FOLGA:
+        if ultima is None or ultima > agora or agora - ultima >= FONTES[nome].intervalo - FOLGA:
             vencidas.append(nome)
     return vencidas
 
@@ -153,6 +153,9 @@ def main(argv=None, *, env=None, runner=subprocess.run, registrar=registrar_saud
         resultados, saude_falhou = [], []
         for n in vencidas:
             r = executar_fonte(FONTES[n], ctx, runner=runner)
+            # A carga de outra competência não comprova atualização da série diária.
+            if historico:
+                r["fonte"] = "historico:" + n
             resultados.append(r)
             # Grava a saúde assim que a fonte termina: se o job estourar o task-timeout ou
             # morrer no meio, as fontes já concluídas ficam registradas. MERGE idempotente.

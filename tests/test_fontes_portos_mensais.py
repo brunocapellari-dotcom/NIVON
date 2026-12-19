@@ -43,6 +43,41 @@ def fl24(ref="MAR / 26", extra=()):
 
 
 class Santos(unittest.TestCase):
+    def test_janeiro_vetorial_confere_acumulado_e_somas(self):
+        linhas = [["1", "-", "1", "-", "-", "-", "1", "-", "1"] for _ in range(35)]
+        for j, n in ((2, 2), (16, 13), (33, 16), (34, 31)):
+            for col in (0, 2, 6, 8):
+                linhas[j][col] = str(n)
+        copia = [row[:] for row in linhas]
+        dados = sa._linhas_jan23(linhas, copia)
+        regs = sa.ler(dados, referencia="2023-01-01", agora=AGORA)
+        self.assertEqual(len(regs), 36)
+        self.assertEqual(por_ent(regs)["total_geral|total"]["valor"], "31")
+        copia[1][0] = "2"
+        with self.assertRaises(ErroFonte):
+            sa._linhas_jan23(linhas, copia)
+        with self.assertRaises(ErroFonte):
+            sa._linhas_jan23(copia, copia)
+        copia[1][2] = copia[1][6] = copia[1][8] = "2"
+        with self.assertRaisesRegex(ErroFonte, "subtotal"):
+            sa._linhas_jan23(copia, copia)
+        with self.assertRaisesRegex(ErroFonte, "link"):
+            sa.ler(dados, referencia="2023-02-01", agora=AGORA)
+        linhas[3][1] = ""
+        with self.assertRaises(ErroFonte):
+            sa._linhas_jan23(linhas, linhas)
+
+    def test_grade_vetorial_distingue_traco_de_celula_ausente(self):
+        from unittest.mock import Mock
+        pagina = Mock()
+        pagina.get_contents.return_value.operations = [
+            ([], b"q"), ([1, 0, 0, 1, 330, 127], b"cm"), ([0, 0], b"m"),
+            ([3.4, 0], b"l"), ([3.4, 1], b"l"), ([0, 1], b"l"), ([], b"h"), ([], b"f*")]
+        grade = sa._tabela_jan23(pagina)
+        self.assertEqual(grade[0][:2], ["-", ""])
+        with self.assertRaises(ErroFonte):
+            sa._linhas_jan23(grade, grade)
+
     def test_indice_por_ano_e_mes(self):
         m = sa.indice(INDICE_SANTOS)
         self.assertEqual(sorted(m), ["2025-12-01", "2026-01-01", "2026-02-01", "2026-03-01"])
@@ -85,6 +120,10 @@ class Santos(unittest.TestCase):
         for nome, (linhas, ref) in casos.items():
             with self.subTest(nome), self.assertRaises(ErroFonte):
                 sa.ler(linhas, referencia=ref, agora=AGORA)
+
+    def test_pdf_sem_texto_nao_vira_mes_vazio(self):
+        with self.assertRaisesRegex(ErroFonte, "sem texto"):
+            sa.linhas_pdf(pdf_sintetico([]))
 
     def test_resposta_que_nao_e_pdf(self):
         with self.assertRaises(ErroFonte):
@@ -321,6 +360,25 @@ class Paranagua(unittest.TestCase):
                 pr.ler(cab, linhas, referencia=ref, agora=AGORA)
 
     # Formatos encontrados nos PDFs de 2020-2026 (linhas sintéticas no mesmo formato, valores inventados)
+    def test_cabecalho_quebrado_e_ajuste_negativo_em_outros(self):
+        linhas = ["RESUMO POR MERCADORIA", "Agosto.17", "MERCADORIA Acum. 2017 (t) Acum. 2016 (t) %",
+                  "(t)", "MILHO 200 400 400 0%", "SOJA 200 400 400 0%", "FARELOS 200 400 400 0%",
+                  "Outros - 30 - 90 100 -190%", "Total (t) 570 1.110 1.300 -15%",
+                  "ADUBO 150 300 300 0%", "Total (t) 150 300 300 0%", "Total Geral (t) 720 1.410 1.600 -12%"]
+        def ler(texto):
+            return por_ent(pr.ler(texto, linhas, referencia="2017-08-01", agora=AGORA))
+        outros = ler("ESTATÍSTICA AGOSTO/2017")["outros|exportacao"]
+        self.assertEqual(outros["valor"], "-30")
+        self.assertEqual(outros["campos"]["acumulado_ano"], "-90")
+        titulo = "".join(c * 4 for c in "ESTATÍSTICA AGOSTO/2017")
+        linhas[1] = "Julho.17"
+        self.assertEqual(ler(titulo)["total|total"]["valor"], "720")
+        with self.assertRaises(ErroFonte):
+            ler("ESTATÍSTICA JULHO/2017")
+        linhas[7] = "Outros 30 - 90 100 -190%"
+        with self.assertRaises(ErroFonte):
+            ler(titulo)
+
     def test_layout_ate_2020_com_tres_colunas(self):
         linhas = ["RESUMO POR MERCADORIA",
                   "MERCADORIA Abril.20(T) Acum. 2020 (t) Acum. 2019 (t) %",

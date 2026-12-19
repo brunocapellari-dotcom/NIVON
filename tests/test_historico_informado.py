@@ -325,6 +325,60 @@ class Descoberta(unittest.TestCase):
         self.assertEqual(r["ignorados"], ["planilhas/orcamento.xlsx"])
         self.assertEqual(set(r["falhas"]) - {"soja.xls#premio"}, {"entrada/cepea/nova.xls", "entrada/imea/grande.zip"})
 
+    def test_download_final_respeita_saldo_e_adiamento_sem_marca(self):
+        import sys
+        import types
+        from unittest import mock
+
+        primeiro, segundo = mock.Mock(size=10), mock.Mock(size=10)
+        primeiro.name, segundo.name = "entrada/imea.xlsx", "entrada/cepea.xls"
+        primeiro.download_as_bytes.side_effect = TimeoutError("indisponível")
+        cliente = mock.Mock()
+        cliente.list_blobs.side_effect = [[], [primeiro, segundo]]
+        cloud = types.SimpleNamespace(storage=types.SimpleNamespace(Client=lambda: cliente))
+        marca = mock.Mock()
+        with mock.patch.dict(sys.modules, {"google.cloud": cloud}):
+            r = h.executar(base="/tmp/x", projeto="p", dataset="d", bucket="b", agora=AGORA,
+                           preflight=PRE, marcar=marca, relogio=mock.Mock(side_effect=[0, 598] + [600] * 10))
+        primeiro.download_as_bytes.assert_called_once_with(timeout=2, retry=None)
+        segundo.download_as_bytes.assert_not_called()
+        marca.assert_not_called()
+        self.assertEqual((r["status"], r["n_adiados"]), ("PARCIAL", 2))
+
+    def test_falha_antes_do_prazo_deixa_proximo_download_seguir(self):
+        from unittest import mock
+
+        a, b = mock.Mock(size=10), mock.Mock(size=10)
+        a.name, b.name = "a.xlsx", "b.xlsx"
+        a.download_as_bytes.side_effect = TimeoutError()
+        b.download_as_bytes.return_value = b"ok"
+        cliente = mock.Mock()
+        cliente.list_blobs.side_effect = [[a, b], []]
+        erros = []
+        lidos = list(h.objetos_entrada("b", h.EXT_HISTORICO, 100, cliente=cliente,
+                                       saldo=lambda n: 500, falha_rede=lambda n, e: erros.append(n)))
+        self.assertEqual(erros, ["a.xlsx"])
+        self.assertEqual(lidos, [("b.xlsx", b"ok")])
+        b.download_as_bytes.assert_called_once_with(timeout=60, retry=None)
+
+    def test_apos_prazo_conta_pendentes_sem_baixar(self):
+        import sys
+        import types
+        from unittest import mock
+
+        blobs = [mock.Mock(size=10) for _ in range(2)]
+        for i, b in enumerate(blobs):
+            b.name = f"entrada/arquivo{i}.xlsx"
+        cliente = mock.Mock()
+        cliente.list_blobs.side_effect = [[], blobs]
+        cloud = types.SimpleNamespace(storage=types.SimpleNamespace(Client=lambda: cliente))
+        with mock.patch.dict(sys.modules, {"google.cloud": cloud}):
+            r = h.executar(base="/tmp/x", projeto="p", dataset="d", bucket="b", agora=AGORA,
+                           preflight=PRE, relogio=mock.Mock(side_effect=[0] + [601] * 10))
+        for b in blobs:
+            b.download_as_bytes.assert_not_called()
+        self.assertEqual((r["status"], r["n_adiados"]), ("PARCIAL", 2))
+
     def test_so_raiz_e_entrada_sao_lidas_nunca_outra_pasta_nem_area_do_sistema(self):
         """SEG-007: só a raiz e entrada/; outra pasta (inclusive nivon/ e boletim/) nunca é lida nem baixada."""
         from unittest import mock

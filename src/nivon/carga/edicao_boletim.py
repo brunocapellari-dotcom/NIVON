@@ -132,7 +132,7 @@ def fontes_frescas(ultimas: dict, agora: datetime, dados=None, obs: list[dict] |
     """
     dados = dados or config.carregar()
     ok_registro = {n for n, ult in ultimas.items()
-                   if n in FONTES and ult is not None and agora - ult < FONTES[n].intervalo + FOLGA}
+                   if n in FONTES and ult is not None and ult <= agora and agora - ult < FONTES[n].intervalo + FOLGA}
     executou = {fid for fid, f in dados["fontes"].items()
                 if f.get("coletor") and any(c in ok_registro for c in f["coletor"])}
     if obs is None or d is None:
@@ -205,6 +205,7 @@ def consultar_observacoes(projeto, dataset, d: date, series: list[str], longas: 
         "AND NOT (JSON_VALUE(campos, '$.serie') = 'fretes_informados.frete_historico' "
         "AND JSON_VALUE(campos, '$.coluna_pdf') = 'TIA / TIUB' "
         "AND ENDS_WITH(IFNULL(JSON_VALUE(campos, '$.entidade'), ''), '|araguari')) "
+        "AND data_coleta <= CURRENT_TIMESTAMP() "
         "QUALIFY ROW_NUMBER() OVER (PARTITION BY identidade ORDER BY data_coleta DESC) = 1")
     P = sdk.ScalarQueryParameter
     cfg = sdk.QueryJobConfig(
@@ -250,6 +251,7 @@ def consultar_curvas_rios(projeto, dataset, d: date, estacoes: list[str], *, cli
         f"SELECT JSON_VALUE(campos, '$.serie') AS serie, data_referencia, valor, {refs} "
         f"FROM `{projeto}.{dataset}.nivon_observacoes` "
         "WHERE data_referencia BETWEEN @desde AND @d AND JSON_VALUE(campos, '$.serie') IN UNNEST(@series) "
+        "AND data_coleta <= CURRENT_TIMESTAMP() "
         "QUALIFY ROW_NUMBER() OVER (PARTITION BY identidade ORDER BY data_coleta DESC) = 1")
     series = [f"ana.cota_{e}" for e in estacoes] + [f"ana.limite_{e}" for e in estacoes]
     P = sdk.ScalarQueryParameter
@@ -287,6 +289,7 @@ def consultar_evolucao_safra(projeto, dataset, d: date, entidades: list[str], *,
         f"FROM `{projeto}.{dataset}.nivon_observacoes` "
         "WHERE data_referencia BETWEEN @desde AND @d AND JSON_VALUE(campos, '$.serie') = 'conab.progresso_safra' "
         "AND JSON_VALUE(campos, '$.entidade') IN UNNEST(@ents) "
+        "AND data_coleta <= CURRENT_TIMESTAMP() "
         "QUALIFY ROW_NUMBER() OVER (PARTITION BY identidade ORDER BY data_coleta DESC) = 1")
     P = sdk.ScalarQueryParameter
     cfg = sdk.QueryJobConfig(query_parameters=[P("desde", "DATE", EVOLUCAO_DESDE), P("d", "DATE", d),
@@ -347,6 +350,7 @@ def consultar_historico_progresso(projeto, dataset, d: date, entidades: list[str
         "AND STARTS_WITH(identidade, 'conab.progresso_safra|') "
         "AND DATE(data_coleta, 'America/Sao_Paulo') <= @d "
         "AND JSON_VALUE(campos, '$.entidade') IN UNNEST(@ents) "
+        "AND data_coleta <= CURRENT_TIMESTAMP() "
         "QUALIFY ROW_NUMBER() OVER (PARTITION BY identidade ORDER BY data_coleta DESC) = 1")
     P = sdk.ScalarQueryParameter
     cfg = sdk.QueryJobConfig(query_parameters=[P("desde", "DATE", EVOLUCAO_DESDE), P("d", "DATE", d),
@@ -455,6 +459,7 @@ def consultar_normais_clima(projeto, dataset, d: date, *, cliente=None, sdk=None
         f"FROM `{projeto}.{dataset}.nivon_observacoes` "
         "WHERE data_referencia BETWEEN @ini AND @fim AND data_referencia IN UNNEST(@datas) "
         "AND JSON_VALUE(campos, '$.serie') IN ('clima.acum_15d', 'clima.umidade_solo') "
+        "AND data_coleta <= CURRENT_TIMESTAMP() "
         "QUALIFY ROW_NUMBER() OVER (PARTITION BY identidade ORDER BY data_coleta DESC) = 1")
     P = sdk.ScalarQueryParameter
     cfg = sdk.QueryJobConfig(query_parameters=[P("ini", "DATE", datas[0]), P("fim", "DATE", datas[-1]),
@@ -596,6 +601,7 @@ def consultar_comparacoes_clima(projeto, dataset, d: date, *, cliente=None, sdk=
         "AND data_coleta < @corte "  # ponto no tempo: edição regerada não vê reanálise coletada depois
         "AND (JSON_VALUE(campos, '$.serie') != 'clima.umidade_solo' "
         "     OR STARTS_WITH(JSON_VALUE(campos, '$.camada'), '7 a 28')) "
+        "AND data_coleta <= CURRENT_TIMESTAMP() "
         "QUALIFY ROW_NUMBER() OVER (PARTITION BY identidade ORDER BY data_coleta DESC) = 1")
     P = sdk.ScalarQueryParameter
     corte = datetime.combine(d + timedelta(days=1), datetime.min.time(), tzinfo=timezone.utc)
@@ -4698,6 +4704,7 @@ def consultar_curvas_diesel(projeto, dataset, d: date, *, cliente=None, sdk=None
         "WHERE data_referencia BETWEEN @desde AND @d "
         "AND JSON_VALUE(campos, '$.serie') IN ('anp.diesel_s10', 'anp.diesel_s10_cidade') "
         "AND JSON_VALUE(campos, '$.entidade') IN UNNEST(@ents) "
+        "AND data_coleta <= CURRENT_TIMESTAMP() "
         "QUALIFY ROW_NUMBER() OVER (PARTITION BY identidade ORDER BY data_coleta DESC) = 1")
     P = sdk.ScalarQueryParameter
     cfg = sdk.QueryJobConfig(query_parameters=[P("desde", "DATE", DIESEL_DESDE), P("d", "DATE", d),
@@ -4828,7 +4835,7 @@ def main(argv=None, *, env=None, consultar=consultar_observacoes, ultimas=ultima
                                                      subtitulo=subtitulo_relatorio(slug, lista)))
                                   for slug, nome, lista in rels])
         except Exception as exc:  # HTML sai mesmo assim; a falha do PDF fica no status
-            erro_pdf = f"{type(exc).__name__}: {str(exc)[:200]}"
+            erro_pdf = type(exc).__name__
             print(json.dumps({"erro_pdf": erro_pdf}))
         indice = render_indice(rels, d, bucket=bucket, repeticao=repeticao, gerado_em=t0, prefixo=prefixo,
                                teste=a.todos_modulos, pdf=bool(pdfs))
@@ -4858,7 +4865,7 @@ def main(argv=None, *, env=None, consultar=consultar_observacoes, ultimas=ultima
                 entrega = email(env, d, pdfs, completo, nomes={slug: nome for slug, nome, _ in rels},
                                 teste=a.todos_modulos, repeticao=repeticao)
             except Exception as exc:
-                erro_email = f"{type(exc).__name__}: {str(exc)[:200]}"
+                erro_email = type(exc).__name__
                 entrega = {"status": "FALHA", "anexos": 0}
         resumo = {"edicao": d.isoformat(), "repeticao": repeticao, "teste": a.todos_modulos,
                   "itens": len(itens), "com_valor": com_valor,
@@ -4870,7 +4877,7 @@ def main(argv=None, *, env=None, consultar=consultar_observacoes, ultimas=ultima
         resumo["entregue"], resumo["etapa"] = entrega["status"] == ENTREGUE, etapa
     except Exception as exc:
         etapa = f"edicao:{type(exc).__name__[:40]}"
-        print(json.dumps({"erro": type(exc).__name__, "detalhe": str(exc)[:300]}))
+        print(json.dumps({"erro": type(exc).__name__, "etapa": etapa}))
     print(json.dumps({"boletim": resumo, "arquivos": gravados, "status": status}))
     if a.todos_modulos:
         return codigo  # teste não entra em saude_fontes (não é a edição do dia)

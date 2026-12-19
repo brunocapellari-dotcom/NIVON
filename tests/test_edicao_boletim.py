@@ -51,6 +51,22 @@ class Datas(unittest.TestCase):
             with self.assertRaises(config.ErroCatalogo):
                 config.validar(ruim)
 
+    def test_segunda_nao_aceita_sucesso_futuro_nem_cotacao_de_terca(self):
+        from nivon.terminal import boletim
+        agora = datetime(2026, 12, 21, 9, 40, tzinfo=timezone.utc)
+        seg = agora.date()
+        sex = date(2026, 12, 18)
+        self.assertEqual(e.data_edicao(seg), (seg, False))
+        self.assertEqual(e.data_edicao(seg - timedelta(days=1)), (sex, True))
+        serie = "dolar_fechamento.usd_brl_17h"
+        obs = [o(serie, sex, "5.60", "BRL=X"), o(serie, seg + timedelta(days=1), "9", "BRL=X")]
+        ok = e.fontes_frescas({"mercado": agora + timedelta(days=1)}, agora, obs=obs, d=seg)
+        itens = boletim.montar(seg, obs, fontes_ok_hoje=ok, modo="interno", modulos=["resumo_mercado"])
+        item = next(i for i in itens if i["item"] == serie)
+        self.assertEqual(item["data_referencia"], sex)
+        self.assertEqual(item["etiqueta"], "Atualizado em 18/12")
+        self.assertIn("dolar_fechamento", e.fontes_frescas({"mercado": agora}, agora))
+
     def test_frescor_respeita_intervalo_do_coletor(self):
         ult = {"mercado": AGORA - timedelta(hours=1), "anec": AGORA - timedelta(hours=20),
                "cepea": AGORA - timedelta(days=3), "boletim": AGORA}
@@ -70,6 +86,24 @@ class Gerar(unittest.TestCase):
         cod = e.main(argv or [], env=env, consultar=lambda *a: obs, ultimas=lambda p: {"mercado": AGORA},
                      gravar=gravar, registrar=lambda r, **k: saude.extend(r), agora=lambda: AGORA, email=enviado)
         return cod, gravados, saude
+
+    def test_excecoes_sem_conteudo_privado_no_log(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+
+        def falha(*args, **kwargs):
+            raise ValueError("MARCADOR_PRIVADO")
+
+        for etapa in ("consultar", "pdf", "email"):
+            funcoes = dict(consultar=lambda *a: [o("dolar_fechamento.usd_brl_17h", AGORA.date(), "5.6", "BRL=X")],
+                           pdf=lambda *a: ({"teste": b"pdf"}, b"pdf"), email=enviado)
+            funcoes[etapa] = falha
+            with self.subTest(etapa=etapa), redirect_stdout(StringIO()) as log:
+                codigo = e.main([], env=ENV, ultimas=lambda p: {}, gravar=lambda b, a: [],
+                                registrar=lambda *a, **kw: None, agora=lambda: AGORA, **funcoes)
+                self.assertEqual(codigo, 1)
+                self.assertIn("ValueError", log.getvalue())
+                self.assertNotIn("MARCADOR_PRIVADO", log.getvalue())
 
     def test_falha_da_consulta_registra_motivo_na_saude(self):
         class BadRequest(Exception):
@@ -892,6 +926,7 @@ class ConsultaFretesTiaTiub(unittest.TestCase):
         self.assertIn("AND NOT (JSON_VALUE(campos, '$.serie') = 'fretes_informados.frete_historico' "
                       "AND JSON_VALUE(campos, '$.coluna_pdf') = 'TIA / TIUB' "
                       "AND ENDS_WITH(IFNULL(JSON_VALUE(campos, '$.entidade'), ''), '|araguari'))", sql)
+        self.assertIn("AND data_coleta <= CURRENT_TIMESTAMP()", sql)
         # campos do line-up por mês e da Secex por porto chegam ao relatório
         for campo in ("navios_mes", "base_mes", "data_coleta", "urf_nome"):
             self.assertIn(f"'$.{campo}')", sql)

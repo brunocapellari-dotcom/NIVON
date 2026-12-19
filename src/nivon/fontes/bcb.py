@@ -35,6 +35,7 @@ FOCUS_SERIES = {("Câmbio", 0): "bcb.focus_cambio_ano", ("Câmbio", 1): "bcb.foc
 FOCUS_FAIXA = {"Câmbio": (Decimal("0.5"), Decimal("50")), "Selic": (Decimal(0), Decimal(100))}
 SP = ZoneInfo("America/Sao_Paulo")
 JANELA_DIAS = 10
+SELIC_JANELA_DIAS = 20  # SGS 432 é diário (todo dia corrido): cobre os 20 últimos pontos de antes
 OLINDA = "https://olinda.bcb.gov.br/olinda/servico/PTAX/versao/v1/odata"
 
 
@@ -62,7 +63,11 @@ def pedidos(agora: datetime, env=None) -> list[Pedido]:
                               contexto={"tipo": "selic"}))
         return out
     ini = hoje - timedelta(days=JANELA_DIAS)
-    selic = "https://api.bcb.gov.br/dados/serie/bcdata.sgs.432/dados/ultimos/20?formato=json"
+    # Janela por datas (como na carga histórica): /dados/ultimos/N passou a devolver HTTP 304 sem
+    # corpo a GET sem cabeçalho condicional (16/12/2026), e a execução inteira saía PARCIAL.
+    ini_selic = hoje - timedelta(days=SELIC_JANELA_DIAS)
+    selic = ("https://api.bcb.gov.br/dados/serie/bcdata.sgs.432/dados?formato="
+             f"json&dataInicial={ini_selic:%d/%m/%Y}&dataFinal={hoje:%d/%m/%Y}")
     return [Pedido("ptax", _ptax_url(ini, hoje), ("application/json",), contexto={"tipo": "ptax"}),
             Pedido("selic_meta", selic, ("application/json",), contexto={"tipo": "selic"}),
             Pedido("focus", _focus_url(hoje - timedelta(days=FOCUS_JANELA_DIAS)), ("application/json",),

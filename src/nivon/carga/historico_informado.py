@@ -404,7 +404,7 @@ EXT_HISTORICO = (".xls", ".xlsx", ".zip")
 DICAS = ("cepea", "imea", "historico")   # caminho com estas palavras: formato não reconhecido é falha visível
 
 
-def objetos_entrada(bucket: str, extensoes: tuple[str, ...], limite: int, *, cliente=None):
+def objetos_entrada(bucket: str, extensoes: tuple[str, ...], limite: int, *, cliente=None, saldo=None, falha_rede=None):
     """(nome, bytes | None) dos objetos enviados pelo Bruno; None = acima do limite (não baixa).
 
     Lista só a raiz do bucket e a área de entrada (`entrada/`, inclusive subpastas como entrada/fretes/).
@@ -421,11 +421,25 @@ def objetos_entrada(bucket: str, extensoes: tuple[str, ...], limite: int, *, cli
                 or not n.lower().endswith(extensoes)):
             continue
         vistos.add(n)
-        yield n, (None if (b.size or 0) > limite else b.download_as_bytes())
-
-
-def _arquivos_gcs(bucket: str):
-    return objetos_entrada(bucket, EXT_HISTORICO, MAX_ARQUIVO)
+        restante = saldo(n) if saldo else None
+        if restante is not None and restante <= 0:
+            continue
+        if (b.size or 0) > limite:
+            yield n, None
+            continue
+        if restante is None:
+            yield n, b.download_as_bytes()
+            continue
+        # O SDK pode repetir o download além do saldo. A próxima rodada retoma sem marca.
+        try:
+            raw = b.download_as_bytes(timeout=min(60, restante), retry=None)
+        except OSError as exc:
+            if saldo(n) > 0:
+                if falha_rede is None:
+                    raise
+                falha_rede(n, exc)
+            continue
+        yield n, raw
 
 
 RECONHECE = {"cepea": lambda linhas: bool(linhas and linhas[0] and _norm(linhas[0][0]) in CEPEA),
@@ -481,9 +495,20 @@ def executar(*, base, projeto, dataset, bucket, agora=None, ler=None, carregar=N
         except Exception as exc:  # noqa: BLE001
             falhas[nome + "#marca"] = f"marca não gravada ({type(exc).__name__}); o arquivo volta na próxima rodada"
 
-    for i, (nome, raw) in enumerate((ler or _arquivos_gcs)(bucket)):
-        if relogio() - t0 > orcamento_s:
+    def saldo(nome):
+        restante = orcamento_s - (relogio() - t0)
+        if restante <= 0:
             adiados.append(nome)
+        return restante
+
+    def falha_rede(nome, exc):
+        falhas[nome] = f"download GCS interrompido ({type(exc).__name__})"
+
+    # Conferir antes do download e de novo se ele consumir o tempo restante.
+    arquivos = ler(bucket) if ler else objetos_entrada(bucket, EXT_HISTORICO, MAX_ARQUIVO, saldo=saldo,
+                                                       falha_rede=falha_rede)
+    for i, (nome, raw) in enumerate(arquivos):
+        if saldo(nome) <= 0:
             continue
         com_dica = any(d in nome.lower() for d in DICAS)
         if raw is None:

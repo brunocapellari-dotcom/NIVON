@@ -247,32 +247,37 @@ else
     done
   fi
   # Diesel (ANP, CSV mensal por revenda) desde 2023: base dos gráficos do relatório Diesel.
-  # Conta as semanas da média nacional (BR, criada em 17/12/2026): a primeira rodada recarrega 2023+ inteiro.
-  # Por trimestre: só o trimestre com semana faltando é recarregado (sábados contados por trimestre).
-  # A coleta só guarda semana inteira dentro do período, então a carga vai de 6 dias antes a 5 dias
-  # depois do trimestre: entram as duas semanas que atravessam a virada (até 5 CSVs de ~4 MB, abaixo
-  # de 25 MB). 04/2026 não saiu na ANP e não conta como semana esperada.
-  sem="$(bq query -q --nouse_legacy_sql --format=csv "SELECT FORMAT_DATE('%Y-%m', DATE_TRUNC(data_referencia, QUARTER)), COUNT(DISTINCT data_referencia) FROM \`$T\` WHERE data_referencia >= '2023-01-01' AND JSON_VALUE(campos,'$.serie') = 'anp.diesel_s10' AND JSON_VALUE(campos,'$.entidade') = 'BR' GROUP BY 1" | tr -d '\r' | grep -E '^[0-9]{4}-[0-9]{2},[0-9]+$' | tr ',' ' ' || true)"
-  fim_mes="$(date -d "$(date +%Y-%m-01) -1 day" +%F)"; diesel_ok=1
-  for a in $(seq 2023 "$(date +%Y)"); do
-    for t in 01 04 07 10; do
-      ini="$a-$t-01"; [[ "$ini" > "$fim_mes" ]] && break
-      fim="$(date -d "$ini +3 month -1 day" +%F)"; [[ "$fim" > "$fim_mes" ]] && fim="$fim_mes"
-      esperado=0; d="$(date -d "$ini" +%F)"
-      while [[ ! "$d" > "$fim" ]]; do
-        [[ "$(date -d "$d" +%u)" == 6 && "${d:0:7}" != "2026-04" ]] && esperado=$(( esperado + 1 ))
-        d="$(date -d "$d +1 day" +%F)"
+  # Até dois CSVs por lote: cinco CSVs trimestrais podem ultrapassar 25 MB em base64.
+  # Cada sábado pertence a um só mês. Incluir os seis dias anteriores para a primeira semana.
+  # Sem abril/2026, a semana de 26/04 a 02/05 também fica incompleta.
+  if ! sem="$(bq query -q --nouse_legacy_sql --format=csv "SELECT FORMAT_DATE('%Y-%m', data_referencia) AS mes, COUNT(DISTINCT data_referencia) AS semanas FROM \`$T\` WHERE data_referencia >= '2023-01-01' AND EXTRACT(DAYOFWEEK FROM data_referencia) = 7 AND data_referencia != '2026-05-02' AND JSON_VALUE(campos,'$.serie') = 'anp.diesel_s10' AND JSON_VALUE(campos,'$.entidade') = 'BR' GROUP BY 1" | tr -d '\r' | awk -F, '
+    NR == 1 && $0 == "mes,semanas" {next}
+    /^[0-9][0-9][0-9][0-9]-(0[1-9]|1[0-2]),[0-5]$/ {if (visto[$1]++) exit 1; print $1, $2; next}
+    {exit 1}
+    END {if (!NR) exit 1}')"; then
+    echo "Diesel: consulta de cobertura indisponível. Carga histórica adiada."
+    FALHARAM+=("anp (consulta de cobertura)")
+  else
+    fim_mes="$(date -d "$(date +%Y-%m-01) -1 day" +%F)"; diesel_ok=1
+    for a in $(seq 2023 "$(date +%Y)"); do
+      for t in {01..12}; do
+        ini="$a-$t-01"; [[ "$ini" > "$fim_mes" ]] && break
+        fim="$(date -d "$ini +1 month -1 day" +%F)"; [[ "$fim" > "$fim_mes" ]] && fim="$fim_mes"
+        esperado=0; d="$(date -d "$ini" +%F)"
+        while [[ ! "$d" > "$fim" ]]; do
+          [[ "$(date -d "$d" +%u)" == 6 && "${d:0:7}" != "2026-04" && "$d" != "2026-05-02" ]] && esperado=$(( esperado + 1 ))
+          d="$(date -d "$d +1 day" +%F)"
+        done
+        tem="$(awk -v q="$a-$t" '$1 == q {print $2}' <<<"$sem")"
+        if (( ${tem:-0} < esperado )); then
+          diesel_ok=0; echo "Diesel: mês $ini com ${tem:-0} de $esperado semanas; carregando"
+          de="$ini"; [[ "$ini" > "2023-01-01" ]] && de="$(date -d "$ini -6 day" +%F)"
+          H anp "$de" "$fim" || FALHARAM+=("anp (histórico $ini)")
+        fi
       done
-      tem="$(awk -v q="$a-$t" '$1 == q {print $2}' <<<"$sem")"
-      if (( ${tem:-0} < esperado )); then
-        diesel_ok=0; echo "Diesel: trimestre $ini com ${tem:-0} de $esperado semanas; carregando"
-        de="$ini"; [[ "$ini" > "2023-01-01" ]] && de="$(date -d "$ini -6 day" +%F)"
-        fim="$(date -d "$ini +3 month +5 day" +%F)"; [[ "$fim" > "$fim_mes" ]] && fim="$fim_mes"
-        H anp "$de" "$fim" || FALHARAM+=("anp (histórico $ini)")
-      fi
     done
-  done
-  if (( diesel_ok )); then echo "Diesel: histórico presente desde 2023 (todos os trimestres)"; fi
+    if (( diesel_ok )); then echo "Diesel: histórico presente desde 2023 (meses esperados)"; fi
+  fi
   # MDF-e (ANTT) desde jul/2024 no recorte de 11/12/2026 (origem só MT, + Humaitá, óleo, etanol e
   # fertilizantes; registros com extra.recorte). Mês completo = chegadas, saídas e mercado interno (todos os destinos)
   # no recorte novo (fertilizante pode legitimamente não ter linha) (a comparação com o ano anterior precisa do mesmo recorte; o boletim ignora o antigo). Só os meses

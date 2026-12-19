@@ -205,6 +205,13 @@ class Main(unittest.TestCase):
                                     consultar=lambda p: ultimas), 0)
         self.assertEqual(len(self.todos()), 2)  # as duas, mesmo coletadas "agora"
 
+    def test_historico_nao_dispensa_coleta_operacional(self):
+        env = {**ENV, "NIVON_HISTORICO_DESDE": "2023-01-01", "NIVON_COLETOR_FONTES": "anp"}
+        self.assertEqual(self.rodar([], env=env), 0)
+        ultimas = {r["fonte"]: AGORA for r in self.todos()}
+        self.assertEqual(fontes_vencidas(["anp"], ultimas, AGORA), ["anp"])
+        self.assertEqual(set(ultimas), {"historico:anp"})
+
     def test_forcar_ignora_intervalo(self):
         ultimas = {n: AGORA for n in FONTES}
         self.assertEqual(self.rodar(["--forcar"], consultar=lambda p: ultimas), 0)
@@ -300,6 +307,10 @@ class Vencimento(unittest.TestCase):
         self.assertEqual(fontes_vencidas(["ptax"], {"ptax": anterior}, agora), ["ptax"])
         self.assertEqual(fontes_vencidas(["ptax"], {"ptax": agora - timedelta(hours=5)}, agora), [])
 
+    def test_sucesso_futuro_nao_suprime_coleta(self):
+        futuro = AGORA + timedelta(days=1)
+        self.assertEqual(fontes_vencidas(["ptax"], {"ptax": futuro}, AGORA), ["ptax"])
+
     def test_consulta_de_ultimas_limitada(self):
         class Cfg:
             def __init__(self, maximum_bytes_billed):
@@ -317,6 +328,7 @@ class Vencimento(unittest.TestCase):
         self.assertEqual(ultimas_execucoes_ok("nivon-data", cliente=c, sdk=SDK), {"ptax": AGORA})
         self.assertIn("status = 'OK'", c.sql)
         self.assertIn("INTERVAL 8 DAY", c.sql)
+        self.assertIn("inicio <= CURRENT_TIMESTAMP()", c.sql)
         self.assertLessEqual(c.cfg.limite, 100_000_000)
 
 
