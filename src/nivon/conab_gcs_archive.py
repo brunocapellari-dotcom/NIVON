@@ -99,6 +99,11 @@ def preparar_lote(*,banco:str|Path,raw_dir:str|Path,bucket:str)->dict:
                           "uri_evidencia":f"gs://{bucket}/{prefix}/evidencia.json"})
             if len(items)>10:
                 raise ErroArquivoConabGCS("limite de 10 edicoes por lote")
+        if not items and not db.execute("""
+                SELECT 1 FROM conab_semanas_descobertas
+                UNION ALL SELECT 1 FROM conab_anexos_resolvidos LIMIT 1""").fetchone():
+            return {"status":"SEM_DADO_NOVO","bucket":bucket,"edicoes":[],
+                    "total_edicoes":0,"cloud_gravado":False}
     finally:
         db.close()
     if not items:
@@ -181,6 +186,8 @@ def arquivar_lote(*,banco:str|Path,raw_dir:str|Path,bucket:str,
     destino=cliente.get_bucket(bucket)
     if str(destino.location or "").lower()!="southamerica-east1":
         raise ErroArquivoConabGCS("bucket nao esta na regiao NIVON")
+    if plano["status"]=="SEM_DADO_NOVO":
+        return plano
     salvos=[]
     for item in plano["edicoes"]:
         raw=Path(item["raw"]).read_bytes()

@@ -24,11 +24,12 @@ class Runner:
     def __init__(self, falhar=()):
         self.falhar, self.cmds = set(falhar), []
 
-    def __call__(self, cmd, env, timeout, check):
+    def __call__(self, cmd, env, timeout, check, stdout=None):
         self.cmds.append((cmd, env))
         if cmd[2] in self.falhar:
             return subprocess.CompletedProcess(cmd, 2)
-        return subprocess.CompletedProcess(cmd, 0)
+        saida = b'{"status":"RAW_CONAB_IMUTAVEL_GCS_COM_READBACK"}' if stdout else None
+        return subprocess.CompletedProcess(cmd, 0, stdout=saida)
 
 
 BOLETIM = ("mercado", "b3", "noticias", "clima", "clima_grade", "portos", "secex", "anp", "usda", "bcb", "cepea", "imea", "imea_boletim", "conab_boletim", "antt_boletim", "argentina", "brent_eia", "enso", "cftc", "antt_mdfe", "anec", "noticias_agricolas", "ana_telemetria", "porto_santos", "porto_paranagua", "conab_dados", "conab_logistico", "conab_armazens", "anp_biocombustiveis", "ibge_sidra", "abiove", "portwatch", "wasde")

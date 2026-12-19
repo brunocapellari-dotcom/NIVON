@@ -80,6 +80,42 @@ class TestArquivoConabGCS(TestCase):
         with patch('nivon.conab_gcs_archive.preparar_lote',return_value=self.plano):
             return arquivar_lote(**args)
 
+    def test_indice_sem_edicoes_encerra_apos_arquivo_sem_dado_novo(self):
+        import json
+        import sqlite3
+        import subprocess
+        from nivon.carga.coletor import executar_fonte
+        from nivon.carga.registro_fontes import Contexto, FONTES
+        from nivon.conab_incremental import atualizar_conab_lote
+
+        base = Path(self.temp.name)
+        ctx = Contexto("p", "d", self.bucket.name, base, 2026)
+        caminhos = dict(banco=base / "conab.sqlite", raw_dir=base / "conab_raw")
+        FONTES["conab"].etapas(ctx)
+        lote = atualizar_conab_lote(**caminhos, executar=True, direitos_consulta=True,
+            direitos_coleta=True, direitos_armazenamento=True,
+            buscar_indice=lambda **kw: {"edicoes_candidatas": []})
+        self.assertEqual(lote["status"], "INDICE_SEM_EDICOES")
+        args = dict(**caminhos, bucket=ctx.bucket, executar=True, direitos_armazenamento=True,
+                    custos_autorizados=True, cliente=self.cliente, precondition_failed=JaExistente)
+        resultado = arquivar_lote(**args)
+        self.assertEqual(resultado["status"], "SEM_DADO_NOVO")
+        self.assertFalse(resultado["cloud_gravado"])
+        self.assertEqual(self.bucket.objetos, {})
+
+        etapas = []
+        def rodar(cmd, **kwargs):
+            etapas.append(cmd[2])
+            return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps(resultado).encode())
+
+        self.assertEqual(executar_fonte(FONTES["conab"], ctx, runner=rodar)["status"], "OK")
+        self.assertEqual(etapas, ["nivon.conab_gcp_schema", "nivon.conab_incremental", "nivon.conab_gcs_archive"])
+        with self.assertRaises(PermissionError):
+            arquivar_lote(**{**args, "custos_autorizados": False})
+        caminhos["banco"].write_bytes(b"corrompido")
+        with self.assertRaises(sqlite3.DatabaseError):
+            arquivar_lote(**args)
+
     def test_preflight_sem_rede_e_sem_upload(self):
         out=self._executar(executar=False)
         self.assertFalse(out['cloud_gravado'])

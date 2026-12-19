@@ -25,6 +25,7 @@ import io
 import json
 import os
 import re
+import signal
 import time
 import unicodedata
 from collections import Counter
@@ -563,7 +564,7 @@ def executar(*, base, projeto, dataset, bucket, agora=None, ler=None, carregar=N
             marca(chave, nome)
         except ErroFonte as exc:
             falhas[nome + "#premio"] = str(exc)[:300]
-    if adiados:   # fica visível em saude_fontes (main sai 1) até a fila zerar
+    if adiados:   # fica visível em saude_fontes até a fila zerar
         falhas["adiados"] = f"{len(adiados)} arquivo(s) para a próxima rodada (orçamento de {orcamento_s} s)"
     status = "PARCIAL" if falhas and cargas else "FALHA" if falhas else "OK" if cargas else "SEM_DADO_NOVO"
     if adiados and not cargas and set(falhas) == {"adiados"}:
@@ -608,9 +609,27 @@ def main(argv=None) -> int:
     if env.get("NIVON_FONTES_BOLETIM_WRITE_APPROVED") != "true":
         raise PermissionError("gate de escrita das fontes do boletim fechado")
     Path(a.base).mkdir(parents=True, exist_ok=True)
-    r = executar(base=a.base, projeto=env.get("NIVON_BQ_PROJECT"), dataset=env.get("NIVON_BQ_DATASET"),
-                 bucket=env.get("NIVON_GCS_BUCKET"), feitos=feitos_gcs, marcar=marcar_gcs)
+    from nivon.carga.coletor import SAIDA_HISTORICO_PARCIAL, TIMEOUT_ETAPA_S
+
+    class PrazoEsgotado(BaseException):
+        """Escapa dos tratamentos de Exception que repetem operações de rede."""
+
+    def interromper(sinal, quadro):
+        raise PrazoEsgotado
+
+    anterior = signal.signal(signal.SIGALRM, interromper)
+    try:
+        signal.alarm(TIMEOUT_ETAPA_S - 60)
+        r = executar(base=a.base, projeto=env.get("NIVON_BQ_PROJECT"), dataset=env.get("NIVON_BQ_DATASET"),
+                     bucket=env.get("NIVON_GCS_BUCKET"), feitos=feitos_gcs, marcar=marcar_gcs)
+    except PrazoEsgotado:
+        r = {"fonte": NOME, "status": "PARCIAL", "falhas": {"adiados": "prazo da etapa esgotado"}}
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, anterior)
     print(json.dumps(r, ensure_ascii=False, default=str))
+    if r["status"] == "PARCIAL":
+        return SAIDA_HISTORICO_PARCIAL
     return 0 if r["status"] in ("OK", "SEM_DADO_NOVO") else 1
 
 

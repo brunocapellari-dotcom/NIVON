@@ -23,6 +23,7 @@ from nivon.carga.registro_fontes import FONTES, Contexto
 
 TABELA_SAUDE = "nivon_core.saude_fontes"
 TIMEOUT_ETAPA_S = 900
+SAIDA_HISTORICO_PARCIAL = 75
 PROJETO_ESPERADO = "nivon-data"
 EXECUCAO = re.compile(r"^[A-Za-z0-9_.:-]{1,120}$")
 # Início das execuções varia alguns minutos; sem folga, 11:15 -> 17:15 pularia a fonte de 6 h.
@@ -61,14 +62,32 @@ def executar_fonte(fonte, ctx, *, runner=subprocess.run, relogio=time.monotonic,
     for n, cmd in enumerate(fonte.etapas(ctx), 1):
         modulo = cmd[2] if len(cmd) > 2 else cmd[0]
         print(json.dumps({"fonte": fonte.nome, "etapa": n, "modulo": modulo}), flush=True)
+        arquivo_conab = fonte.nome == "conab" and modulo == "nivon.conab_gcs_archive"
+        opcoes = {"stdout": subprocess.PIPE} if arquivo_conab else {}
         try:
-            r = runner(cmd, env=env, timeout=TIMEOUT_ETAPA_S, check=False)
+            r = runner(cmd, env=env, timeout=TIMEOUT_ETAPA_S, check=False, **opcoes)
             codigo = r.returncode
         except subprocess.TimeoutExpired:
             codigo = 124
+        if fonte.nome == "historico_informado" and codigo == SAIDA_HISTORICO_PARCIAL:
+            status = "PARCIAL"
+            break
         if codigo != 0:
             status, etapa_falha = "FALHA", f"{n}:{modulo}"
             break
+        if arquivo_conab:
+            # O stage exige pelo menos um registro elegível.
+            try:
+                resultado = json.loads(r.stdout)
+            except (ValueError, TypeError):
+                resultado = None
+            estado = resultado.get("status") if isinstance(resultado, dict) else None
+            if estado not in ("SEM_DADO_NOVO", "RAW_CONAB_IMUTAVEL_GCS_COM_READBACK"):
+                status, etapa_falha, codigo = "FALHA", f"{n}:{modulo}", 1
+                break
+            print(json.dumps(resultado, ensure_ascii=False), flush=True)
+            if estado == "SEM_DADO_NOVO":
+                break
     return {"fonte": fonte.nome, "status": status, "etapa_falha": etapa_falha,
             "codigo_saida": codigo, "inicio": inicio.isoformat(), "fim": agora().isoformat(),
             "duracao_s": round(relogio() - t0, 3)}
