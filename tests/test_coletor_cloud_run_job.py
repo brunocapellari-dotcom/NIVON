@@ -32,7 +32,7 @@ class Runner:
         return subprocess.CompletedProcess(cmd, 0, stdout=saida)
 
 
-BOLETIM = ("mercado", "b3", "noticias", "clima", "clima_grade", "portos", "secex", "anp", "usda", "bcb", "cepea", "imea", "imea_boletim", "conab_boletim", "antt_boletim", "argentina", "brent_eia", "enso", "cftc", "antt_mdfe", "anec", "noticias_agricolas", "ana_telemetria", "porto_santos", "porto_paranagua", "conab_dados", "conab_logistico", "conab_armazens", "anp_biocombustiveis", "ibge_sidra", "abiove", "portwatch", "wasde")
+BOLETIM = ("mercado", "b3", "noticias", "clima", "clima_grade", "portos", "secex", "anp", "usda", "bcb", "cepea", "imea", "imea_boletim", "conab_boletim", "antt_boletim", "argentina", "brent_eia", "enso", "cftc", "antt_mdfe", "anec", "noticias_agricolas", "ana_telemetria", "porto_santos", "porto_paranagua", "conab_dados", "conab_logistico", "conab_armazens", "anp_biocombustiveis", "ibge_sidra", "abiove", "portwatch", "wasde", "ons_hidrologia")
 
 
 class Fontes(unittest.TestCase):
@@ -283,7 +283,7 @@ class Vencimento(unittest.TestCase):
                           "porto_santos": timedelta(hours=24), "porto_paranagua": timedelta(hours=24),
                           "conab_dados": timedelta(hours=168), "conab_logistico": timedelta(hours=24), "conab_armazens": timedelta(hours=168),
                           "anp_biocombustiveis": timedelta(hours=168), "ibge_sidra": timedelta(hours=24),
-                          "abiove": timedelta(hours=24), "portwatch": timedelta(hours=24), "wasde": timedelta(hours=24),
+                          "abiove": timedelta(hours=24), "portwatch": timedelta(hours=24), "wasde": timedelta(hours=24), "ons_hidrologia": timedelta(hours=24),
                           "mercado": timedelta(hours=5), "b3": timedelta(hours=5), "noticias": timedelta(hours=1),
                           "clima": timedelta(hours=12), "clima_grade": timedelta(hours=24), "portos": timedelta(hours=12),
                           "secex": timedelta(hours=24), "anp": timedelta(hours=24),
