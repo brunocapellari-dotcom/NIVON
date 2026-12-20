@@ -2627,7 +2627,7 @@ def _bloco_previsao(cultura: str, prev: list[tuple[str, dict]], fen: list[dict],
                       + f"<td class='c'>{_dm(r['anterior_50'])}</td>"
                       f"<td class='c'>{'± ' + str(round(err)) + ' dias' if err is not None else '—'}</td></tr>")
     tab = ("<table class='tab cnb prv'><tr class='c2'><td>Local</td><td class='c'>Plantado</td>"
-           "<td class='c'>10%</td><td class='c'>50%</td><td class='c'>90%</td>"
+           "<td class='c'>Colheita 10%</td><td class='c'>Colheita 50%</td><td class='c'>Colheita 90%</td>"
            f"<td class='c'>50% em {e(ant)}</td><td class='c'>Erro médio no marco de 50%</td></tr>" + "".join(linhas)
            + "</table>")
     frases = []
@@ -3723,8 +3723,8 @@ def _tabela_exportacao(lista: list[dict], e) -> str:
         paginas.append(fert)
     if not paginas:
         return _secao("Comércio Exterior", "🚢", ["—"], ["<tr><td>sem dado</td></tr>"])
-    return "".join(p if k == 0 else p.replace("<div class='faixa'>", "<div class='faixa qp'>", 1)
-                   for k, p in enumerate(paginas))
+    # Exportação e fertilizantes cabem numa página (20/12): sem quebra forçada entre os dois blocos.
+    return "".join(paginas)
 
 
 _FERTILIZANTES = (("ureia", "Ureia"), ("kcl", "Cloreto de potássio"), ("map", "MAP"),
