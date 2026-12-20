@@ -70,6 +70,19 @@ class Bcb(unittest.TestCase):
         self.assertEqual([p.chave for p in bcb.pedidos(AGORA, {})], ["ptax", "selic_meta", "focus"])
         self.assertFalse(any(p.chave == "focus" for p in bcb.pedidos(AGORA, {"NIVON_HISTORICO_DESDE": "2020-01"})))
 
+    def test_selic_diaria_por_janela_de_datas(self):
+        # /dados/ultimos/N do SGS devolve HTTP 304 sem corpo a GET sem cabeçalho condicional
+        # (visto em 16/12/2026, intermitente desde 12/12); a janela por datas responde 200.
+        p = next(p for p in bcb.pedidos(AGORA, {}) if p.chave == "selic_meta")
+        url = urlsplit(p.url)
+        self.assertEqual(url.hostname, "api.bcb.gov.br")
+        self.assertNotIn("/ultimos/", url.path)
+        self.assertEqual(url.path, "/dados/serie/bcdata.sgs.432/dados")
+        q = parse_qs(url.query)
+        self.assertEqual(q["formato"], ["json"])
+        self.assertEqual(q["dataInicial"], ["14/11/2026"])
+        self.assertEqual(q["dataFinal"], ["04/12/2026"])
+
 
 def resposta_arquivo(ini: date, fim: date, chuva_dia=1.0, solo=0.25):
     dias = [(ini + timedelta(days=k)).isoformat() for k in range((fim - ini).days + 1)]
@@ -154,6 +167,46 @@ def csv_anp(dias_precos):
 
 
 class Anp(unittest.TestCase):
+    def _rodada_diesel(self, resposta):
+        import subprocess
+        from pathlib import Path
+        script = (Path(__file__).resolve().parents[1] / "scripts/rodada_cloud_shell.sh").read_text()
+        trecho = script.split("  # Diesel (ANP,", 1)[1].split("\n", 1)[1].split("  # MDF-e", 1)[0]
+        # Fontes e datas simuladas. Nenhuma chamada de nuvem.
+        mock = """set -euo pipefail
+FALHARAM=()
+bq() { RESPOSTA; }
+H() { echo "TESTE $2 $3"; }
+date() {
+    if [[ "$*" == "+%Y" ]]; then echo 2023
+    elif [[ "$*" == "-d 2023-05-01 -1 day +%F" ]]; then echo 2023-04-30
+    elif [[ "$*" == "+%Y-%m-01" ]]; then echo 2023-05-01
+    else command date "$@"; fi
+}
+T=ficticia
+"""
+        comando = mock.replace("RESPOSTA", resposta) + trecho + 'echo "FALHAS ${#FALHARAM[@]}"'
+        return subprocess.check_output(["bash", "-c", comando], text=True)
+
+    def test_erro_bq_nao_dispara_recarga_total_anp(self):
+        for resposta in ("return 1", "echo mes,semanas; return 1", "echo invalido",
+                         "echo 2023-01,4; echo 2023-01,2", "echo 2023-01,9"):
+            with self.subTest(resposta=resposta):
+                saida = self._rodada_diesel(resposta)
+                self.assertNotIn("TESTE", saida)
+                self.assertIn("FALHAS 1", saida)
+
+    def test_consulta_sem_semanas_permite_carga_inicial_anp(self):
+        saida = self._rodada_diesel('echo "mes,semanas"')
+        self.assertIn("TESTE 2023-01-01 2023-01-31", saida)
+        self.assertIn("FALHAS 0", saida)
+
+    def test_rodada_diesel_mes_com_semanas_inteiras(self):
+        saida = self._rodada_diesel('echo "2023-01,4"')
+        cargas = [l.split()[1:] for l in saida.splitlines() if l.startswith("TESTE ")]
+        self.assertEqual(cargas, [["2023-01-26", "2023-02-28"], ["2023-02-23", "2023-03-31"],
+                                   ["2023-03-26", "2023-04-30"]])
+
     ENV = {"NIVON_HISTORICO_DESDE": "2026-09-01", "NIVON_HISTORICO_ATE": "2026-10-31"}
 
     def test_indice_vira_um_csv_por_mes_nos_dois_formatos_de_nome(self):
@@ -176,13 +229,21 @@ class Anp(unittest.TestCase):
         with self.assertRaises(ErroFonte):  # nenhum mês: falha
             anp.seguintes(p, b"<html></html>", AGORA)
 
+    def test_mes_ausente_impede_media_parcial_mas_preserva_semana_inteira(self):
+        p = anp.pedidos(AGORA, self.ENV)[0]
+        html = f'<a href="{BASE_ANP}/2026/10-diesel-gnv.csv">'
+        out, = anp.seguintes(p, html.encode(), AGORA)
+        amostra = csv_anp([("01/10/2026", "7,00")] * 6 + [("06/10/2026", "8,00")] * 6)
+        regs = anp.consolidar(anp.normalizar(out, amostra, AGORA), AGORA)
+        self.assertEqual({r["referencia"] for r in regs}, {"2026-10-10"})
+
     def test_semana_que_cruza_o_mes_junta_os_dois_arquivos(self):
         p = anp.pedidos(AGORA, self.ENV)[0]
         ctx = {"tipo": "mensal", "periodo": p.contexto["periodo"]}
         from nivon.fontes.base import Pedido
-        set_ = anp.normalizar(Pedido("a", "u", ("text/csv",), contexto=ctx),
+        set_ = anp.normalizar(Pedido("a", "u", ("text/csv",), contexto={**ctx, "mes": "2026-09"}),
                               csv_anp([("29/09/2026", "7,00")] * 3 + [("01/09/2026", "9,00")] * 5), AGORA)
-        out = anp.normalizar(Pedido("b", "u", ("text/csv",), contexto=ctx),
+        out = anp.normalizar(Pedido("b", "u", ("text/csv",), contexto={**ctx, "mes": "2026-10"}),
                              csv_anp([("01/10/2026", "8,00")] * 3), AGORA)
         regs = anp.consolidar(set_ + out, AGORA)
         por = {r["referencia"]: r for r in regs if r["campos"]["entidade"] != "BR"}

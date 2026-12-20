@@ -25,6 +25,7 @@ import io
 import json
 import os
 import re
+import signal
 import time
 import unicodedata
 from collections import Counter
@@ -404,7 +405,7 @@ EXT_HISTORICO = (".xls", ".xlsx", ".zip")
 DICAS = ("cepea", "imea", "historico")   # caminho com estas palavras: formato não reconhecido é falha visível
 
 
-def objetos_entrada(bucket: str, extensoes: tuple[str, ...], limite: int, *, cliente=None):
+def objetos_entrada(bucket: str, extensoes: tuple[str, ...], limite: int, *, cliente=None, saldo=None, falha_rede=None):
     """(nome, bytes | None) dos objetos enviados pelo Bruno; None = acima do limite (não baixa).
 
     Lista só a raiz do bucket e a área de entrada (`entrada/`, inclusive subpastas como entrada/fretes/).
@@ -421,11 +422,25 @@ def objetos_entrada(bucket: str, extensoes: tuple[str, ...], limite: int, *, cli
                 or not n.lower().endswith(extensoes)):
             continue
         vistos.add(n)
-        yield n, (None if (b.size or 0) > limite else b.download_as_bytes())
-
-
-def _arquivos_gcs(bucket: str):
-    return objetos_entrada(bucket, EXT_HISTORICO, MAX_ARQUIVO)
+        restante = saldo(n) if saldo else None
+        if restante is not None and restante <= 0:
+            continue
+        if (b.size or 0) > limite:
+            yield n, None
+            continue
+        if restante is None:
+            yield n, b.download_as_bytes()
+            continue
+        # O SDK pode repetir o download além do saldo. A próxima rodada retoma sem marca.
+        try:
+            raw = b.download_as_bytes(timeout=min(60, restante), retry=None)
+        except OSError as exc:
+            if saldo(n) > 0:
+                if falha_rede is None:
+                    raise
+                falha_rede(n, exc)
+            continue
+        yield n, raw
 
 
 RECONHECE = {"cepea": lambda linhas: bool(linhas and linhas[0] and _norm(linhas[0][0]) in CEPEA),
@@ -481,9 +496,20 @@ def executar(*, base, projeto, dataset, bucket, agora=None, ler=None, carregar=N
         except Exception as exc:  # noqa: BLE001
             falhas[nome + "#marca"] = f"marca não gravada ({type(exc).__name__}); o arquivo volta na próxima rodada"
 
-    for i, (nome, raw) in enumerate((ler or _arquivos_gcs)(bucket)):
-        if relogio() - t0 > orcamento_s:
+    def saldo(nome):
+        restante = orcamento_s - (relogio() - t0)
+        if restante <= 0:
             adiados.append(nome)
+        return restante
+
+    def falha_rede(nome, exc):
+        falhas[nome] = f"download GCS interrompido ({type(exc).__name__})"
+
+    # Conferir antes do download e de novo se ele consumir o tempo restante.
+    arquivos = ler(bucket) if ler else objetos_entrada(bucket, EXT_HISTORICO, MAX_ARQUIVO, saldo=saldo,
+                                                       falha_rede=falha_rede)
+    for i, (nome, raw) in enumerate(arquivos):
+        if saldo(nome) <= 0:
             continue
         com_dica = any(d in nome.lower() for d in DICAS)
         if raw is None:
@@ -538,7 +564,7 @@ def executar(*, base, projeto, dataset, bucket, agora=None, ler=None, carregar=N
             marca(chave, nome)
         except ErroFonte as exc:
             falhas[nome + "#premio"] = str(exc)[:300]
-    if adiados:   # fica visível em saude_fontes (main sai 1) até a fila zerar
+    if adiados:   # fica visível em saude_fontes até a fila zerar
         falhas["adiados"] = f"{len(adiados)} arquivo(s) para a próxima rodada (orçamento de {orcamento_s} s)"
     status = "PARCIAL" if falhas and cargas else "FALHA" if falhas else "OK" if cargas else "SEM_DADO_NOVO"
     if adiados and not cargas and set(falhas) == {"adiados"}:
@@ -583,9 +609,27 @@ def main(argv=None) -> int:
     if env.get("NIVON_FONTES_BOLETIM_WRITE_APPROVED") != "true":
         raise PermissionError("gate de escrita das fontes do boletim fechado")
     Path(a.base).mkdir(parents=True, exist_ok=True)
-    r = executar(base=a.base, projeto=env.get("NIVON_BQ_PROJECT"), dataset=env.get("NIVON_BQ_DATASET"),
-                 bucket=env.get("NIVON_GCS_BUCKET"), feitos=feitos_gcs, marcar=marcar_gcs)
+    from nivon.carga.coletor import SAIDA_HISTORICO_PARCIAL, TIMEOUT_ETAPA_S
+
+    class PrazoEsgotado(BaseException):
+        """Escapa dos tratamentos de Exception que repetem operações de rede."""
+
+    def interromper(sinal, quadro):
+        raise PrazoEsgotado
+
+    anterior = signal.signal(signal.SIGALRM, interromper)
+    try:
+        signal.alarm(TIMEOUT_ETAPA_S - 60)
+        r = executar(base=a.base, projeto=env.get("NIVON_BQ_PROJECT"), dataset=env.get("NIVON_BQ_DATASET"),
+                     bucket=env.get("NIVON_GCS_BUCKET"), feitos=feitos_gcs, marcar=marcar_gcs)
+    except PrazoEsgotado:
+        r = {"fonte": NOME, "status": "PARCIAL", "falhas": {"adiados": "prazo da etapa esgotado"}}
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, anterior)
     print(json.dumps(r, ensure_ascii=False, default=str))
+    if r["status"] == "PARCIAL":
+        return SAIDA_HISTORICO_PARCIAL
     return 0 if r["status"] in ("OK", "SEM_DADO_NOVO") else 1
 
 

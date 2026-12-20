@@ -125,7 +125,8 @@ def normalizar(pedido: Pedido, raw: bytes, agora: datetime) -> list[dict]:
     if tipo == "indice":
         return []
     if tipo == "mensal":  # semana que cruza o mês está em dois arquivos: junta no consolidar
-        return [{"_anp": "grupos", "grupos": _grupos(raw), "periodo": pedido.contexto["periodo"]}]
+        return [{"_anp": "grupos", "grupos": _grupos(raw), "mes": pedido.contexto["mes"],
+                 "periodo": pedido.contexto["periodo"]}]
     regs = _registros(_grupos(raw), agora)
     if not regs:
         raise ErroFonte("ANP: nenhuma semana completa para as UFs do boletim")
@@ -144,7 +145,15 @@ def consolidar(registros: list[dict], agora: datetime) -> list[dict]:
     for r in parciais:
         for k, v in r["grupos"].items():
             juntos.setdefault(k, []).extend(v)
-    juntos = {k: v for k, v in juntos.items() if k[2] - timedelta(days=6) >= ini and k[2] <= fim}
+    # Só contam arquivos normalizados. Uma semana pode atravessar dois meses.
+    recebidos = {r["mes"] for r in parciais}
+
+    def coberta(sabado):
+        domingo = sabado - timedelta(days=6)
+        return (ini <= domingo and sabado <= fim
+                and domingo.strftime("%Y-%m") in recebidos and sabado.strftime("%Y-%m") in recebidos)
+
+    juntos = {k: v for k, v in juntos.items() if coberta(k[2])}
     return normais + _registros(juntos, agora, {"carga_historica": True})
 
 
@@ -164,7 +173,8 @@ def seguintes(pedido: Pedido, raw: bytes, agora: datetime) -> list[Pedido]:
     if faltam:  # mês sem arquivo na página da ANP (ex.: 04/2026): fica como buraco, registrado no log
         print(json.dumps({"aviso": "ANP_MES_AUSENTE", "meses": [f"{m:%m/%Y}" for m in faltam]}))
     return [Pedido(f"diesel_{m:%Y_%m}", achados[m], ("text/csv", "application/octet-stream"),
-                   contexto={"tipo": "mensal", "periodo": pedido.contexto["periodo"]}) for m in sorted(achados)]
+                   contexto={"tipo": "mensal", "mes": f"{m:%Y-%m}",
+                             "periodo": pedido.contexto["periodo"]}) for m in sorted(achados)]
 
 
 def _meses(ini: date, fim: date) -> list[date]:

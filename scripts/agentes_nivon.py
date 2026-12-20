@@ -19,14 +19,27 @@ MODELOS_CODEX = {'gpt-6-luna', 'gpt-6.2-sol', 'gpt-6.3-astra'}
 ESFORCOS_CODEX = {'low', 'medium', 'high'}
 
 
+CONECTORES = {
+    'web': {'WebFetch'},
+    'bigquery': {'mcp__Google_Cloud_BigQuery__execute_sql_readonly'},
+    'github': {'mcp__github__pull_request_read', 'mcp__github__search_issues',
+               'mcp__github__search_pull_requests'},
+}
+COMANDOS = {'gcloud', 'bq', 'pdftoppm', 'pdftotext'}
+
+
 def gerar(nome, perfil):
     origem = RAIZ / '.claude/agents' / (nome + '.md')
     cab, corpo = origem.read_text().split('\n---\n', 1)
     meta = dict(l.split(': ', 1) for l in cab.splitlines()[1:])
     skill = perfil['skill']
+    requisitos = set(perfil['requisitos'])
+    if requisitos - COMANDOS - CONECTORES.keys():
+        raise ValueError(f'requisito desconhecido: {nome}')
+    ferramentas = {'Read', 'Grep', 'Glob', 'Bash'}.union(*(CONECTORES[r] for r in requisitos if r in CONECTORES))
     codex = perfil.get('codex', {})
     if (meta['name'] != nome or meta['skills'] != f'[{skill}]' or LIMITE not in corpo
-            or set(meta['tools'].split(', ')) & {'Edit', 'Write'}
+            or set(meta['tools'].split(', ')) != ferramentas
             or meta.get('model') not in MODELOS_CLAUDE
             or codex.get('modelo') not in MODELOS_CODEX or codex.get('esforco') not in ESFORCOS_CODEX):
         raise ValueError(f'perfil incompatível: {nome}')
@@ -108,7 +121,7 @@ def main():
     verificar(args.sincronizar)
     for nome, perfil in PERFIS.items():
         print(nome, perfil['skill'], 'requer validação:', ', '.join(perfil['requisitos']) or 'local')
-    for ferramenta in ('codex', 'claude', 'gh', 'gcloud', 'bq', 'pdftoppm', 'pdftotext'):
+    for ferramenta in ('codex', 'claude', 'gh', 'flock', *sorted(COMANDOS)):
         print(ferramenta, 'no PATH' if shutil.which(ferramenta) else 'fora do PATH')
     print('Perfis conferidos. Autenticação e homologação real não verificadas.', flush=True)
     if args.testar:
