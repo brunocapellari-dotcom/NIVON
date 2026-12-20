@@ -35,7 +35,7 @@ testa_eia() { chave nivon-eia-api-key | curl -q -s -m 30 -o /dev/null -w '%{http
   -G --data-urlencode 'api_key@-' --data 'frequency=daily' --data 'data%5B0%5D=value' \
   --data 'facets%5Bseries%5D%5B%5D=RBRTE' --data 'length=1' https://api.eia.gov/v2/petroleum/pri/spt/data/; }
 # Crop Progress saiu do QuickStats (chave NASS) para o ESMIS público em 10/12/2026: a chave NASS não é
-# mais montada (--set-secrets abaixo substitui a lista inteira, então ela sai do job).
+# mais montada (já removida do job em deploys anteriores).
 SEGREDOS=()
 RECUSADOS=()
 for par in AGROBR_USDA_API_KEY=agrobr-usda-api-key NIVON_EIA_API_KEY=nivon-eia-api-key; do
@@ -50,12 +50,11 @@ for par in AGROBR_USDA_API_KEY=agrobr-usda-api-key NIVON_EIA_API_KEY=nivon-eia-a
   elif [[ "$codigo" == 000 ]]; then SEGREDOS+=("${par}:latest"); echo "AVISO: ${par#*=} não verificada (sem resposta da API); montada"
   else echo "AVISO: ${par#*=} recusada pela API (HTTP $codigo); não montada"; RECUSADOS+=("${par%%=*}"); fi
 done
-# Sem segredo visível (ausente ou conta de deploy sem leitura): não passa flag e o job
-# mantém os segredos já montados (nunca limpa segredos do job).
+# --update-secrets só acrescenta/atualiza e --remove-secrets só tira a chave que a própria API
+# acabou de recusar: segredo ausente ou não lido mantém o que já está montado (nunca limpa o job).
 ARG_SEGREDOS=()
-if ((${#SEGREDOS[@]})); then ARG_SEGREDOS=(--set-secrets="$(IFS=,; echo "${SEGREDOS[*]}")")
-elif ((${#RECUSADOS[@]})); then  # só tira do job a chave que a própria API acabou de recusar
-  ARG_SEGREDOS=(--remove-secrets="$(IFS=,; echo "${RECUSADOS[*]}")"); fi
+if ((${#SEGREDOS[@]})); then ARG_SEGREDOS+=(--update-secrets="$(IFS=,; echo "${SEGREDOS[*]}")"); fi
+if ((${#RECUSADOS[@]})); then ARG_SEGREDOS+=(--remove-secrets="$(IFS=,; echo "${RECUSADOS[*]}")"); fi
 IMAGE="$R-docker.pkg.dev/$P/$REPO/$JOB:$REV"
 gcloud builds submit . --project="$P" --region="$R" \
   --config=infra/google_cloud/cloudbuild.coletor.yaml --substitutions="_IMAGE_URI=$IMAGE"

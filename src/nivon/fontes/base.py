@@ -75,6 +75,8 @@ def baixar(pedido: Pedido, hosts: frozenset[str], *, abridor=None, tentativas: i
     cab = {"User-Agent": USER_AGENT, "Accept": ", ".join(pedido.aceitar), **pedido.cabecalhos}
     url = pedido.url
     for nome, valor in pedido.parametros_secretos.items():
+        if f"{nome}=***" not in url:
+            raise ErroFonte(f"{pedido.chave}: marcador do parâmetro secreto ausente na URL")
         url = url.replace(f"{nome}=***", f"{nome}={quote_plus(valor)}")
     ultimo = None
     for n in range(tentativas):
