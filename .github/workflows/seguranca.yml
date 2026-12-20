@@ -80,3 +80,18 @@ jobs:
           python -m venv --upgrade-deps /tmp/ss
           /tmp/ss/bin/pip install --quiet 'skillspector==2.13.8'
           PATH="/tmp/ss/bin:$PATH" bash scripts/verificar_skills.sh
+
+  auditor-pr:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Auditar PR
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python3 -I scripts/auditar_pr.py

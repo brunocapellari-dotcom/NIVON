@@ -28,6 +28,13 @@ ESCOPO
 
 **Leia [`AGENTS.md`](AGENTS.md) primeiro.** Ele é a regra comum de todos os agentes (papéis, passagem de bastão, arquitetura, padrões e testes). Este arquivo só acrescenta o que é específico do Claude.
 
+## Modelos externos de IA
+
+As regras comuns estão em `AGENTS.md` (seção 4, "Modelos externos de IA") e o inventário em `docs/AI_TOOLING.md`. Para o Claude:
+- A chave da NVIDIA NIM existe só como network secret do ambiente de nuvem do Claude Code; o proxy a injeta. Nunca a peça no chat, nunca a copie para arquivo, log, workflow ou PR.
+- Use modelo externo só nos usos aprovados em `docs/DECISOES.md`. Uso novo é proposta ao Bruno, não teste.
+- O modelo externo não substitui o Codex como executor nem os revisores `.claude/agents/`.
+
 ## Planejamento e revisão final
 
 1. **Manter o [`PLAN.md`](PLAN.md)** como fila de trabalho: cada etapa com dono (Claude, Codex, Gemini ou Bruno), dependências e estado. Atualize-o na mesma PR que muda o estado de uma etapa.
