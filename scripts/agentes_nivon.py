@@ -14,6 +14,9 @@ RAIZ = Path(__file__).resolve().parents[1]
 PERFIS = json.loads((RAIZ / 'config/agentes.json').read_text())
 LIMITE = ('No Claude, trabalhe só em planejamento e revisão. Qualquer etapa de edição abaixo '
           'cabe ao executor Codex. Não altere arquivos do projeto.')
+MODELOS_CLAUDE = {'haiku', 'sonnet', 'opus', 'inherit'}
+MODELOS_CODEX = {'gpt-6-luna', 'gpt-6.2-sol', 'gpt-6.3-astra'}
+ESFORCOS_CODEX = {'low', 'medium', 'high'}
 
 
 def gerar(nome, perfil):
@@ -21,8 +24,11 @@ def gerar(nome, perfil):
     cab, corpo = origem.read_text().split('\n---\n', 1)
     meta = dict(l.split(': ', 1) for l in cab.splitlines()[1:])
     skill = perfil['skill']
+    codex = perfil.get('codex', {})
     if (meta['name'] != nome or meta['skills'] != f'[{skill}]' or LIMITE not in corpo
-            or set(meta['tools'].split(', ')) & {'Edit', 'Write'}):
+            or set(meta['tools'].split(', ')) & {'Edit', 'Write'}
+            or meta.get('model') not in MODELOS_CLAUDE
+            or codex.get('modelo') not in MODELOS_CODEX or codex.get('esforco') not in ESFORCOS_CODEX):
         raise ValueError(f'perfil incompatível: {nome}')
     instr = ('Leia AGENTS.md e .agents/skills/' + skill + '/SKILL.md antes de agir. '
              'Use apenas ferramentas equivalentes autorizadas. Sem acesso, registre BLOQUEADO. '
@@ -39,6 +45,7 @@ def gerar(nome, perfil):
         raise ValueError(nome)
     texto = (f'# Gerado por scripts/agentes_nivon.py a partir de {origem.relative_to(RAIZ)}\n'
              f'name = "{nome}"\ndescription = {json.dumps(meta["description"], ensure_ascii=False)}\n'
+             f'model = "{codex["modelo"]}"\nmodel_reasoning_effort = "{codex["esforco"]}"\n'
              f"developer_instructions = '''\n{instr}'''\n")
     tomllib.loads(texto)
     return texto

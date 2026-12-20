@@ -13,6 +13,32 @@ Conferido em 19/12/2026. Cotas e termos mudam sem aviso: confira a página de or
 
 O Gemini Code Assist no GitHub para contas pessoais foi encerrado em 17/07/2026, e o login pessoal do Gemini CLI parou em 18/06/2026. Não use `/gemini review` nem o Gemini CLI com conta pessoal.
 
+## Modelo por agente
+
+Regra: o modelo mais forte só onde um erro custa caro e passa despercebido; o mais barato onde o trabalho é comparar listas. O Claude planeja e revisa; o Codex executa. Por isso cada agente tem um modelo de cada lado, definido em `config/agentes.json` (Codex) e no cabeçalho de `.claude/agents/*.md` (Claude). `scripts/agentes_nivon.py` recusa valor fora da lista.
+
+| Agente | Claude | Codex (modelo · esforço) | Motivo |
+|---|---|---|---|
+| `revisor-dados` | opus | sol · high | Último filtro contra ausência virando zero e natureza errada |
+| `revisor-seguranca` | opus | sol · high | Último filtro contra segredo, IAM e workflow inseguro |
+| `auditor-arquitetura` | opus | astra · medium | Mudança entre módulos; raro e caro de errar |
+| `diagnosticador-coletas` | sonnet | astra · medium | Causa raiz entre várias camadas; no Claude só planeja |
+| `engenheiro-bigquery` | sonnet | sol · high | Carga idempotente; erro duplica ou apaga histórico |
+| `engenheiro-infra` | sonnet | sol · high | Mexe perto de IAM e agendamento |
+| `engenheiro-coletores` | sonnet | sol · medium | Padrão bem definido em `nivon-coletor` |
+| `engenheiro-relatorios` | sonnet | sol · medium | Saída visual conferida pelo `revisor-relatorio` |
+| `engenheiro-testes` | sonnet | sol · medium | Casos mínimos e regressão |
+| `revisor-relatorio` | sonnet | sol · medium | Conferência visual e de rótulos |
+| `revisor-codex` | sonnet | sol · medium | Consolida apontamentos já feitos |
+| `analista-estatistico` | sonnet | sol · medium | Cálculo com fonte e data |
+| `curador-equipe` | sonnet | sol · medium | Relatório semanal com evidência |
+| `vigia-divulgacoes` | haiku | luna · low | Comparar calendário com o banco |
+| `auditor-cobertura` | haiku | luna · low | Contar lacunas e duplicados |
+
+Nomes completos no Codex: `gpt-6.3-astra` (investigação complexa), `gpt-6.2-sol` (dia a dia), `gpt-6-luna` (rápido e barato). Se o plano do ChatGPT não oferecer um deles, troque o valor em `config/agentes.json` e rode `python scripts/agentes_nivon.py --sincronizar`.
+
+No Claude, o modelo do arquivo pode ser trocado na hora da chamada: num caso difícil (procedimento S1), o Claude pode subir um agente para `opus`. A sessão principal do Claude Code, que planeja e revisa, fica a critério do Bruno.
+
 ## Para quem vai cada tarefa
 
 1. Toca contrato de dados, carga, `config/`, segurança ou `.github/`: Codex.
@@ -52,5 +78,7 @@ Toda entrega passa pela revisão do Claude. Entrega do executor NVIDIA também p
 - [Encerramento do Gemini Code Assist no GitHub para contas pessoais](https://developers.google.com/gemini-code-assist/docs/deprecations/consumer-code-review)
 - [Gemini Code Assist: perguntas frequentes (fim do login pessoal no CLI)](https://developers.google.com/gemini-code-assist/resources/faqs)
 - [Gemini API: preços e uso dos dados na conta gratuita](https://ai.google.dev/pricing)
+- [Claude Code: modelo dos subagentes](https://code.claude.com/docs/en/sub-agents)
+- [Codex: subagentes e modelos](https://learn.chatgpt.com/docs/agent-configuration/subagents)
 - [NVIDIA NIM: perguntas frequentes (uso de avaliação)](https://docs.api.nvidia.com/nim/docs/product)
 - [NVIDIA: o catálogo é experiência de avaliação](https://forums.developer.nvidia.com/t/nvidia-nim-faq/300317)

@@ -2,7 +2,7 @@
 name: revisor-dados
 description: Revisa mudanças em coletores, normalização, SQL e histórico do NIVON quanto a datas, natureza do dado, lineage e testes. Use antes de commitar qualquer mudança em src/nivon/fontes, src/nivon/carga, sql/, config/fontes.yaml ou scripts de carga/histórico.
 tools: Read, Grep, Glob, Bash
-model: sonnet
+model: opus
 skills: [nivon-coleta-qualidade]
 ---
 

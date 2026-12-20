@@ -19,6 +19,16 @@ class Equipe(unittest.TestCase):
         self.assertEqual(agentes.responsaveis('desconhecido'), ['engenheiro-testes'])
         self.assertIn('engenheiro-bigquery', agentes.responsaveis('tests/test_bigquery_merge_simulado.py'))
 
+    def test_modelo_por_perfil(self):
+        for campo, valor in [('modelo', 'gpt-inexistente'), ('esforco', 'maximo')]:
+            codex = dict(agentes.PERFIS['revisor-dados']['codex'], **{campo: valor})
+            with patch.dict(agentes.PERFIS['revisor-dados'], codex=codex):
+                with self.assertRaises(ValueError):
+                    agentes.verificar()
+        toml = agentes.gerar('vigia-divulgacoes', agentes.PERFIS['vigia-divulgacoes'])
+        self.assertIn('model = "gpt-6-luna"', toml)
+        self.assertIn('model_reasoning_effort = "low"', toml)
+
     def test_proibe_edicao_do_revisor(self):
         with patch.dict(agentes.PERFIS['revisor-dados'], editar=True):
             with self.assertRaises(ValueError):
