@@ -118,6 +118,8 @@ def extrair_edicoes_indice(raw: bytes, *, origem: str = INDICE,
             'arquivo_xlsx': None,
             'estado': 'PAGINA_IDENTIFICADA_NAO_ARQUIVO_VALIDADO',
         })
+    if not edicoes:
+        raise ErroIndiceConab('indice CONAB sem link semanal reconhecido')
     return {
         'fonte_id': 'CONAB_PROGR_SAFRA', 'indice': origem,
         'sha256_indice': sha256(raw).hexdigest(),

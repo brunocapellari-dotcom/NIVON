@@ -99,10 +99,15 @@ def preparar_lote(*,banco:str|Path,raw_dir:str|Path,bucket:str)->dict:
                           "uri_evidencia":f"gs://{bucket}/{prefix}/evidencia.json"})
             if len(items)>10:
                 raise ErroArquivoConabGCS("limite de 10 edicoes por lote")
-        if not items and not db.execute("""
-                SELECT 1 FROM conab_semanas_descobertas
-                UNION ALL SELECT 1 FROM conab_anexos_resolvidos LIMIT 1""").fetchone():
-            return {"status":"SEM_DADO_NOVO","bucket":bucket,"edicoes":[],
+        # A fila também guarda semanas apenas listadas, sem anexo elegível.
+        if not items and not db.execute("SELECT 1 FROM conab_anexos_resolvidos LIMIT 1").fetchone():
+            # A referência é a competência do XLSX validado, nunca a data do índice.
+            ultimo_ok = None
+            if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' "
+                          "AND name='conab_real_edicoes_quarentena'").fetchone():
+                ultimo_ok = db.execute("SELECT MAX(competencia) FROM conab_real_edicoes_quarentena "
+                                       "WHERE quantidade_observacoes > 0").fetchone()[0]
+            return {"status":"SEM_DADO_NOVO","bucket":bucket,"edicoes":[],"ultimo_ok":ultimo_ok,
                     "total_edicoes":0,"cloud_gravado":False}
     finally:
         db.close()
