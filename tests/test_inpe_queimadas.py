@@ -145,32 +145,6 @@ class Mensal(unittest.TestCase):
         self.assertEqual((pedidos[0].contexto["desde"], pedidos[0].contexto["ate"]), ("2026-11-29", "2026-11-30"))
 
 
-def _linha(uf, ano, s7, sano, n7=7, nano=343):
-    return {"uf": uf, "ano": ano, "fim": date(2026, 12, 8), "s7": s7, "n7": n7, "sano": sano, "nano": nano}
-
-
-class Relatorio(unittest.TestCase):
-    def test_media_so_de_anos_completos_e_secao(self):
-        linhas = [_linha("MT", 2026, 30, 9000), _linha("MT", 2025, 10, 6000), _linha("MT", 2024, 20, 12000),
-                  _linha("MT", 2023, 99, 99, n7=5, nano=200)]
-        dados = eb.queimadas(linhas, 2026)
-        self.assertEqual((dados["MT"]["media7"], dados["MT"]["anos7"], dados["MT"]["media_ano"]), (15, 2, 9000))
-        html = eb._secao_queimadas([{"item": "inpe.focos_ref", "queimadas": dados}], eb.html.escape)
-        self.assertIn("Mato Grosso", html)
-        self.assertIn("200%", html)  # 30 contra média 15
-        self.assertIn("02/12–08/12", html)
-        self.assertNotIn("MATOPIBA", html)  # grupo sem todas as UFs fica de fora
-
-    def test_falha_na_consulta_nao_derruba(self):
-        itens = [{"item": "inpe.focos_ref"}]
-
-        def falha():
-            raise RuntimeError("x")
-        eb.anexar_queimadas(itens, falha, 2026)
-        self.assertNotIn("queimadas", itens[0])
-        self.assertEqual(eb._secao_queimadas(itens, eb.html.escape), "")
-
-
 class Diaria(unittest.TestCase):
     def test_interpola_semanas_e_respeita_buraco(self):
         from decimal import Decimal

@@ -12,20 +12,26 @@ e as cotas de referência do boletim da Sala (Cota 95%, Cota 5%, inundação). S
 """
 from __future__ import annotations
 
+import math
+
 from datetime import date, timedelta
 from decimal import Decimal
 
 ANOS_MIN = 3
 DIAS_MIN_ANO = 300  # ano com menos dias de leitura não entra na estatística
 JANELA = 7  # ± dias em torno do dia do ano
-COR_ANO = ("#1f7a45", "#2a78c2", "#c27a1a")  # atual, anterior, dois anos antes (validado p/ daltonismo)
+# atual, anterior, dois anos antes: tokens do pacote visual de 16/12 (verde da marca, azul-acinzentado, dourado);
+# diferem em luminosidade além do matiz (legíveis com daltonismo verde-vermelho)
+COR_ANO = ("#286143", "#507E9F", "#C9A633")
 COR_FAIXA, COR_MEDIA, COR_EXTREMO = "#d7ebdc", "#6b7a70", "#9aa59e"
 REFERENCIAS = (("cota_95", "Cota 95%", "#c0392b"), ("cota_5", "Cota 5%", "#7a5c00"),
                ("cota_inundacao", "Inundação", "#5b2c83"), ("cota_inundacao_severa", "Inundação severa", "#5b2c83"))
 # estilo de texto como atributo (o WeasyPrint não aplica CSS de classe dentro de SVG inline)
-_FONTE = "font-family='DejaVu Sans, Arial, sans-serif'"
-_AX = f"{_FONTE} font-size='10' fill='#5d6b62'"
-_RF = f"{_FONTE} font-size='9.5' fill='#33413a'"
+# Lato (fonts-lato na imagem) com DejaVu de reserva: mesma família do texto do PDF
+FONTE_SVG = "font-family='Lato, DejaVu Sans, Arial, sans-serif'"
+_FONTE = FONTE_SVG
+_AX = f"{_FONTE} font-size='10' fill='#586B60'"
+_RF = f"{_FONTE} font-size='10' fill='#20332A'"
 _MESES = ("jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez")
 _INICIO_MES = (0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334)
 
@@ -99,10 +105,12 @@ def diaria(semanal: dict[date, Decimal], max_gap: int = 21) -> dict[date, float]
 
 def svg(serie: dict[date, Decimal], hoje: date, referencias: dict | None = None, *,
         largura: int = 680, altura: int = 260, passos=(50, 100, 200, 250, 500, 1000), casas: int = 0,
-        origem: str = "telemetria", aria: str = "Nível diário") -> str:
+        origem: str = "telemetria", aria: str = "Nível diário", unidade: str = "",
+        rotulo_faixa: str = "Faixa do dia", separar_legenda: bool = False):
     """Gráfico anual (jan–dez); string vazia se não há leitura no ano atual. `passos`/`casas` = eixo Y
-    (cota em cm: inteiros; preço em R$/L: centavos); `origem` entra no rótulo do período da estatística."""
-    fmt = lambda v: f"{v:.{casas}f}".replace(".", ",")  # noqa: E731
+    (cota em cm: inteiros; preço em R$/L: centavos); `origem` entra no rótulo do período da estatística.
+    `separar_legenda`: devolve (gráfico, legenda) para quem mostra uma legenda só para vários gráficos."""
+    fmt = lambda v: f"{v:,.{casas}f}".replace(",", "_").replace(".", ",").replace("_", ".")  # noqa: E731  1.100
     referencias = {k: float(v) for k, v in (referencias or {}).items() if v is not None}
     atual = {d: float(v) for d, v in serie.items() if d.year == hoje.year and d <= hoje}
     if not atual:
@@ -116,19 +124,22 @@ def svg(serie: dict[date, Decimal], hoje: date, referencias: dict | None = None,
     valores += [v for k, _, _ in REFERENCIAS if (v := referencias.get(k)) is not None]
     lo, hi = min(valores), max(valores)
     passo = next((p for p in passos if (hi - lo) / p <= 10), passos[-1])  # até ~11 linhas: menos sobra no eixo
-    lo, hi = (lo // passo) * passo, -(-hi // passo) * passo
-    rotulos = [f"{r} {fmt(v)}" for k, r, _ in REFERENCIAS if (v := referencias.get(k)) is not None]
-    # margem direita do tamanho do maior rótulo de cota (DejaVu 9,5: ~5,8 unidades por caractere)
-    esq, dir_, topo, base = 42, max((round(len(t) * 5.8) + 10 for t in rotulos), default=12), 10, altura - 24
+    # índices inteiros de grade: com passo fracionário (R$ 0,05) a soma repetida em float perdia a última linha
+    # e o máximo dos dados ficava acima da grade
+    n_lo, n_hi = math.floor(lo / passo + 1e-9), math.ceil(hi / passo - 1e-9)
+    lo, hi = n_lo * passo, n_hi * passo
+    rot_ref = lambda r, v: f"{r}: {fmt(v)}{' ' + unidade if unidade else ''}"  # noqa: E731  "Cota 95%: 1.100 cm"
+    rotulos = [rot_ref(r, v) for k, r, _ in REFERENCIAS if (v := referencias.get(k)) is not None]
+    # margem direita do tamanho do maior rótulo de cota (fonte 10: ~6 unidades por caractere)
+    esq, dir_, topo, base = 42, max((round(len(t) * 6) + 10 for t in rotulos), default=12), 10, altura - 24
     x = lambda dia: esq + dia * (largura - esq - dir_) / 364  # noqa: E731
     y = lambda v: base - (v - lo) * (base - topo) / ((hi - lo) or 1)  # noqa: E731
     g = [f"<svg class='graf' xmlns='http://www.w3.org/2000/svg' viewBox='0 0 {largura} {altura}' "
          f"width='{largura}' height='{altura}' role='img' aria-label='{aria} em {hoje.year} comparado aos anos anteriores'>"]
-    v = lo
-    while v <= hi:  # grade e eixo Y recessivos
+    for n in range(n_lo, n_hi + 1):  # grade e eixo Y recessivos
+        v = n * passo
         g.append(f"<line x1='{esq}' x2='{largura - dir_}' y1='{y(v):.1f}' y2='{y(v):.1f}' stroke='#e6e9e7'/>"
                  f"<text x='{esq - 6}' y='{y(v) + 3:.1f}' text-anchor='end' {_AX}>{fmt(v)}</text>")
-        v += passo
     for n, ini in enumerate(_INICIO_MES):
         g.append(f"<text x='{x(ini + 15):.1f}' y='{altura - 8}' text-anchor='middle' {_AX}>{_MESES[n]}</text>")
     if est:
@@ -148,7 +159,7 @@ def svg(serie: dict[date, Decimal], hoje: date, referencias: dict | None = None,
         ty_ant = ty
         g.append(f"<line x1='{esq}' x2='{largura - dir_}' y1='{yv:.1f}' y2='{yv:.1f}' stroke='{cor}' "
                  f"stroke-width='1.2' stroke-dasharray='6,3'/><text x='{largura - dir_ + 4}' y='{ty:.1f}' "
-                 f"{_RF}>{rotulo} {fmt(v)}</text>")
+                 f"{_RF}>{rot_ref(rotulo, v)}</text>")
     for n in (2, 1, 0):  # ano atual por cima
         a = anos[n]
         pts = [(x(d), y(linhas[a][d])) if d in linhas[a] else None for d in range(365)]
@@ -162,20 +173,25 @@ def svg(serie: dict[date, Decimal], hoje: date, referencias: dict | None = None,
                for n, a in enumerate(anos) if linhas[a]]
     if est:
         a0, a1, qtd = est["anos"]
-        legenda += [f"<span><i class='fx' style='background:{COR_FAIXA}'></i>Faixa 10%–90%</span>",
+        # a faixa é o percentil 10–90 do nível em cada dia do ano (calculado aqui); as linhas tracejadas
+        # coloridas são as cotas de referência publicadas pela Sala de Situação (outra coisa: não são a faixa)
+        legenda += [f"<span><i class='fx' style='background:{COR_FAIXA}'></i>{rotulo_faixa}: percentis 10–90</span>",
                     f"<span><i class='tr' style='border-color:{COR_MEDIA}'></i>Média</span>",
                     f"<span><i class='pt' style='border-color:{COR_EXTREMO}'></i>Mínima e máxima</span>",
                     f"<span class='per'>estatística {a0}–{a1} ({qtd} anos de {origem})</span>"]
     else:
         legenda.append(f"<span class='per'>faixa histórica: menos de 3 anos completos de {origem}</span>")
-    return "".join(g) + "<div class='leg'>" + "".join(legenda) + "</div>"
+    if refs:
+        legenda.append("<span class='per'>tracejado colorido: cotas de referência da Sala de Situação ANA</span>")
+    leg = "<div class='leg'>" + "".join(legenda) + "</div>"
+    return ("".join(g), leg) if separar_legenda else "".join(g) + leg
 
 
 CSS = (".graf{display:block;margin:6px 0 2px;width:100%;height:auto}"
-       ".leg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:10.5px;color:#33413a;margin:2px 0 4px}"
+       ".leg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:10.5px;color:#20332A;margin:2px 0 4px}"
        ".leg span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}.leg i{display:inline-block;width:18px}"
        ".leg i.fx{height:9px;border-radius:2px}.leg i.tr{border-top:2px dashed;height:0}"
-       ".leg i.pt{border-top:2px dotted;height:0}.leg .per{color:#6b7a70}")
+       ".leg i.pt{border-top:2px dotted;height:0}.leg .per{color:#586B60}")
 
 
 def ultimos_dias(serie: dict[date, Decimal], hoje: date, n: int = 5) -> list[tuple[date, Decimal]]:

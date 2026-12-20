@@ -79,7 +79,7 @@ URLS = {
 HOSTS = frozenset({"www.portodesantos.com.br", "www.appaweb.appa.pr.gov.br", "www.portodoitaqui.com.br",
                    "serveporto.com.br", "www.portosaofrancisco.com.br", "cdpport.cdp.com.br"})
 SERIES = frozenset({f"{f}.{s}" for f in ("portos", "portos_agencia")
-                    for s in ("consulta_disponivel", "navios", "tonelagem", "espera_media")})
+                    for s in ("consulta_disponivel", "navios", "tonelagem", "espera_media", "tonelagem_mes")})
 MIME = {"sao_francisco_do_sul": ("application/pdf",)}
 SFS_FRESCOR_DIAS = 7
 SFS_PAGINAS_MAX = 20
@@ -252,7 +252,7 @@ def _navios_serveporto(html: str, agora: datetime, porto: str = "") -> list[dict
             continue  # fora do boletim, ou já atracado
         out.append({"navio": r["vessel"], "fluxo": c[0], "mercadoria": r["cargo"], "terminal": terminal,
                     "porto": "outeiro" if chave(terminal).startswith("outeiro") else None,
-                    "toneladas": _toneladas_br(r["quantity"]), "chegada": chegada,
+                    "toneladas": _toneladas_br(r["quantity"]), "chegada": chegada, "atracacao_prevista": atracacao,
                     "situacao": "esperado" if not r.get("operation") else chave(r["operation"])})
     return out
 
@@ -288,7 +288,8 @@ def _navios_cdp(texto: str, agora: datetime) -> list[dict]:
         for linha in re.split(r"<tr[^>]*>", bloco, flags=re.IGNORECASE)[1:]:  # HTML do CDP nem sempre fecha </tr>
             c = _celulas(linha)
             if len(c) == 12 and c[1]:
-                atual = {"navio": c[1], "eta": _data(c[3]), "chegada": _data(c[4]), "saida": _data(c[6]),
+                atual = {"navio": c[1], "eta": _data(c[3]), "chegada": _data(c[4]), "atracacao": _data(c[5]),
+                         "saida": _data(c[6]),
                          "status": chave(c[7]),
                          "terminal": berco, "cargas": []}
                 navios.append(atual)
@@ -314,7 +315,9 @@ def _navios_cdp(texto: str, agora: datetime) -> list[dict]:
             if c is None:
                 continue
             out.append({"navio": n["navio"], "fluxo": c[0], "mercadoria": merc, "terminal": n["terminal"],
-                        "toneladas": tons, "chegada": n["chegada"], "situacao": n["status"] or "programado"})
+                        "toneladas": tons, "chegada": n["chegada"],
+                        "atracacao_prevista": n["atracacao"] if n["atracacao"] and n["atracacao"] >= hoje else None,
+                        "situacao": n["status"] or "programado"})
     return out
 
 
@@ -486,13 +489,14 @@ def normalizar(pedido: Pedido, raw: bytes, agora: datetime) -> list[dict]:
         if p:
             grupos[(n.get("porto") or porto, n["fluxo"], p)].append(n)
     regs = [disponivel]
+    espera_porto: dict[str, list[Decimal]] = {}
+    for (porto_n, _f, _p), ns in grupos.items():
+        espera_porto.setdefault(porto_n, []).extend(_esperas(ns, base_espera))
     for (porto_n, fluxo, prod), ns in grupos.items():
         # carga mista gasolina/diesel: o navio conta, a tonelagem não (diesel não separável)
         tons = [n["toneladas"] for n in ns if n["toneladas"] is not None
                 and not (prod == "diesel" and set(chave(n["mercadoria"]).split("_")) & {"gasolina", "gasoline"})]
-        esperas = [Decimal((base_espera - n["chegada"]).total_seconds()) / 86400
-                   for n in ns if n["chegada"] and n["chegada"] <= base_espera]
-        esperas = [e for e in esperas if e <= ESPERA_MAX_DIAS]
+        esperas = _esperas(ns, base_espera)
         extra = {"porto": porto_n, "fluxo": fluxo, "produto": prod, "data_coleta": agora.isoformat(),
                  "mercadorias": sorted({n["mercadoria"][:60] for n in ns}),
                  "terminais": sorted({n["terminal"][:40] for n in ns if n.get("terminal")}),
@@ -510,4 +514,49 @@ def normalizar(pedido: Pedido, raw: bytes, agora: datetime) -> list[dict]:
         regs.append(obs(fonte=fonte, serie=f"{fonte}.espera_media", entidade=ent, referencia=ref, publicacao=publicado,
                         valor=(sum(esperas) / len(esperas)).quantize(Decimal("0.1")) if esperas else None,
                         unidade="dias", natureza="INFERIDO", extra=extra))
+        # programação por mês previsto de carregamento (atracação publicada ou chegada + espera média)
+        media = (sum(esperas) / len(esperas)) if esperas else (
+            sum(espera_porto[porto_n]) / len(espera_porto[porto_n]) if espera_porto.get(porto_n) else None)
+        meses: dict[str, dict] = {}
+        for n in ns:
+            dia, como = mes_previsto(n, base_espera, media)
+            m = meses.setdefault(f"{dia:%Y-%m}" if dia else "sem_data", {"t": [], "navios": 0, "como": set()})
+            m["navios"] += 1
+            m["como"].add(como)
+            if n["toneladas"] is not None and not (prod == "diesel" and set(chave(n["mercadoria"]).split("_"))
+                                                   & {"gasolina", "gasoline"}):
+                m["t"].append(n["toneladas"])
+        for mes, m in sorted(meses.items()):
+            regs.append(obs(fonte=fonte, serie=f"{fonte}.tonelagem_mes", entidade=f"{ent}|{mes}", referencia=ref,
+                            publicacao=publicado, valor=sum(m["t"]) if m["t"] else None, unidade="t",
+                            natureza="ESTIMADO" if "estimado" in m["como"] else "INFERIDO",
+                            extra={**extra, "mes_previsto": mes, "navios_mes": m["navios"],
+                                   "navios_com_peso_mes": len(m["t"]), "base_mes": sorted(m["como"]),
+                                   "espera_usada_dias": float(round(media, 1)) if media is not None else None,
+                                   "metodo": "mês da atracação prevista publicada; sem ela, chegada (ou a "
+                                             "coleta, se já chegou) + espera média atual do porto/produto"}))
     return regs
+
+
+def _esperas(ns: list[dict], base: datetime) -> list[Decimal]:
+    out = [Decimal((base - n["chegada"]).total_seconds()) / 86400 for n in ns if n["chegada"] and n["chegada"] <= base]
+    return [e for e in out if e <= ESPERA_MAX_DIAS]
+
+
+def mes_previsto(n: dict, base: datetime, espera_media: Decimal | None) -> tuple[datetime | None, str]:
+    """Data prevista de carregamento de um navio na fila e como foi obtida.
+
+    1. atracação prevista publicada pelo porto -> "publicado";
+    2. sem ela: chegada + espera média atual do porto/produto; se essa data já passou (navio esperando há mais
+       que a média), carrega a partir da coleta; navio fundeado sem data de chegada: coleta + espera média
+       -> "estimado";
+    3. sem chegada e sem espera de referência -> (None, "sem_data") (nunca um mês chutado)."""
+    if n.get("atracacao_prevista"):
+        return max(n["atracacao_prevista"], base), "publicado"
+    if espera_media is None:
+        return None, "sem_data"
+    if n.get("chegada"):
+        return max(n["chegada"] + timedelta(days=float(espera_media)), base), "estimado"
+    if any(x in chave(n.get("situacao") or "") for x in ("fundeado", "ao_largo", "largo")):
+        return base + timedelta(days=float(espera_media)), "estimado"  # já na barra, sem data de chegada
+    return None, "sem_data"

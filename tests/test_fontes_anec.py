@@ -92,6 +92,19 @@ class Descoberta(unittest.TestCase):
         with self.assertRaises(ErroFonte):
             anec.escolher_pagina("<loc>https://anec.com.br/biblioteca/outra/</loc>")
 
+    def test_sitemap_novo_de_estatisticas_com_dois_nomes_de_pagina(self):
+        # Em 12/2026 a ANEC moveu as páginas para /estatistica/ (sitemap cpt_estatistica) e passou a
+        # usar também o nome "shipment-flow-anec-week-NN-AAAA"; compilados de várias semanas não contam.
+        self.assertIn("cpt_estatistica", anec.SITEMAP)
+        xml = ("<loc>https://anec.com.br/estatistica/anec-estatisticas-de-2026-compilado-semana-32-a-41/</loc>"
+               "<loc>https://anec.com.br/estatistica/estatisticas-semana-45-2026/</loc>"
+               "<loc>https://anec.com.br/estatistica/shipment-flow-anec-week-49-2026/</loc>"
+               "<loc>https://anec.com.br/estatistica/soybeans-soja-2009/</loc>")
+        self.assertEqual(anec.escolher_pagina(xml),
+                         ("https://anec.com.br/estatistica/shipment-flow-anec-week-49-2026/", 49, 2026))
+        with self.assertRaises(ErroFonte):
+            anec.escolher_pagina("<loc>https://anec.com.br/estatistica/soybeans-soja-2009/</loc>")
+
 
 class Leitura(unittest.TestCase):
     def test_numero_partido_e_juntado(self):

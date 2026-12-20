@@ -45,8 +45,12 @@ class Catalogo(unittest.TestCase):
             self.assertEqual(m[diario]["dias"], ["seg", "ter", "qua", "qui", "sex"])
         self.assertEqual(m["clima"]["dias"], ["seg", "qui"])
         # fretes voltou na terça com histórico da tabela do Bruno + IMEA + MDF-e (Bruno, 04/12/2026 noite)
-        for terca in ("portos", "exportacao", "combustiveis", "fretes"):
+        for terca in ("portos", "combustiveis", "fretes"):
             self.assertEqual(m[terca]["dias"], ["ter"])
+        # Comércio Exterior (Secex) é dado mensal: sai com o Especial Mensal (dono, 17/12/2026)
+        self.assertEqual(m["exportacao"]["dias"], ["especial_mensal"])
+        self.assertNotIn("anec.embarque_semanal", m["exportacao"]["itens"])   # ANEC foi para o Line-up
+        self.assertIn("anec.embarque_semanal", m["portos"]["itens"])
         self.assertEqual(m["safra_brasil"]["dias"], ["qua"])
         self.assertEqual(m["safra_eua_argentina"]["dias"], ["sex"])
         self.assertEqual(self.d["boletim"]["especial_mensal"]["dia"], 15)

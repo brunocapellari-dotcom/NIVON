@@ -1,7 +1,7 @@
 """USDA (ESR, PSD, Crop Progress/ESMIS), clima Open-Meteo e remoção de chave da URL (dados artificiais)."""
 import json
 import unittest
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from nivon.carga.executar_fonte import ADAPTADORES, coletar, origem_carga
 from nivon.fontes import bcb, usda
@@ -52,6 +52,34 @@ class Usda(unittest.TestCase):
         self.assertIsNone(r["usda.export_sales|soja|2026-11-19"]["publicacao"])
         with self.assertRaises(ErroFonte):
             usda.normalizar(p["esr_soja_2027"], json.dumps([{**linhas[0], "unitId": 9}]).encode(), AGORA)
+
+    def test_esr_destinos_da_ultima_semana_com_nome_oficial(self):
+        p = {p.chave: p for p in usda.pedidos(AGORA, {})}
+        base = {"commodityCode": 801, "weeklyExports": 0, "accumulatedExports": 40, "outstandingSales": 5,
+                "grossNewSales": 0, "nextMYOutstandingSales": 0, "nextMYNetSales": 0, "unitId": 1}
+        linhas = [{**base, "countryCode": c, "currentMYNetSales": v, "currentMYTotalCommitment": t, "weekEndingDate": w}
+                  for c, v, t, w in ((5700, 30, 900, "2026-11-26T00:00:00"), (9990, -10, 200, "2026-11-26T00:00:00"),
+                                     (1220, 0, 0, "2026-11-26T00:00:00"),     # sem compra: sem linha
+                                     (5700, 20, 870, "2026-11-19T00:00:00"))]  # semana anterior: sem destino
+        regs = usda.normalizar(p["esr_soja_2027"], json.dumps(linhas).encode(), AGORA)
+        paises = usda.normalizar(p["esr_paises"], json.dumps([
+            {"countryCode": 5700, "countryName": "CHINA", "countryDescription": "PAIS A   ", "gencCode": "X"},
+            {"countryCode": 9990, "countryName": "UNKNOWN", "countryDescription": "UNKNOWN", "gencCode": None}]).encode(),
+            AGORA)
+        datas = usda.normalizar(p["esr_divulgacoes"], json.dumps([
+            {"commodityCode": 801, "marketYear": 2027, "releaseTimeStamp": "2026-12-03T08:33:09"}]).encode(), AGORA)
+        r = por_id(usda.consolidar(regs + paises + datas, AGORA))
+        self.assertFalse(any(k.startswith("usda.esr_pais") for k in r))  # tabela de nomes não é gravada
+        pub = r["usda.vendas_destino|soja|5700|2026-11-26"]
+        self.assertEqual((pub["publicacao"], pub["campos"]["data_publicacao"]), ("2026-12-03", "2026-12-03"))
+        # sem a tabela de nomes: grava sem país, sem erro (nome nunca inventado)
+        sem = por_id(usda.consolidar(regs, AGORA))["usda.vendas_destino|soja|5700|2026-11-26"]
+        self.assertNotIn("pais", sem["campos"])
+        d = r["usda.vendas_destino|soja|5700|2026-11-26"]
+        self.assertEqual((d["valor"], d["campos"]["pais"], d["campos"]["vendas_semana"]), ("900", "PAIS A", "30"))
+        self.assertEqual(r["usda.vendas_destino|soja|9990|2026-11-26"]["campos"]["vendas_semana"], "-10")
+        self.assertEqual(sorted(k for k in r if k.startswith("usda.vendas_destino")),
+                         ["usda.vendas_destino|soja|5700|2026-11-26", "usda.vendas_destino|soja|9990|2026-11-26"])
 
     def test_psd_projetado_safra_corrente(self):
         p = {p.chave: p for p in usda.pedidos(AGORA, {"AGROBR_USDA_API_KEY": "k"})}
@@ -177,6 +205,61 @@ class Clima(unittest.TestCase):
         self.assertIsNone(r["clima.chuva_7d|sinop|2026-12-03"]["valor"])
         with self.assertRaises(ErroFonte):
             clima.normalizar(self.P, json.dumps(resposta_clima(chuva)[:3]).encode(), AGORA)
+
+
+class ClimaReanalise(unittest.TestCase):
+    """Temperatura e umidade do ar diárias (e solo 7 a 28 cm) da reanálise ERA5: base das colunas 2025 e média."""
+
+    @staticmethod
+    def _resposta(p, ur=60.0, unidade_ur="%"):
+        ini, fim = date.fromisoformat(p.contexto["inicio"]), date.fromisoformat(p.contexto["fim"])
+        dias = [(ini + timedelta(days=k)).isoformat() for k in range((fim - ini).days + 1)]
+        horas = [f"{d}T{h:02d}:00" for d in dias for h in range(24)]
+        return [{"daily_units": {"temperature_2m_max": "°C", "temperature_2m_min": "°C",
+                                 "relative_humidity_2m_mean": unidade_ur, "relative_humidity_2m_min": unidade_ur},
+                 "daily": {"time": dias, "temperature_2m_max": [32.0] * len(dias),
+                           "temperature_2m_min": [20.0] * len(dias),
+                           "relative_humidity_2m_mean": [ur] * len(dias),
+                           "relative_humidity_2m_min": [None] + [40.0] * (len(dias) - 1)},
+                 "hourly": {"time": horas, "soil_moisture_7_to_28cm": [0.25] * len(horas)}}
+                for _ in p.contexto["municipios"]]
+
+    def test_coleta_diaria_tem_previsao_e_reanalise_recente(self):
+        ps = clima.pedidos(AGORA)
+        self.assertEqual([p.chave for p in ps], ["previsao_mt", "reanalise_recente"])
+        r = ps[1]
+        self.assertEqual((r.contexto["inicio"], r.contexto["fim"]), ("2026-11-08", "2026-11-27"))  # 20 dias até hoje − 6
+        self.assertIn("soil_moisture_7_to_28cm", r.url)
+        self.assertTrue(r.url.startswith(clima.ARQUIVO))
+
+    def test_normaliza_dia_a_dia_estimado_e_ausente_fica_none(self):
+        p = clima.pedidos(AGORA)[1]
+        r = por_id(clima.normalizar(p, json.dumps(self._resposta(p)).encode(), AGORA))
+        t = r["clima.tmax_dia|sorriso|2026-11-27"]
+        self.assertEqual((float(t["valor"]), t["unidade"], t["natureza"]), (32.0, "°C", "ESTIMADO"))
+        self.assertIsNone(r["clima.ur_min_dia|sorriso|2026-11-08"]["valor"])  # nunca zero
+        s = r["clima.solo_reanalise|sorriso|2026-11-27"]
+        self.assertEqual(float(s["valor"]), 25.0)
+        self.assertEqual(s["campos"]["camada"], "7 a 28 cm (reanálise)")
+
+    def test_umidade_fora_de_0_100_ou_unidade_errada_recusa(self):
+        p = clima.pedidos(AGORA)[1]
+        quente = self._resposta(p)
+        quente[0]["daily"]["temperature_2m_max"][0] = 61.0
+        for dados in (self._resposta(p, ur=140.0), self._resposta(p, unidade_ur="fração"), quente):
+            with self.assertRaises(ErroFonte):
+                clima.normalizar(p, json.dumps(dados).encode(), AGORA)
+
+    def test_carga_historica_tempo_um_pedido_por_ano_e_lote_sem_solo(self):
+        env = {"NIVON_HISTORICO_DESDE": "2010-01-01", "NIVON_HISTORICO_ATE": "2011-12-31", "NIVON_CLIMA_HIST": "tempo"}
+        ps = clima.pedidos(AGORA, env)
+        lotes = -(-len(clima.MUNICIPIOS) // clima.LOTE_ARQUIVO)
+        self.assertEqual(len(ps), 2 * lotes)
+        self.assertTrue(all(p.contexto["tipo"] == "reanalise" and not p.contexto["solo"] for p in ps))
+        self.assertNotIn("hourly", ps[0].url)
+        self.assertEqual((ps[0].contexto["inicio"], ps[-1].contexto["fim"]), ("2010-01-01", "2011-12-31"))
+        sem_tempo = clima.pedidos(AGORA, {k: v for k, v in env.items() if k != "NIVON_CLIMA_HIST"})
+        self.assertTrue(all(p.contexto["tipo"] == "arquivo" for p in sem_tempo))
 
 
 class ChaveNuncaNoRaw(unittest.TestCase):

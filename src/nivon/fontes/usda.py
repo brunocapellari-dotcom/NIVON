@@ -7,7 +7,10 @@ Chaves vêm do Secret Manager como variáveis de ambiente, nunca do repositório
 Crop Progress NÃO usa chave: vem do arquivo público do USDA (ESMIS, publicação "CropProg"), o mesmo
 relatório semanal do NASS em CSV dentro do ZIP de cada edição (antes: QuickStats, que exigia chave).
 
-Export Sales: soma de todos os destinos por semana (t). WASDE/PSD: oferta e demanda por
+Export Sales: soma de todos os destinos por semana (t). Desde 18/12/2026 também os destinos da semana mais
+recente de cada ano-safra (usda.vendas_destino, entidade produto|código do país no ESR; nome oficial do país
+pela tabela /esr/countries, juntado em consolidar(); "UNKNOWN" é destino ainda não informado, categoria
+oficial do relatório). WASDE/PSD: oferta e demanda por
 país (mil t), ESTIMADO para safras encerradas e PROJETADO para a safra corrente.
 Crop Progress: % nacional ("N States") por estágio e condição das lavouras (OBSERVADO, pesquisa NASS),
 da edição mais recente; a própria edição traz semana anterior, mesmo período do ano anterior e média 5 anos.
@@ -29,7 +32,7 @@ from nivon.fontes.base import ErroFonte, Pedido, decimal, obs, periodo_historico
 NOME = "usda"
 DATASET = "USDA_ESR_PSD_CROP_PROGRESS"
 HOSTS = frozenset({"api.fas.usda.gov", "esmis.nal.usda.gov"})
-SERIES = frozenset({"usda.export_sales", "usda.embarques_semana", "usda.compromissos_safra", "usda.vendas_pendentes",
+SERIES = frozenset({"usda.export_sales", "usda.vendas_destino", "usda.embarques_semana", "usda.compromissos_safra", "usda.vendas_pendentes",
                     "usda.vendas_proxima_safra", "usda.crop_progress", "usda.crop_condition",
                     *(f"usda.wasde_{a}" for a in ("area_colhida", "producao", "importacao", "exportacao", "esmagamento",
                                                   "consumo_domestico", "estoque_final", "produtividade"))})
@@ -66,7 +69,7 @@ def _pedidos_historicos(agora: datetime, hist: tuple[date, date], fas: dict) -> 
     """Carga histórica (exige chave própria: DEMO_KEY não comporta): ESR por ano-safra e PSD por
     safra, de NIVON_HISTORICO_DESDE até a safra corrente. Rodar em blocos de ~6 anos (limite de
     pedidos por execução)."""
-    out = []
+    out = [Pedido("esr_paises", f"{FAS}/esr/countries", JSON, cabecalhos=fas, contexto={"tipo": "esr_paises"})]
     for cod, (prod, inicio) in ESR.items():
         for my in range(hist[0].year, min(hist[1].year, _ano_safra_esr(agora, inicio) - 1) + 1):
             out.append(Pedido(f"esr_{prod}_{my}", f"{FAS}/esr/exports/commodityCode/{cod}/allCountries/marketYear/{my}",
@@ -103,7 +106,8 @@ def pedidos(agora: datetime, env=None) -> list[Pedido]:
             raise ErroFonte("carga histórica da USDA exige AGROBR_USDA_API_KEY (DEMO_KEY: ~30 pedidos/h)")
         return _pedidos_historicos(agora, hist, fas)
     out = [Pedido("esr_divulgacoes", f"{FAS}/esr/datareleasedates", JSON, cabecalhos=fas,
-                  contexto={"tipo": "esr_datas"})]
+                  contexto={"tipo": "esr_datas"}),
+           Pedido("esr_paises", f"{FAS}/esr/countries", JSON, cabecalhos=fas, contexto={"tipo": "esr_paises"})]
     for cod, (prod, inicio) in ESR.items():
         my = _ano_safra_esr(agora, inicio)
         out.append(Pedido(f"esr_{prod}_{my}", f"{FAS}/esr/exports/commodityCode/{cod}/allCountries/marketYear/{my}",
@@ -138,6 +142,20 @@ def _esr(p: Pedido, dados, agora) -> list[dict]:
         s["paises"] += 1
     prod, my = p.contexto["produto"], p.contexto["ano_safra"]
     regs = []
+    ultima = max(semanas, default=None)
+    for x in dados:  # destinos só da semana mais recente (o acumulado do ano-safra já está nela)
+        if x["weekEndingDate"][:10] != ultima:
+            continue
+        comp = decimal(x["currentMYTotalCommitment"])
+        if comp is None or (comp == 0 and not decimal(x["currentMYNetSales"])):
+            continue  # destino sem compra no ano-safra: não grava linha de zero
+        regs.append(obs(fonte="usda", serie="usda.vendas_destino", entidade=f"{prod}|{int(x['countryCode'])}",
+                        referencia=ultima, valor=comp, unidade="t",
+                        extra={"ano_safra_esr": my, "pais_codigo": int(x["countryCode"]),
+                               "vendas_semana": decimal(x["currentMYNetSales"]),
+                               "embarques_acumulados": decimal(x["accumulatedExports"]),
+                               "data_coleta": agora.isoformat(),
+                               "metodo": "compromissos do ano-safra (embarcado + a embarcar) por destino"}))
     for semana, s in sorted(semanas.items()):
         extra = {"ano_safra_esr": my, "destinos": s["paises"], "data_coleta": agora.isoformat(),
                  "metodo": "soma de todos os destinos do relatório semanal"}
@@ -267,6 +285,11 @@ def normalizar(pedido: Pedido, raw: bytes, agora: datetime) -> list[dict]:
     dados = json.loads(raw)
     if tipo == "esmis_lista":
         return []  # índice: o ZIP vem em seguintes()
+    if tipo == "esr_paises":  # tabela de nomes: usada em consolidar(), não é gravada
+        return [{"identidade": f"usda.esr_pais|{int(x['countryCode'])}", "referencia": None,
+                 "campos": {"serie": "usda.esr_pais", "codigo": int(x["countryCode"]),
+                            "nome": " ".join(str(x.get("countryDescription") or x.get("countryName") or "").split())}}
+                for x in dados if isinstance(x, dict) and x.get("countryCode") is not None]
     if tipo == "esr_datas":
         return [obs(fonte="usda", serie="usda.esr_divulgacao", entidade=f"{x['commodityCode']}|{x['marketYear']}",
                     referencia=x["releaseTimeStamp"][:10], valor=None, unidade="evento",
@@ -280,11 +303,17 @@ def normalizar(pedido: Pedido, raw: bytes, agora: datetime) -> list[dict]:
 def consolidar(registros: list[dict], agora: datetime) -> list[dict]:
     """Data de publicação do ESR (releaseTimeStamp) vale só para a semana mais recente da safra;
     semanas anteriores foram publicadas antes e ficam sem data (nunca inventada)."""
+    nomes = {r["campos"]["codigo"]: r["campos"]["nome"] for r in registros
+             if r["campos"].get("serie") == "usda.esr_pais" and r["campos"].get("nome")}
+    registros = [r for r in registros if r["campos"].get("serie") != "usda.esr_pais"]
+    registros = [{**r, "campos": {**r["campos"], "pais": nomes[r["campos"]["pais_codigo"]]}}
+                 if r["campos"].get("serie") == "usda.vendas_destino" and r["campos"].get("pais_codigo") in nomes
+                 else r for r in registros]
     pub, ultima = {}, {}
     for r in registros:
         c = r["campos"]
         if "ano_safra_esr" in c:
-            k = (c["entidade"], c["ano_safra_esr"])
+            k = (c["entidade"].split("|")[0], c["ano_safra_esr"])
             ultima[k] = max(ultima.get(k, ""), r["referencia"])
     for r in registros:
         if r["campos"]["serie"] == "usda.esr_divulgacao":
@@ -293,7 +322,7 @@ def consolidar(registros: list[dict], agora: datetime) -> list[dict]:
     out = []
     for r in registros:
         c = r["campos"]
-        k = (c.get("entidade"), c.get("ano_safra_esr"))
+        k = (str(c.get("entidade") or "").split("|")[0], c.get("ano_safra_esr"))
         if "ano_safra_esr" in c and k in pub and r["referencia"] == ultima[k]:
             p = pub[k]
             r = {**r, "publicacao": p, "campos": {**c, "data_publicacao": p}}

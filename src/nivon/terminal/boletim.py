@@ -43,7 +43,9 @@ def modulos_do_dia(d: date, *, feriados=frozenset(), data_conab: date | None = N
         return []
     sigla = _DIAS[d.weekday()]
     mods = [n for n, m in dados["boletim"]["modulos"].items() if sigla in m["dias"]]
-    if d == data_especial_mensal(d.year, d.month, data_conab=data_conab, feriados=feriados, dados=dados):
+    # "ativo": false pausa a edição especial (e os módulos que saem com ela) sem apagar a configuração
+    if dados["boletim"]["especial_mensal"].get("ativo", True) and d == data_especial_mensal(
+            d.year, d.month, data_conab=data_conab, feriados=feriados, dados=dados):
         mods.append("especial_mensal")
         mods += [n for n, m in dados["boletim"]["modulos"].items() if "especial_mensal" in m["dias"]]
     return mods
@@ -216,7 +218,9 @@ def _relevantes(observacoes, serie, d: date, ranking: dict, feriados=frozenset()
 _DETALHE = ("titulo", "resumo", "link", "veiculo", "categoria", "tags", "posicao", "contrato", "vencimento",
             "rio", "hora_leitura", "nome", "uf", "navios_chegados", "semana_anterior", "mesma_semana_ano_anterior",
             "por_produto", "principais", "produto", "abrangencia", "diaria", "grade",
-            "safra", "media_5_anos", "safra_anterior_valor")
+            "safra", "media_5_anos", "safra_anterior_valor", "dia_parcial", "navios_mes", "base_mes",
+            "data_coleta", "urf_nome", "semanas", "semanas_anterior", "campanha", "campanha_anterior",
+            "pais", "vendas_semana", "semana_inicio", "area_semeada")
 
 
 def montar(d: date, observacoes: list[dict], *, fontes_ok_hoje: set[str], modo: str | None = None,

@@ -12,6 +12,7 @@ import io
 import re
 
 from nivon.carga import mapa_br
+from nivon.carga.grafico_rios import FONTE_SVG
 
 # (limite superior da faixa, cor, rótulo); a última faixa não tem limite
 CHUVA = ((10, "#fbf7ea", "< 10"), (25, "#dcebf5", "10–25"), (50, "#b3d4ea", "25–50"), (75, "#84b8dc", "50–75"),
@@ -28,7 +29,7 @@ FOCOS = ((1, "#f4f4ef", "0"), (10, "#fff3b0", "1–9"), (50, "#fed976", "10–49
          (250, "#fd8d3c", "100–249"), (500, "#f03b20", "250–499"), (1000, "#bd0026", "500–999"),
          (None, "#67000d", "≥ 1.000"))
 ESCALA_PX = 1.5  # pixels da imagem por unidade da malha (400 de largura -> 600 px)
-_TXT = "font-family='DejaVu Sans, Arial, sans-serif'"
+_TXT = FONTE_SVG
 
 
 def cor(classes, v) -> str | None:
@@ -123,7 +124,10 @@ def svg(grade, classes, pontos=()) -> str:
 def legenda(classes, unidade: str) -> str:
     """Barra de cores com as faixas (HTML)."""
     cels = "".join(f"<span class='fx' style='background:{c}'></span>" for _, c, _ in classes)
-    rot = "".join(f"<span>{html.escape(r)}</span>" for _, _, r in classes)
+    # rótulo = limite no início de cada faixa (10, 25, 50...): números curtos, sem "100–150" colado no vizinho
+    lim = lambda v: f"{v:g}".replace(".", ",")  # noqa: E731
+    rot = "".join(f"<span class='tk'>{html.escape(lim(classes[k - 1][0]) if k else ('' if r.startswith('<') else r))}"
+                  "</span>" for k, (_, _, r) in enumerate(classes))
     return f"<div class='escala'><div class='cores'>{cels}</div><div class='rots'>{rot}</div>" \
            f"<div class='un'>{html.escape(unidade)}</div></div>"
 
@@ -140,7 +144,8 @@ def svg_uf(valores: dict[str, float | None], classes) -> str:
     for uf in valores:
         x, y = mapa_br.CENTRO.get(uf, (None, None))
         if x is not None and uf not in ("DF", "SE", "AL", "PB", "RN", "ES", "RJ"):
-            p.append(f"<text x='{x:.1f}' y='{y + 3:.1f}' text-anchor='middle' {_TXT} font-size='8.5' "
+            # fonte 12,5 no viewBox de 400: ~7,7 pt com o mapa em 47% da largura do PDF (mínimo de 7,5 pt)
+            p.append(f"<text x='{x:.1f}' y='{y + 4:.1f}' text-anchor='middle' {_TXT} font-size='12.5' "
                      f"font-weight='700' fill='#1d2a24' fill-opacity='0.75'>{uf}</text>")
     p.append("</svg>")
     return "".join(p)

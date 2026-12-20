@@ -1,7 +1,8 @@
 """ANP, levantamento semanal de preços (dados abertos, últimas 4 semanas): diesel S-10 e S-500.
 
 Média simples do preço de revenda por UF e semana (domingo a sábado, como a ANP),
-para MT, PA, RO, MS, GO, MG, SP e PR, e por cidade nos polos do agro (CIDADES).
+para MT, PA, RO, MS, GO, MG, SP e PR, por cidade nos polos do agro (CIDADES) e a média
+nacional (entidade "BR": todas as revendas pesquisadas no país na semana).
 Agregado calculado aqui -> INFERIDO, com nº de postos.
 No arquivo, "DIESEL" sem sufixo é o S-500.
 """
@@ -65,23 +66,39 @@ def _grupos(raw: bytes) -> dict[tuple[str, str, date], list[Decimal]]:
         raise ErroFonte(f"ANP: colunas ausentes {faltam}")
     grupos: dict[tuple[str, str, date], list[Decimal]] = {}
     for lin in leitor:
-        serie, uf = PRODUTOS.get(lin["Produto"].strip()), lin["Estado - Sigla"].strip()
+        serie, uf = PRODUTOS.get((lin["Produto"] or "").strip()), (lin["Estado - Sigla"] or "").strip()
         cidade = (uf, _sem_acento(lin.get("Municipio") or ""))
-        if serie is None or (uf not in UFS and cidade not in CIDADES):
+        if serie is None:
             continue
-        if lin["Unidade de Medida"].replace(" ", "") != "R$/litro":
-            raise ErroFonte(f"ANP: unidade inesperada {lin['Unidade de Medida']!r}")
-        preco = decimal(lin["Valor de Venda"], decimal_br=True)
-        if preco is None:
+        if uf in UFS or cidade in CIDADES:
+            preco, dia = _ler(lin)  # UF/polo acompanhado: linha ruim derruba a coleta (ErroFonte)
+            if preco is None:
+                continue
+            grupos.setdefault((serie, "BR", fim_semana(dia)), []).append(preco)
+            if uf in UFS:
+                grupos.setdefault((serie, uf, fim_semana(dia)), []).append(preco)
+            if cidade in CIDADES:
+                grupos.setdefault((f"{serie}_cidade", "|".join(cidade), fim_semana(dia)), []).append(preco)
             continue
-        if not Decimal("2") <= preco <= Decimal("20"):
-            raise ErroFonte(f"ANP: preço fora da faixa plausível {preco}")
-        dia = datetime.strptime(lin["Data da Coleta"].strip(), "%d/%m/%Y").date()
-        if uf in UFS:
-            grupos.setdefault((serie, uf, fim_semana(dia)), []).append(preco)
-        if cidade in CIDADES:
-            grupos.setdefault((f"{serie}_cidade", "|".join(cidade), fim_semana(dia)), []).append(preco)
+        # demais UFs só entram na média nacional: linha ilegível ou implausível sai da média, sem derrubar a coleta
+        try:
+            preco, dia = _ler(lin)
+        except (ErroFonte, ValueError, AttributeError, TypeError):
+            continue
+        if preco is not None:
+            grupos.setdefault((serie, "BR", fim_semana(dia)), []).append(preco)
     return grupos
+
+
+def _ler(lin: dict) -> tuple[Decimal | None, date | None]:
+    if (lin["Unidade de Medida"] or "").replace(" ", "") != "R$/litro":
+        raise ErroFonte(f"ANP: unidade inesperada {lin['Unidade de Medida']!r}")
+    preco = decimal(lin["Valor de Venda"], decimal_br=True)
+    if preco is None:
+        return None, None
+    if not Decimal("2") <= preco <= Decimal("20"):
+        raise ErroFonte(f"ANP: preço fora da faixa plausível {preco}")
+    return preco, datetime.strptime(lin["Data da Coleta"].strip(), "%d/%m/%Y").date()
 
 
 def _sem_acento(t: str) -> str:
@@ -108,7 +125,8 @@ def normalizar(pedido: Pedido, raw: bytes, agora: datetime) -> list[dict]:
     if tipo == "indice":
         return []
     if tipo == "mensal":  # semana que cruza o mês está em dois arquivos: junta no consolidar
-        return [{"_anp": "grupos", "grupos": _grupos(raw), "periodo": pedido.contexto["periodo"]}]
+        return [{"_anp": "grupos", "grupos": _grupos(raw), "mes": pedido.contexto["mes"],
+                 "periodo": pedido.contexto["periodo"]}]
     regs = _registros(_grupos(raw), agora)
     if not regs:
         raise ErroFonte("ANP: nenhuma semana completa para as UFs do boletim")
@@ -127,7 +145,15 @@ def consolidar(registros: list[dict], agora: datetime) -> list[dict]:
     for r in parciais:
         for k, v in r["grupos"].items():
             juntos.setdefault(k, []).extend(v)
-    juntos = {k: v for k, v in juntos.items() if k[2] - timedelta(days=6) >= ini and k[2] <= fim}
+    # Só contam arquivos normalizados. Uma semana pode atravessar dois meses.
+    recebidos = {r["mes"] for r in parciais}
+
+    def coberta(sabado):
+        domingo = sabado - timedelta(days=6)
+        return (ini <= domingo and sabado <= fim
+                and domingo.strftime("%Y-%m") in recebidos and sabado.strftime("%Y-%m") in recebidos)
+
+    juntos = {k: v for k, v in juntos.items() if coberta(k[2])}
     return normais + _registros(juntos, agora, {"carga_historica": True})
 
 
@@ -147,7 +173,8 @@ def seguintes(pedido: Pedido, raw: bytes, agora: datetime) -> list[Pedido]:
     if faltam:  # mês sem arquivo na página da ANP (ex.: 04/2026): fica como buraco, registrado no log
         print(json.dumps({"aviso": "ANP_MES_AUSENTE", "meses": [f"{m:%m/%Y}" for m in faltam]}))
     return [Pedido(f"diesel_{m:%Y_%m}", achados[m], ("text/csv", "application/octet-stream"),
-                   contexto={"tipo": "mensal", "periodo": pedido.contexto["periodo"]}) for m in sorted(achados)]
+                   contexto={"tipo": "mensal", "mes": f"{m:%Y-%m}",
+                             "periodo": pedido.contexto["periodo"]}) for m in sorted(achados)]
 
 
 def _meses(ini: date, fim: date) -> list[date]:
