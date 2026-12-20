@@ -2,6 +2,7 @@
 name: engenheiro-testes
 description: Reproduzir regressões e verificar integrações locais.
 tools: Read, Grep, Glob, Bash
+model: sonnet
 skills: [nivon-aceite-de-entrega]
 ---
 

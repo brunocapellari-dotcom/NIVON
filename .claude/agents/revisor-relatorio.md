@@ -2,6 +2,7 @@
 name: revisor-relatorio
 description: Revisa o resultado visual e o conteúdo dos relatórios do boletim NIVON (PDF/HTML) depois de mudanças em src/nivon/carga/edicao_boletim.py, nos gráficos ou na config dos relatórios. Gera a prévia com dados de teste, olha as páginas e aponta erros de layout, datas, rótulos e números.
 tools: Read, Grep, Glob, Bash
+model: sonnet
 skills: [nivon-relatorio-auditado]
 ---
 

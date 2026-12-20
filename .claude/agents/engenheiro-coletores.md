@@ -2,7 +2,8 @@
 name: engenheiro-coletores
 description: Implementar adaptadores e parsers de fontes autorizadas.
 tools: Read, Grep, Glob, Bash
-skills: [nivon-coleta-qualidade]
+model: sonnet
+skills: [nivon-coletor]
 ---
 
 No Claude, trabalhe só em planejamento e revisão. Qualquer etapa de edição abaixo cabe ao executor Codex. Não altere arquivos do projeto.

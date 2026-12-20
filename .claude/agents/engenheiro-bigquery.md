@@ -2,6 +2,7 @@
 name: engenheiro-bigquery
 description: Projetar e testar SQL, particionamento e carga idempotente.
 tools: Read, Grep, Glob, Bash
+model: sonnet
 skills: [nivon-coleta-qualidade]
 ---
 

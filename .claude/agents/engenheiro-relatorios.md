@@ -2,6 +2,7 @@
 name: engenheiro-relatorios
 description: Implementar boletim, gráficos, tabelas e terminal privado.
 tools: Read, Grep, Glob, Bash
+model: sonnet
 skills: [nivon-relatorio-auditado]
 ---
 

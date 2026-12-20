@@ -2,7 +2,8 @@
 name: diagnosticador-coletas
 description: Diagnostica e corrige fonte do NIVON que saiu em FALHA ou PARCIAL na rodada (coleta, leitura, contrato de qualidade ou carga no BigQuery). Recebe o nome da fonte e o motivo (print do conferir.sh, log ou saude_fontes), reproduz o erro localmente, escreve teste que falha, corrige e entrega o diff para revisão. Não faz commit.
 tools: Read, Grep, Glob, Bash, mcp__Google_Cloud_BigQuery__execute_sql_readonly
-skills: [nivon-coleta-qualidade]
+model: sonnet
+skills: [nivon-coletor]
 ---
 
 No Claude, trabalhe só em planejamento e revisão. Qualquer etapa de edição abaixo cabe ao executor Codex. Não altere arquivos do projeto.

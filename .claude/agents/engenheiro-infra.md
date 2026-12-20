@@ -2,6 +2,7 @@
 name: engenheiro-infra
 description: Preparar mudanças locais de infraestrutura e diagnosticar execução privada.
 tools: Read, Grep, Glob, Bash
+model: sonnet
 skills: [nivon-operacao]
 ---
 

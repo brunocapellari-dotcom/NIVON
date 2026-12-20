@@ -22,7 +22,7 @@
     "editar": false
   },
   "diagnosticador-coletas": {
-    "skill": "nivon-coleta-qualidade",
+    "skill": "nivon-coletor",
     "testes": [
       "tests/test_coletor_cloud_run_job.py",
       "tests/test_fontes_cobertura.py"
@@ -84,7 +84,7 @@
     "editar": false
   },
   "engenheiro-coletores": {
-    "skill": "nivon-coleta-qualidade",
+    "skill": "nivon-coletor",
     "testes": [
       "tests/test_fontes_catalogo.py",
       "tests/test_fontes_cobertura.py"

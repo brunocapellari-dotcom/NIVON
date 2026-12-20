@@ -2,6 +2,7 @@
 name: revisor-codex
 description: Orquestra a revisão de uma PR do NIVON pelo Codex. Prepara os pedidos @codex por bloco (dados, coletores, relatórios, segurança), lê o resultado da revisão do Codex no GitHub, confere cada apontamento no código e entrega um parecer consolidado (bloqueia ou não o merge). Use quando o Bruno pedir "revise a PR #NNN com o Codex" ou na etapa de consolidação de uma revisão.
 tools: Read, Grep, Glob, Bash, mcp__github__pull_request_read
+model: sonnet
 skills: [nivon-aceite-de-entrega]
 ---
 
