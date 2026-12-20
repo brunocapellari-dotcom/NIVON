@@ -31,7 +31,6 @@ Cada relatório sai no dia em que a fonte já publicou o dado novo. Fonte canôn
 | Cotações + notícias | seg–sex | CBOT/ICE/B3/Yahoo, CEPEA e IMEA fecham no dia útil anterior |
 | Rios (ANA telemetria) | seg–sex | telemetria horária; 7 dias de histórico |
 | Clima + ENSO | seg, qui | previsões 7/15 dias; NOAA ONI mensal |
-| Fundos (CFTC COT) | seg | CFTC publica na sexta 15h30 ET (posição de terça) |
 | Line-up dos portos | ter | agências/autoridades atualizam no início da semana |
 | Exportação (Secex + ANEC) e fertilizantes | ter | Secex semanal sai na segunda; ANEC na terça |
 | Combustíveis (ANP) | ter | levantamento semanal publicado na sexta/segunda |
