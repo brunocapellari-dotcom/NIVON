@@ -6,7 +6,8 @@
 # Idempotente: cria o segredo se faltar e só adiciona versão se você digitar um valor
 # (Enter vazio mantém a versão atual). Acesso só para a SA do coletor, por segredo.
 # Uso: bash scripts/preparar_segredos_coletor.sh [--so] [NOME...]
-#   --so: pergunta só pelos NOMEs passados (ex.: --so NIVON_EMAIL_CONTA NIVON_EMAIL_SENHA).
+#   --so: pergunta só pelos NOMEs passados (ex.: --so NIVON_EIA_API_KEY).
+set +x
 set -euo pipefail
 P=nivon-data
 SA="nivon-coletor-de-dados@$P.iam.gserviceaccount.com"
@@ -46,7 +47,7 @@ for nome in "${SEGREDOS[@]+"${SEGREDOS[@]}"}" "$@"; do
       [[ -n "$valor" ]] && echo "  Gmail: $valor"
     else
       if [[ -n "${SO:-}" ]]; then dica="obrigatório"; else dica="Enter vazio = manter atual"; fi
-      if [[ "$nome" == *_KEY ]]; then
+      if [[ "$nome" == *_KEY && "$nome" != NIVON_EIA_API_KEY ]]; then
         # Chave de API: a colagem com texto escondido falha em alguns terminais (celular). Mostra ao colar e
         # limpa a tela logo depois; `read` não grava no histórico do shell.
         read -r -p "Cole a chave $nome e aperte Enter: " valor <"$TTY"

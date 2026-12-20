@@ -691,19 +691,79 @@ OTRA (Zona)                            1ª            100.000
 
 
 class BrentEia(unittest.TestCase):
-    CSV = b"observation_date,DCOILBRENTEU\n2026-11-26,98.14\n2026-11-27,.\n2026-11-30,99.13\n"
+    ENV = {"NIVON_EIA_API_KEY": "chaveFicticia390"}
+    LINHA = {"period": "2026-11-26", "series": "RBRTE", "value": "98.14"}
+
+    def setUp(self):
+        self.pedido, = brent_eia.pedidos(AGORA, self.ENV)
 
     def test_spot_serie_propria_e_feriado_ausente(self):
-        regs = brent_eia.ler_csv(self.CSV, AGORA)
+        linhas = [self.LINHA, dict(self.LINHA, period="2026-11-30", value=99.13)]
+        regs = brent_eia.normalizar(self.pedido, json.dumps({"response": {"data": linhas}}).encode(), AGORA)
         self.assertEqual([(r["campos"]["serie"], r["referencia"], r["valor"]) for r in regs],
                          [("brent_eia.brent_spot", "2026-11-26", "98.14"), ("brent_eia.brent_spot", "2026-11-30", "99.13")])
         self.assertEqual(regs[0]["natureza"], "OBSERVADO")
+        self.assertEqual(regs[0]["unidade"], "US$/bbl")
+        self.assertIsNone(regs[0]["publicacao"])
+        self.assertEqual(regs[0]["campos"]["entidade"], "RBRTE")
+        self.assertEqual(regs[0]["campos"]["via"], "EIA API v2")
 
     def test_layout_faixa_e_data_futura(self):
-        for corpo in (b"DATE,VALUE\n2026-11-26,98\n", b"observation_date,DCOILBRENTEU\n2026-11-26,900\n",
-                      b"observation_date,DCOILBRENTEU\n2026-12-09,98\n", b"observation_date,DCOILBRENTEU\n2026-11-27,.\n"):
-            with self.assertRaises(ErroFonte):
-                brent_eia.ler_csv(corpo, AGORA)
+        corpos = [b"?", b"{}", b'{"response":{"data":[]}}', b'{"response":{"data":{}}}']
+        for alteracao in ({"series": "WTI"}, {"period": "2026-12-09"}, {"period": "20261126"},
+                          {"period": "2026-02-30"}, {"period": "2026-10-01"},
+                          *({"value": v} for v in (900, 4, None, ".", True, "NaN", "x", "9_8"))):
+            corpos.append(json.dumps({"response": {"data": [dict(self.LINHA, **alteracao)]}}).encode())
+        for corpo in corpos:
+            with self.subTest(corpo=corpo), self.assertRaises(ErroFonte):
+                brent_eia.normalizar(self.pedido, corpo, AGORA)
+
+    def test_sem_chave(self):
+        for env in ({}, {"NIVON_EIA_API_KEY": " "}):
+            with self.assertRaisesRegex(ErroFonte, "^brent_eia exige NIVON_EIA_API_KEY$"):
+                brent_eia.pedidos(AGORA, env)
+
+    def test_chave_so_no_transporte(self):
+        import base64
+        import traceback
+        from unittest.mock import MagicMock
+        from urllib.error import HTTPError
+        from urllib.parse import parse_qs, urlsplit
+        from nivon.fontes.base import baixar
+
+        chave = self.ENV["NIVON_EIA_API_KEY"]
+        self.assertIn("api_key=***", self.pedido.url)
+        self.assertNotIn(chave, repr(self.pedido))
+        abridor = MagicMock()
+        resposta = abridor.open.return_value.__enter__.return_value
+        resposta.headers = {"Content-Type": "application/json"}
+        resposta.read.return_value = json.dumps({"response": {"data": [self.LINHA]},
+                                                 "request": {"params": {"api_key": chave}}}).encode()
+        with self.assertNoLogs(level="DEBUG"):
+            coleta = ex.coletar(brent_eia, agora=AGORA, env=self.ENV, abridor=abridor)
+            self.assertFalse(coleta["falhas"])
+            url = abridor.open.call_args.args[0].full_url
+            self.assertEqual(urlsplit(url).hostname, "api.eia.gov")
+            self.assertEqual(parse_qs(urlsplit(url).query), {
+                "api_key": [chave], "frequency": ["daily"], "data[0]": ["value"],
+                "facets[series][]": ["RBRTE"], "start": ["2026-11-03"],
+                "sort[0][column]": ["period"], "sort[0][direction]": ["asc"]})
+            gravada, = coleta["respostas"]
+            self.assertNotIn(chave, str(coleta))
+            raw = base64.b64decode(gravada["base64"])
+            self.assertNotIn(chave.encode(), raw)
+            self.assertEqual(json.loads(raw)["response"]["data"], [self.LINHA])
+            abridor.open.side_effect = HTTPError(url, 429, url, {"Retry-After": "7200"}, None)
+            try:
+                baixar(self.pedido, brent_eia.HOSTS, abridor=abridor)
+            except ErroFonte as erro:
+                self.assertNotIn(chave, str(erro))
+                self.assertNotIn(chave, traceback.format_exc())
+            else:
+                self.fail("HTTP 429 aceito")
+            falha = ex.coletar(brent_eia, agora=AGORA, env=self.ENV, abridor=abridor)
+            self.assertIn("HTTP 429", falha["falhas"]["RBRTE"])
+            self.assertNotIn(chave, str(falha))
 
     def test_catalogo_fallback_validado(self):
         dados = json.loads(json.dumps(config.carregar()))

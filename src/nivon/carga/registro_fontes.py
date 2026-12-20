@@ -100,7 +100,7 @@ _FONTES_BOLETIM = {
     "conab_boletim": ("Conab levantamento mensal (Brasil/MT) e progresso semanal por UF", 24),
     "antt_boletim": ("ANTT SIADE: TU mensal Rondonópolis <-> Baixada Santista por produto", 168),
     "argentina": ("MAGyP Informe Semanal: avance de siembra/cosecha Argentina", 24),
-    "brent_eia": ("EIA Brent spot (FRED DCOILBRENTEU): reserva do Brent BZ=F", 24),
+    "brent_eia": ("EIA Brent spot (API v2, série RBRTE): reserva do Brent BZ=F", 24),
     "antt_mdfe": ("ANTT painel MDF-e: chegadas rodoviárias nos terminais/portos, saídas de MT por produto, fertilizantes por origem e mercado interno (MT para todo município, NCM 8 dígitos)", 24),
     "enso": ("NOAA CPC ONI: anomalia trimestral do Niño 3.4 (El Niño/La Niña)", 24),
     # inpe_queimadas: pausada em 17/12/2026 (fora do relatório de Clima); código e histórico guardados

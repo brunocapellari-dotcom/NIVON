@@ -213,7 +213,7 @@
       }
     },
     "brent_eia": {
-      "nome": "EIA Brent spot FOB Europa (RBRTE, via FRED)",
+      "nome": "EIA Brent spot FOB Europa (RBRTE, via EIA API v2)",
       "direito_uso": "aberto_oficial",
       "situacao": "ativa",
       "coletor": [
@@ -221,7 +221,9 @@
       ],
       "intervalo_h": 24,
       "backfill_desde": "2015-01-01",
-      "segredos": [],
+      "segredos": [
+        "nivon-eia-api-key"
+      ],
       "series": {
         "brent_spot": {
           "unidade": "US$/bbl",
