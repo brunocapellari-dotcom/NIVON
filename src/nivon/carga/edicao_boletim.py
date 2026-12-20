@@ -3926,9 +3926,6 @@ def _tabela_combustiveis(lista: list[dict], e) -> str:
             + (_cartao("Outros", "⛽", resto, e, por_entidade=True) if resto else ""))
 
 
-_FUNDOS = (("soja", "Soja CBOT"), ("farelo_soja", "Farelo CBOT"), ("oleo_soja", "Óleo de soja CBOT"),
-           ("milho", "Milho CBOT"), ("trigo", "Trigo CBOT"), ("algodao", "Algodão ICE"),
-           ("acucar", "Açúcar ICE"), ("cafe", "Café ICE"))
 
 
 def _mil(v) -> str:

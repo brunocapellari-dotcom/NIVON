@@ -930,3 +930,14 @@ class ConsultaFretesTiaTiub(unittest.TestCase):
         # campos do line-up por mês e da Secex por porto chegam ao relatório
         for campo in ("navios_mes", "base_mes", "data_coleta", "urf_nome"):
             self.assertIn(f"'$.{campo}')", sql)
+
+
+class FundosRetirado(unittest.TestCase):
+    """Relatório Fundos (CFTC) saiu do boletim em 09/12/2026 (65472ac9); só a coleta CFTC continua."""
+
+    def test_fundos_fora_do_boletim(self):
+        import json
+        from pathlib import Path
+        cfg = json.loads((Path(__file__).resolve().parents[1] / "config" / "fontes.yaml").read_text())
+        self.assertFalse([m for m in cfg["boletim"]["modulos"] if "fundo" in m or "cftc" in m])
+        self.assertFalse(hasattr(e, "_FUNDOS"))
