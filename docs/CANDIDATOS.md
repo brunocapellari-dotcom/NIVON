@@ -22,6 +22,7 @@ Primeira triagem em 19/12/2026, a partir de vídeos e prints de redes sociais en
 | graphify | Mapa do código | RECUSAR | Recusado em 10/12/2026: altera regras e hooks sozinho |
 | Agent Browser (vercel-labs) | Navegação automática | RECUSAR | Recusado em 10/12/2026: risco de contornar bloqueio |
 | Roteador para 300+ provedores (vídeo de plugins) | Troca de modelo entre provedores | RECUSAR | Mesmo motivo do freellmapi, recusado em 10/12/2026: espalha dados por dezenas de provedores |
+| Pacote de 24 agent skills (vídeo de plugins, nome não aparece na tela) | Skills para planejar, programar, testar e publicar | ESPERAR | Sem o nome não dá para passar pelos critérios. O ciclo que ele promete já existe no `AGENTS.md` e nos 15 agentes; volta à fila quando o nome for informado |
 | FreeModel.in | "1 milhão de tokens grátis" com verificação pelo Telegram, configurado no Claude como inferência de terceiro | RECUSAR | Provedor desconhecido recebendo o código e o contexto das sessões; verificação por Telegram e chave de terceiro dentro do Claude |
 | GitDiagram, gitreverse | Transformam um repositório em diagrama ou prompt | ESPERAR | O repositório é público, então não há vazamento. Ganho pequeno: o `AGENTS.md` já orienta quem chega |
 | Firecrawl, Apify, Perplexity, Composio, Zapier, n8n | Raspagem, pesquisa e automação | RECUSAR | A coleta do NIVON é própria e fail-closed. Firecrawl só com aprovação de domínio, custo e acesso, como já diz a skill `nivon-coleta-qualidade` |
