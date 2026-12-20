@@ -32,7 +32,7 @@ class Runner:
         return subprocess.CompletedProcess(cmd, 0, stdout=saida)
 
 
-BOLETIM = ("mercado", "b3", "noticias", "clima", "clima_grade", "portos", "secex", "anp", "usda", "bcb", "cepea", "imea", "imea_boletim", "conab_boletim", "antt_boletim", "argentina", "brent_eia", "enso", "inpe_queimadas", "cftc", "antt_mdfe", "anec", "noticias_agricolas", "ana_telemetria", "porto_santos", "porto_paranagua", "conab_dados", "conab_logistico", "conab_armazens", "anp_biocombustiveis", "ibge_sidra", "abiove", "portwatch", "wasde", "ons_hidrologia")
+BOLETIM = ("mercado", "b3", "noticias", "clima", "clima_grade", "portos", "secex", "anp", "usda", "bcb", "cepea", "imea", "imea_boletim", "conab_boletim", "antt_boletim", "argentina", "brent_eia", "enso", "cftc", "antt_mdfe", "anec", "noticias_agricolas", "ana_telemetria", "porto_santos", "porto_paranagua", "conab_dados", "conab_logistico", "conab_armazens", "anp_biocombustiveis", "ibge_sidra", "abiove", "portwatch", "wasde", "ons_hidrologia")
 
 
 class Fontes(unittest.TestCase):
