@@ -23,6 +23,7 @@ from nivon.carga.registro_fontes import FONTES, Contexto
 
 TABELA_SAUDE = "nivon_core.saude_fontes"
 TIMEOUT_ETAPA_S = 900
+SAIDA_HISTORICO_PARCIAL = 75
 PROJETO_ESPERADO = "nivon-data"
 EXECUCAO = re.compile(r"^[A-Za-z0-9_.:-]{1,120}$")
 # Início das execuções varia alguns minutos; sem folga, 11:15 -> 17:15 pularia a fonte de 6 h.
@@ -36,7 +37,7 @@ def ultimas_execucoes_ok(projeto, *, cliente=None, sdk=None):
     cliente = cliente or sdk.Client(project=projeto, location="southamerica-east1")
     sql = (f"SELECT fonte, MAX(inicio) AS ultima FROM `{projeto}.{TABELA_SAUDE}` "
            "WHERE status = 'OK' AND DATE(inicio) >= DATE_SUB(CURRENT_DATE(), INTERVAL 8 DAY) "
-           "GROUP BY fonte")
+           "AND inicio <= CURRENT_TIMESTAMP() GROUP BY fonte")
     cfg = sdk.QueryJobConfig(maximum_bytes_billed=100_000_000)
     return {linha["fonte"]: linha["ultima"] for linha in cliente.query(sql, job_config=cfg).result()}
 
@@ -46,7 +47,7 @@ def fontes_vencidas(nomes, ultimas, agora):
     vencidas = []
     for nome in nomes:
         ultima = ultimas.get(nome)
-        if ultima is None or agora - ultima >= FONTES[nome].intervalo - FOLGA:
+        if ultima is None or ultima > agora or agora - ultima >= FONTES[nome].intervalo - FOLGA:
             vencidas.append(nome)
     return vencidas
 
@@ -61,14 +62,32 @@ def executar_fonte(fonte, ctx, *, runner=subprocess.run, relogio=time.monotonic,
     for n, cmd in enumerate(fonte.etapas(ctx), 1):
         modulo = cmd[2] if len(cmd) > 2 else cmd[0]
         print(json.dumps({"fonte": fonte.nome, "etapa": n, "modulo": modulo}), flush=True)
+        arquivo_conab = fonte.nome == "conab" and modulo == "nivon.conab_gcs_archive"
+        opcoes = {"stdout": subprocess.PIPE} if arquivo_conab else {}
         try:
-            r = runner(cmd, env=env, timeout=TIMEOUT_ETAPA_S, check=False)
+            r = runner(cmd, env=env, timeout=TIMEOUT_ETAPA_S, check=False, **opcoes)
             codigo = r.returncode
         except subprocess.TimeoutExpired:
             codigo = 124
+        if fonte.nome == "historico_informado" and codigo == SAIDA_HISTORICO_PARCIAL:
+            status = "PARCIAL"
+            break
         if codigo != 0:
             status, etapa_falha = "FALHA", f"{n}:{modulo}"
             break
+        if arquivo_conab:
+            # O stage exige pelo menos um registro elegível.
+            try:
+                resultado = json.loads(r.stdout)
+            except (ValueError, TypeError):
+                resultado = None
+            estado = resultado.get("status") if isinstance(resultado, dict) else None
+            if estado not in ("SEM_DADO_NOVO", "RAW_CONAB_IMUTAVEL_GCS_COM_READBACK"):
+                status, etapa_falha, codigo = "FALHA", f"{n}:{modulo}", 1
+                break
+            print(json.dumps(resultado, ensure_ascii=False), flush=True)
+            if estado == "SEM_DADO_NOVO":
+                break
     return {"fonte": fonte.nome, "status": status, "etapa_falha": etapa_falha,
             "codigo_saida": codigo, "inicio": inicio.isoformat(), "fim": agora().isoformat(),
             "duracao_s": round(relogio() - t0, 3)}
@@ -153,6 +172,9 @@ def main(argv=None, *, env=None, runner=subprocess.run, registrar=registrar_saud
         resultados, saude_falhou = [], []
         for n in vencidas:
             r = executar_fonte(FONTES[n], ctx, runner=runner)
+            # A carga de outra competência não comprova atualização da série diária.
+            if historico:
+                r["fonte"] = "historico:" + n
             resultados.append(r)
             # Grava a saúde assim que a fonte termina: se o job estourar o task-timeout ou
             # morrer no meio, as fontes já concluídas ficam registradas. MERGE idempotente.

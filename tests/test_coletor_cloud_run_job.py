@@ -24,11 +24,12 @@ class Runner:
     def __init__(self, falhar=()):
         self.falhar, self.cmds = set(falhar), []
 
-    def __call__(self, cmd, env, timeout, check):
+    def __call__(self, cmd, env, timeout, check, stdout=None):
         self.cmds.append((cmd, env))
         if cmd[2] in self.falhar:
             return subprocess.CompletedProcess(cmd, 2)
-        return subprocess.CompletedProcess(cmd, 0)
+        saida = b'{"status":"RAW_CONAB_IMUTAVEL_GCS_COM_READBACK"}' if stdout else None
+        return subprocess.CompletedProcess(cmd, 0, stdout=saida)
 
 
 BOLETIM = ("mercado", "b3", "noticias", "clima", "clima_grade", "portos", "secex", "anp", "usda", "bcb", "cepea", "imea", "imea_boletim", "conab_boletim", "antt_boletim", "argentina", "brent_eia", "enso", "cftc", "antt_mdfe", "anec", "noticias_agricolas", "ana_telemetria", "porto_santos", "porto_paranagua", "conab_dados", "conab_logistico", "conab_armazens", "anp_biocombustiveis", "ibge_sidra", "abiove", "portwatch", "wasde")
@@ -88,6 +89,14 @@ class Fontes(unittest.TestCase):
 
 
 class Execucao(unittest.TestCase):
+    def test_conab_com_readback_segue_ate_carga(self):
+        runner = Runner()
+        resultado = executar_fonte(FONTES["conab"], CTX, runner=runner)
+        self.assertEqual(resultado["status"], "OK")
+        self.assertEqual([cmd[2] for cmd, _ in runner.cmds], [
+            "nivon.conab_gcp_schema", "nivon.conab_incremental", "nivon.conab_gcs_archive",
+            "nivon.agro_bigquery_stage", "nivon.agro_bigquery_loader"])
+
     def test_para_na_primeira_etapa_com_falha(self):
         r = Runner(falhar={"nivon.conab_incremental"})
         out = executar_fonte(FONTES["conab"], CTX, runner=r)
@@ -205,6 +214,13 @@ class Main(unittest.TestCase):
                                     consultar=lambda p: ultimas), 0)
         self.assertEqual(len(self.todos()), 2)  # as duas, mesmo coletadas "agora"
 
+    def test_historico_nao_dispensa_coleta_operacional(self):
+        env = {**ENV, "NIVON_HISTORICO_DESDE": "2023-01-01", "NIVON_COLETOR_FONTES": "anp"}
+        self.assertEqual(self.rodar([], env=env), 0)
+        ultimas = {r["fonte"]: AGORA for r in self.todos()}
+        self.assertEqual(fontes_vencidas(["anp"], ultimas, AGORA), ["anp"])
+        self.assertEqual(set(ultimas), {"historico:anp"})
+
     def test_forcar_ignora_intervalo(self):
         ultimas = {n: AGORA for n in FONTES}
         self.assertEqual(self.rodar(["--forcar"], consultar=lambda p: ultimas), 0)
@@ -300,6 +316,10 @@ class Vencimento(unittest.TestCase):
         self.assertEqual(fontes_vencidas(["ptax"], {"ptax": anterior}, agora), ["ptax"])
         self.assertEqual(fontes_vencidas(["ptax"], {"ptax": agora - timedelta(hours=5)}, agora), [])
 
+    def test_sucesso_futuro_nao_suprime_coleta(self):
+        futuro = AGORA + timedelta(days=1)
+        self.assertEqual(fontes_vencidas(["ptax"], {"ptax": futuro}, AGORA), ["ptax"])
+
     def test_consulta_de_ultimas_limitada(self):
         class Cfg:
             def __init__(self, maximum_bytes_billed):
@@ -317,6 +337,7 @@ class Vencimento(unittest.TestCase):
         self.assertEqual(ultimas_execucoes_ok("nivon-data", cliente=c, sdk=SDK), {"ptax": AGORA})
         self.assertIn("status = 'OK'", c.sql)
         self.assertIn("INTERVAL 8 DAY", c.sql)
+        self.assertIn("inicio <= CURRENT_TIMESTAMP()", c.sql)
         self.assertLessEqual(c.cfg.limite, 100_000_000)
 
 
