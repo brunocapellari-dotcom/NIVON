@@ -36,4 +36,4 @@ Critério aceito. ANP revenda semanal (`anp`), Brent, PTAX e frete Conab já sã
 
 **VIÁVEL** como divergência descritiva. Diesel S10 MT semanal desde jan/2023; 42 pares mensais com o frete do Bruno. Correlação das variações mensais: entre −0,16 e +0,15 nas 4 rotas (sem defasagem e com 1 mês). A sazonalidade da safra domina, e não há associação mensal detectável. Não atribuir causa; regressão com sazonalidade só se superar a referência ingênua.
 
-Detalhes e consultas: `docs/HOMOLOGACAO_INTELIGENCIA_INTEGRADA_2026-12-16.md` (relatório de inteligência integrada, P0-02).
+Detalhes e consultas: `docs/historico/HOMOLOGACAO_INTELIGENCIA_INTEGRADA_2026-12-16.md` (relatório de inteligência integrada, P0-02).

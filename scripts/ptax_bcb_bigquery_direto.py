@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Coletor oficial PTAX BCB -> BigQuery sem dependencia de Neon.
+"""Coletor oficial PTAX BCB -> BigQuery.
 
 Executa consulta primaria read-only; escrita exige WIF GCP e dois gates.
 Nao substitui a historia ja migrada; MERGE por quote_id evita sobreposicoes.

@@ -2,7 +2,7 @@
 
 Plataforma de inteligência sobre agricultura, pecuária, preços, transporte de granéis, portos, clima e cadeias de suprimento. A utilização e a redistribuição de cada fonte dependem de seus respectivos direitos, inclusive quando houver aplicação comercial.
 
-> **Comece por [docs/RELATORIO_ALINHAMENTO_20261203.md](docs/RELATORIO_ALINHAMENTO_20261203.md)** (escopo aprovado), [docs/BOLETIM_ESPECIFICACAO.md](docs/BOLETIM_ESPECIFICACAO.md) (produto) e [docs/DEPLOY_CLOUD_SHELL.md](docs/DEPLOY_CLOUD_SHELL.md) (produção).
+> **Comece por [docs/historico/RELATORIO_ALINHAMENTO_20261203.md](docs/historico/RELATORIO_ALINHAMENTO_20261203.md)** (escopo aprovado), [docs/BOLETIM_ESPECIFICACAO.md](docs/BOLETIM_ESPECIFICACAO.md) (produto) e [docs/DEPLOY_CLOUD_SHELL.md](docs/DEPLOY_CLOUD_SHELL.md) (produção).
 
 ## Situação do projeto (26/10/2026)
 **Em reorganização. Go-live e acesso privado NÃO comprovados por esta documentação.** A verdade operacional é o código mesclado na `main`, evidências dos testes e o estado conferido diretamente no Google Cloud; PR aberta, plano e teste sintético não significam produção.

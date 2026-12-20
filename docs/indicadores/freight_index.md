@@ -36,4 +36,4 @@ Critério aceito. A série de referência já é coletada (`conab.frete`, Frete.
 
 **VIÁVEL.** Histórico do Bruno completo (19 rotas × 55 meses, jan/2022–jul/2026); CONAB pesquisa mensal com Sorriso→Santos/Paranaguá/Rondonópolis/Alto Araguaia/Itaituba/Santarém desde out/2015; IMEA frete de grãos sem 2024–2025. Prova de conceito: desvio de jul/2026 contra a mediana de julho 2022–2025 (n=4): Sorriso→Rondonópolis −11,1%, Sorriso→Santos −6,1%, Sinop→Miritituba −3,5%, Sapezal→Porto Velho +17,6%. Com n pequeno, mostrar mediana e n, sem percentis. Pendência: PDF do Bruno com ago–dez/2026.
 
-Detalhes e consultas: `docs/HOMOLOGACAO_INTELIGENCIA_INTEGRADA_2026-12-16.md` (relatório de inteligência integrada, P0-01).
+Detalhes e consultas: `docs/historico/HOMOLOGACAO_INTELIGENCIA_INTEGRADA_2026-12-16.md` (relatório de inteligência integrada, P0-01).

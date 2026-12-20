@@ -36,4 +36,4 @@ Critério aceito para as 4 estações aprovadas (16030000, 15400000, 17730000, 1
 
 **VIÁVEL** (P1-01): cotas diárias das 4 estações desde 2010 e frete Sinop→Miritituba e Sapezal→Porto Velho mensal desde 2022. Cruzamento descritivo contemporâneo e defasado; limites oficiais só desde 30/11/2026. Cota não é calado.
 
-Detalhes e consultas: `docs/HOMOLOGACAO_INTELIGENCIA_INTEGRADA_2026-12-16.md` (relatório de inteligência integrada, P1-01).
+Detalhes e consultas: `docs/historico/HOMOLOGACAO_INTELIGENCIA_INTEGRADA_2026-12-16.md` (relatório de inteligência integrada, P1-01).
