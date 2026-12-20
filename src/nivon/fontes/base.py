@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlsplit
+from urllib.parse import quote_plus, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from nivon.nucleo.periodo import INICIO_HISTORICO
@@ -50,6 +50,7 @@ class Pedido:
     cabecalhos: dict = field(default_factory=dict)
     contexto: dict = field(default_factory=dict)  # dados do adaptador (ex.: série, contrato)
     max_bytes: int | None = None   # teto da resposta, se diferente de MAX_BYTES (ex.: arquivo histórico)
+    parametros_secretos: dict[str, str] = field(default_factory=dict, repr=False)
 
 
 class _Redirecionador(HTTPRedirectHandler):
@@ -72,19 +73,18 @@ def baixar(pedido: Pedido, hosts: frozenset[str], *, abridor=None, tentativas: i
     cliente = abridor or build_opener(_Redirecionador(hosts))
     teto = min(pedido.max_bytes or MAX_BYTES, MAX_BYTES_HISTORICO)
     cab = {"User-Agent": USER_AGENT, "Accept": ", ".join(pedido.aceitar), **pedido.cabecalhos}
+    url = pedido.url
+    for nome, valor in pedido.parametros_secretos.items():
+        if f"{nome}=***" not in url:
+            raise ErroFonte(f"{pedido.chave}: marcador do parâmetro secreto ausente na URL")
+        url = url.replace(f"{nome}=***", f"{nome}={quote_plus(valor)}")
     ultimo = None
     for n in range(tentativas):
         try:
-            req = Request(pedido.url, data=pedido.corpo, headers=cab, method=pedido.metodo)
+            req = Request(url, data=pedido.corpo, headers=cab, method=pedido.metodo)
             with cliente.open(req, timeout=40) as r:
                 mime = str(r.headers.get("Content-Type", "")).split(";", 1)[0].strip().lower()
                 raw = r.read(teto + 1)
-            if len(raw) > teto or not raw:
-                raise ErroFonte("resposta vazia ou acima do limite")
-            raw = _descompactar(raw, mime, teto)
-            if pedido.aceitar and mime not in pedido.aceitar:
-                raise ErroFonte(f"MIME inesperado: {mime or 'ausente'}")
-            return raw, mime
         except HTTPError as exc:
             ultimo = exc.code
             if exc.code not in (429, 500, 502, 503, 504):
@@ -96,12 +96,25 @@ def baixar(pedido: Pedido, hosts: frozenset[str], *, abridor=None, tentativas: i
                 if pedido_espera.isdigit() and int(pedido_espera) > 60:
                     h = int(pedido_espera) / 3600
                     raise ErroFonte(f"falha ao baixar {pedido.chave}: HTTP 429, cota do provedor esgotada "
-                                    f"(liberada em ~{h:.1f} h)", codigo=429) from exc
+                                    f"(liberada em ~{h:.1f} h)", codigo=429) from (None if pedido.parametros_secretos else exc)
                 espera(int(pedido_espera) if pedido_espera.isdigit() else 15 * (n + 1))
                 continue
         except (URLError, TimeoutError, ConnectionError, http.client.HTTPException, ssl.SSLError) as exc:
             # HTTPException: ex. IncompleteRead (arquivo grande cortado no meio)
             ultimo = type(exc).__name__
+        except (ValueError, OSError) as exc:
+            if not pedido.parametros_secretos:
+                raise
+            raise ErroFonte(f"falha ao baixar {pedido.chave}: {type(exc).__name__}") from None
+        else:
+            if len(raw) > teto or not raw:
+                raise ErroFonte("resposta vazia ou acima do limite")
+            raw = _descompactar(raw, mime, teto)
+            if pedido.aceitar and mime not in pedido.aceitar:
+                if pedido.parametros_secretos:
+                    raise ErroFonte("MIME inesperado")
+                raise ErroFonte(f"MIME inesperado: {mime or 'ausente'}")
+            return raw, mime
         if n + 1 < tentativas:
             espera(3 * (n + 1))
     codigo = ultimo if isinstance(ultimo, int) else None

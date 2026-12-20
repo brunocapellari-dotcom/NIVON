@@ -31,27 +31,30 @@ bq show --format=none "$P:nivon_core.saude_fontes" || { echo TABELA_SAUDE_AUSENT
 chave() { gcloud secrets versions access latest --secret="$1" --project="$P" 2>/dev/null; }
 testa_usda() { chave agrobr-usda-api-key | sed 's/^/X-Api-Key: /' | curl -s -m 30 -o /dev/null \
   -w '%{http_code}' -H @- https://api.fas.usda.gov/api/esr/commodities; }
+testa_eia() { chave nivon-eia-api-key | curl -q -s -m 30 -o /dev/null -w '%{http_code}' \
+  -G --data-urlencode 'api_key@-' --data 'frequency=daily' --data 'data%5B0%5D=value' \
+  --data 'facets%5Bseries%5D%5B%5D=RBRTE' --data 'length=1' https://api.eia.gov/v2/petroleum/pri/spt/data/; }
 # Crop Progress saiu do QuickStats (chave NASS) para o ESMIS público em 10/12/2026: a chave NASS não é
-# mais montada (--set-secrets abaixo substitui a lista inteira, então ela sai do job).
+# mais montada (já removida do job em deploys anteriores).
 SEGREDOS=()
 RECUSADOS=()
-for par in AGROBR_USDA_API_KEY=agrobr-usda-api-key; do
+for par in AGROBR_USDA_API_KEY=agrobr-usda-api-key NIVON_EIA_API_KEY=nivon-eia-api-key; do
   if [[ "$(gcloud secrets versions describe latest --secret="${par#*=}" --project="$P" --format='value(state)' 2>/dev/null)" != ENABLED ]]; then
     echo "AVISO: segredo ${par#*=} sem versão habilitada; não montado"; continue
   fi
   # Teste nunca derruba o deploy (set -e): sem resposta (rede/timeout) = não verificada, monta assim mesmo.
-  codigo="$(testa_usda || true)"
+  if [[ "${par%%=*}" == NIVON_EIA_API_KEY ]]; then codigo="$(testa_eia || true)"
+  else codigo="$(testa_usda || true)"; fi
   codigo="${codigo:-000}"
   if [[ "$codigo" == 200 ]]; then SEGREDOS+=("${par}:latest"); echo "CHAVE_OK ${par#*=}"
   elif [[ "$codigo" == 000 ]]; then SEGREDOS+=("${par}:latest"); echo "AVISO: ${par#*=} não verificada (sem resposta da API); montada"
   else echo "AVISO: ${par#*=} recusada pela API (HTTP $codigo); não montada"; RECUSADOS+=("${par%%=*}"); fi
 done
-# Sem segredo visível (ausente ou conta de deploy sem leitura): não passa flag e o job
-# mantém os segredos já montados (nunca limpa segredos do job).
+# --update-secrets só acrescenta/atualiza e --remove-secrets só tira a chave que a própria API
+# acabou de recusar: segredo ausente ou não lido mantém o que já está montado (nunca limpa o job).
 ARG_SEGREDOS=()
-if ((${#SEGREDOS[@]})); then ARG_SEGREDOS=(--set-secrets="$(IFS=,; echo "${SEGREDOS[*]}")")
-elif ((${#RECUSADOS[@]})); then  # só tira do job a chave que a própria API acabou de recusar
-  ARG_SEGREDOS=(--remove-secrets="$(IFS=,; echo "${RECUSADOS[*]}")"); fi
+if ((${#SEGREDOS[@]})); then ARG_SEGREDOS+=(--update-secrets="$(IFS=,; echo "${SEGREDOS[*]}")"); fi
+if ((${#RECUSADOS[@]})); then ARG_SEGREDOS+=(--remove-secrets="$(IFS=,; echo "${RECUSADOS[*]}")"); fi
 IMAGE="$R-docker.pkg.dev/$P/$REPO/$JOB:$REV"
 gcloud builds submit . --project="$P" --region="$R" \
   --config=infra/google_cloud/cloudbuild.coletor.yaml --substitutions="_IMAGE_URI=$IMAGE"
