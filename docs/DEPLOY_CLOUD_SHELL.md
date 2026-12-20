@@ -43,13 +43,15 @@ Cria, se faltar:
 - as tabelas `saude_fontes`, `ptax_quotes`, `agro_fonte_stage`, `nivon_observacoes` e `agro_publicacoes_staging`;
 - os datasets `nivon_silver`, `nivon_gold` e `nivon_ia`, com as tabelas do boletim e da Feature Store. A SA **não** recebe escrita nesses três datasets por enquanto.
 
-## 3. Segredos (ANA e USDA) no Secret Manager
+## 3. Chaves do USDA FAS e da EIA no Secret Manager
 
 ```bash
-bash scripts/preparar_segredos_coletor.sh
+bash scripts/preparar_segredos_coletor.sh NIVON_EIA_API_KEY
 ```
 
-O script pede `NIVON_ANA_IDENTIFICADOR`, `NIVON_ANA_SENHA` e `AGROBR_USDA_API_KEY`, que são os mesmos valores dos secrets do GitHub, e `NIVON_NASS_API_KEY` (chave gratuita do NASS QuickStats, em https://quickstats.nass.usda.gov/api, para o Crop Progress). O deploy testa cada chave na própria API antes de montar no job (o valor nunca aparece). Chave recusada não é montada: Export Sales e WASDE passam a usar a `DEMO_KEY` pública do api.data.gov, com menos pedidos, e o Crop Progress fica de fora até haver chave válida do NASS. Desde 04/12/2026 a ANA vem da telemetria pública (sem login): os segredos da ANA não são mais usados pelo coletor. A digitação não aparece na tela. Enter vazio mantém o valor atual. Só a SA do coletor recebe acesso de leitura, segredo por segredo.
+O comando pede `AGROBR_USDA_API_KEY` e `NIVON_EIA_API_KEY` (Brent spot, EIA API v2). A digitação fica oculta. Enter vazio mantém a versão atual. Só a conta de serviço do coletor recebe acesso de leitura por segredo. O deploy testa as chaves e recusa as inválidas. Sem chave própria, Export Sales e WASDE usam a `DEMO_KEY` pública do api.data.gov, com limite menor.
+
+A telemetria pública da ANA dispensa login desde 04/12/2026. Desde 10/12/2026, o Crop Progress vem do ZIP semanal do NASS no ESMIS público, sem chave.
 
 ## 4. Deploy do coletor e do Cloud Scheduler
 

@@ -355,7 +355,7 @@ IVO: 17 eventos com hipótese direcional aceita para teste; plano safra 2025 for
 
 ### 7.12 Homologação do relatório de inteligência integrada (ChatGPT v2, 15/12/2026; homologado em 16/12/2026)
 
-Matriz completa, evidências do BigQuery e provas de conceito em `docs/HOMOLOGACAO_INTELIGENCIA_INTEGRADA_2026-12-16.md`.
+Matriz completa, evidências do BigQuery e provas de conceito em `docs/historico/HOMOLOGACAO_INTELIGENCIA_INTEGRADA_2026-12-16.md`.
 - **VIÁVEL:** P0-01 (fichas `freight_index`), P0-02 (`fuel_transmission`), P1-01 (`river_risk`), P1-07.
 - **PARCIAL:** P0-03 (ficha nova `pressao_agrologistica`, com P0-04 como insumo), P0-04, P0-05 (`basis_parity`), P1-03, P1-04, P1-06, P1-08, P1-09, P1-10.
 - **INVIÁVEL AGORA:** P1-05 (`port_pressure`).

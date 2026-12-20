@@ -36,4 +36,4 @@ Critério aceito com ajustes. (1) Com origem diária e horizonte de 5 pregões, 
 
 **PARCIAL.** CEPEA soja Paranaguá diário desde 2016 e frete Sorriso→Paranaguá CONAB mensal desde fev/2019. Preço de origem Sorriso insuficiente: IMEA sem 2024–2025; CONAB preço semanal só desde dez/2025. CBOT só desde nov/2026; usar o prêmio CEPEA. Não ranquear destinos sem par de preço comparável.
 
-Detalhes e consultas: `docs/HOMOLOGACAO_INTELIGENCIA_INTEGRADA_2026-12-16.md` (relatório de inteligência integrada, P0-05).
+Detalhes e consultas: `docs/historico/HOMOLOGACAO_INTELIGENCIA_INTEGRADA_2026-12-16.md` (relatório de inteligência integrada, P0-05).

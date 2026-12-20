@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Transforma export local Neon PTAX em JSONL para BigQuery, SEM rede e SEM upload.
+"""Transforma export local PTAX em JSONL para BigQuery, SEM rede e SEM upload.
 
 Entrada: JSONL de SELECT * FROM public.nivon_ptax_quotes em local PRIVADO.
 Saida: arquivo novo, privado (0600), fora do Git, com contagem/hash no stdout.
-Nao compara SQL, nao acessa Neon, nao executa bq, nao cria Cloud Storage.
+Nao compara SQL, nao acessa o banco de origem, nao executa bq, nao cria Cloud Storage.
 """
 from __future__ import annotations
 
@@ -142,7 +142,7 @@ def normalize(row: dict[str, Any]) -> dict[str, Any]:
         "license": license_text, "published_at": published,
         "first_collected_at": first, "last_verified_at": last,
         "observation_kind": kind, "record_sha256": record_sha,
-        "origem_sha256": None,  # payload OData original NAO disponivel no Neon.
+        "origem_sha256": None,  # payload OData original NAO disponivel no export.
         "vintage_id": quote_id, "source_neon_row_id": source_id,
         "migration_schema_version": "1.0.0",
         "quality_status": "NEON_EXPORT_UNVERIFIED",

@@ -36,4 +36,4 @@ Critério aceito, com bloqueio real: o NIVON só tem line-ups desde o início da
 
 **INVIÁVEL AGORA** (P1-05): snapshots de line-up só desde 04/12/2026. Reavaliar com 3 meses de histórico acumulado.
 
-Detalhes e consultas: `docs/HOMOLOGACAO_INTELIGENCIA_INTEGRADA_2026-12-16.md` (relatório de inteligência integrada, P1-05).
+Detalhes e consultas: `docs/historico/HOMOLOGACAO_INTELIGENCIA_INTEGRADA_2026-12-16.md` (relatório de inteligência integrada, P1-05).

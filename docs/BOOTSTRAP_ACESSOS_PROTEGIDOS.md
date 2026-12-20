@@ -1,5 +1,7 @@
 # NIVON — Bootstrap mínimo de APIs privadas
 
+**Boletim diário** — Desde 04/12/2026, a ANA usa telemetria pública sem login ou segredo. O acesso privado ao HidroWebService para séries consistidas é separado da coleta diária.
+
 **Escopo:** carregar na `main` apenas os módulos de verificação protegida de **USDA FAS/PSD, ANA HidroWebService e INMET BDMEP**, isolados das centenas de arquivos ainda em revisão na PR #61.
 
 ## Segurança de execução
