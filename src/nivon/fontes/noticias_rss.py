@@ -20,7 +20,7 @@ from urllib.parse import urlsplit
 from urllib.request import Request, build_opener
 from zoneinfo import ZoneInfo
 
-from nivon.fontes.base import ErroFonte, Pedido, _Redirecionador, obs
+from nivon.fontes.base import USER_AGENT, ErroFonte, Pedido, _Redirecionador, obs
 
 NOME = "noticias"
 DATASET = "NOTICIAS_RSS_BOLETIM"
@@ -159,7 +159,7 @@ def _classificar_lote(titulos: list[str], chave: str) -> list[dict]:
         {"role": "user", "content": json.dumps(titulos, ensure_ascii=False)},
     ]}
     pedido = Request("https://integrate.api.nvidia.com/v1/chat/completions",
-                     data=json.dumps(corpo).encode(), headers={"Content-Type": "application/json"})
+                     data=json.dumps(corpo).encode(), headers={"Content-Type": "application/json", "User-Agent": USER_AGENT})
     pedido.add_unredirected_header("Authorization", f"Bearer {chave}")
     cliente = build_opener(_Redirecionador(frozenset()))
     with cliente.open(pedido, timeout=30) as resposta:
