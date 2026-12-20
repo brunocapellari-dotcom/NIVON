@@ -10,7 +10,7 @@ import tempfile
 from datetime import datetime, timezone
 from http.client import HTTPException
 from pathlib import Path
-from time import monotonic
+from time import monotonic, sleep
 from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
@@ -116,6 +116,10 @@ def revisar(slug, pagina, png, chave):
         restante = prazo - monotonic() if tentativa else 120
         if restante <= 0:
             break
+        if tentativa:
+            espera = max(0, min(5, restante - 1))
+            sleep(espera)
+            restante -= espera
         try:
             with cliente.open(pedido, timeout=restante) as resposta:
                 corpo = resposta.read(LIMITE + 1)
@@ -144,7 +148,7 @@ def salvar(pasta, resultados):
               "|---|---:|---|---:|---|---|"]
     for r in resultados:
         for item in r["defeitos"] or [{}]:
-            texto = re.sub(r"[^\w ]", lambda m: f"&#{ord(m[0])};", item.get("defeito", "—"))
+            texto = re.sub(r"[|<>&`*_\\\[\]]", lambda m: f"&#{ord(m[0])};", item.get("defeito", "—"))
             linhas.append(f'| {r["relatorio"]} | {r["pagina"]} | {r["status"]} | {r["descartes"]} '
                           f'| {item.get("gravidade", "—")} | {texto} |')
     for extensao, texto in [("json", json.dumps(resultados, ensure_ascii=False, indent=2)),
