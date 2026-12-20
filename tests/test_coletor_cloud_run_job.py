@@ -89,6 +89,14 @@ class Fontes(unittest.TestCase):
 
 
 class Execucao(unittest.TestCase):
+    def test_conab_com_readback_segue_ate_carga(self):
+        runner = Runner()
+        resultado = executar_fonte(FONTES["conab"], CTX, runner=runner)
+        self.assertEqual(resultado["status"], "OK")
+        self.assertEqual([cmd[2] for cmd, _ in runner.cmds], [
+            "nivon.conab_gcp_schema", "nivon.conab_incremental", "nivon.conab_gcs_archive",
+            "nivon.agro_bigquery_stage", "nivon.agro_bigquery_loader"])
+
     def test_para_na_primeira_etapa_com_falha(self):
         r = Runner(falhar={"nivon.conab_incremental"})
         out = executar_fonte(FONTES["conab"], CTX, runner=r)

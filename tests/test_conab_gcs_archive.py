@@ -71,6 +71,42 @@ class TestArquivoConabGCS(TestCase):
         self.plano={'total_edicoes':1,'edicoes':[self.item],
                     'status':'PREFLIGHT_LOCAL_GCS_SEM_ESCRITA'}
 
+    # Testes trazidos da #371, adaptados à regra da #373/#377:
+    # banco ausente é anomalia (o incremental sempre cria o banco) e falha.
+    def test_banco_vazio_e_pasta_vazia_retorna_sem_dado_novo_sem_upload(self):
+        import sqlite3
+        from contextlib import closing
+        from nivon import conab_fila_publicacoes, conab_resolver_anexo
+        banco=self.root/'conab.sqlite'
+        banco.touch(mode=0o600)
+        with closing(sqlite3.connect(banco)) as db:
+            db.executescript(conab_fila_publicacoes._SCHEMA)
+            db.executescript(conab_resolver_anexo._SCHEMA)
+        pasta=self.root/'conab_raw'
+        pasta.mkdir(mode=0o700)
+        saida=arquivar_lote(banco=banco,raw_dir=pasta,bucket=self.bucket.name,executar=True,
+            direitos_armazenamento=True,custos_autorizados=True,
+            cliente=self.cliente,precondition_failed=JaExistente)
+        self.assertEqual(saida['status'],'SEM_DADO_NOVO')
+        self.assertIsNone(saida['ultimo_ok'])
+        self.assertFalse(saida['cloud_gravado'])
+        self.assertEqual(self.bucket.objetos,{})
+
+    def test_banco_ausente_com_pasta_vazia_falha(self):
+        from nivon.conab_gcs_archive import preparar_lote
+        raw=self.root/'conab_raw'
+        raw.mkdir(mode=0o700)
+        with self.assertRaises(ErroArquivoConabGCS):
+            preparar_lote(banco=self.root/'conab.sqlite',raw_dir=raw,bucket=self.bucket.name)
+
+    def test_banco_ausente_com_arquivo_na_pasta_falha(self):
+        from nivon.conab_gcs_archive import preparar_lote
+        raw=self.root/'conab_raw'
+        raw.mkdir(mode=0o700)
+        (raw/'lixo.txt').write_text('x')
+        with self.assertRaises(ErroArquivoConabGCS):
+            preparar_lote(banco=self.root/'conab.sqlite',raw_dir=raw,bucket=self.bucket.name)
+
     def _executar(self,**overrides):
         args=dict(banco='nao-acessado-no-mock',raw_dir='privado',
             bucket=self.bucket.name,executar=True,
