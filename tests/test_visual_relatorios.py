@@ -528,7 +528,7 @@ class ComercioExterior(unittest.TestCase):
         self.assertIn("355", h)
         self.assertNotIn("Composição do volume importado", h)  # um só produto com volume
 
-    def test_duas_paginas_secex_e_fertilizantes_sem_anec(self):
+    def test_uma_pagina_secex_e_fertilizantes_sem_anec(self):
         from nivon.terminal import boletim
         obs = []
         for ano in range(2021, 2027):
@@ -548,15 +548,15 @@ class ComercioExterior(unittest.TestCase):
         self.assertNotIn("ANEC", h)  # 17/12: Comércio Exterior sai com o mensal; ANEC no Line-up
         self.assertIn("Composição do volume importado — nov/26", h)
         self.assertIn("Ureia e Cloreto de potássio somam 83,3% do volume entre os produtos listados.", h)
-        self.assertEqual(h.count("<div class='faixa qp'>"), 1)   # sem a página da ANEC: Secex + fertilizantes
+        self.assertEqual(h.count("<div class='faixa qp'>"), 0)   # 20/12: Secex e fertilizantes na mesma página
         self.assertNotIn("Comex Stat", h)  # notas de fonte só no HTML
         r = pdf_de(h)
         if r is None:
             self.skipTest("WeasyPrint ausente")
         paginas, menor, textos = r
-        self.assertEqual(paginas, 2)
+        self.assertLessEqual(paginas, 2)   # flui sem quebra forçada; com 5 produtos de cada pode passar de 1
         self.assertGreaterEqual(round(menor, 1), 7.5)
-        self.assertIn("IMPORTAÇÕES E PREÇO CIF", textos[1])
+        self.assertIn("IMPORTAÇÕES E PREÇO CIF", "".join(textos))
 
 
 class EspecialMensal(unittest.TestCase):
