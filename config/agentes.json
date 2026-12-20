@@ -213,5 +213,50 @@
       "modelo": "gpt-6.2-sol",
       "esforco": "medium"
     }
+  },
+  "coordenador-geral": {
+    "skill": "nivon-aceite-de-entrega",
+    "testes": [
+      "tests/test_agentes_nivon.py"
+    ],
+    "requisitos": [
+      "github"
+    ],
+    "editar": false,
+    "codex": {
+      "modelo": "gpt-6.2-sol",
+      "esforco": "medium"
+    }
+  },
+  "especialista-sistemas": {
+    "skill": "nivon-aceite-de-entrega",
+    "testes": [
+      "tests/test_coletor_cloud_run_job.py",
+      "tests/test_contrato_observacoes.py"
+    ],
+    "requisitos": [
+      "bigquery"
+    ],
+    "editar": false,
+    "codex": {
+      "modelo": "gpt-6.3-astra",
+      "esforco": "high"
+    }
+  },
+  "especialista-agro": {
+    "skill": "nivon-coleta-qualidade",
+    "testes": [
+      "tests/test_consulta_analitica_bq.py",
+      "tests/test_fretes_semanal_imea.py"
+    ],
+    "requisitos": [
+      "bigquery",
+      "web"
+    ],
+    "editar": false,
+    "codex": {
+      "modelo": "gpt-6.3-astra",
+      "esforco": "medium"
+    }
   }
 }

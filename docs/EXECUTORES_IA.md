@@ -19,6 +19,9 @@ Regra: o modelo mais forte só onde um erro custa caro e passa despercebido; o m
 
 | Agente | Claude | Codex (modelo · esforço) | Motivo |
 |---|---|---|---|
+| `coordenador-geral` (C0) | sonnet | sol · medium | Concilia a fila e cobra; não decide nem executa |
+| `especialista-sistemas` (S1) | opus | astra · high | Chamado só em falha difícil entre camadas |
+| `especialista-agro` (S2) | opus | astra · medium | Chamado só quando a conclusão cruza vários elos da cadeia |
 | `revisor-dados` | opus | sol · high | Último filtro contra ausência virando zero e natureza errada |
 | `revisor-seguranca` | opus | sol · high | Último filtro contra segredo, IAM e workflow inseguro |
 | `auditor-arquitetura` | opus | astra · medium | Mudança entre módulos; raro e caro de errar |

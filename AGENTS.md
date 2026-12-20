@@ -144,6 +144,9 @@ Avaliação e motivos: `docs/AVALIACAO_EQUIPE_AGENTES_2026-12-15.md`. A ficha de
 | `revisor-codex` | Pedir e consolidar a revisão do Codex | GitHub | Comentar `@codex` | Editar | Parecer consolidado |
 | `vigia-divulgacoes` | Calendário das fontes contra o BigQuery | Só leitura, web pública | Relatar atraso | Coletar | Lista de divulgações perdidas |
 | `analista-estatistico` | Perguntas sobre os dados, comentário do dia | BigQuery só leitura, Python | Calcular | Gravar | Resposta com fonte, data e natureza |
+| `coordenador-geral` (C0) | Conciliar a fila, cobrar provas e levar ao Bruno só as decisões dele | Só leitura, GitHub | Definir titular, revisor, prova e prazo; acionar S1, S2 e curador | Executar, revisar o próprio trabalho, despachar ao Codex (é do Claude) | Fila conciliada e resumo de 8 linhas |
+| `especialista-sistemas` (S1) | Diagnóstico de falha recorrente ou entre camadas | Só leitura, BigQuery só leitura | Achar a primeira divergência e desenhar o teste decisivo | Editar, autoaprovar | Causa, correção mínima, teste e reversão para o Claude |
+| `especialista-agro` (S2) | Ler juntos safra, clima, rio, porto, frete, diesel, câmbio e bolsa | Só leitura, BigQuery só leitura, web pública | Explicar mecanismo com fontes datadas e hipóteses rivais | Fonte paga, conclusão causal sobre dado contestado | Análise com contas, cenários e sinais a observar |
 | `curador-equipe` | Medir o trabalho dos agentes e fazer a triagem de ferramentas candidatas | Só leitura, GitHub, web pública | Propor até 3 melhorias por relatório (skill, ferramenta, modelo, agente) | Instalar, editar, abrir PR ou issue, avaliar a si mesmo | Relatório com boletim, padrões, candidatos e propostas |
 
 **Regras do ciclo** (valem para sessão e rotina):
