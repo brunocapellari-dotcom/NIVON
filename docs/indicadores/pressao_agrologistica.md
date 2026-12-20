@@ -1,6 +1,6 @@
 # Pressão agrologística (chuva × colheita × comercialização × frete) — proposta NIVON
 
-Origem: P0-03 (com P0-04 como insumo) do relatório de inteligência integrada (ChatGPT, 15/12/2026). Homologação: `docs/HOMOLOGACAO_INTELIGENCIA_INTEGRADA_2026-12-16.md`. **Status: aprovado como metodologia; PARCIAL nos dados; não implementado.**
+Origem: P0-03 (com P0-04 como insumo) do relatório de inteligência integrada (ChatGPT, 15/12/2026). Homologação: `docs/historico/HOMOLOGACAO_INTELIGENCIA_INTEGRADA_2026-12-16.md`. **Status: aprovado como metodologia; PARCIAL nos dados; não implementado.**
 
 ## Pergunta
 Como a chuva está influenciando o ritmo da colheita e quais sinais de concentração da atividade agrícola coincidem com o frete acima ou abaixo do padrão histórico?

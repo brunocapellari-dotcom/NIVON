@@ -34,8 +34,6 @@ testa_usda() { chave agrobr-usda-api-key | sed 's/^/X-Api-Key: /' | curl -s -m 3
 testa_eia() { chave nivon-eia-api-key | curl -q -s -m 30 -o /dev/null -w '%{http_code}' \
   -G --data-urlencode 'api_key@-' --data 'frequency=daily' --data 'data%5B0%5D=value' \
   --data 'facets%5Bseries%5D%5B%5D=RBRTE' --data 'length=1' https://api.eia.gov/v2/petroleum/pri/spt/data/; }
-# Crop Progress saiu do QuickStats (chave NASS) para o ESMIS público em 10/12/2026: a chave NASS não é
-# mais montada (já removida do job em deploys anteriores).
 SEGREDOS=()
 RECUSADOS=()
 for par in AGROBR_USDA_API_KEY=agrobr-usda-api-key NIVON_EIA_API_KEY=nivon-eia-api-key; do

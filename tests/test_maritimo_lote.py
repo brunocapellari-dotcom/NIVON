@@ -1,4 +1,4 @@
-"""Batch E2E, isolamento por fonte, quarentena CDP, PortWatch e replicas Neon."""
+"""Batch E2E, isolamento por fonte, quarentena CDP, PortWatch e replicas."""
 import json
 import tempfile
 import unittest

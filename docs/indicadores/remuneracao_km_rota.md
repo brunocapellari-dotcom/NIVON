@@ -1,6 +1,6 @@
 # Remuneração por km rodado após pedágio — proposta NIVON
 
-Origem: P0-06 do relatório de inteligência integrada (ChatGPT, 15/12/2026), definição do Bruno. Homologação: `docs/HOMOLOGACAO_INTELIGENCIA_INTEGRADA_2026-12-16.md`. **Status: metodologia aprovada; ranking BLOQUEADO; não implementado.**
+Origem: P0-06 do relatório de inteligência integrada (ChatGPT, 15/12/2026), definição do Bruno. Homologação: `docs/historico/HOMOLOGACAO_INTELIGENCIA_INTEGRADA_2026-12-16.md`. **Status: metodologia aprovada; ranking BLOQUEADO; não implementado.**
 
 ## Pergunta
 Entre as 9 rotas prioritárias, qual remunera melhor o transportador por km efetivamente rodado, descontado o pedágio que ele suporta? Não é margem, lucro, salário, frete mínimo nem calculadora de custo. Distinto do preço líquido agrícola (`basis_parity.md`).

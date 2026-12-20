@@ -29,7 +29,7 @@ Cada relatório sai no dia em que a fonte já publicou o dado novo. Fonte canôn
 | Relatório | Dia | Por que nesse dia (publicação da fonte) |
 |---|---|---|
 | Cotações + notícias | seg–sex | CBOT/ICE/B3/Yahoo, CEPEA e IMEA fecham no dia útil anterior |
-| Rios (ANA telemetria) | seg–sex | telemetria horária; 7 dias de histórico |
+| Rios (ANA telemetria pública) | seg–sex | última leitura válida de cada dia para comparação semanal |
 | Clima + ENSO | seg, qui | previsões 7/15 dias; NOAA ONI mensal |
 | Line-up dos portos | ter | agências/autoridades atualizam no início da semana |
 | Exportação (Secex + ANEC) e fertilizantes | ter | Secex semanal sai na segunda; ANEC na terça |
@@ -52,8 +52,8 @@ Cada relatório sai no dia em que a fonte já publicou o dado novo. Fonte canôn
 ## Situação em 03/12/2026 (28 itens)
 
 - **Já no coletor de produção:** PTAX, Conab, ANTT ferrovia e marítimo. O marítimo cobre hoje só Imbituba, que não está no boletim.
-- **Há código, mas fora do coletor:** CEPEA, Secex/ComexStat, diesel ANP, ANA (falta configurar as 4 estações), INMET, CPTEC e MDF-e. O IMEA só tem validação, sem coleta.
-- **Sem código:** CBOT, ICE, etanol B3, DI futuro, Brent, notícias RSS, prêmio, paridade, line-up dos 6 portos, DNIT/PRF, Agritempo, fretes de mercado, piso ANTT/pedágio, DERAL, USDA (Crop Progress, Export Sales, WASDE) e Bolsa de Cereales.
+- **Há código, mas fora do coletor:** CEPEA, Secex/ComexStat, diesel ANP, INMET, CPTEC e MDF-e. O IMEA só tem validação, sem coleta.
+- **Sem código:** CBOT, ICE, etanol B3, DI futuro, notícias RSS, prêmio, paridade, line-up dos 6 portos, DNIT/PRF, Agritempo, fretes de mercado, piso ANTT/pedágio, DERAL, USDA (Export Sales, WASDE) e Bolsa de Cereales.
 
 ### Código que já existe fora da `main` do NIVON (levantado em 03/12/2026)
 
@@ -62,16 +62,14 @@ Antes de escrever qualquer coletor, reaproveitar estes. Nenhum roda em produçã
 | Item do boletim | Onde já existe | Status lá |
 |---|---|---|
 | Line-up Santos, Paranaguá, Vila do Conde (Barcarena), Santarém, Itaqui | AgroLogMT `collector/official_lineup_html.py`, `official_lineup_pdf.py`, `lineup_normalizer.py`, `config/maritime_lineup_sources.v1.json` | gated (Rio Grande ausente) |
-| USDA Crop Progress (milho, soja, algodão, trigo) | AgroLogMT `collector/nass_quickstats*.py` | gated |
 | WASDE | AgroLogMT `collector/usda_wasde.py` | gated |
 | USDA Export Sales, PSD | AgroLogMT registry `usda_fas_export_sales`, `usda_fas_psd` | gated |
-| ANA HidroWeb | AgroLogMT `collector/ana_hidrowebservice.py`, `p0_adapters.py` | gated |
 | INMET, CPTEC | AgroLogMT `collector/inmet_daily.py`, `cptec_forecast.py` | planned |
 | ANP diesel | AgroLogMT registry `anp_diesel`; branches NIVON `anp_resumo_lpc.py` | gated |
 | Selic | branches NIVON `bcb_sgs_selic.py` | não integrado à main |
 | Notícias | branches NIVON `coleta_web.py`, `historico_noticias.py` | não integrado à main |
-| NOAA, FRED (Brent), EIA, NASS (chaves) | branches NIVON `fontes_abertas_lote.py` | só consulta pontual |
-| Brent, Bolsa de Cereales, NOAA CPC | AgroLogMT registry | planned, sem código |
+| NOAA | branches NIVON `fontes_abertas_lote.py` | só consulta pontual |
+| Bolsa de Cereales, NOAA CPC | AgroLogMT registry | planned, sem código |
 
 Sem código em lugar nenhum: CBOT, ICE, B3 (etanol, DI), prêmio, paridade, DNIT/PRF, piso ANTT/pedágio, Rio Grande.
 
@@ -106,13 +104,15 @@ O coletor atual (`src/nivon/carga/registro_fontes.py`) tem 4 fontes escritas à 
 ## Fontes já ligadas ao coletor para o boletim
 
 - Selic meta (BCB SGS 432): `src/nivon/sgs11_gcp.py --serie 432`.
-- ANA, 4 estações: `src/nivon/ana_gcp.py`. Exige os segredos `nivon-ana-identificador` e `nivon-ana-senha` no Secret Manager.
+- ANA, quatro estações desde 04/12/2026. O adaptador `ana_telemetria` consulta a telemetria pública sem login. A série consistida do HidroWebService é separada.
+- USDA Crop Progress. Desde 10/12/2026, `usda` lê o ZIP semanal do NASS no arquivo público ESMIS, sem chave.
+- Brent spot. O adaptador `brent_eia` consulta a série diária RBRTE na EIA API v2. A série é reserva identificada do futuro BZ=F.
 
-As duas usam a cadeia comum `src/nivon/carga/cadeia_observacoes.py` (RAW por SHA no GCS → stage → MERGE em `nivon_observacoes` → readback).
+A cadeia comum preserva o RAW por SHA no GCS e faz stage, MERGE em `nivon_observacoes` e leitura de conferência.
 
 ## Ordem de construção proposta
 
-1. Fontes oficiais livres que faltam no diário: ANA (4 estações), Selic SGS, Brent EIA, notícias RSS (título + link). Elas fecham Hidrologia e parte do Resumo de Mercado sem custo de licença.
+1. Resumo de Mercado diário com Selic SGS, Brent e notícias RSS (título + link).
 2. Terça: ANP diesel, ComexStat, piso ANTT/pedágio e line-up dos portos (um porto por PR).
 3. Sexta e dia 15: USDA (Crop Progress, Export Sales, WASDE), Conab, DERAL e ANTT, que já existem.
 4. Cotações de bolsa (CBOT, ICE, B3), CEPEA, IMEA e fretes, com fonte pública que permita uso pessoal.
@@ -124,6 +124,6 @@ As duas usam a cadeia comum `src/nivon/carga/cadeia_observacoes.py` (RAW por SHA
 
 ## Credenciais
 
-Já existem como secrets do GitHub: `NIVON_ANA_IDENTIFICADOR`, `NIVON_ANA_SENHA` e `AGROBR_USDA_API_KEY` (USDA FAS: PSD e Export Sales). O Cloud Run não lê secrets do GitHub. O dono copia os valores uma vez para o Secret Manager com `scripts/preparar_segredos_coletor.sh`, que pede cada valor sem exibi-lo.
+O Cloud Run lê as chaves do Secret Manager. Use `scripts/preparar_segredos_coletor.sh` para configurar `AGROBR_USDA_API_KEY` (USDA FAS, PSD e Export Sales) e acrescente `NIVON_EIA_API_KEY` como argumento para incluir o Brent spot.
 
-Ainda não encontrados no repositório: chave NOAA, chave USDA NASS (Crop Progress) e chave EIA (Brent).
+A telemetria pública da ANA e o Crop Progress do NASS dispensam credenciais.

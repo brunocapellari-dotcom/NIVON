@@ -5,7 +5,7 @@ Chaves vêm do Secret Manager como variáveis de ambiente, nunca do repositório
                        só monta a chave que a API aceitou), usa DEMO_KEY, a chave pública do
                        api.data.gov (limite ~30 pedidos/h por IP): pede só o essencial.
 Crop Progress NÃO usa chave: vem do arquivo público do USDA (ESMIS, publicação "CropProg"), o mesmo
-relatório semanal do NASS em CSV dentro do ZIP de cada edição (antes: QuickStats, que exigia chave).
+relatório semanal do NASS em CSV dentro do ZIP de cada edição.
 
 Export Sales: soma de todos os destinos por semana (t). Desde 18/12/2026 também os destinos da semana mais
 recente de cada ano-safra (usda.vendas_destino, entidade produto|código do país no ESR; nome oficial do país
