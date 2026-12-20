@@ -999,7 +999,7 @@ figure.mapa figcaption span{display:block;color:var(--nivon-texto-2);font-size:.
         "table.cnm tr.n1 td{font-size:9pt;border-bottom:0}")
 
 
-def _seta(i: dict, seta: bool = True) -> str:
+def _seta(i: dict, seta: bool = True, casas: int = 2) -> str:
     if str(i.get("unidade") or "").startswith("%") and i.get("valor") is not None \
             and i.get("valor_anterior") is not None:
         pp = i["valor"] - i["valor_anterior"]  # percentual: diferença em pontos, não % sobre %
@@ -1012,7 +1012,7 @@ def _seta(i: dict, seta: bool = True) -> str:
         return ""
     cls, s = ("up", "▲ ") if var > 0 else ("dn", "▼ ") if var < 0 else ("nt", "")
     s = s if seta else ""
-    return f"<span class='bdg {cls}'>{s}{'+' if var > 0 else '−' if var < 0 else ''}{_num_br(abs(var))}%</span>"
+    return f"<span class='bdg {cls}'>{s}{'+' if var > 0 else '−' if var < 0 else ''}{_num_br(abs(var), casas)}%</span>"
 
 
 _TRADUZ = {"siembra": "plantio", "cosecha": "colheita", "algodao": "algodão", "girassol": "girassol",
@@ -3259,7 +3259,8 @@ _ROTULO_PROV_AR = {"BUENOS AIRES": "Buenos Aires", "CORDOBA": "Córdoba", "SANTA
 _AR_MAPAS = (("soja", "siembra"), ("milho", "siembra"), ("trigo", "cosecha"))  # culturas do catálogo
 
 
-def _linhas_svg(rotulos_x: list[str], series: list[tuple[str, str, list]], ymax: float, fmt, un: str = "") -> str:
+def _linhas_svg(rotulos_x: list[str], series: list[tuple[str, str, list]], ymax: float, fmt,
+                un: str = "", intervalos: int = 4) -> str:
     """Gráfico de linhas simples (mesmo eixo, rótulos de x em texto): series = [(nome, cor, valores)], valor None
     não liga o ponto. Valor no fim de cada linha; legenda embaixo. Vazio sem pelo menos 2 pontos em alguma."""
     if not rotulos_x or not any(sum(v is not None for v in vs) >= 2 for _, _, vs in series):
@@ -3271,8 +3272,8 @@ def _linhas_svg(rotulos_x: list[str], series: list[tuple[str, str, list]], ymax:
     Y = lambda v: T + ph * (1 - max(0.0, min(float(v), ymax)) / ymax)  # noqa: E731
     t = _SVG_TXT
     p = [f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 {W} {H}' width='100%' role='img'>"]
-    for k in range(5):
-        v = ymax * k / 4
+    for k in range(intervalos + 1):
+        v = ymax * k / intervalos
         p.append(f"<line x1='{L}' x2='{L + pw}' y1='{Y(v):.1f}' y2='{Y(v):.1f}' stroke='#E3E7E4' stroke-width='0.6'/>"
                  f"<text x='{L - 3}' y='{Y(v) + 3:.1f}' text-anchor='end' {t} font-size='8.6' fill='#586B60'>"
                  f"{html.escape(fmt(v))}</text>")
@@ -3369,7 +3370,7 @@ def _blocos_argentina(lista: list[dict], e) -> list[str]:
             continue  # sem semanas do informe nem províncias: a cultura fica só no quadro de todas as culturas
         fig = (f"<div class='mp'><figure class='mapa'><figcaption><b>{e(nome_c + ' — ' + nome_op)}: evolução no "
                f"país</b><span>{e('% da área, semanas do informe')}</span></figcaption>"
-               + (graf or "<p class='leg'>Sem as semanas do informe: sem gráfico.</p>") + "</figure></div>")
+               f"{graf}</figure></div>") if graf else ""
         lin = [f"<tr><td>{e(_ROTULO_PROV_AR.get(pv, pv.title()))}</td><td class='c pr'>{_pct_txt(a1)}</td>"
                f"<td class='c'>{_pct_txt(a0)}</td><td class='c'>"
                f"{_pp_txt(float(a1) - float(a0)) if a0 is not None else '—'}</td></tr>" for pv, (a1, a0) in valores.items()]
@@ -3504,8 +3505,9 @@ def grafico_compromissos(hist: list, ref: date, mes_inicio: int) -> tuple[str, f
     fim = min(max(fim, ult), 52)
     ks = list(range(0, fim + 1))
     topo = max(list(atual.values()) + list(ant.values())) / 1e6
-    passo = 5 if topo <= 25 else 10 if topo <= 60 else 20
-    ymax = max(passo, math.ceil(topo / passo) * passo)
+    passo = _passo_eixo(0, max(0, topo), n=5)
+    intervalos = max(1, math.ceil(topo / passo))
+    ymax = intervalos * passo
     rot = [f"{(ini + timedelta(days=7 * k)).day:02d}/{_MES_CURTO[(ini + timedelta(days=7 * k)).month - 1]}"
            for k in ks]
     series = []
@@ -3514,7 +3516,12 @@ def grafico_compromissos(hist: list, ref: date, mes_inicio: int) -> tuple[str, f
                        [ant[k] / 1e6 if k in ant else None for k in ks]))
     series.append((f"Ano-safra {ini.year}/{str(ini.year + 1)[2:]}", COR_ATUAL,
                    [atual[k] / 1e6 if k in atual else None for k in ks]))
-    svg = _linhas_svg(rot, series, ymax, lambda v: _num_br(_d(round(v, 1)), 1) if v % 1 else f"{v:.0f}", " Mt")
+    casas = max(1, -_d(passo).normalize().as_tuple().exponent)
+
+    def fmt(v):
+        return _num_br(_d(v), casas).rstrip("0").rstrip(",")
+
+    svg = _linhas_svg(rot, series, ymax, fmt, " Mt", intervalos)
     return svg, atual[ult], ant.get(ult)
 
 
@@ -3590,7 +3597,7 @@ def _tabela_safra_int(lista: list[dict], e) -> str:
             if not i or i["valor"] is None:
                 return "<td class='c'>—</td><td class='c'>—</td>"
             return (f"<td class='c pr'>{_num_br(_d(i['valor']) / 1000, 1)}</td>"
-                    f"<td class='c'>{_seta(i, seta=False) or '—'}</td>")
+                    f"<td class='c'>{_seta(i, seta=False, casas=1) or '—'}</td>")
         linhas = [f"<tr><td class='nm'><b>{e(_CULT_INT.get(p, p.title()))}</b></td>{cel(vend.get(p))}{cel(emb.get(p))}</tr>"
                   for p in prods]
         partes.append(f"<section class='cartao'><h3>Estados Unidos — comércio exterior na semana<span class='h3d'>"
@@ -3626,8 +3633,6 @@ def _tabela_safra_int(lista: list[dict], e) -> str:
                       "</div><p class='fn'>Vendido = embarcado + a embarcar no ano-safra. Não informado: "
                       "vendas registradas no USDA ainda sem país declarado.</p></div>")
     ar = _blocos_argentina(lista, e)
-    if len(ar) > 1 and partes:  # com gráficos da Argentina, EUA começam na página 2 (só o quadro: mesma página)
-        partes[0] = partes[0].replace("class='", "class='qp ", 1)
     return "".join(ar + partes) or "<p class='leg'>Safra internacional: sem dado.</p>"
 
 

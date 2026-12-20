@@ -832,6 +832,65 @@ class SafraInternacional(unittest.TestCase):
         # eixo do gráfico em ordem de data mesmo com as chaves em ordem alfabética
         self.assertLess(h.index(">29/10</text>"), h.index(">03/12</text>"))
 
+    def test_provincias_sem_quadro_de_evolucao_quando_faltam_semanas(self):
+        import html
+        base = dict(data_edicao=D, data_referencia=D, valor=Decimal(48), detalhe={})
+        lista = [dict(base, item="argentina.progresso_ar", entidade="soja|siembra"),
+                 dict(base, item="argentina.progresso_provincia", entidade="soja|siembra|CORDOBA")]
+        h = e._tabela_safra_int(lista, html.escape)
+        self.assertIn("Córdoba", h)
+        self.assertNotIn("<figure", h)
+        self.assertNotIn("Sem as semanas", h)
+
+    def test_eixo_de_vendas_acumuladas(self):
+        import xml.etree.ElementTree as ET
+        for topo, esperado in [(7, "0 2 4 6 8"), (25, "0 5 10 15 20 25"), (130, "0 50 100 150"),
+                               (12, "0 2,5 5 7,5 10 12,5"), (1.2, "0 0,25 0,5 0,75 1 1,25")]:
+            with self.subTest(topo=topo):
+                hist = [(D - timedelta(days=7), 100_000), (D, topo * 1e6)]
+                svg, _, _ = e.grafico_compromissos(hist, D, 9)
+                eixo = ET.fromstring(svg).findall("./{*}text[@text-anchor='end']")
+                self.assertEqual([t.text for t in eixo], esperado.split())
+
+    def test_variacoes_semanais_com_uma_casa(self):
+        import html
+        base = dict(data_edicao=D, data_referencia=D, entidade="soja", valor=Decimal(123000))
+        lista = [dict(base, item="usda.export_sales", variacao_pct=Decimal("2.36")),
+                 dict(base, item="usda.embarques_semana", variacao_pct=Decimal("-4"))]
+        h = e._tabela_safra_int(lista, html.escape)
+        self.assertIn(">+2,4%</span>", h)
+        self.assertIn(">−4,0%</span>", h)
+
+    def test_pdf_completo_em_ate_duas_paginas(self):
+        from nivon.terminal import boletim
+        d, ref = date(2026, 11, 27), date(2026, 11, 26)
+        obs = [_obs("usda.crop_condition", ref, 50, "trigo_inverno|" + k) for k in ("good", "excellent")]
+        for produto in ("soja", "milho"):
+            obs.append(_obs("argentina.progresso_ar", ref, 48, produto + "|siembra",
+                            semanas={"12/11": "20", "19/11": "30", "26/11": "48"}))
+            for pv in ("CORDOBA", "BUENOS AIRES", "LA PAMPA"):
+                obs.append(_obs("argentina.progresso_provincia", ref, 48, produto + "|siembra|" + pv))
+            obs.append(_obs("usda.crop_progress", ref, 97, produto + "|harvested"))
+            for serie in ("usda.export_sales", "usda.embarques_semana", "usda.compromissos_safra"):
+                for k in range(2):
+                    obs.append(_obs(serie, ref - timedelta(days=7 * k), 25000000 - k * 1000000, produto))
+            for k in range(8):
+                obs.append(_obs("usda.vendas_destino", ref, 1000, f"{produto}|{100+k}", pais=f"PAIS {k}"))
+        itens = boletim.montar(d, obs, fontes_ok_hoje={"usda", "argentina"}, modo="interno",
+                               modulos=["safra_eua_argentina"])
+        h = e.render_html(itens, d, repeticao=False, gerado_em=AGORA, relatorio="Safra e Comércio Internacional",
+                          distribuicao=True)
+        self.assertEqual(h.count("evolução no país</b>"), 2)
+        self.assertEqual(h.count("vendas acumuladas no ano-safra</b>"), 2)
+        self.assertEqual(h.count("— destinos (até"), 2)
+        r = pdf_de(h)
+        if r is None:
+            self.skipTest("WeasyPrint ausente")
+        paginas, _, textos = r
+        self.assertLessEqual(paginas, 2)
+        self.assertIn("Córdoba", textos[0])
+        self.assertIn("Demais", textos[-1])
+
     def test_vendas_acumuladas_com_e_sem_ano_anterior(self):
         import html as h_
         ref = date(2026, 12, 10)
