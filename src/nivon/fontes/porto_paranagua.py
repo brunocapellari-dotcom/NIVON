@@ -77,7 +77,10 @@ RX_LINHA = re.compile(rf"^(.*?[A-Za-z)].*?)\s+{_N}\s+{_N}\s+{_P}\s+{_N}\s+{_N}\s
 # do ano anterior). Cabeçalho "MERCADORIA Abril.20(T) Acum. 2020 (t) Acum. 2019 (t) %".
 RX_LINHA_3 = re.compile(rf"^(.*?[A-Za-z)].*?)\s+{_N}\s+{_N}\s+{_N}\s+{_P}(?=$|\s+[^\W\d_])")
 # 2017: "MERCADORIA Jan.17 (t) Acum. 2017 (t)" (espaço antes do "(t)")
-RX_CAB_3 = re.compile(r"MERCADORIA\s+\S+(?:\s+\(T\))?\s+ACUM\b")
+RX_CAB_3 = re.compile(r"MERCADORIA\s+(?:\S+(?:\s+\(T\))?\s+)?ACUM\b")
+# A linha residual Outros traz ajustes negativos com o sinal separado do número.
+_AJUSTE = r"((?:-\s*)?\d{1,3}(?:\.\d{3})*|-)"
+RX_OUTROS = re.compile(rf"^(OUTROS)\s+{_AJUSTE}\s+{_AJUSTE}\s+{_AJUSTE}\s+{_P}$", re.I)
 MAX_LINHA_T = Decimal(150_000_000)  # acumulado anual do total geral passa de 60 Mt
 
 
@@ -274,6 +277,11 @@ def _letras(s: str) -> str:
 
 def ler(cabecalho: str, linhas: list[str], *, referencia: str | None, agora: datetime,
         arquivo: str = "", url: str = "") -> list[dict]:
+    # Glifos sobrepostos no título de julho/2017. Exigir repetição uniforme, inclusive dos dígitos.
+    titulo = cabecalho.split("\n", 1)[0]
+    if titulo.startswith("EEEESSSS") and all(
+            len(g) == 4 and len(set(g)) == 1 for g in re.findall(r"\S{1,4}", titulo)):
+        cabecalho = re.sub(r"(\S)\1{3}", r"\1", titulo) + cabecalho[len(titulo):]
     ref = referencia_cabecalho(cabecalho + "\n" + "\n".join(linhas))
     if ref is None:
         raise ErroFonte(f"Paranaguá {arquivo}: mês/ano da estatística não encontrado no PDF")
@@ -284,7 +292,8 @@ def ler(cabecalho: str, linhas: list[str], *, referencia: str | None, agora: dat
     sentido, itens, totais = "exportacao", {}, {}
     tres = any(RX_CAB_3.search(_norm(ln)) for ln in linhas[:6])
     for ln in linhas:
-        m = (RX_LINHA_3 if tres else RX_LINHA).match(_juntar_digitos(ln.strip()))
+        linha = _juntar_digitos(ln.strip())
+        m = (RX_OUTROS.match(linha) or RX_LINHA_3.match(linha)) if tres else RX_LINHA.match(linha)
         if not m:
             continue
         rot = _rotulo(m.group(1))
@@ -292,10 +301,10 @@ def ler(cabecalho: str, linhas: list[str], *, referencia: str | None, agora: dat
             rot = "TOTAL IMPORTACOES (T)" if "exportacao" in totais else "TOTAL EXPORTACOES (T)"
         if tres:  # mês, acumulado do ano, acumulado do ano anterior
             ant = None
-            atual, acum, acum_ant = (_t(x) for x in m.groups()[1:])
+            atual, acum, acum_ant = (_t(x.replace(" ", "")) for x in m.groups()[1:])
         else:
             ant, atual, acum_ant, acum = (_t(x) for x in m.groups()[1:])
-        if max(v for v in (ant, atual, acum_ant, acum) if v is not None) > MAX_LINHA_T:
+        if max(abs(v) for v in (ant, atual, acum_ant, acum) if v is not None) > MAX_LINHA_T:
             raise ErroFonte(f"Paranaguá {ref}: {rot} fora de faixa")
         if rot in TOTAIS:
             if TOTAIS[rot] in totais:  # total repetido (quadro vizinho na extração)

@@ -15,8 +15,11 @@ def consultar(dia):
     filtro = ('resource.type="cloud_run_job" '
               'AND (resource.labels.job_name="nivon-coletor" OR resource.labels.job_name="nivon-boletim") '
               f'AND timestamp>="{inicio.isoformat()}" AND timestamp<"{fim.isoformat()}" '
-              'AND (severity>=ERROR OR jsonPayload.fonte:* OR jsonPayload.boletim.edicao:*)')
-    campos = ('resource.labels.job_name,severity,jsonPayload.fonte,jsonPayload.status,'
+              'AND (severity>=ERROR OR jsonPayload.fonte:* OR jsonPayload.resultados:* OR jsonPayload.carga_historica:* '
+              'OR jsonPayload.boletim:* OR jsonPayload.aviso="SAUDE_NAO_REGISTRADA")')
+    campos = ('labels."run.googleapis.com/execution_name",jsonPayload.carga_historica.desde,'
+              'resource.labels.job_name,severity,jsonPayload.fonte,jsonPayload.status,'
+              'jsonPayload.etapa,jsonPayload.aviso,jsonPayload.resultados[].fonte,jsonPayload.resultados[].status,'
               'jsonPayload.boletim.edicao,jsonPayload.boletim.teste,jsonPayload.boletim.email,'
               'jsonPayload.boletim.email_anexos')
     r = subprocess.run(['gcloud', 'logging', 'read', filtro, '--project=nivon-data', '--quiet',
@@ -28,19 +31,39 @@ def consultar(dia):
 def avaliar(eventos, esperadas, boletim, dia):
     if not isinstance(eventos, list) or len(eventos) >= MAXIMO:
         raise ValueError('leitura incompleta')
+    # Entradas do mesmo job podem chegar em ordem inversa. A marca vale só para sua execução.
+    def execucao(e):
+        return e.get('labels', {}).get('run.googleapis.com/execution_name')
+
+    historicas = {execucao(e) for e in eventos if e['resource']['labels']['job_name'] == 'nivon-coletor'
+                  and e.get('jsonPayload', {}).get('carga_historica')}
+    if any(not nome for nome in historicas):
+        raise ValueError('carga histórica sem identificação')
     ok, falhas = set(), set()
     erros = envios = 0
     for evento in eventos:
         job = evento['resource']['labels']['job_name']
+        if job == 'nivon-coletor' and execucao(evento) in historicas:
+            continue
         if evento.get('severity') in ('ERROR', 'CRITICAL', 'ALERT', 'EMERGENCY'):
             erros += 1
         dados = evento.get('jsonPayload', {})
-        if job == 'nivon-coletor' and dados.get('fonte'):
-            fonte = dados['fonte']
-            if dados.get('status') == 'OK':
-                ok.add(fonte)
-            else:
-                falhas.add(fonte)
+        if dados.get('aviso') == 'SAUDE_NAO_REGISTRADA':
+            erros += 1
+        if job == 'nivon-coletor':
+            # O orquestrador registra o início de cada etapa sem status, e ao final
+            # emite resultados por fonte. Manter também alertas dos adaptadores.
+            resultados = dados.get('resultados', [])
+            if not isinstance(resultados, list):
+                raise ValueError('resultados inválidos')
+            if dados.get('fonte') and ('status' in dados or 'etapa' not in dados):
+                resultados = [*resultados, dados]
+            for resultado in resultados:
+                fonte = resultado['fonte']
+                if resultado.get('status') == 'OK':
+                    ok.add(fonte)
+                else:
+                    falhas.add(fonte)
         if job == 'nivon-boletim' and 'boletim' in dados:
             b = dados['boletim']
             if b.get('teste') is True:
@@ -54,6 +77,7 @@ def avaliar(eventos, esperadas, boletim, dia):
     ausentes = esperadas - ok
     pendente = bool(ausentes or falhas or erros or envios != int(boletim))
     return dict(estado='CONFERIR' if pendente else 'LOGS_COMPATIVEIS',
+                execucoes_historicas_apartadas=len(historicas),
                 fontes_ausentes=sorted(ausentes), fontes_com_alerta=len(falhas),
                 erros=erros, envios_com_anexo=envios,
                 responsaveis=sorted(({'diagnosticador-coletas'} if ausentes or falhas else set())

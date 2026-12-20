@@ -12,6 +12,7 @@ Diário: os 2 últimos meses publicados (revisões). Carga histórica: NIVON_HIS
 """
 from __future__ import annotations
 
+import hashlib
 import html
 import io
 import re
@@ -109,17 +110,90 @@ def seguintes(pedido: Pedido, raw: bytes, agora: datetime) -> list[Pedido]:
             for m in escolha]
 
 
+# Mensário oficial id=140628, páginas 31 e 32. Somente este PDF tem os glifos
+# e coordenadas aqui conferidos. Uma reedição segue o leitor comum de texto.
+_JAN23 = "41f085648284b5f798742ddcbe06da478fc67c73d703c5e31eeeda3e7d75bea8"
+# Sequências de operadores PDF (mover, linha, curva, fechar) do contorno de cada dígito.
+_DIGITOS = {
+    b"mcccccccccccclhmcccccccclh": "0", b"mlcclcclllh": "1",
+    b"mccccccccclccccccccclllh": "2", b"mcccccccccccclccccccclccccccclch": "3",
+    b"mlllllllllllhmlllh": "4", b"mccccccllllllcccccccclch": "5",
+    b"mccccccccccccccccclchmccccccccch": "6", b"mccclcccllllh": "7",
+    b"mcccccccccccccccchmcccccccchmccccccccch": "8", b"mcccccccccccccccccccclchmcccccccch": "9",
+}
+_ROTULOS_JAN23 = {0: "Carga Conteinerizada", 3: "Açúcar", 4: "Adubo", 7: "Farelo de Soja",
+                  9: "Milho", 11: "Sal", 12: "Soja em Grãos", 14: "Trigo", 20: "Álcool",
+                  27: "Óleo de Origem Vegetal", 28: "Óleo Diesel e Gasóleo", 34: "Total Geral"}
+
+
+def _tabela_jan23(pagina):
+    grade = [[[] for _ in range(9)] for _ in range(35)]
+    dx = dy = 0
+    caminho = []
+    for args, op in pagina.get_contents().operations:
+        if op == b"q":
+            dx = dy = 0
+            caminho = []
+        elif op == b"cm":
+            dx, dy = map(float, args[-2:])
+        elif op in (b"m", b"l", b"c", b"h"):
+            caminho.append((op, args))
+        elif op in (b"f", b"f*") and caminho:
+            digito = _DIGITOS.get(b"".join(cmd for cmd, _ in caminho))
+            # Os traços publicados são retângulos, às vezes desenhados em grupo.
+            blocos = [caminho] if digito else [caminho[i:i+5] for i in range(0, len(caminho), 5)]
+            for bloco in blocos:
+                if not digito and b"".join(cmd for cmd, _ in bloco) != b"mlllh":
+                    continue
+                xs = [float(x) + dx for _, pts in bloco for x in pts[::2]]
+                ys = [float(y) + dy for _, pts in bloco for y in pts[1::2]]
+                x, y = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
+                if x < 270 or y < 118:
+                    continue
+                if not digito and not (3 < max(xs) - min(xs) < 4 and max(ys) - min(ys) < 1.5):
+                    continue
+                linha = round((y - 127) / 18.53)
+                coluna = sum(x > borda for borda in (361, 452, 540, 624, 711, 803, 889, 976))
+                grade[linha][coluna].append((x, digito or "-"))
+    return [["".join(d for _, d in sorted(celula)) for celula in linha] for linha in grade]
+
+
+def _linhas_jan23(mes, acumulado):
+    if (mes != acumulado or len(mes) != 35 or any(len(row) != 9 for row in mes)
+            or any(not re.fullmatch(r"-|[0-9]{1,8}", c) for row in mes for c in row)):
+        raise ErroFonte("Santos: janeiro/2023 incompleto ou divergente do acumulado")
+    v = [[_t(c) for c in row] for row in mes]
+    for row in v:
+        if (any(row[k] + row[k+1] != row[k+2] for k in (0, 3, 6))
+                or any(row[k] + row[k+3] != row[k+6] for k in range(3))):
+            raise ErroFonte("Santos: soma horizontal divergente em janeiro/2023")
+    for grupo, total in (((0, 1), 2), (range(3, 16), 16), (range(17, 33), 33), ((2, 16, 33), 34)):
+        if any(sum(v[i][k] for i in grupo) != v[total][k] for k in range(9)):
+            raise ErroFonte("Santos: subtotal divergente em janeiro/2023")
+    return ["ESTATÍSTICA - JAN/23"] + [
+        nome + " " + " ".join("-" if c == "-" else f"{int(c):,}".replace(",", ".") for c in mes[i])
+        for i, nome in _ROTULOS_JAN23.items()]
+
+
 def linhas_pdf(raw: bytes) -> list[str]:
     """Texto da página FL.24 (mês). Procura do fim para o começo: é a penúltima página."""
     if not raw.startswith(b"%PDF"):
         raise ErroFonte("Santos: resposta não é PDF")
+    if hashlib.sha256(raw).hexdigest() == _JAN23:
+        from pypdf import PdfReader
+        pdf = PdfReader(io.BytesIO(raw))
+        return _linhas_jan23(_tabela_jan23(pdf.pages[30]), _tabela_jan23(pdf.pages[31]))
     import pdfplumber  # extra [pdf] da imagem do coletor
     with pdfplumber.open(io.BytesIO(raw)) as pdf:
+        tem_texto = False
         for pg in reversed(pdf.pages[-6:]):
             t = pg.extract_text() or ""
             n = _norm(t)
+            tem_texto = tem_texto or bool(n)
             if "MOVIMENTO GERAL NO PORTO DE SANTOS" in n and "NO MES" in n and "ACUMULADO" not in n:
                 return t.splitlines()
+        if not tem_texto:
+            raise ErroFonte("Santos: páginas finais sem texto extraível, verificar FL.24 na fonte")
     raise ErroFonte("Santos: página FL.24 (movimento geral no mês) não encontrada")
 
 

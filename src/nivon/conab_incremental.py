@@ -8,8 +8,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import sqlite3
+from contextlib import closing
 from datetime import datetime
 
+from .conab_fila_publicacoes import _SCHEMA as ESQUEMA_FILA
+from .conab_resolver_anexo import _SCHEMA as ESQUEMA_ANEXOS
 from .conab_indice_progresso import consultar_indice
 from .conab_execucao_edicao import executar_edicao_conab
 from .conab_quarentena_real import importar_pacotes_locais
@@ -32,8 +36,16 @@ def atualizar_conab_lote(*,banco,raw_dir,quantidade:int=2,
     if type(quantidade) is not int or not 1<=quantidade<=4:
         raise ErroIncrementalConab('lote limitado a 1-4 semanas por execucao')
     idx=buscar_indice(executar=True,abridor=abridor)
-    candidatos=idx.get('edicoes_candidatas',[])
-    if not isinstance(candidatos,list) or not candidatos:
+    candidatos=idx.get('edicoes_candidatas')
+    if not isinstance(candidatos,list):
+        raise ErroIncrementalConab('lista de edições inválida no índice')
+    if not candidatos:
+        # Reutiliza a criação privada do SQLite sem consultar o índice novamente.
+        executar_edicao_conab(banco=banco,raw_dir=raw_dir,autorizado=True,
+            direitos_consulta=True,direitos_coleta=True,direitos_armazenamento=True,
+            buscar_indice=lambda **kwargs: idx)
+        with closing(sqlite3.connect(banco)) as db:
+            db.executescript(ESQUEMA_FILA + ESQUEMA_ANEXOS)
         return {'status':'INDICE_SEM_EDICOES','semanas':0,'publicacao_permitida':False}
     selecionados=candidatos[:quantidade]
     selecionados_ids=[]

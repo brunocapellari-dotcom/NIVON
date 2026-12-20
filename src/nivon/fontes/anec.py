@@ -1,10 +1,10 @@
 """ANEC (Associação Nacional dos Exportadores de Cereais): embarques de grãos por porto e mês.
 
-Fonte: PDF semanal "Shipment Flow" (dados Cargonave compilados pela ANEC), publicado na
-biblioteca pública de anec.com.br, sem login. Termos de uso não explícitos: uso interno da IA
+Fonte: PDF semanal "Shipment Flow" (dados Cargonave compilados pela ANEC), publicado nas
+estatísticas públicas de anec.com.br, sem login. Termos de uso não explícitos: uso interno da IA
 por decisão do Bruno em 03/12/2026 (config/fontes.yaml, direito_uso=uso_interno_ia).
 
-Fluxo: sitemap da biblioteca -> página "Estatísticas - Semana NN - AAAA" mais recente -> PDF.
+Fluxo: sitemap das estatísticas -> página "Estatísticas - Semana NN - AAAA" mais recente -> PDF.
 Tabelas lidas pela POSIÇÃO das colunas (pdfplumber): célula vazia não desloca valores.
   - anec.embarque_semanal: t por produto|porto (e produto|total), semana anterior (INFORMADO)
     e semana corrente pela programação de navios (PROJETADO); referência = início da semana.
@@ -27,8 +27,11 @@ NOME = "anec"
 DATASET = "ANEC_SHIPMENT_FLOW"
 HOSTS = frozenset({"anec.com.br"})
 SERIES = frozenset({"anec.embarque_semanal", "anec.embarque_mensal"})
-SITEMAP = "https://anec.com.br/wp-sitemap-posts-cpt_biblioteca-1.xml"
-RX_PAGINA = re.compile(r"<loc>(https://anec\.com\.br/biblioteca/estatisticas-semana-(\d{1,2})-(20\d{2})/)</loc>")
+# Desde 12/2026 as páginas semanais ficam em /estatistica/ (antes /biblioteca/), com o nome
+# "estatisticas-semana-NN-AAAA" ou "shipment-flow-anec-week-NN-AAAA".
+SITEMAP = "https://anec.com.br/wp-sitemap-posts-cpt_estatistica-1.xml"
+RX_PAGINA = re.compile(r"<loc>(https://anec\.com\.br/(?:estatistica|biblioteca)/"
+                       r"(?:estatisticas-semana|shipment-flow-anec-week)-(\d{1,2})-(20\d{2})/)</loc>")
 RX_PDF = re.compile(r'href="(https://anec\.com\.br/[^"]+\.pdf)"', re.I)
 PRODUTOS = {"SOYBEAN": "soja", "SOYBEAN MEAL": "farelo_soja", "MAIZE": "milho", "WHEAT": "trigo",
             "DDGS": "ddgs", "SORGHUM": "sorgo", "TOTAL PRODUCTS": "total"}

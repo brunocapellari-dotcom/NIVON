@@ -16,13 +16,25 @@ LIMITE = ('No Claude, trabalhe só em planejamento e revisão. Qualquer etapa de
           'cabe ao executor Codex. Não altere arquivos do projeto.')
 
 
+CONECTORES = {
+    'web': 'WebFetch',
+    'bigquery': 'mcp__Google_Cloud_BigQuery__execute_sql_readonly',
+    'github': 'mcp__github__pull_request_read',
+}
+COMANDOS = {'gcloud', 'bq', 'pdftoppm', 'pdftotext'}
+
+
 def gerar(nome, perfil):
     origem = RAIZ / '.claude/agents' / (nome + '.md')
     cab, corpo = origem.read_text().split('\n---\n', 1)
     meta = dict(l.split(': ', 1) for l in cab.splitlines()[1:])
     skill = perfil['skill']
+    requisitos = set(perfil['requisitos'])
+    if requisitos - COMANDOS - CONECTORES.keys():
+        raise ValueError(f'requisito desconhecido: {nome}')
+    ferramentas = {'Read', 'Grep', 'Glob', 'Bash'} | {CONECTORES[r] for r in requisitos if r in CONECTORES}
     if (meta['name'] != nome or meta['skills'] != f'[{skill}]' or LIMITE not in corpo
-            or set(meta['tools'].split(', ')) & {'Edit', 'Write'}):
+            or set(meta['tools'].split(', ')) != ferramentas):
         raise ValueError(f'perfil incompatível: {nome}')
     instr = ('Leia AGENTS.md e .agents/skills/' + skill + '/SKILL.md antes de agir. '
              'Use apenas ferramentas equivalentes autorizadas. Sem acesso, registre BLOQUEADO. '
@@ -101,7 +113,7 @@ def main():
     verificar(args.sincronizar)
     for nome, perfil in PERFIS.items():
         print(nome, perfil['skill'], 'requer validação:', ', '.join(perfil['requisitos']) or 'local')
-    for ferramenta in ('codex', 'claude', 'gh', 'gcloud', 'bq', 'pdftoppm', 'pdftotext'):
+    for ferramenta in ('codex', 'claude', 'gh', 'flock', *sorted(COMANDOS)):
         print(ferramenta, 'no PATH' if shutil.which(ferramenta) else 'fora do PATH')
     print('Perfis conferidos. Autenticação e homologação real não verificadas.', flush=True)
     if args.testar:
