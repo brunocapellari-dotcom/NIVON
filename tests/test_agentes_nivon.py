@@ -15,9 +15,19 @@ def evento(job, **payload):
 class Equipe(unittest.TestCase):
     def test_perfis_e_rotas(self):
         agentes.verificar()
-        self.assertEqual(len(agentes.PERFIS), 14)
+        self.assertEqual(len(agentes.PERFIS), 18)
         self.assertEqual(agentes.responsaveis('desconhecido'), ['engenheiro-testes'])
         self.assertIn('engenheiro-bigquery', agentes.responsaveis('tests/test_bigquery_merge_simulado.py'))
+
+    def test_modelo_por_perfil(self):
+        for campo, valor in [('modelo', 'gpt-inexistente'), ('esforco', 'maximo')]:
+            codex = dict(agentes.PERFIS['revisor-dados']['codex'], **{campo: valor})
+            with patch.dict(agentes.PERFIS['revisor-dados'], codex=codex):
+                with self.assertRaises(ValueError):
+                    agentes.verificar()
+        toml = agentes.gerar('vigia-divulgacoes', agentes.PERFIS['vigia-divulgacoes'])
+        self.assertIn('model = "gpt-6-luna"', toml)
+        self.assertIn('model_reasoning_effort = "low"', toml)
 
     def test_perfil_nao_pode_omitir_requisito_ou_pedir_ferramenta_extra(self):
         for nome, requisitos in (("revisor-dados", ["web"]), ("revisor-codex", []),

@@ -2,6 +2,7 @@
 name: auditor-cobertura
 description: Audita, só lendo o BigQuery, a cobertura e a qualidade dos dados do NIVON - meses ou dias faltando por fonte e série, duplicados, valores fora de faixa, dados velhos e quebras de série - e entrega a lista de buracos com a causa provável. Use depois de cada rodada ou carga histórica, ou quando um relatório parecer incompleto.
 tools: Read, Grep, Glob, Bash, mcp__Google_Cloud_BigQuery__execute_sql_readonly
+model: haiku
 skills: [nivon-coleta-qualidade]
 ---
 

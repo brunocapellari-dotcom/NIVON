@@ -8,7 +8,11 @@
     "requisitos": [
       "bigquery"
     ],
-    "editar": false
+    "editar": false,
+    "codex": {
+      "modelo": "gpt-6.2-sol",
+      "esforco": "medium"
+    }
   },
   "auditor-cobertura": {
     "skill": "nivon-coleta-qualidade",
@@ -19,10 +23,14 @@
     "requisitos": [
       "bigquery"
     ],
-    "editar": false
+    "editar": false,
+    "codex": {
+      "modelo": "gpt-6-luna",
+      "esforco": "low"
+    }
   },
   "diagnosticador-coletas": {
-    "skill": "nivon-coleta-qualidade",
+    "skill": "nivon-coletor",
     "testes": [
       "tests/test_coletor_cloud_run_job.py",
       "tests/test_fontes_cobertura.py"
@@ -30,7 +38,11 @@
     "requisitos": [
       "bigquery"
     ],
-    "editar": true
+    "editar": true,
+    "codex": {
+      "modelo": "gpt-6.3-astra",
+      "esforco": "medium"
+    }
   },
   "vigia-divulgacoes": {
     "skill": "nivon-coleta-qualidade",
@@ -42,7 +54,11 @@
       "bigquery",
       "web"
     ],
-    "editar": false
+    "editar": false,
+    "codex": {
+      "modelo": "gpt-6-luna",
+      "esforco": "low"
+    }
   },
   "revisor-codex": {
     "skill": "nivon-aceite-de-entrega",
@@ -52,7 +68,11 @@
     "requisitos": [
       "github"
     ],
-    "editar": false
+    "editar": false,
+    "codex": {
+      "modelo": "gpt-6.2-sol",
+      "esforco": "medium"
+    }
   },
   "revisor-dados": {
     "skill": "nivon-coleta-qualidade",
@@ -61,7 +81,11 @@
       "tests/test_fretes_semanal_imea.py"
     ],
     "requisitos": [],
-    "editar": false
+    "editar": false,
+    "codex": {
+      "modelo": "gpt-6.2-sol",
+      "esforco": "high"
+    }
   },
   "revisor-relatorio": {
     "skill": "nivon-relatorio-auditado",
@@ -72,7 +96,11 @@
       "pdftoppm",
       "pdftotext"
     ],
-    "editar": false
+    "editar": false,
+    "codex": {
+      "modelo": "gpt-6.2-sol",
+      "esforco": "medium"
+    }
   },
   "revisor-seguranca": {
     "skill": "nivon-operacao",
@@ -81,16 +109,24 @@
       "tests/test_auditoria_permissoes_gcp.py"
     ],
     "requisitos": [],
-    "editar": false
+    "editar": false,
+    "codex": {
+      "modelo": "gpt-6.2-sol",
+      "esforco": "high"
+    }
   },
   "engenheiro-coletores": {
-    "skill": "nivon-coleta-qualidade",
+    "skill": "nivon-coletor",
     "testes": [
       "tests/test_fontes_catalogo.py",
       "tests/test_fontes_cobertura.py"
     ],
     "requisitos": [],
-    "editar": true
+    "editar": true,
+    "codex": {
+      "modelo": "gpt-6.2-sol",
+      "esforco": "medium"
+    }
   },
   "engenheiro-bigquery": {
     "skill": "nivon-coleta-qualidade",
@@ -99,7 +135,11 @@
       "tests/test_carga_bigquery_fontes.py"
     ],
     "requisitos": [],
-    "editar": true
+    "editar": true,
+    "codex": {
+      "modelo": "gpt-6.2-sol",
+      "esforco": "high"
+    }
   },
   "engenheiro-relatorios": {
     "skill": "nivon-relatorio-auditado",
@@ -110,7 +150,11 @@
     "requisitos": [
       "pdftoppm"
     ],
-    "editar": true
+    "editar": true,
+    "codex": {
+      "modelo": "gpt-6.2-sol",
+      "esforco": "medium"
+    }
   },
   "engenheiro-testes": {
     "skill": "nivon-aceite-de-entrega",
@@ -120,7 +164,11 @@
       "tests/test_terminal_web.py"
     ],
     "requisitos": [],
-    "editar": true
+    "editar": true,
+    "codex": {
+      "modelo": "gpt-6.2-sol",
+      "esforco": "medium"
+    }
   },
   "engenheiro-infra": {
     "skill": "nivon-operacao",
@@ -132,7 +180,11 @@
       "gcloud",
       "bq"
     ],
-    "editar": true
+    "editar": true,
+    "codex": {
+      "modelo": "gpt-6.2-sol",
+      "esforco": "high"
+    }
   },
   "auditor-arquitetura": {
     "skill": "nivon-aceite-de-entrega",
@@ -141,6 +193,70 @@
       "tests/test_fontes_catalogo.py"
     ],
     "requisitos": [],
-    "editar": false
+    "editar": false,
+    "codex": {
+      "modelo": "gpt-6.3-astra",
+      "esforco": "medium"
+    }
+  },
+  "curador-equipe": {
+    "skill": "nivon-aceite-de-entrega",
+    "testes": [
+      "tests/test_agentes_nivon.py"
+    ],
+    "requisitos": [
+      "github",
+      "web"
+    ],
+    "editar": false,
+    "codex": {
+      "modelo": "gpt-6.2-sol",
+      "esforco": "medium"
+    }
+  },
+  "coordenador-geral": {
+    "skill": "nivon-aceite-de-entrega",
+    "testes": [
+      "tests/test_agentes_nivon.py"
+    ],
+    "requisitos": [
+      "github"
+    ],
+    "editar": false,
+    "codex": {
+      "modelo": "gpt-6.2-sol",
+      "esforco": "medium"
+    }
+  },
+  "especialista-sistemas": {
+    "skill": "nivon-aceite-de-entrega",
+    "testes": [
+      "tests/test_coletor_cloud_run_job.py",
+      "tests/test_contrato_observacoes.py"
+    ],
+    "requisitos": [
+      "bigquery"
+    ],
+    "editar": false,
+    "codex": {
+      "modelo": "gpt-6.3-astra",
+      "esforco": "high"
+    }
+  },
+  "especialista-agro": {
+    "skill": "nivon-coleta-qualidade",
+    "testes": [
+      "tests/test_consulta_analitica_bq.py",
+      "tests/test_fretes_semanal_imea.py"
+    ],
+    "requisitos": [
+      "bigquery",
+      "web"
+    ],
+    "editar": false,
+    "codex": {
+      "modelo": "gpt-6.3-astra",
+      "esforco": "medium"
+    }
   }
 }

@@ -1,6 +1,6 @@
 # AGENTS.md — regras para qualquer agente no NIVON
 
-Vale para Claude Code, Codex, Gemini (Code Assist e Jules) e pessoas. Se você é um agente e acabou de abrir este repositório, leia este arquivo inteiro antes de mudar qualquer coisa.
+Vale para Claude Code, Codex, Jules (Gemini), executores do catálogo da NVIDIA e pessoas. Se você é um agente e acabou de abrir este repositório, leia este arquivo inteiro antes de mudar qualquer coisa.
 
 ## 1. Papéis
 
@@ -9,9 +9,12 @@ Vale para Claude Code, Codex, Gemini (Code Assist e Jules) e pessoas. Se você �
 | **Bruno** (dono) | Decide | Merge, deploy, IAM, custos, direitos de fonte, variáveis `*_APPROVED`, prioridades | — |
 | **Claude** | Arquiteto e orquestrador | Manter `PLAN.md`, escrever as issues de tarefa, definir contratos e interfaces, delegar tarefas transversais (arquitetura, integração, relatórios), revisar **toda** PR | Fazer merge, deploy, mexer em IAM ou custos |
 | **Codex** | Executor | Implementar tarefas fechadas descritas numa issue; revisar PR quando pedido (`@codex review`) | Sair do escopo da issue, decidir arquitetura |
-| **Gemini** | Revisor pesado e executor secundário | Revisão ampla (dados, segurança, regressão) de PRs grandes; tarefas isoladas quando a issue designar | Sair do escopo da issue, decidir arquitetura |
+| **Gemini** (pelo Jules) | Executor secundário e segunda opinião | Tarefas isoladas quando a issue designar (`agente:gemini`); revisão ampla de PRs grandes quando a issue pedir | Sair do escopo da issue, decidir arquitetura |
+| **Executor NVIDIA** (experimental) | Executor de tarefas pequenas | Só issues `agente:nvidia`: testes, fixtures, documentação e correções pequenas com teste claro | Tocar contrato de dados, carga, segurança, `config/` ou `.github/`; receber qualquer dado que não esteja no repositório público |
 
 Nenhum agente faz merge, deploy, cria recurso pago, altera IAM ou muda variável `*_APPROVED`. PR não se automescla.
+
+Os executores gratuitos têm cota e termos próprios: limites, regras de dado e qual tarefa vai para quem estão em `docs/EXECUTORES_IA.md`. Nas contas gratuitas, Google e NVIDIA podem usar o que recebem para melhorar os próprios produtos, então nenhum deles recebe dado que não esteja no repositório público.
 
 ## 2. Onde está a verdade
 
@@ -31,7 +34,7 @@ Os agentes não compartilham memória. **Tudo o que o próximo agente precisa sa
 - contrato ou interface esperada (assinaturas, campos, formato de saída);
 - critério de aceite verificável e o comando de teste;
 - dependências (outras issues);
-- labels `agente:codex`, `agente:gemini` ou `agente:claude`, e `frente:F1`–`F5`.
+- labels `agente:codex`, `agente:gemini` (Jules), `agente:nvidia` ou `agente:claude`, e `frente:F1`–`F5`.
 
 **Branch:** `<agente>/<numero-da-issue>-<assunto>`, por exemplo `codex/361-lineup-status-paranagua`.
 
@@ -54,7 +57,7 @@ Os agentes não compartilham memória. **Tudo o que o próximo agente precisa sa
 
 A PR fica em rascunho até os testes passarem.
 
-**Revisão:** Claude revisa toda PR contra a issue e este arquivo. Quando a issue tiver `revisao:pesada`, Gemini e/ou Codex também revisam. O revisor só comenta; quem corrige é o autor da PR ou uma nova tarefa. Bruno faz o merge.
+**Revisão:** Claude revisa toda PR contra a issue e este arquivo. Quando a issue tiver `revisao:pesada`, Codex e uma segunda opinião do Gemini também revisam. O revisor só comenta; quem corrige é o autor da PR ou uma nova tarefa. Bruno faz o merge.
 
 **Fim de sessão:** comente na issue o estado (`EM ANDAMENTO`, `PRONTO PARA REVISÃO` ou `BLOQUEADO`) e o próximo passo.
 
@@ -150,6 +153,10 @@ Avaliação e motivos: `docs/AVALIACAO_EQUIPE_AGENTES_2026-12-15.md`. A ficha de
 | `revisor-codex` | Pedir e consolidar a revisão do Codex | GitHub | Comentar `@codex` | Editar | Parecer consolidado |
 | `vigia-divulgacoes` | Calendário das fontes contra o BigQuery | Só leitura, web pública | Relatar atraso | Coletar | Lista de divulgações perdidas |
 | `analista-estatistico` | Perguntas sobre os dados, comentário do dia | BigQuery só leitura, Python | Calcular | Gravar | Resposta com fonte, data e natureza |
+| `coordenador-geral` (C0) | Conciliar a fila, cobrar provas e levar ao Bruno só as decisões dele | Só leitura, GitHub | Definir titular, revisor, prova e prazo; acionar S1, S2 e curador | Executar, revisar o próprio trabalho, despachar ao Codex (é do Claude) | Fila conciliada e resumo de 8 linhas |
+| `especialista-sistemas` (S1) | Diagnóstico de falha recorrente ou entre camadas | Só leitura, BigQuery só leitura | Achar a primeira divergência e desenhar o teste decisivo | Editar, autoaprovar | Causa, correção mínima, teste e reversão para o Claude |
+| `especialista-agro` (S2) | Ler juntos safra, clima, rio, porto, frete, diesel, câmbio e bolsa | Só leitura, BigQuery só leitura, web pública | Explicar mecanismo com fontes datadas e hipóteses rivais | Fonte paga, conclusão causal sobre dado contestado | Análise com contas, cenários e sinais a observar |
+| `curador-equipe` | Medir o trabalho dos agentes e fazer a triagem de ferramentas candidatas | Só leitura, GitHub, web pública | Propor até 3 melhorias por relatório (skill, ferramenta, modelo, agente) | Instalar, editar, abrir PR ou issue, avaliar a si mesmo | Relatório com boletim, padrões, candidatos e propostas |
 
 **Regras do ciclo** (valem para sessão e rotina):
 1. **Corrigir tudo o que falhou, um item por PR** (pedido do Bruno em 15/12/2026). Falha de fonte, teste quebrado e check vermelho vêm antes de melhoria; depois, o primeiro item do `PLAN.md` com dependências ✅. Cada item tem sua branch e sua PR; nunca misture dois itens na mesma PR.

@@ -2,6 +2,7 @@
 name: revisor-seguranca
 description: Revisa mudanças do NIVON contra as regras de segurança do projeto (IAM mínimo, segredos, repositório público, conteúdo externo, bloqueios de sites, workflows). Use antes de commitar mudanças em scripts/, infra/, .github/, coletores que acessam a internet, ou qualquer coisa que toque permissão, segredo ou rede. Complementa o /security-review, que cobre falhas genéricas de código.
 tools: Read, Grep, Glob, Bash
+model: opus
 skills: [nivon-operacao]
 ---
 

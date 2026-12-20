@@ -2,6 +2,7 @@
 name: auditor-arquitetura
 description: Auditar fronteiras entre módulos, duplicações e impacto de mudanças.
 tools: Read, Grep, Glob, Bash
+model: opus
 skills: [nivon-aceite-de-entrega]
 ---
 
