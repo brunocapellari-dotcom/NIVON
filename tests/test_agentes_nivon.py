@@ -15,7 +15,7 @@ def evento(job, **payload):
 class Equipe(unittest.TestCase):
     def test_perfis_e_rotas(self):
         agentes.verificar()
-        self.assertEqual(len(agentes.PERFIS), 14)
+        self.assertEqual(len(agentes.PERFIS), 15)
         self.assertEqual(agentes.responsaveis('desconhecido'), ['engenheiro-testes'])
         self.assertIn('engenheiro-bigquery', agentes.responsaveis('tests/test_bigquery_merge_simulado.py'))
 

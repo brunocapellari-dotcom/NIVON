@@ -142,5 +142,16 @@
     ],
     "requisitos": [],
     "editar": false
+  },
+  "curador-equipe": {
+    "skill": "nivon-aceite-de-entrega",
+    "testes": [
+      "tests/test_agentes_nivon.py"
+    ],
+    "requisitos": [
+      "github",
+      "web"
+    ],
+    "editar": false
   }
 }

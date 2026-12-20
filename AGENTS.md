@@ -144,6 +144,7 @@ Avaliação e motivos: `docs/AVALIACAO_EQUIPE_AGENTES_2026-12-15.md`. A ficha de
 | `revisor-codex` | Pedir e consolidar a revisão do Codex | GitHub | Comentar `@codex` | Editar | Parecer consolidado |
 | `vigia-divulgacoes` | Calendário das fontes contra o BigQuery | Só leitura, web pública | Relatar atraso | Coletar | Lista de divulgações perdidas |
 | `analista-estatistico` | Perguntas sobre os dados, comentário do dia | BigQuery só leitura, Python | Calcular | Gravar | Resposta com fonte, data e natureza |
+| `curador-equipe` | Medir o trabalho dos agentes e fazer a triagem de ferramentas candidatas | Só leitura, GitHub, web pública | Propor até 3 melhorias por relatório (skill, ferramenta, modelo, agente) | Instalar, editar, abrir PR ou issue, avaliar a si mesmo | Relatório com boletim, padrões, candidatos e propostas |
 
 **Regras do ciclo** (valem para sessão e rotina):
 1. **Corrigir tudo o que falhou, um item por PR** (pedido do Bruno em 15/12/2026). Falha de fonte, teste quebrado e check vermelho vêm antes de melhoria; depois, o primeiro item do `PLAN.md` com dependências ✅. Cada item tem sua branch e sua PR; nunca misture dois itens na mesma PR.
