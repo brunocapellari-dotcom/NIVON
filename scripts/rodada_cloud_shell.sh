@@ -128,6 +128,7 @@ if ! cad_sha="$(PYTHONPATH=src python3 -m nivon.nucleo.referencias cadastro-sha2
   exit 1
 fi
 sed -e "s/\${PROJECT_ID}/$P/g" sql/bigquery/040_referencias.sql | bq query -q --use_legacy_sql=false >/dev/null
+sed -e "s/\${PROJECT_ID}/$P/g" sql/bigquery/050_frete_imea.sql | bq query -q --use_legacy_sql=false >/dev/null
 cad_n="$(bq query -q --nouse_legacy_sql --format=csv --parameter="sha:STRING:$cad_sha" \
   "SELECT COUNT(*) FROM \`$CAD\` WHERE config_sha256 = @sha" | tr -d '\r' | grep -Eo '^[0-9]+$' | head -n 1)"
 if [[ "$cad_n" == 0 ]]; then

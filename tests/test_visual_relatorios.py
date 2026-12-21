@@ -143,8 +143,10 @@ class Fretes(unittest.TestCase):
         from nivon.terminal import boletim
         from nivon.nucleo import config
         from nivon.carga.fretes_informados import SERIE_SEMANAL
-        obs = [_obs("imea.frete_graos", date(2026, 12, 11), "149", "sorriso_rondonopolis"),
-               _obs("imea.frete_graos", date(2026, 12, 11), "277", "imea_sorriso_miritituba")]
+        obs = [dict(_obs("imea.frete_graos", date(2026, 12, 11), "149.25", "sorriso_rondonopolis"),
+                    natureza="INFORMADO"),
+               dict(_obs("imea.frete_graos", date(2026, 12, 11), "260", "imea_sorriso_miritituba"),
+                    natureza="ESTIMADO")]
         if completo:
             for rota in (*self.ROTAS, "sorriso|araguari_uberaba"):
                 dados_rota = [(2023, 50, 80), (2025, 50, 120), (2026, 48, 90), (2026, 49, 100), (2026, 50, 150)]
@@ -161,13 +163,34 @@ class Fretes(unittest.TestCase):
         return e.render_html(itens, self.D, repeticao=False, gerado_em=AGORA,
                              relatorio="Fretes Rodoviários", distribuicao=True)
 
+    def test_visao_e_planilha_sem_recalculo_na_semana_e_na_anterior(self):
+        from unittest.mock import Mock
+        from nivon.terminal import boletim
+
+        cliente, sdk = Mock(), Mock()
+        visao, raw = Mock(), Mock()
+        visao.result.return_value = [
+            dict(entidade="imea_sorriso_miritituba", data=date(2026, 12, dia), valor=valor, natureza="ESTIMADO")
+            for dia, valor in [(4, 201), (11, 301.5), (15, 350)]]
+        raw.result.return_value = []
+        cliente.query.side_effect = [visao, raw]
+        obs = e.consultar_observacoes("p", "nivon_raw", self.D, ["imea.frete_graos", e.SERIE_SEMANAL],
+                                      {e.SERIE_SEMANAL: 1400}, cliente=cliente, sdk=sdk)
+        self.assertIn("nivon_core.frete_imea", cliente.query.call_args_list[0].args[0])
+        sdk.ScalarQueryParameter.assert_any_call("janela", "INT64", 1400)
+        sdk.ArrayQueryParameter.assert_any_call("series", "STRING", [e.SERIE_SEMANAL])
+        itens = boletim.montar(self.D, obs, fontes_ok_hoje={"imea"}, modulos=["fretes"])
+        tabela = e._tabela_fretes(itens, str).split("</table>")[0]
+        self.assertIn("301,50</td><td class='c up'>+50,0%", tabela)
+        self.assertNotIn("350,00", tabela)
+
     def test_oito_rotas_fixas_na_ordem_com_traco_sem_dado(self):
         from nivon.nucleo import referencias
         self.assertEqual(tuple(referencias.fretes()["rotas_prioritarias"]["entidades_semanais"]), self.ROTAS)
         h = self.pagina(False)
         tabela = h.split("<h3>Rotas prioritárias — frete de grãos (R$/t)</h3>")[1].split("</table>")[0]
         self.assertEqual(tabela.count("<tr>"), 8)
-        self.assertIn("<td class='dst'>Rondonópolis</td><td class='c'>612</td><td class='c pr'>150,00", tabela)
+        self.assertIn("<td class='dst'>Rondonópolis</td><td class='c'>612</td><td class='c pr'>149,25", tabela)
         self.assertIn("<td class='dst'>Rondonópolis</td><td class='c'>—</td><td class='c pr'>—</td>", tabela)
         self.assertIn("260,00", tabela)
         self.assertIn("ESTIMADO", h)
@@ -192,6 +215,8 @@ class Fretes(unittest.TestCase):
         self.assertNotIn("Uberaba", h)
         self.assertNotIn("Histórico de preços por origem", h)
         self.assertIn("+50,0%</td><td class='c up'>+25,0%</td><td class='c up'>+50,0%", tabela)
+        self.assertNotIn("149,25", tabela)
+        self.assertNotIn("260,00", tabela)
         self.assertIn("2 anos", tabela)
         self.assertIn("Acima da média", h)
         self.assertIn(" C", h.split("aria-label='Frete semanal ")[1].split("</svg>")[0])
