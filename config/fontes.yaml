@@ -1707,10 +1707,12 @@
           "portos.tonelagem_mes",
           "portos_agencia.tonelagem_mes",
           "secex.exportacao_porto_t",
+          "porto_santos.movimento_mensal",
+          "porto_paranagua.movimento_mensal",
           "anec.embarque_semanal",
           "anec.embarque_mensal"
         ],
-        "historico_dias": 40
+        "historico_dias": 5300
       },
       "exportacao": {
         "dias": [

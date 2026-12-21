@@ -32,12 +32,16 @@ Cada relatório sai no dia em que a fonte já publicou o dado novo. Fonte canôn
 | Rios (ANA telemetria pública) | seg–sex | última leitura válida de cada dia para comparação semanal |
 | Clima + ENSO | seg, qui | previsões 7/15 dias; NOAA ONI mensal |
 | Line-up dos portos | ter | agências/autoridades atualizam no início da semana |
-| Exportação (Secex + ANEC) e fertilizantes | ter | Secex semanal sai na segunda; ANEC na terça |
+| Exportação (Secex) e fertilizantes | especial mensal | ANEC no line-up de terça |
 | Combustíveis (ANP) | ter | levantamento semanal publicado na sexta/segunda |
 | **Fretes** | ter | IMEA (frete atual), tabela mensal do Bruno (histórico) e MDF-e (volume da rota) |
 | Plantio e Colheita (Conab progresso, mapas por produto) | qua | Conab publica na segunda/terça |
 | Safra EUA/Argentina | sex | Crop Progress (seg), Export Sales (qui), MAGyP (qui) |
 | Especial mensal + **Fluxo rodoviário (MDF-e)** | dia 15 | WASDE, Conab, IMEA comercialização, ANTT SIADE e painel MDF-e (mês fechado) |
+
+**Line-up dos portos (terça, até três páginas).** O mapa representa a fila de navios ainda não atracados. A programação por porto mostra exportações e importações por mês previsto, com espera média. A comparação em mil toneladas traz a programação do mês acima do movimento observado no mesmo mês do ano anterior, por produto e sentido. Para exportações, usar primeiro a URF de despacho da Secex, que pode diferir do terminal. Para importações e exportações sem URF disponível, identificar a APS (Santos) ou a APPA (Paranaguá e Antonina em conjunto). Sem base, escrever “sem dado”.
+
+**ANEC Shipment Flow (uso interno).** Mostrar os sete dias da semana publicada, os volumes por corredor em cores e o gráfico semanal do ano por produto. Comparar o total publicado com sete dias antes, a mesma semana ISO de início no ano anterior e a média dessa semana nos anos anteriores disponíveis, com a contagem por produto. Identificar programação projetada e embarques informados. No quadro mensal, comparar por competência e acumular de janeiro até o mês de referência somente quando todos os meses estiverem presentes. Sem série anterior gravada, manter a lacuna. O [inventário de histórico](DEPLOY_CLOUD_SHELL.md) registra que o coletor dispõe de 2026 em diante e que o ano anterior aparece como imagem no PDF. Não somar a ANEC ao line-up ou à Secex.
 
 **Fretes (terça):** uma tabela por origem (Sorriso, Sinop, Sapezal, Querência, Rondonópolis) com frete atual IMEA, mesmo mês do ano anterior e média do mesmo mês nos anos anteriores (tabela "MT Históricos" informada pelo Bruno, PDF privado em `gs://nivon-data-raw-2026/entrada/fretes/`, nunca no GitHub) e volume MDF-e da rota no último mês. Códigos da tabela: TRO = Rondonópolis, STOS = Santos, TIA = Araguari, TIA / TIUB = corredor agregado Araguari/Uberaba (sem rateio entre as cidades), PVH/MTBA = Porto Velho (Sapezal) ou Miritituba/Itaituba (Sorriso e Sinop), TIPA = Palmeirante. CSV semanal opcional no contrato de `config/fretes_rotas.yaml` (série `frete_mercado`).
 

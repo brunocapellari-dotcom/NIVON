@@ -142,9 +142,13 @@ def fontes_frescas(ultimas: dict, agora: datetime, dados=None, obs: list[dict] |
 
 
 def janelas_longas(series: list[str], dados) -> dict[str, int]:
-    """Séries mensais com comparação de anos: janela de (anos + 1) anos + 1 mês, em dias."""
+    """Janela mensal de (anos + 1) anos + 1 mês e histórico semanal da ANEC, em dias."""
     meta = config.series(dados)
-    return {s: (meta[s]["comparar_anos"] + 1) * 366 + 31 for s in series if meta[s].get("comparar_anos")}
+    longas = {s: (meta[s]["comparar_anos"] + 1) * 366 + 31 for s in series if meta[s].get("comparar_anos")}
+    # O sitemap da ANEC cobre 20xx. O histórico do módulo comporta 100 anos de semanas.
+    if "anec.embarque_semanal" in series:
+        longas["anec.embarque_semanal"] = 100 * 366
+    return longas
 
 
 def consultar_observacoes(projeto, dataset, d: date, series: list[str], longas: dict[str, int] | None = None, *,
@@ -155,6 +159,8 @@ def consultar_observacoes(projeto, dataset, d: date, series: list[str], longas: 
     if sdk is None:
         from google.cloud import bigquery as sdk
     cliente = cliente or sdk.Client(project=projeto, location="southamerica-east1")
+    janelas = dict(longas or {})
+    semanal = min(janelas.pop("anec.embarque_semanal", 0), (d - date(2000, 1, 1)).days)
     sql = (
         "SELECT JSON_VALUE(campos, '$.serie') AS serie, JSON_VALUE(campos, '$.entidade') AS entidade, "
         "data_referencia, valor, natureza, "
@@ -188,9 +194,11 @@ def consultar_observacoes(projeto, dataset, d: date, series: list[str], longas: 
         # USDA ESR por destino (18/12): nome oficial do país e vendas líquidas da semana
         "JSON_VALUE(campos, '$.pais') AS pais, JSON_VALUE(campos, '$.vendas_semana') AS vendas_semana "
         f"FROM `{projeto}.{dataset}.nivon_observacoes` "
-        "WHERE data_referencia BETWEEN DATE_SUB(@d, INTERVAL @janela_longa DAY) AND @d "
-        "AND data_referencia >= IF(JSON_VALUE(campos, '$.serie') IN UNNEST(@longas), "
-        "DATE_SUB(@d, INTERVAL @janela_longa DAY), DATE_SUB(@d, INTERVAL @janela DAY)) "
+        "WHERE data_referencia BETWEEN DATE_SUB(@d, INTERVAL @janela_max DAY) AND @d "
+        "AND ((JSON_VALUE(campos, '$.serie') = 'anec.embarque_semanal' "
+        "AND ENDS_WITH(JSON_VALUE(campos, '$.entidade'), '|total')) "
+        "OR data_referencia >= IF(JSON_VALUE(campos, '$.serie') IN UNNEST(@longas), "
+        "DATE_SUB(@d, INTERVAL @janela_longa DAY), DATE_SUB(@d, INTERVAL @janela DAY))) "
         "AND JSON_VALUE(campos, '$.serie') IN UNNEST(@series) "
         # B3 coletada à noite (até 09/12/2026) gravou o ajuste do dia com a data do pregão anterior
         "AND NOT (JSON_VALUE(campos, '$.fonte') = 'b3' "
@@ -210,8 +218,9 @@ def consultar_observacoes(projeto, dataset, d: date, series: list[str], longas: 
     P = sdk.ScalarQueryParameter
     cfg = sdk.QueryJobConfig(
         query_parameters=[P("d", "DATE", d), P("janela", "INT64", JANELA_DIAS),
-                          P("janela_longa", "INT64", max([JANELA_DIAS, *(longas or {}).values()])),
-                          sdk.ArrayQueryParameter("longas", "STRING", sorted(longas or {})),
+                          P("janela_max", "INT64", max([JANELA_DIAS, semanal, *janelas.values()])),
+                          P("janela_longa", "INT64", max([JANELA_DIAS, *janelas.values()])),
+                          sdk.ArrayQueryParameter("longas", "STRING", sorted(janelas)),
                           sdk.ArrayQueryParameter("series", "STRING", series)],
         maximum_bytes_billed=LIMITE_BYTES)
     out = []
@@ -930,7 +939,7 @@ figure.mapa figcaption span{display:block;color:var(--nivon-texto-2);font-size:.
         ".cols.dsl{margin-top:4pt}"
         # fretes: destino alinhado à direita (como no pacote), números centralizados; página nova por bloco
         "table.frt td.c{text-align:center;font-variant-numeric:tabular-nums}table.frt td.pr{font-weight:700}"
-        "table.frt td.dst{text-align:left;font-weight:700}table.lup2{table-layout:fixed}table.lup2 td.nm{width:30%;font-weight:700;white-space:normal}table.lup2 td.nm .ref{display:block;font-weight:400}table.lup2 td.b{font-weight:700}table.lup2 tr.tot td{background:var(--nivon-cab-tabela);font-weight:700}table.lup2 td.sd{color:var(--nivon-texto-2);font-style:italic}table.lup3 td.nm{width:24%}table.lup4 td.nm{width:23%}table.lup4 td{padding-left:2pt;padding-right:2pt}table.lup4 td.g0{border-left:1px solid var(--nivon-borda)}.cols.frt1 .col:first-child figure.mapa{margin:0}table.frt td.dst .ref{display:block;font-weight:400}table.frt td{padding:3pt 6pt}"
+        "table.frt td.dst{text-align:left;font-weight:700}table.lup2{table-layout:fixed}table.lup2 td.nm{width:30%;font-weight:700;white-space:normal}table.lup2 td.nm .ref{display:block;font-weight:400}table.lup2 td.b{font-weight:700}table.lup2 tr.tot td{background:var(--nivon-cab-tabela);font-weight:700}table.lup2 td.sd{color:var(--nivon-texto-2);font-style:italic}table.lup4 td.nm{width:23%}table.lup4 tr td{text-align:center;padding:1.6pt 2pt}table.lup4 td.g0{border-left:1px solid var(--nivon-borda)}.cols.frt1 .col:first-child figure.mapa{margin:0}table.frt td.dst .ref{display:block;font-weight:400}table.frt td{padding:3pt 6pt}"
         # rios: faixa de leitura, tabela com a 1ª linha em negrito, comentário dentro do cartão
         ".leit{background:var(--nivon-cab-tabela);padding:4pt 9pt;font-size:9pt}.leit>span{display:inline-block;"
         "margin-right:14pt}.cartao.rio .rg{padding:0 8pt}.cartao.rio .coment{margin:4pt 8pt 8pt}"
@@ -2013,32 +2022,24 @@ def _mapa_portos(vol: dict[str, Decimal], nomes: dict[str, str], parcial: frozen
 
 
 def _fila_portos(lista: list[dict]) -> dict:
-    """{porto: {"ref", "ant", "linhas": {(fluxo, prod): {"navios", "t", "esp", "chegados", "navios_ant", "t_ant"}}}}.
-    Só a última coleta de cada porto conta como fila de hoje: produto que saiu do line-up (item com data anterior)
-    vale 0 hoje e entra só na comparação com a coleta anterior. Porto sem item: fora do dicionário."""
+    """Última fotografia por porto, sem reaproveitar produtos de coletas anteriores."""
     fila = [i for i in lista if i["item"] in _LINEUP and i.get("entidade") and i.get("data_referencia")]
     out: dict = {}
     for i in fila:
         porto = str(i["entidade"]).split("|")[0]
         out.setdefault(porto, {"itens": []})["itens"].append(i)
-    for porto, info in out.items():
+    for info in out.values():
         ref = max(i["data_referencia"] for i in info["itens"])
-        ants = [i["ref_anterior"] for i in info["itens"] if i["data_referencia"] == ref and i.get("ref_anterior")]
-        ant = max(ants) if ants else None
         linhas: dict = {}
         for i in info["itens"]:
             _, fluxo, prod = (str(i["entidade"]).split("|") + ["", ""])[:3]
             campo = {"navios": "navios", "tonelagem": "t", "espera_media": "esp"}[i["item"].split(".")[-1]]
-            ln = linhas.setdefault((fluxo, prod), {})
             if i["data_referencia"] == ref:
+                ln = linhas.setdefault((fluxo, prod), {})
                 ln[campo] = i["valor"]
                 if campo == "esp":
                     ln["chegados"] = (i.get("detalhe") or {}).get("navios_chegados")
-                if ant and i.get("ref_anterior") == ant:
-                    ln[campo + "_ant"] = i.get("valor_anterior")
-            elif ant and i["data_referencia"] == ant:  # saiu do line-up desde a coleta anterior
-                ln[campo + "_ant"] = i["valor"]
-        info.update(ref=ref, ant=ant, linhas=linhas)
+        info.update(ref=ref, linhas=linhas)
         del info["itens"]
     return out
 
@@ -2082,22 +2083,17 @@ def _meses_portos(lista: list[dict], fila: dict) -> dict:
 
 
 def _tabela_portos(lista: list[dict], e) -> str:
-    """Line-up dos Portos (refeito em 17/12 sobre o formato da SAFRAS & Mercado, 2 páginas).
-
-    Pág. 1: programação por produto e mês previsto de carregamento (mil t) dos portos acompanhados, comparação com
-    a coleta anterior e com o embarcado no mesmo mês do ano anterior nos mesmos portos (Secex), mapa e análise.
-    Pág. 2: soja, milho e farelo por porto e mês; demais produtos por porto; o que mudou contra a coleta anterior.
-    Fila = navios não atracados (09/12). Produto ausente do line-up coletado = 0; porto sem coleta = "sem dado"."""
+    """Mapa e corredores, programação e realizado por porto, histórico da ANEC."""
     fila = _fila_portos(lista)
     meses = _meses_portos(lista, fila)
     ordem = list(_PORTOS) + [("__total__", "Paranaguá + Santos")] + list(_PORTOS_OUTROS)
     nomes = dict(ordem)
     ref = max((info["ref"] for info in fila.values()), default=None)
-    anec, anec_sem = _bloco_anec(lista, e)
+    anec = _bloco_anec(lista, e)
     if ref is None:
         return ("<div class='faixa'>Programação de embarque nos portos<span class='fx-d'>sem line-up nesta coleta"
                 "</span></div><p class='sd'>Nenhum porto acompanhado publicou line-up válido nesta coleta.</p>"
-                + "".join(anec_sem + anec))
+                + "".join(anec))
     m0 = date(ref.year, ref.month, 1)
     m1 = date(m0.year + (m0.month == 12), m0.month % 12 + 1, 1)
     cols_mes = [(f"{m0:%Y-%m}", _mc(m0)), (f"{m1:%Y-%m}", _mc(m1)), ("depois", f"{_mc(date(m1.year + (m1.month == 12), m1.month % 12 + 1, 1))} em diante")]
@@ -2108,6 +2104,8 @@ def _tabela_portos(lista: list[dict], e) -> str:
         if not info:
             return None
         ln = info["linhas"].get(chave_prod) or {}
+        if not ln and chave_prod[0] == "importacao":
+            return {k: None for k in (*dict(cols_mes), "sem_data", "total")}
         tot = _d(ln["t"]) if ln.get("t") is not None else (Decimal(0) if not _d(ln.get("navios") or 0) else None)
         out = {c: Decimal(0) for c, _ in cols_mes}
         out["sem_data"] = Decimal(0)
@@ -2150,49 +2148,31 @@ def _tabela_portos(lista: list[dict], e) -> str:
         v = _d(v)
         return "&lt;1" if casas == 0 and 0 < v < 500 else _num_br(v / 1000, casas)
 
-    tem_sem_data = any((soma_portos(coletados, c[:2]) or {"sem_data": 0}).get("sem_data") != 0 for c in _PORTOS_PROD)
-    # Secex: embarcado no mesmo mês do ano anterior nos mesmos portos (URF de despacho)
-    mes_ant = date(m0.year - 1, m0.month, 1)
-    secex: dict = {}
+    mes_ant = m0.replace(year=m0.year - 1)
+    oficiais = {}
     for i in lista:
-        if i["item"] != "secex.exportacao_porto_t" or not i.get("entidade"):
+        if i["item"] not in ("secex.exportacao_porto_t", "porto_santos.movimento_mensal",
+                              "porto_paranagua.movimento_mensal"):
             continue
-        urf, prod = (str(i["entidade"]).split("|") + [""])[:2]
-        for dia, v in (i.get("historico") or [(i["data_referencia"], i["valor"])]):
-            if dia == mes_ant and v is not None:
-                secex[(urf, prod)] = _d(v)
-    urfs = [_URF_PORTO[p] for p in coletados if p in _URF_PORTO]
+        for dia, v in i.get("historico") or [(i["data_referencia"], i["valor"])]:
+            if dia and dia.replace(day=1) == mes_ant and v is not None:
+                oficiais[i["item"], i["entidade"]] = _d(v)
 
-    def secex_mes(prod):
-        vs = [secex[(u, prod)] for u in urfs if (u, prod) in secex]
-        return sum(vs) if vs and len(vs) == len(urfs) else None
+    def realizado(p, fluxo, prod):
+        if fluxo == "exportacao":
+            v = oficiais.get(("secex.exportacao_porto_t", f"{_URF_PORTO[p]}|{prod}"))
+            if v is not None:
+                return mil(v) + "¹"
+        chave = "adubo" if prod == "fertilizantes" else prod
+        v = oficiais.get((f"porto_{p}.movimento_mensal", f"{chave}|{fluxo}"))
+        return mil(v) + ("²" if p == "santos" else "³") if v is not None else "sem dado"
 
-    linhas_p, frases = [], []
-    for fluxo, prod, curto, longo in _PORTOS_PROD:
+    frases = []
+    for fluxo, prod, curto, _ in _GRAOS[:2]:
         s = soma_portos(coletados, (fluxo, prod))
-        if not s or all(v == 0 for v in s.values()):  # sem navio em nenhum porto: sem linha
-            continue
-        # mesma base dos dois lados: só os portos que têm coleta anterior
-        com_ant = [p for p in coletados if fila[p]["ant"] is not None]
-        hoje_c = soma_portos(com_ant, (fluxo, prod)) if com_ant else None
-        base_ant = sum(_d((fila[p]["linhas"].get((fluxo, prod)) or {}).get("t_ant") or 0) for p in com_ant)
-        cel_var, var = _var_frete(hoje_c["total"] if hoje_c else None, base_ant if com_ant else None)
-        sx = secex_mes(prod) if fluxo == "exportacao" else None
-        linhas_p.append(f"<tr><td class='nm'>{longo}</td>" + "".join(
-            f"<td class='c{' b' if k == cols_mes[0][0] else ''}'>{mil(s[k])}</td>" for k, _ in cols_mes)
-            + (f"<td class='c'>{mil(s['sem_data'])}</td>" if tem_sem_data else "")
-            + f"<td class='c b'>{mil(s['total'])}</td>{cel_var}<td class='c'>{mil(sx)}</td></tr>")
-        if prod in ("soja", "milho") and s.get(cols_mes[0][0]):
-            frases.append(f"{curto}: {mil(s[cols_mes[0][0]], 0)} mil t programadas para {cols_mes[0][1]} e "
-                          f"{mil(s[cols_mes[1][0]], 0)} mil t para {cols_mes[1][1]}"
-                          + (f" (embarcado em {_mc(mes_ant)}: {mil(sx)} mil t)" if sx else "") + ".")
-    cab = ("<tr class='c2'><td>Produto</td>" + "".join(f"<td class='c'>{r}</td>" for _, r in cols_mes)
-           + ("<td class='c'>Sem data</td>" if tem_sem_data else "")
-           + "<td class='c'>Total<br>na fila</td><td class='c'>vs. coleta<br>anterior</td>"
-           f"<td class='c'>Embarcado<br>{_mc(mes_ant)}</td></tr>")
-    quadro = (f"<section class='cartao'><h3>Programação por produto — mil toneladas</h3><table class='tab lup2 lup3'>"
-              + cab + "".join(linhas_p) + "</table><p class='fn'>Mês previsto de carregamento (estimado). "
-              f"Embarcado {_mc(mes_ant)}: exportação registrada no Secex nos mesmos portos. — = sem dado.</p></section>")
+        if s and s.get(cols_mes[0][0]):
+            frases.append(f"{curto}: {mil(s[cols_mes[0][0]])} mil t programadas para {cols_mes[0][1]} e "
+                          f"{mil(s[cols_mes[1][0]])} mil t para {cols_mes[1][1]}.")
 
     # análise por regra
     res_tot = {p: (_d(sum(_d(v["t"]) for v in fila[p]["linhas"].values() if v.get("t") is not None))
@@ -2210,73 +2190,70 @@ def _tabela_portos(lista: list[dict], e) -> str:
     if sem:
         frases.append(f"Sem dado nesta coleta: {', '.join(sem)}.")
     partes = [f"<div class='faixa'>Programação de embarque nos portos<span class='fx-d'>line-up de {ref:%d/%m/%Y}"
-              f" · {len(coletados)} de {len(ordem) - 1} portos · mil toneladas</span></div>", quadro,
+              f" · {len(coletados)} de {len(ordem) - 1} portos · mil toneladas</span></div>",
               _mapa_portos(vol, nomes, frozenset(parcial), frozenset(sem_ton - parcial)),
-              _comentario(" ".join(frases), "Análise de line-up"), *anec_sem]
+              _comentario(" ".join(frases), "Análise de line-up")]
 
-    # pág. 2: grãos por porto e mês
-    def linha_porto(p, cls=""):
+    def linha_porto(p, produtos, cls=""):
         if p == "__total__":
             if not all(x in fila for x, _ in _PORTOS):
                 return ""
-            dados = {c: soma_portos([x for x, _ in _PORTOS], c[:2]) for c in _GRAOS}
+            dados = {c: soma_portos([x for x, _ in _PORTOS], c[:2]) for c in produtos}
         elif p not in fila:
-            return (f"<tr><td class='nm'>{e(nomes[p])}</td><td class='c sd' colspan='{len(_GRAOS) * 3 + 1}'>"
+            return (f"<tr><td class='nm'>{e(nomes[p])}</td><td class='c sd' colspan='{len(produtos) * 3 + 1}'>"
                     "sem dado nesta coleta</td></tr>")
         else:
-            dados = {c: por_mes(p, c[:2]) for c in _GRAOS}
+            dados = {c: por_mes(p, c[:2]) for c in produtos}
         cels = "".join(f"<td class='c{' g0' if j == 0 else ''}'>{mil(dados[c].get(k))}</td>"
-                       for c in _GRAOS for j, (k, _) in enumerate(cols_mes))
+                       for c in produtos for j, (k, _) in enumerate(cols_mes))
         esp = None
         if p != "__total__":
             pes = [(_d(v["esp"]), _d(v.get("chegados") or v.get("navios") or 0))
-                   for c in _GRAOS if (v := fila[p]["linhas"].get(c[:2])) and v.get("esp") is not None]
+                   for c in produtos if (v := fila[p]["linhas"].get(c[:2])) and v.get("esp") is not None]
             pes = [(a, b) for a, b in pes if b]
             esp = sum(a * b for a, b in pes) / sum(b for _, b in pes) if pes else None
         return f"<tr{cls}><td class='nm'>{e(nomes[p])}</td>{cels}<td class='c g0'>{_cel(esp, 1)}</td></tr>"
 
-    sub = "".join(f"<td class='c{' g0' if j == 0 else ''}'>{r.split(' ')[0]}{'+' if j == 2 else ''}</td>"
-                  for _c in _GRAOS for j, (_, r) in enumerate(cols_mes))
-    graos = ("<div class='faixa qp'>Programação por porto<span class='fx-d'>mil toneladas por mês previsto de "
-             "carregamento (estimado)</span></div><section class='cartao'><h3>Soja, milho e farelo de soja por porto"
-             "</h3><table class='tab lup2 lup4'><tr class='c2 n1'><td class='nm'></td>"
-             + "".join(f"<td colspan='3' class='c g0'>{c[3]}</td>" for c in _GRAOS)
-             + "<td class='c g0'>Espera</td></tr><tr class='c2'><td>Porto</td>" + sub
-             + "<td class='c g0'>dias</td></tr>"
-             + "".join(linha_porto(p, " class='tot'" if p == "__total__" else "") for p, _ in ordem)
-             + "</table><p class='fn'>Espera = média desde a chegada dos navios que já estão na barra.</p></section>")
-    partes.append(graos)
+    partes.append("<div class='faixa qp'>Programação por porto<span class='fx-d'>mil toneladas por mês previsto "
+                  "· inferido ou estimado</span></div>")
+    for produtos, titulo in ((_GRAOS, "Soja, milho e farelo de soja por porto · exportação"),
+                             (_PORTOS_PROD[-2:], "Fertilizantes e diesel por porto · importação")):
+        sub = "".join(f"<td class='c{' g0' if j == 0 else ''}'>{r.split(' ')[0]}{'+' if j == 2 else ''}</td>"
+                      for _ in produtos for j, (_, r) in enumerate(cols_mes))
+        partes.append(f"<section class='cartao'><h3>{titulo}</h3><table class='tab lup2 lup4'>"
+                      "<tr class='c2 n1'><td class='nm'></td>"
+                      + "".join(f"<td colspan='3' class='c g0'>{c[2]}</td>" for c in produtos)
+                      + "<td class='c g0'>Espera</td></tr><tr class='c2'><td>Porto</td>" + sub
+                      + "<td class='c g0'>dias</td></tr>"
+                      + "".join(linha_porto(p, produtos, " class='tot'" if p == "__total__" else "") for p, _ in ordem)
+                      + "</table></section>")
+    partes.append("<p class='fn'>Espera média dos navios na barra. — = mês ou tonelagem sem informação.</p>")
 
-    # o que mudou contra a coleta anterior de cada porto
-    var_l = []
-    for p, _ in ordem:
-        if p == "__total__" or p not in fila:
-            continue
-        info = fila[p]
-        ln = info["linhas"]
-        t = None if p in sem_ton - parcial else res_tot[p]
-        t_ant = (_d(sum(_d(v["t_ant"]) for v in ln.values() if v.get("t_ant") is not None))
-                 if info["ant"] is not None else None)
-        n = sum(_d(v["navios"]) for v in ln.values() if v.get("navios") is not None)
-        n_ant = (sum(_d(v["navios_ant"]) for v in ln.values() if v.get("navios_ant") is not None)
-                 if info["ant"] is not None else None)
-        cel_t, _ = _var_frete(t, t_ant)
-        dif_n = "—" if n_ant is None else (f"{'+' if n > n_ant else '−' if n < n_ant else ''}"
-                                          f"{_num_br(abs(n - n_ant), 0)}")
-        quando_p = f"{info['ref']:%d/%m} vs {info['ant']:%d/%m}" if info["ant"] else f"{info['ref']:%d/%m}"
-        var_l.append(f"<tr><td class='nm'>{e(nomes[p])}<span class='ref'>{quando_p}</span></td>"
-                     f"<td class='c'>{mil(t_ant)}</td><td class='c b'>{mil(t)}</td>{cel_t}"
-                     f"<td class='c'>{_cel(n_ant)}</td><td class='c b'>{_cel(n)}</td><td class='c'>{dif_n}</td></tr>")
-    partes.append("<section class='cartao'><h3>O que mudou desde a coleta anterior — fila total</h3>"
-                  "<table class='tab lup2'><tr class='c2 n1'><td class='nm'></td><td colspan='3' class='c'>Mil toneladas</td>"
-                  "<td colspan='3' class='c'>Navios</td></tr><tr class='c2'><td>Porto</td><td class='c'>Anterior</td>"
-                  "<td class='c'>Hoje</td><td class='c'>Var.</td><td class='c'>Anterior</td><td class='c'>Hoje</td>"
-                  "<td class='c'>Dif.</td></tr>" + "".join(var_l) + "</table></section>")
-    partes.extend(anec)  # programação de embarques da ANEC (projeção; metodologia própria, não somar ao line-up)
+    # Uma célula por porto e produto, com a base oficial identificada embaixo.
+    cab = "".join(f"<td class='c'>{c[2]}</td>" for c in _PORTOS_PROD)
+    linhas = []
+    for p in coletados:
+        cels = []
+        for fluxo, prod, *_ in _PORTOS_PROD:
+            chave = (fluxo, prod)
+            valor = por_mes(p, chave)[cols_mes[0][0]] if chave in fila[p]["linhas"] else None
+            atual = mil(valor) if valor is not None else "sem dado"
+            cels.append(f"<td class='c'>{atual}<br>{realizado(p, fluxo, prod)}</td>")
+        data = fila[p]["ref"]
+        aviso = f"<span class='ref'>(Atualizado em {data:%d/%m})</span>" if data < ref else ""
+        linhas.append(f"<tr><td class='nm'>{e(nomes[p])}{aviso}</td>{''.join(cels)}</tr>")
+    partes.append(f"<section class='cartao'><h3>Line-up {_mc(m0)} e realizado {_mc(mes_ant)} por porto (mil t)</h3>"
+                  "<table class='tab lup2 lup4'><tr class='c2 n1'><td class='nm'></td>"
+                  "<td colspan='5'>Exportação</td><td colspan='2'>Importação</td></tr>"
+                  f"<tr class='c2'><td>Porto</td>{cab}</tr>" + "".join(linhas) +
+                  "</table><p class='fn'>Acima, programação inferida ou estimada. Abaixo, movimento observado. "
+                  "¹ Secex por URF de despacho (pode diferir do terminal). ² APS, Santos. "
+                  "³ APPA, conjunto Paranaguá e Antonina. Fertilizantes comparados com adubo.</p></section>")
     partes.append("<p class='fn'>Fila = navios ainda não atracados no line-up publicado pelo porto. Mês previsto: "
                   "data de atracação publicada pelo porto; sem ela, chegada (ou a coleta, se o navio já está na "
                   "barra) + espera média atual do porto. Fertilizantes e diesel são descarga (importação). Vila do "
                   "Conde e Itacoatiara: line-up de agência marítima.</p>")
+    partes.extend(anec)
     return "".join(partes)
 
 
@@ -3636,19 +3613,79 @@ def _tabela_safra_int(lista: list[dict], e) -> str:
     return "".join(ar + partes) or "<p class='leg'>Safra internacional: sem dado.</p>"
 
 
-def _bloco_anec(lista: list[dict], e) -> tuple[list[str], list[str]]:
+def _historico_anec(sem, ref, ano):
+    """Totais publicados por produto. Semanas ISO pela data inicial, sem interpolar lacunas."""
+    linhas = []
+    ano_ref, numero, _ = ref.isocalendar()
+    semanas = date(ano, 12, 28).isocalendar().week
+    for prod, nome in _EXP_PRODUTOS:
+        item = next((i for i in sem if i["entidade"] == f"{prod}|total"), None)
+        if not item:
+            continue
+        hist = dict(item.get("historico") or [(item["data_referencia"], item["valor"])])
+        por_semana = {dia.isocalendar()[:2]: _d(v) for dia, v in hist.items() if v is not None}
+        anteriores = [v for (a, n), v in por_semana.items() if n == numero and a < ano_ref]
+        media = sum(anteriores) / len(anteriores) if anteriores else None
+        bases = [hist.get(ref - timedelta(days=7)), por_semana.get((ano_ref - 1, numero)), media]
+        atual = hist.get(ref)
+        comparacoes = "".join(_cel_base(v, boletim._variacao(atual, v)) for v in bases)
+        qtd = len(anteriores)
+        anos = f"{qtd} ano" + ("s" if qtd != 1 else "")
+        valores = [por_semana.get((ano, n)) for n in range(1, semanas + 1)]
+        topo = max((v for v in valores if v is not None), default=None)
+        grafico = "sem dado"
+        if topo is not None:
+            barras = []
+            for k, v in enumerate(valores):
+                if v is None:
+                    continue
+                altura = 28 * float(v / topo) if v else 0.6
+                cor = "#C9A633" if (ano, k + 1) == (ano_ref, numero) else "#286143"
+                barras.append(f"<rect x='{4*k}' y='{29-altura:.2f}' width='3' height='{altura:.2f}' fill='{cor}'>"
+                              f"<title>Semana {k+1} · {_num_br(v / 1000, 1)} mil t</title></rect>")
+            grafico = (f"<svg width='100%' viewBox='0 0 {4*semanas} 30' role='img' aria-label='{nome} em {ano}'>"
+                       + "".join(barras) + f"</svg><br>Máx. {_num_br(topo / 1000, 0)}")
+        vol = _cel(_d(atual) / 1000, 0) if atual is not None else "—"
+        natureza = html.escape(str(item.get("natureza") or "").lower()) if atual is not None else ""
+        linhas.append(f"<tr><td class='nm'>{nome}</td><td class='c'>{grafico}</td>"
+                      f"<td class='c pr'>{vol}<br>{natureza}</td>{comparacoes}<td class='c'>{anos}</td></tr>")
+    if not linhas:
+        return ""
+    return ("<section class='cartao'><h3>Semana a semana · ANEC (mil t)</h3><table class='tab qm'>"
+            f"<tr class='c2'><td>Produto</td><td class='c' style='width:30%'>{ano} · S1 a S{semanas}</td>"
+            f"<td class='c'>S{numero} · {ano_ref}</td><td class='c'>Semana<br>anterior</td>"
+            f"<td class='c'>S{numero} · {ano_ref-1}</td><td class='c'>Média<br>histórica</td>"
+            "<td class='c'>Base</td></tr>" + "".join(linhas) +
+            "</table><p class='fn'>Semana ISO do início do período. Dourado indica a semana em destaque. "
+            "Escala por produto. Histórico da ANEC com embarques informados e programação projetada. "
+            "Média histórica inferida da mesma semana nos anos anteriores disponíveis. Variações contra cada base.</p></section>")
+
+
+def _bloco_anec(lista: list[dict], e) -> list[str]:
     """ANEC (programação de embarques: mês e semana por corredor). Saiu do Comércio Exterior semanal em 17/12
     (Comércio Exterior passou a sair com o Especial Mensal) e entra no Line-up dos Portos.
-    Devolve (mês, semana) para o Line-up pôr cada um numa página."""
+    A semana por corredor abre a seção, seguida do histórico e do mês."""
     por = {(i["item"], i["entidade"]): i for i in lista}
-    anec, semana = [], []
+    anec = []
     men = [i for i in lista if i["item"] == "anec.embarque_mensal" and i["valor"] is not None]
     if men:
         ref = max(i["data_referencia"] for i in men)
-        itens = [(nome, por[("anec.embarque_mensal", p)]) for p, nome in _EXP_PRODUTOS + (("total", "Total"),)
+        itens = [(nome, dict(por[("anec.embarque_mensal", p)])) for p, nome in _EXP_PRODUTOS + (("total", "Total"),)
                  if ("anec.embarque_mensal", p) in por
                  and por[("anec.embarque_mensal", p)]["data_referencia"] == ref]
+        # A chave da comparação é a competência, mesmo se a referência histórica cair no fim do mês.
+        for _, item in itens:
+            hist = item.get("historico") or []
+            if any(d.day != 1 for d, _ in hist):
+                obs = [dict(serie=item["item"], entidade=item["entidade"], data_referencia=d.replace(day=1),
+                            valor=v) for d, v in hist]
+                item["comparacao"] = boletim._comparacao_mensal(
+                    obs, item["item"], item["entidade"], ref.replace(day=1), 5)
         anec.append(_quadro_mensal(itens, ref, "ANEC — mês e acumulado (mil t)", e))
+        naturezas = sorted({str(i["natureza"]).lower() for _, i in itens if i.get("natureza")})
+        if naturezas:
+            anec.append(f"<p class='fn'>Mês de referência · {e(', '.join(naturezas))}. "
+                        "Acumulado inferido somente com todos os meses disponíveis.</p>")
         maior = _extremo([(_d(i["valor"]) / 1000, n) for n, i in itens if n != "Total"], True, 0)
         if maior:
             anec.append(_comentario(f"Maior volume ANEC em {_mes_ano(ref)}: {maior[1]} "
@@ -3682,20 +3719,30 @@ def _bloco_anec(lista: list[dict], e) -> tuple[list[str], list[str]]:
                               for v, (n, _) in zip(cels, _COR_CORREDOR))
             barras.append(f"<tr><td class='nm'>{e(nome)}</td><td><div class='pilha'>{seg}</div>"
                           f"<div class='pn'>{nums}</div></td><td class='c pr'>{_cel(total / 1000, 0)}</td></tr>")
+        naturezas = sorted({str(i["natureza"]).lower() for i in atual.values() if i.get("natureza")})
         fim = ref + timedelta(days=6)
-        idade = (lista[0]["data_edicao"] - fim).days if lista and lista[0].get("data_edicao") else 0
+        edicao = lista[0].get("data_edicao") or ref
+        idade = (edicao - fim).days
+        inicio = ref.strftime("%d/%m" if ref.year == fim.year else "%d/%m/%Y")
+        historico = _historico_anec(sem, ref, edicao.year)
+        if historico:
+            anec.insert(0, historico)
         aviso = (f"<b>Atenção: última publicação da ANEC cobre até {fim:%d/%m} (há {idade} dias).</b> "
                  if idade > 10 else "")
         leg = "".join(f"<span><i style='background:{cor}'></i>{n}</span>" for n, cor in _COR_CORREDOR)
-        semana.append(f"<section class='cartao'><h3>ANEC — semana de {ref:%d/%m} por corredor (mil t)</h3>"
+        anec.insert(0, f"<section class='cartao'><h3>ANEC — semana de {inicio} a {fim:%d/%m/%Y} por corredor (mil t)</h3>"
                     f"<div class='lgc'>{leg}</div><table class='crd'>" + "".join(barras) + "</table>"
-                    f"<p class='fn'>{aviso}Semana corrente = navios programados (projetado). Arco Norte = Barcarena, "
+                    f"<p class='fn'>{aviso}Semana · {e(', '.join(naturezas))}. Projeção = navios programados. Arco Norte = Barcarena, "
                     "Itacoatiara, Santarém, Itaqui e Santana; demais = total da ANEC menos os corredores listados."
                     "</p></section>")
-    if anec or semana:  # metodologia própria: não somar ao line-up nem à Secex
-        (anec or semana).append("<p class='fn'>ANEC: embarques do mês com navios programados (projetado); metodologia própria, "
-                    "não somar ao line-up dos portos nem à Secex.</p>")
-    return anec, semana
+    if anec:
+        anec.insert(0, "<div class='faixa qp'>ANEC · Shipment Flow</div>")
+        nota = "ANEC: metodologia própria, não somar ao line-up dos portos nem à Secex."
+        if not any(d.year < 2026 and v is not None for i in sem + men for d, v in i.get("historico") or []):
+            nota += (" ANEC publica só 2026 no site atual; comparações com anos anteriores entram "
+                     "quando houver histórico carregado.")
+        anec.append(f"<p class='fn'>{nota}</p>")
+    return anec
 
 
 def _tabela_exportacao(lista: list[dict], e) -> str:
