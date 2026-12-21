@@ -482,21 +482,30 @@ def marcar_gcs(bucket: str, chave: str, nome: str) -> None:
 
 def executar(*, base, projeto, dataset, bucket, agora=None, ler=None, carregar=None, preflight=None,
              cbot=None, feitos=lambda b: set(), marcar=lambda b, chave, nome: None, relogio=time.monotonic,
-             orcamento_s=ORCAMENTO_S) -> dict:
+             orcamento_s=ORCAMENTO_S, andamento=None) -> dict:
+    """`andamento` (dict opcional) recebe o arquivo e a fase em curso, para a saída do prazo esgotado."""
     from nivon.carga import cadeia_observacoes
     from nivon.carga.fretes_informados import _origem
     agora = agora or datetime.now(timezone.utc)
+    andamento = {} if andamento is None else andamento
+
+    def fase(nome, etapa):
+        andamento.update(arquivo=nome, fase=etapa)
+
+    fase(None, "preflight")
     cadeia_observacoes.preflight(projeto=projeto, dataset=dataset, bucket=bucket, checker=preflight, erro=ErroFonte)
     cargas, falhas, vazios, ignorados, ja_carregados, adiados = [], {}, [], [], 0, []
     t0, prontos = relogio(), feitos(bucket)
 
     def marca(chave, nome):  # falha ao marcar não derruba a rodada: a carga já foi confirmada e o MERGE é idempotente
+        fase(nome, "marca")
         try:
             marcar(bucket, chave, nome)
         except Exception as exc:  # noqa: BLE001
             falhas[nome + "#marca"] = f"marca não gravada ({type(exc).__name__}); o arquivo volta na próxima rodada"
 
     def saldo(nome):
+        fase(nome, "download")
         restante = orcamento_s - (relogio() - t0)
         if restante <= 0:
             adiados.append(nome)
@@ -508,9 +517,19 @@ def executar(*, base, projeto, dataset, bucket, agora=None, ler=None, carregar=N
     # Conferir antes do download e de novo se ele consumir o tempo restante.
     arquivos = ler(bucket) if ler else objetos_entrada(bucket, EXT_HISTORICO, MAX_ARQUIVO, saldo=saldo,
                                                        falha_rede=falha_rede)
-    for i, (nome, raw) in enumerate(arquivos):
+    def listar(itens):   # entre um arquivo e outro, o tempo é da listagem/download do próximo
+        itens = iter(itens)
+        while True:
+            fase(None, "listagem")
+            try:
+                yield next(itens)
+            except StopIteration:
+                return
+
+    for i, (nome, raw) in enumerate(listar(arquivos)):
         if saldo(nome) <= 0:
             continue
+        fase(nome, "leitura")
         com_dica = any(d in nome.lower() for d in DICAS)
         if raw is None:
             (falhas.__setitem__(nome, "acima do limite de tamanho") if com_dica else ignorados.append(nome))
@@ -538,6 +557,7 @@ def executar(*, base, projeto, dataset, bucket, agora=None, ler=None, carregar=N
                 marca(chave, nome)   # mesmo sha + mesma versão do leitor = continua vazio: não reabrir a cada rodada
                 continue
             if not so_premio:
+                fase(nome, "carga")
                 r = (carregar or cadeia_observacoes.carregar)(
                     base=Path(base) / f"arq{i}", projeto=projeto, dataset=dataset, bucket=bucket,
                     dataset_id=DATASETS[assunto], origem=_origem(bucket, nome), raw=raw, tipo=tipo, registros=regs,
@@ -552,6 +572,7 @@ def executar(*, base, projeto, dataset, bucket, agora=None, ler=None, carregar=N
         if not so_premio:
             marca(f"{chave}.sem_premio", nome)
         try:
+            fase(nome, "premio")
             refs = sorted(x["referencia"] for x in regs)
             url, raw_cbot = (cbot or baixar_cbot)(date.fromisoformat(refs[0]), date.fromisoformat(refs[-1]))
             premios = registros_premio(regs, raw_cbot, agora=agora, arquivo=nome.rsplit("/", 1)[-1], sha256=sha)
@@ -618,12 +639,16 @@ def main(argv=None) -> int:
         raise PrazoEsgotado
 
     anterior = signal.signal(signal.SIGALRM, interromper)
+    andamento = {}
     try:
         signal.alarm(TIMEOUT_ETAPA_S - 60)
         r = executar(base=a.base, projeto=env.get("NIVON_BQ_PROJECT"), dataset=env.get("NIVON_BQ_DATASET"),
-                     bucket=env.get("NIVON_GCS_BUCKET"), feitos=feitos_gcs, marcar=marcar_gcs)
+                     bucket=env.get("NIVON_GCS_BUCKET"), feitos=feitos_gcs, marcar=marcar_gcs,
+                     andamento=andamento)
     except PrazoEsgotado:
-        r = {"fonte": NOME, "status": "PARCIAL", "falhas": {"adiados": "prazo da etapa esgotado"}}
+        # Diz no log qual arquivo e fase consumiram o prazo (rodadas presas no alarme, 21/12/2026).
+        r = {"fonte": NOME, "status": "PARCIAL", "falhas": {"adiados": "prazo da etapa esgotado"},
+             "em_andamento": dict(andamento)}
     finally:
         signal.alarm(0)
         signal.signal(signal.SIGALRM, anterior)
