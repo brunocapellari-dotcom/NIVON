@@ -4244,7 +4244,7 @@ def _mapa_fretes(rotas: list[tuple[str, str, str, Decimal | None]]) -> str:
         p.append(f"<rect x='{x - 3.2 / k:.2f}' y='{y - 3.2 / k:.2f}' width='{6.4 / k:.2f}' height='{6.4 / k:.2f}' "
                  f"fill='#C9A633' stroke='#fff' stroke-width='{1 / k:.2f}'/><text x='{x + (-6 if esq else 6) / k:.2f}' "
                  f"y='{y + dy / k:.2f}' text-anchor='{'end' if esq else 'start'}' {t} font-size='{9 / k:.2f}' font-weight='700' fill='#805B13'>"
-                 f"{html.escape(ORIGENS.get(orig, "Campo Novo do Parecis"))}</text>")
+                 f"{html.escape(ORIGENS.get(orig, 'Campo Novo do Parecis'))}</text>")
     p.append("</svg>")
     return ("<figure class='mapa'>" + "".join(p) + "<figcaption><span>Linha reta entre origem e destino (não é o "
             "traçado da estrada) · tracejado = rota sem cotação na semana</span></figcaption></figure>")
