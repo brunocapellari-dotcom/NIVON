@@ -208,13 +208,27 @@ def consultar_observacoes(projeto, dataset, d: date, series: list[str], longas: 
         "AND data_coleta <= CURRENT_TIMESTAMP() "
         "QUALIFY ROW_NUMBER() OVER (PARTITION BY identidade ORDER BY data_coleta DESC) = 1")
     P = sdk.ScalarQueryParameter
+    frete = "imea.frete_graos"
+    out = []
+    if frete in series:
+        # A visão já escolhe a vintage e trata cada publicação, inclusive a anterior.
+        consulta = (f"SELECT entidade, data, valor, natureza FROM `{projeto}.nivon_core.frete_imea` "
+                    "WHERE data BETWEEN DATE_SUB(@d, INTERVAL @janela DAY) AND @d")
+        cfg = sdk.QueryJobConfig(query_parameters=[P("d", "DATE", d),
+                                                  P("janela", "INT64", JANELA_DIAS)],
+                                 maximum_bytes_billed=LIMITE_BYTES)
+        for r in cliente.query(consulta, job_config=cfg).result():
+            out.append({"serie": frete, "entidade": r["entidade"], "data_referencia": r["data"],
+                        "valor": r["valor"], "natureza": r["natureza"], "campos": {}})
+        series = [serie for serie in series if serie != frete]
+        if not series:
+            return out
     cfg = sdk.QueryJobConfig(
         query_parameters=[P("d", "DATE", d), P("janela", "INT64", JANELA_DIAS),
                           P("janela_longa", "INT64", max([JANELA_DIAS, *(longas or {}).values()])),
                           sdk.ArrayQueryParameter("longas", "STRING", sorted(longas or {})),
                           sdk.ArrayQueryParameter("series", "STRING", series)],
         maximum_bytes_billed=LIMITE_BYTES)
-    out = []
     for r in cliente.query(sql, job_config=cfg).result():
         campos = {k: r[k] for k in ("titulo", "link", "veiculo", "posicao", "contrato", "vencimento", "resumo", "categoria",
                                       "relevancia", "posicao_home", "rio", "hora_leitura",
@@ -4223,11 +4237,31 @@ def _mapa_fretes(rotas: list[tuple[str, str, str, Decimal | None]]) -> str:
             "traçado da estrada) · tracejado = rota sem cotação hoje</span></figcaption></figure>")
 
 
+def atualizar_fretes(itens, obs, d, dados, frescas):
+    """Aplica a contingência por rota, sem o corte relativo de sete dias entre entidades."""
+    serie = "imea.frete_graos"
+    if not any(i["item"] == serie for i in itens):
+        return
+    rotas = {}
+    for o in obs:
+        if (o["serie"] == serie and o.get("valor") is not None and o["data_referencia"] <= d
+                and o.get("situacao", "VALIDO") == "VALIDO"):
+            rotas.setdefault(o["entidade"], []).append(o)
+    if not rotas:
+        return
+    itens[:] = [i for i in itens if i["item"] != serie]
+    for rota in rotas.values():
+        ultima = max(o["data_referencia"] for o in rota)
+        ok = frescas if (d - ultima).days <= 10 else frescas - {"imea"}
+        itens.extend(i for i in boletim.montar(d, rota, fontes_ok_hoje=ok, dados=dados, modulos=["fretes"])
+                     if i["item"] == serie)
+
+
 def _tabela_fretes(lista: list[dict], e) -> str:
     """Fretes Rodoviários (refeito em 17/12, 2 páginas): pág. 1 = mapa das 9 rotas prioritárias com o frete de
     hoje e um quadro único (hoje, cotação anterior, mesmo mês do ano anterior e média do mês) + análise por regra;
     pág. 2 = frete mensal ao longo do ano dos corredores com tabela informada. "—" = sem dado (nunca zero)."""
-    from nivon.carga.fretes_informados import ORIGENS, ROTAS_IMEA, SPREAD_SINOP, frete_arredondado
+    from nivon.carga.fretes_informados import ORIGENS, ROTAS_IMEA
     from nivon.fontes.antt_mdfe import DESTINOS_BOLETIM
     from nivon.nucleo import referencias
     if not lista:
@@ -4238,12 +4272,7 @@ def _tabela_fretes(lista: list[dict], e) -> str:
         if i["valor"] is None or not i.get("entidade"):
             continue
         if i["item"] == "imea.frete_graos" and str(i["entidade"]) in ROTAS_IMEA:
-            # regra imea_frete_v1 (dono, 18/12): arredonda para cima de R$ 5 em R$ 5; Sinop × Miritituba =
-            # Sorriso × Miritituba arredondado − R$ 20 (calculado pelo NIVON, nunca cotação observada)
-            sp = SPREAD_SINOP if str(i["entidade"]) == "imea_sorriso_miritituba" else 0
-            ant = frete_arredondado(i.get("valor_anterior"))
-            atual[ROTAS_IMEA[str(i["entidade"])]] = {**i, "valor": frete_arredondado(i["valor"]) - sp,
-                                                     "valor_anterior": None if ant is None else ant - sp}
+            atual[ROTAS_IMEA[str(i["entidade"])]] = i
         elif i["item"] == "fretes_informados.frete_historico":
             hist[tuple(str(i["entidade"]).split("|", 1))] = dict(i.get("historico") or [])
     mes = _MES_CURTO[d.month - 1]
@@ -4275,6 +4304,10 @@ def _tabela_fretes(lista: list[dict], e) -> str:
         no_mapa.append((rid.split("_", 1)[0], ponta, nome_d, v_atual))
         km = rotas_cfg[rid].get("distancia_km")
         quando = f"<span class='ref'>{a['data_referencia']:%d/%m}</span>" if a else ""
+        if a and a.get("etiqueta"):
+            quando = f"<span class='ref'>({e(a['etiqueta'])})</span>"
+        if a and a.get("natureza") == "ESTIMADO":
+            quando += " (estimado)"
         linhas.append(f"<tr><td>{e(nome_o)}</td><td class='dst'>{e(nome_d)}</td>"
                       f"<td class='c'>{_num_br(Decimal(km), 0) if km else '—'}</td>"
                       f"<td class='c pr'>{(_num_br(v_atual) + ' ' + quando) if a else '—'}</td>{c_sem}{c_ant}{c_med}</tr>")
@@ -4305,7 +4338,7 @@ def _tabela_fretes(lista: list[dict], e) -> str:
               tabela,
               "<div class='mapas'><div class='mp' style='width:62%'>" + _mapa_fretes(no_mapa) + "</div>"
               "<div class='mp' style='width:38%'>" + _comentario(" ".join(frases), "Análise de fretes") + "</div></div>",
-              "<p class='fn'>Hoje: cotação do dia (R$/t). Mês do ano anterior e média do mês: tabela de fretes "
+              "<p class='fn'>Hoje: última cotação disponível (R$/t). Mês do ano anterior e média do mês: tabela de fretes "
               "informada (média mensal). — = sem dado.</p>"]
     blocos = []
     for o, dd in _SAZONAL_PG1 + _SAZONAL_PG2:
@@ -4820,6 +4853,7 @@ def main(argv=None, *, env=None, consultar=consultar_observacoes, ultimas=ultima
             print(json.dumps({"aviso": "SAUDE_INDISPONIVEL", "erro": type(exc).__name__}))
             frescas = set()
         itens = boletim.montar(d, obs, fontes_ok_hoje=frescas, dados=dados, modulos=modulos)
+        atualizar_fretes(itens, obs, d, dados, frescas)
         anexar_curvas(itens, lambda est: curvas(projeto, dataset, d, est))
         anexar_normais(itens, lambda: normais(projeto, dataset, d))
         anexar_evolucao(itens, lambda ents: evolucao(projeto, dataset, d, ents))
