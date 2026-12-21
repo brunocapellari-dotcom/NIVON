@@ -5,6 +5,7 @@ import hashlib
 import json
 import tempfile
 import unittest
+from unittest.mock import patch
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from decimal import Decimal
@@ -253,39 +254,42 @@ class Relatorio(unittest.TestCase):
 
     def test_terca_frete_atual_contra_historico_e_volume_mdfe(self):
         from nivon.terminal import boletim
-        s = "fretes_informados.frete_historico"
+        rota = "sorriso|rondonopolis"
         obs = [o("imea.frete_graos", date(2026, 12, 5), "150", "sorriso_rondonopolis"),
-               o(s, date(2025, 12, 1), "120", "sorriso|rondonopolis"),
-               o(s, date(2024, 12, 1), "100", "sorriso|rondonopolis"),
-               o(s, date(2023, 12, 1), "110", "sorriso|rondonopolis"),
-               o(s, date(2026, 7, 1), "130", "sorriso|rondonopolis"),
-               o(s, date(2026, 7, 1), "260", "sorriso|itaituba"),
-               o(s, date(2025, 12, 1), "250", "sorriso|itaituba"),
+               o(f.SERIE_SEMANAL, date(2026, 11, 28), "125", rota),
+               o(f.SERIE_SEMANAL, date.fromisocalendar(2025, 49, 6), "120", rota),
+               o(f.SERIE_SEMANAL, date.fromisocalendar(2024, 49, 6), "100", rota),
+               o(f.SERIE_SEMANAL, date.fromisocalendar(2023, 49, 6), "110", rota),
                o("antt_mdfe.rota_t", date(2026, 10, 1), "227702", "sorriso|rondonopolis", nome="sorriso → Rondonópolis")]
         itens = boletim.montar(self.D, obs, fontes_ok_hoje={"imea", "fretes_informados", "antt_mdfe"},
                                modo="interno", modulos=["fretes"])
         html = e.render_html(itens, self.D, repeticao=False, gerado_em=AGORA)
-        self.assertIn("vs. média<br><span class='ref'>dez. 2023–2025</span>", html)
-        self.assertIn("150,00", html)                         # atual IMEA
-        self.assertIn("<td class='c up'>+25,0%</td>", html)   # 150 contra dez/25 (120)
-        self.assertIn("<td class='c up'>+36,4%</td>", html)   # 150 contra média 110
-        # sazonalidade: a tabela informada vai até jul/26 (130,00), último mês carregado
-        self.assertIn("Frete mensal ao longo do ano", html)
-        self.assertIn("2026 (tabela até jul/26)", html)
+        self.assertIn("Frete semanal ao longo do ano", html)
+        self.assertIn("<td class='c pr'>150,00</td>"
+                      "<td class='c up'>+20,0%</td>"
+                      "<td class='c up'>+25,0%</td>"
+                      "<td class='c up'>+36,4% <span class='ref'>(3 anos)</span></td>", html)
+        tabela = html.split("<table class='tab frt'>")[1].split("</table>")[0]
+        self.assertNotIn("MDF-e", tabela)
+        self.assertNotIn("227.702", tabela)
         self.assertNotIn("MDF-e Out", html)                   # volume MDF-e fora da tabela de preço (pacote 16/12)
         self.assertNotIn(">228<", html)
         self.assertLess(html.index("Rondonópolis"), html.index("Miritituba (Itaituba/PA)"))
         self.assertNotIn("ainda não carregada", html)
 
+    @patch.dict(f.ORIGENS, {"sorriso": "Sorriso <1 & MT"})
     def test_sem_tabela_avisa_e_volume_pequeno_escapado(self):
         from nivon.terminal import boletim
         obs = [o("imea.frete_graos", date(2026, 12, 5), "150", "sorriso_rondonopolis"),
                o("antt_mdfe.rota_t", date(2026, 10, 1), "400", "sorriso|rondonopolis")]
         itens = boletim.montar(self.D, obs, fontes_ok_hoje={"imea", "antt_mdfe"}, modo="interno", modulos=["fretes"])
         html = e.render_html(itens, self.D, repeticao=False, gerado_em=AGORA)
-        self.assertIn("Tabela de fretes informada ainda não carregada", html)
+        self.assertIn("7 de 8 rotas sem cotação na semana.", html)
+        self.assertIn("— indica distância, cotação ou base de comparação indisponível.", html)
+        self.assertIn("<td>Sorriso &lt;1 &amp; MT</td>", html)
+        self.assertNotIn("Sorriso <1 & MT", html)
         self.assertNotIn("><1<", html)
-        self.assertEqual(html.count("<td class='c'>—</td><td class='c'>—</td></tr>"), 9)  # 9 rotas, sem base
+        self.assertEqual(html.count("<td class='c'>—</td>" * 3 + "</tr>"), 8)
 
 
 if __name__ == "__main__":
