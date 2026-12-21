@@ -504,9 +504,53 @@ class Tabelas(unittest.TestCase):
         self.assertEqual(n["anos_futuro"], (2010, 2024, 15))
         self.assertNotIn("passado", n)
 
+    def test_anec_historico_semanal_e_competencia_mensal(self):
+        obs = [o("anec.embarque_semanal", dia, v, "soja|total") for dia, v in (
+            (self.D, 120000), (date(2026, 11, 30), 60000), (date(2025, 12, 8), 80000),
+            (date(2024, 12, 9), 40000), (date(2024, 12, 2), 999000))]
+        obs += [o("anec.embarque_mensal", date(ano, m, dia), v, "soja")
+                for ano, dia, v in ((2024, 1, 200000), (2025, 28, 300000), (2026, 1, 400000))
+                for m in range(1, 12)]
+        h = self.montar(obs, "portos")
+        self.assertIn("07/12 a 13/12/2026", h)
+        self.assertIn("Semana a semana", h)
+        self.assertIn("60<br><span class='up vc'>+100,0%", h)
+        self.assertIn("80<br><span class='up vc'>+50,0%", h)
+        self.assertIn("60<br><span class='up vc'>+100,0%</span></td><td class='c'>2 anos", h)
+        self.assertIn("3.300<br><span class='up vc'>+33,3%", h)
+        self.assertIn("250<br><span class='up vc'>+60,0%", h)
+        self.assertNotIn("3.300<br>", self.montar([i for i in obs if i["data_referencia"] != date(2025, 3, 28)], "portos"))
+
+    def test_anec_semana_ausente_nao_usa_ultima_e_janela_supera_um_ano(self):
+        series = ["anec.embarque_semanal", "anec.embarque_mensal"]
+        janelas = e.janelas_longas(series, e.config.carregar())
+        self.assertGreater(janelas[series[0]], 6 * 366)
+        self.assertGreater(janelas[series[1]], 5 * 366)
+        obs = [o(series[0], self.D - timedelta(weeks=k), 1000 * (k + 1), "milho|total")
+               for k in range(53) if k != 1]
+        h = self.montar(obs, "portos")
+        self.assertIn("<title>Semana 1 · 50,0 mil t</title>", h)
+        self.assertIn("53<br><span class='dn vc'>−98,1%", h)
+        self.assertIn("1 ano</td>", h)
+        self.assertNotIn("<title>Semana 49 ·", h)
+        self.assertNotIn("−66,7%", h)
+
+    def test_importacao_por_porto(self):
+        ent = "santos|importacao|fertilizantes"
+        h = self.montar([o("portos.navios", self.D, 1, ent), o("portos.tonelagem", self.D, 70000, ent),
+                         o("portos.tonelagem_mes", self.D, 70000, ent + "|2026-12"),
+                         o("porto_santos.movimento_mensal", date(2025, 12, 1), 93000, "adubo|importacao"),
+                         o("porto_santos.movimento_mensal", date(2025, 12, 1), 99000, "adubo|exportacao")], "portos")
+        self.assertIn("Fertilizantes e diesel por porto · importação", h)
+        self.assertIn("<td class='nm'>Santos</td><td class='c g0'>70</td>", h)
+        self.assertIn("70<br>93²", h)
+        self.assertNotIn("70<br>99", h)
+
     def lineup(self, obs):
         html = self.montar(obs, "portos")
-        return html, html[html.index("<h3>Programação por produto"):html.index("Análise de line-up")]
+        self.assertNotIn("Programação por produto", html)
+        self.assertNotIn("O que mudou", html)
+        return html, html[html.index("Programação por porto"):]
 
     def test_portos_programacao_por_produto_e_mes(self):
         D = self.D  # 07/12/2026
@@ -525,14 +569,11 @@ class Tabelas(unittest.TestCase):
             obs.append(o("portos.tonelagem_mes", D, t, f"{ent}|{mes}", navios_mes=1))
         html, tab = self.lineup(obs)
         self.assertNotIn("777", html)  # recorte do line-up: porto fora da lista do catálogo não entra
-        self.assertIn("<td class='c'>dez/26</td><td class='c'>jan/27</td><td class='c'>fev/27 em diante</td>"
-                      "<td class='c'>Sem data</td><td class='c'>Total<br>na fila</td>", tab)
-        # soja: dez = 60 (Paranaguá) + 50 (Santos, mês passado) = 110; jan 30; fev+ 10; total 150
-        self.assertIn("<tr><td class='nm'>Soja</td><td class='c b'>110</td><td class='c'>30</td><td class='c'>10</td>"
-                      "<td class='c'>0</td><td class='c b'>150</td>", tab)
-        self.assertIn("<tr><td class='nm'>Açúcar</td><td class='c b'>0</td><td class='c'>0</td><td class='c'>0</td>"
-                      "<td class='c'>30</td><td class='c b'>30</td>", tab)
-        self.assertNotIn(">Milho<", tab)  # produto sem navio em nenhum porto não ocupa linha
+        self.assertIn("dez/26</td><td class='c'>jan/27</td><td class='c'>fev/27+", tab)
+        self.assertIn("60<br>sem dado", tab)
+        self.assertIn("50<br>sem dado", tab)
+        self.assertIn("Açúcar", tab)
+        self.assertIn(">80 mil t</tspan>", html)  # Santos inclui açúcar mesmo sem mês
         self.assertIn("Soja: 110 mil t programadas para dez/26 e 30 mil t para jan/27.", html)
         self.assertIn("Sem dado nesta coleta: São Francisco do Sul, Santarém, Itaqui, Vila do Conde, Itacoatiara.",
                       html)
@@ -553,9 +594,10 @@ class Tabelas(unittest.TestCase):
                 o("secex.exportacao_porto_t", date(2026, 11, 1), 9, "0817800|soja"),
                 o("secex.exportacao_porto_t", date(2025, 12, 1), 99, "0917800|soja")]  # Paranaguá sem coleta: fora
         html, tab = self.lineup(obs)
-        self.assertIn("<tr><td class='nm'>Soja</td><td class='c b'>—</td><td class='c'>—</td><td class='c'>—</td>"
-                      "<td class='c'>90</td><td class='c b'>90</td><td class='c'>—</td><td class='c'>2.500</td></tr>", tab)
-        self.assertIn("Embarcado<br>dez/25", tab)
+        self.assertIn("sem dado<br>2.500¹", tab)
+        self.assertIn("realizado dez/25", tab)
+        self.assertIn(">90 mil t</tspan>", html)
+        self.assertNotIn("99¹", tab)
 
     def test_portos_comparacao_com_a_coleta_anterior_do_porto(self):
         ant = self.D - timedelta(days=7)
@@ -568,13 +610,11 @@ class Tabelas(unittest.TestCase):
                o("portos.navios", self.D, 2, "itaqui|exportacao|soja"),   # sem coleta anterior: fora da base
                o("portos.tonelagem", self.D, 80000, "itaqui|exportacao|soja")]
         html, tab = self.lineup(obs)
-        # soja: só Santos tem anterior (60 -> 90, +50%); açúcar entrou depois (anterior 0): sem base
-        self.assertIn("<td class='c b'>170</td><td class='c up'>+50,0%</td>", tab)
-        mud = html[html.index("<h3>O que mudou desde a coleta anterior"):]
-        self.assertIn("<td class='nm'>Santos<span class='ref'>07/12 vs 30/11</span></td><td class='c'>60</td>"
-                      "<td class='c b'>120</td><td class='c up'>+100,0%</td><td class='c'>2</td><td class='c b'>4</td>"
-                      "<td class='c'>+2</td>", mud)
-        self.assertIn("<td class='nm'>Itaqui<span class='ref'>07/12</span></td><td class='c'>—</td>", mud)
+        self.assertIn(">120 mil t</tspan>", html)
+        self.assertIn(">80 mil t</tspan>", html)
+        self.assertNotIn(">60 mil t</tspan>", html)
+        self.assertNotIn("+100,0%", tab)
+        self.assertNotIn("+50,0%", tab)
 
     def test_portos_mes_so_com_navio_sem_peso_e_coleta_repetida_no_dia(self):
         D, ent = self.D, "santos|exportacao|milho"
@@ -586,7 +626,7 @@ class Tabelas(unittest.TestCase):
         obs.append(o("portos.tonelagem_mes", D, 40000, f"{ent}|2027-02", navios_mes=1,
                      data_coleta="2026-12-07T08:00:00-03:00"))
         html, tab = self.lineup(obs)
-        self.assertIn("<tr><td class='nm'>Milho</td><td class='c b'>60</td><td class='c'>—</td><td class='c'>—</td>", tab)
+        self.assertIn("<td class='c g0'>60</td><td class='c'>—</td><td class='c'>—</td>", tab)
         self.assertNotIn(">40<", tab)
 
     def test_portos_navio_sem_tonelagem_e_fila_miuda(self):
@@ -595,8 +635,7 @@ class Tabelas(unittest.TestCase):
                o("portos.tonelagem", self.D, 300, "paranagua|exportacao|soja")]
         html, tab = self.lineup(obs)
         # Santos com navio e sem tonelagem: "—" (nunca 0); Paranaguá com menos de 1 mil t: "<1"
-        self.assertIn("<tr><td class='nm'>Soja</td><td class='c b'>—</td><td class='c'>—</td><td class='c'>—</td>"
-                      "<td class='c'>—</td><td class='c b'>—</td>", tab)
+        self.assertIn("<td class='nm'>Santos</td><td class='c'>sem dado<br>sem dado</td>", tab)
         # coleta sem divisão por mês: meses "—" (nunca 0) e o total em "Sem data"
         por = html[html.index("<h3>Soja, milho e farelo de soja por porto"):]
         self.assertIn("<td class='nm'>Paranaguá</td><td class='c g0'>—</td><td class='c'>—</td><td class='c'>—</td>", por)
@@ -679,7 +718,7 @@ class Tabelas(unittest.TestCase):
                o("anec.embarque_semanal", sem, "1190000", "soja|total"),
                o("anec.embarque_mensal", date(2026, 11, 1), "4395000", "soja")]
         html = self.montar(obs, "portos")  # ANEC saiu do Comércio Exterior para o Line-up (17/12)
-        self.assertIn("ANEC — semana de 15/11 por corredor (mil t)", html)
+        self.assertIn("ANEC — semana de 15/11 a 21/11/2026 por corredor (mil t)", html)
         # barra empilhada: Santos / Paranaguá / Arco Norte / demais portos (total menos os corredores)
         self.assertIn("<div class='pn'>Santos 318 · Paranaguá 65 · Arco Norte 154 · Demais portos 653</div></td><td class='c pr'>1.190</td>", html)
         self.assertIn("Atenção: última publicação da ANEC cobre até 21/11", html)  # edição 07/12: 16 dias
