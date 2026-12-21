@@ -67,5 +67,25 @@ class TestPlanilha(unittest.TestCase):
             f.registros_xlsx(_xlsx(dup), sha256="x", arquivo="a.xlsx", agora=AGORA)
 
 
+class TestHomologacao(unittest.TestCase):
+    def test_confere_por_publicacao_e_detecta_divergencias(self):
+        from scripts.homologar_frete_imea import comparar
+
+        dt = datetime(2021, 1, 1)
+        raw = _xlsx([CAB, ["Sinop", "Miritituba", dt, 53, 1, 2021, "R$/t", 260]])
+        registros = f.registros_xlsx(raw, sha256="x", arquivo="teste.xlsx", agora=AGORA)
+        linha = dict(origem="sinop", destino="itaituba", data=dt.date(), semana_iso=53, ano_iso=2020,
+                     mes=1, ano=2021, natureza="ESTIMADO", tipo_registro="calculado_spread",
+                     unidade="R$/t", valor_original=277, valor_arredondado=280, valor=260,
+                     spread=-20, regra=f.REGRA_FRETE)
+        self.assertEqual(comparar(registros, [linha]), (1, []))
+        ruim = dict(linha, spread=-15, ano_iso=2021, valor_arredondado=275)
+        total, erros = comparar(registros, [linha, ruim, dict(linha, origem="outra")])
+        self.assertEqual(total, 3)
+        for motivo in ("duplicado", "ano_iso", "spread", "valor_arredondado", "ausente na planilha"):
+            self.assertIn(motivo, " ".join(erros))
+        self.assertIn("ausente no core", comparar(registros, [])[1][0])
+
+
 if __name__ == "__main__":
     unittest.main()

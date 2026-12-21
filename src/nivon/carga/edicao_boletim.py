@@ -217,6 +217,22 @@ def consultar_observacoes(projeto, dataset, d: date, series: list[str], longas: 
         "AND data_coleta <= CURRENT_TIMESTAMP() "
         "QUALIFY ROW_NUMBER() OVER (PARTITION BY identidade ORDER BY data_coleta DESC) = 1")
     P = sdk.ScalarQueryParameter
+    frete = "imea.frete_graos"
+    out = []
+    if frete in series:
+        janela = janelas.pop(frete, janelas.get(SERIE_SEMANAL, JANELA_DIAS))
+        # A visão já escolhe a vintage e trata cada publicação, inclusive a anterior.
+        consulta = (f"SELECT entidade, data, valor, natureza FROM `{projeto}.nivon_core.frete_imea` "
+                    "WHERE data BETWEEN DATE_SUB(@d, INTERVAL @janela DAY) AND @d")
+        cfg = sdk.QueryJobConfig(query_parameters=[P("d", "DATE", d),
+                                                  P("janela", "INT64", janela)],
+                                 maximum_bytes_billed=LIMITE_BYTES)
+        for r in cliente.query(consulta, job_config=cfg).result():
+            out.append({"serie": frete, "entidade": r["entidade"], "data_referencia": r["data"],
+                        "valor": r["valor"], "natureza": r["natureza"], "campos": {}})
+        series = [serie for serie in series if serie != frete]
+        if not series:
+            return out
     cfg = sdk.QueryJobConfig(
         query_parameters=[P("d", "DATE", d), P("janela", "INT64", JANELA_DIAS),
                           P("janela_max", "INT64", max([JANELA_DIAS, semanal, *janelas.values()])),
@@ -224,7 +240,6 @@ def consultar_observacoes(projeto, dataset, d: date, series: list[str], longas: 
                           sdk.ArrayQueryParameter("longas", "STRING", sorted(janelas)),
                           sdk.ArrayQueryParameter("series", "STRING", series)],
         maximum_bytes_billed=LIMITE_BYTES)
-    out = []
     for r in cliente.query(sql, job_config=cfg).result():
         campos = {k: r[k] for k in ("titulo", "link", "veiculo", "posicao", "contrato", "vencimento", "resumo", "categoria",
                                       "relevancia", "posicao_home", "rio", "hora_leitura",
@@ -4107,8 +4122,27 @@ def _tabela_fluxo(lista: list[dict], e) -> str:
     return "".join(partes)
 
 
+def atualizar_fretes(itens, obs, d, dados, frescas):
+    """Aplica a contingência por rota, sem o corte relativo de sete dias entre entidades."""
+    serie = "imea.frete_graos"
+    if not any(i["item"] == serie for i in itens):
+        return
+    rotas = {}
+    for o in boletim._validas(obs, serie, d):
+        rotas.setdefault(o["entidade"], []).append(o)
+    if not rotas:
+        return
+    itens[:] = [i for i in itens if i["item"] != serie]
+    for rota in rotas.values():
+        ultima = max(o["data_referencia"] for o in rota)
+        ok = frescas if (d - ultima).days <= 10 else frescas - {"imea"}
+        itens.extend(i for i in boletim.montar(d, rota, fontes_ok_hoje=ok, dados=dados, modulos=["fretes"])
+                     if i["item"] == serie)
+
+
 def completar_fretes(itens, obs, d, frescas, dados):
     """Recupera rotas antigas que o corte geral de sete dias exclui da publicação corrente."""
+    atualizar_fretes(itens, obs, d, dados, frescas)
     presentes = {i["entidade"] for i in itens if i["item"] == SERIE_SEMANAL}
     antigas = {}
     for o in boletim._validas(obs, SERIE_SEMANAL, d):
@@ -4299,7 +4333,7 @@ def _mapa_fretes(rotas: list[tuple[str, str, str, Decimal | None]]) -> str:
 
 def _tabela_fretes(lista: list[dict], e) -> str:
     """Semana da publicação, anterior à edição de terça."""
-    from nivon.carga.fretes_informados import ORIGENS, ROTAS_IMEA, SPREAD_SINOP, frete_arredondado
+    from nivon.carga.fretes_informados import ORIGENS, ROTAS_IMEA
     from nivon.nucleo import referencias
     if not lista:
         return _secao("Fretes", "🚚", ["—"], ["<tr><td>sem dado</td></tr>"])
@@ -4308,23 +4342,27 @@ def _tabela_fretes(lista: list[dict], e) -> str:
     fim = inicio + timedelta(days=6)
     ano, numero, _ = inicio.isocalendar()
     periodo = f"Semana {numero} · {inicio:%d/%m} a {fim:%d/%m/%Y}"
-    hist = {}
+    hist, imea = {}, {}
     for i in lista:
         if i["valor"] is None or not i.get("entidade"):
             continue
         entidade = i["entidade"]
+        if i["item"] == "imea.frete_graos" and entidade in ROTAS_IMEA:
+            entidade = "|".join(ROTAS_IMEA[entidade])
+            imea[entidade] = i
+        elif i["item"] != SERIE_SEMANAL:
+            continue
         for dia, valor in i.get("historico") or [(i["data_referencia"], i["valor"])]:
             if dia > fim or valor is None:
                 continue
             if i["item"] == SERIE_SEMANAL:
                 hist.setdefault(entidade, {})[dia] = valor
-            elif i["item"] == "imea.frete_graos" and entidade in ROTAS_IMEA:
-                spread = SPREAD_SINOP if entidade == "imea_sorriso_miritituba" else 0
-                chave = "|".join(ROTAS_IMEA[entidade])
-                hist.setdefault(chave, {}).setdefault(dia, frete_arredondado(valor) - spread)
+            else:
+                hist.setdefault(entidade, {}).setdefault(dia, valor)
     cfg = referencias.fretes()
     ids = {rota: rid for rid, rota in ROTAS_IMEA.items() if rid in cfg["rotas"]}
     ids["sinop", "itaituba"] = "sinop_miritituba"
+    posteriores = []
     linhas, comparacoes, no_mapa, semana, blocos = [], [], [], [], []
     for chave in cfg["rotas_prioritarias"]["entidades_semanais"]:
         origem, dest = chave.split("|")
@@ -4352,7 +4390,13 @@ def _tabela_fretes(lista: list[dict], e) -> str:
         ponta = {"santos_guaruja": "santos", "itaituba": "miritituba"}.get(dest, dest)
         no_mapa.append((origem, ponta, nome_d, atual))
         preco = _num_br(h[ref]) if ref else "—"
-        if ref and ref < inicio:
+        cotacao = imea.get(chave)
+        if not ref and cotacao and cotacao["data_referencia"] > fim:
+            estimado = " (estimado)" if cotacao["natureza"] == "ESTIMADO" else ""
+            posteriores.append(f"{nome} em {cotacao['data_referencia']:%d/%m}: {_num_br(cotacao['valor'])}{estimado}")
+        if ref and cotacao and ref == cotacao["data_referencia"] and cotacao.get("etiqueta"):
+            preco += f"<br><span class='ref'>({e(cotacao['etiqueta'])})</span>"
+        elif ref and ref < inicio:
             preco += f"<br><span class='ref'>(Atualizado em {ref:%d/%m/%Y})</span>"
         linhas.append(f"<tr><td>{e(nome_o)}</td><td class='dst'>{e(nome_d)}</td>"
                       f"<td class='c'>{_num_br(Decimal(km), 0) if km else '—'}</td>"
@@ -4379,6 +4423,8 @@ def _tabela_fretes(lista: list[dict], e) -> str:
     if abaixo:
         frases.append(f"Abaixo da média: {', '.join(abaixo)}.")
     sem_cot = sum(1 for *_, v in no_mapa if v is None)
+    if posteriores:
+        frases.append("Após o fechamento da semana (R$/t): " + ", ".join(posteriores) + ".")
     if sem_cot:
         frases.append(f"{sem_cot} de {len(no_mapa)} rotas sem cotação na semana.")
     partes = [f"<div class='faixa'>Frete de grãos nas rotas prioritárias<span class='fx-d'>{periodo}</span></div>",

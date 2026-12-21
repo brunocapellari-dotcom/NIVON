@@ -108,6 +108,7 @@ criar_tabela sql/bigquery/010_silver_observacoes.sql nivon_silver.observacoes ni
 criar_tabela sql/bigquery/020_gold_boletim.sql nivon_gold.boletim_itens nivon_gold
 criar_tabela sql/bigquery/030_ia_feature_store.sql nivon_ia.features nivon_ia
 criar_tabela sql/bigquery/040_referencias.sql nivon_silver.cotas_referencia_ana nivon_silver
+criar_tabela sql/bigquery/050_frete_imea.sql nivon_core.frete_imea nivon_core
 bq show --format=none "$P:nivon_silver.fretes_veiculos_antt"
 
 printf '\nPREPARACAO_CONCLUIDA. Próximo passo, no mesmo terminal:\n\n'
