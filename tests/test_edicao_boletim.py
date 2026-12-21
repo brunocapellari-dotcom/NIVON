@@ -718,6 +718,13 @@ class Tabelas(unittest.TestCase):
                o("anec.embarque_semanal", sem, "1190000", "soja|total"),
                o("anec.embarque_mensal", date(2026, 11, 1), "4395000", "soja")]
         html = self.montar(obs, "portos")  # ANEC saiu do Comércio Exterior para o Line-up (17/12)
+        self.assertIn("ANEC · Shipment Flow", html)
+        self.assertIn("ANEC publica só 2026 no site atual; comparações com anos anteriores entram quando houver histórico carregado", html)
+        ausente = "<td class='c'>—</td>"
+        semanal = html.split("Semana a semana · ANEC")[1].split("</table>")[0]
+        mensal = html.split("ANEC — mês e acumulado")[1].split("</table>")[0]
+        self.assertIn(ausente * 3, semanal)
+        self.assertIn(ausente + "</tr>", mensal)
         self.assertIn("ANEC — semana de 15/11 a 21/11/2026 por corredor (mil t)", html)
         # barra empilhada: Santos / Paranaguá / Arco Norte / demais portos (total menos os corredores)
         self.assertIn("<div class='pn'>Santos 318 · Paranaguá 65 · Arco Norte 154 · Demais portos 653</div></td><td class='c pr'>1.190</td>", html)

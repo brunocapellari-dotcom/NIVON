@@ -222,7 +222,7 @@ class LineUp(unittest.TestCase):
                         _obs("portos.espera_media", self.D, "8.5", ent, navios_chegados=4)]
                 for mes, parte in (("2026-12", 0.5), ("2027-01", 0.5)):
                     obs.append(_obs("portos.tonelagem_mes", self.D, int(t * parte), f"{ent}|{mes}", navios_mes=3))
-        # ANEC (saiu do Comércio Exterior em 17/12): semana por corredor na pág. 1, histórico e mês na pág. 3
+        # ANEC ocupa a terceira página.
         for p, v in (("santos", 318000), ("paranagua", 65000), ("santarem", 154000), ("total", 1190000)):
             obs.append(_obs("anec.embarque_semanal", date(2026, 12, 7), str(v), f"soja|{p}"))
         for ano in (2025, 2026):
@@ -243,6 +243,10 @@ class LineUp(unittest.TestCase):
         self.assertIn("<tr><td class='nm'>Vila do Conde</td><td class='c sd' colspan='10'>sem dado nesta coleta", h)
         self.assertIn("Sem dado nesta coleta: Vila do Conde, Itacoatiara.", h)
         self.assertIn("Análise de line-up", h)
+        antes, faixa, depois = h.partition("ANEC · Shipment Flow")
+        self.assertTrue(faixa)
+        self.assertNotIn("ANEC", antes)
+        self.assertTrue(depois.split("<h3>", 1)[1].startswith("ANEC — semana de"))
         self.assertNotIn("O que mudou", h)
         for termo in ("PortWatch", "line-up público", "Fila por porto e produto"):  # termos que o dono rejeitou
             self.assertNotIn(termo, h)
@@ -252,7 +256,8 @@ class LineUp(unittest.TestCase):
         paginas, menor, textos = r
         self.assertEqual(paginas, 3)
         self.assertGreaterEqual(round(menor, 1), 7.5)
-        self.assertIn("ANEC — SEMANA DE 07/12 A 13/12/2026 POR CORREDOR", textos[0].upper())
+        self.assertNotIn("ANEC", "".join(textos[:2]).upper())
+        self.assertIn("ANEC — SEMANA DE 07/12 A 13/12/2026 POR CORREDOR", textos[2].upper())
         self.assertIn("IMPORTAÇÃO", textos[1].upper())
         self.assertIn("SEMANA A SEMANA", textos[2].upper())
         self.assertIn("ANEC — MÊS E ACUMULADO", textos[2].upper())

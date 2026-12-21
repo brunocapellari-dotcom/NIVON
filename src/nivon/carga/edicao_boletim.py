@@ -2089,11 +2089,11 @@ def _tabela_portos(lista: list[dict], e) -> str:
     ordem = list(_PORTOS) + [("__total__", "Paranaguá + Santos")] + list(_PORTOS_OUTROS)
     nomes = dict(ordem)
     ref = max((info["ref"] for info in fila.values()), default=None)
-    anec, anec_sem = _bloco_anec(lista, e)
+    anec = _bloco_anec(lista, e)
     if ref is None:
         return ("<div class='faixa'>Programação de embarque nos portos<span class='fx-d'>sem line-up nesta coleta"
                 "</span></div><p class='sd'>Nenhum porto acompanhado publicou line-up válido nesta coleta.</p>"
-                + "".join(anec_sem + anec))
+                + "".join(anec))
     m0 = date(ref.year, ref.month, 1)
     m1 = date(m0.year + (m0.month == 12), m0.month % 12 + 1, 1)
     cols_mes = [(f"{m0:%Y-%m}", _mc(m0)), (f"{m1:%Y-%m}", _mc(m1)), ("depois", f"{_mc(date(m1.year + (m1.month == 12), m1.month % 12 + 1, 1))} em diante")]
@@ -2192,7 +2192,7 @@ def _tabela_portos(lista: list[dict], e) -> str:
     partes = [f"<div class='faixa'>Programação de embarque nos portos<span class='fx-d'>line-up de {ref:%d/%m/%Y}"
               f" · {len(coletados)} de {len(ordem) - 1} portos · mil toneladas</span></div>",
               _mapa_portos(vol, nomes, frozenset(parcial), frozenset(sem_ton - parcial)),
-              _comentario(" ".join(frases), "Análise de line-up"), *anec_sem]
+              _comentario(" ".join(frases), "Análise de line-up")]
 
     def linha_porto(p, produtos, cls=""):
         if p == "__total__":
@@ -2253,9 +2253,7 @@ def _tabela_portos(lista: list[dict], e) -> str:
                   "data de atracação publicada pelo porto; sem ela, chegada (ou a coleta, se o navio já está na "
                   "barra) + espera média atual do porto. Fertilizantes e diesel são descarga (importação). Vila do "
                   "Conde e Itacoatiara: line-up de agência marítima.</p>")
-    if anec:
-        partes.append("<div class='faixa qp'>ANEC · Shipment Flow</div>")
-        partes.extend(anec)
+    partes.extend(anec)
     return "".join(partes)
 
 
@@ -3663,12 +3661,12 @@ def _historico_anec(sem, ref, ano):
             "Média histórica inferida da mesma semana nos anos anteriores disponíveis. Variações contra cada base.</p></section>")
 
 
-def _bloco_anec(lista: list[dict], e) -> tuple[list[str], list[str]]:
+def _bloco_anec(lista: list[dict], e) -> list[str]:
     """ANEC (programação de embarques: mês e semana por corredor). Saiu do Comércio Exterior semanal em 17/12
     (Comércio Exterior passou a sair com o Especial Mensal) e entra no Line-up dos Portos.
-    Devolve (histórico e mês, semana por corredor)."""
+    A semana por corredor abre a seção, seguida do histórico e do mês."""
     por = {(i["item"], i["entidade"]): i for i in lista}
-    anec, semana = [], []
+    anec = []
     men = [i for i in lista if i["item"] == "anec.embarque_mensal" and i["valor"] is not None]
     if men:
         ref = max(i["data_referencia"] for i in men)
@@ -3732,15 +3730,19 @@ def _bloco_anec(lista: list[dict], e) -> tuple[list[str], list[str]]:
         aviso = (f"<b>Atenção: última publicação da ANEC cobre até {fim:%d/%m} (há {idade} dias).</b> "
                  if idade > 10 else "")
         leg = "".join(f"<span><i style='background:{cor}'></i>{n}</span>" for n, cor in _COR_CORREDOR)
-        semana.append(f"<section class='cartao'><h3>ANEC — semana de {inicio} a {fim:%d/%m/%Y} por corredor (mil t)</h3>"
+        anec.insert(0, f"<section class='cartao'><h3>ANEC — semana de {inicio} a {fim:%d/%m/%Y} por corredor (mil t)</h3>"
                     f"<div class='lgc'>{leg}</div><table class='crd'>" + "".join(barras) + "</table>"
                     f"<p class='fn'>{aviso}Semana · {e(', '.join(naturezas))}. Projeção = navios programados. Arco Norte = Barcarena, "
                     "Itacoatiara, Santarém, Itaqui e Santana; demais = total da ANEC menos os corredores listados."
                     "</p></section>")
-    if anec or semana:  # metodologia própria: não somar ao line-up nem à Secex
-        (anec or semana).append("<p class='fn'>ANEC: metodologia própria, "
-                    "não somar ao line-up dos portos nem à Secex.</p>")
-    return anec, semana
+    if anec:
+        anec.insert(0, "<div class='faixa qp'>ANEC · Shipment Flow</div>")
+        nota = "ANEC: metodologia própria, não somar ao line-up dos portos nem à Secex."
+        if not any(d.year < 2026 and v is not None for i in sem + men for d, v in i.get("historico") or []):
+            nota += (" ANEC publica só 2026 no site atual; comparações com anos anteriores entram "
+                     "quando houver histórico carregado.")
+        anec.append(f"<p class='fn'>{nota}</p>")
+    return anec
 
 
 def _tabela_exportacao(lista: list[dict], e) -> str:
