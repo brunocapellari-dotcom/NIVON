@@ -135,73 +135,102 @@ class Diesel(unittest.TestCase):
 class Fretes(unittest.TestCase):
     D = date(2026, 12, 15)  # terça
 
-    def itens(self, com_historico=True):
-        from nivon.terminal import boletim
-        obs = [dict(_obs("imea.frete_graos", date(2026, 12, 12), "160", "sorriso_rondonopolis"), natureza="INFORMADO"),
-               dict(_obs("imea.frete_graos", date(2026, 12, 12), "400", "sorriso_paranagua"), natureza="INFORMADO")]
-        if com_historico:
-            for chave, base in (("sorriso|rondonopolis", 150), ("sorriso|santos_guaruja", 360),
-                                ("sorriso|araguari_uberaba", 300), ("sinop|itaituba", 250), ("sapezal|porto_velho", 220),
-                                ("sorriso|itaituba", 280)):
-                for ano in range(2022, 2027):
-                    for mes in range(1, 13 if ano < 2026 else 8):
-                        obs.append(dict(_obs("fretes_informados.frete_historico", date(ano, mes, 1),
-                                             str(base + mes + (ano - 2022) * 5), chave), natureza="INFORMADO"))
-        return boletim.montar(self.D, obs, fontes_ok_hoje={"imea", "fretes_informados"}, modo="interno",
-                              modulos=["fretes"])
+    ROTAS = ("sorriso|rondonopolis", "sorriso|santos_guaruja", "sorriso|paranagua",
+             "campo_novo_do_parecis|rondonopolis", "campo_novo_do_parecis|santos_guaruja",
+             "campo_novo_do_parecis|paranagua", "sinop|itaituba", "sapezal|porto_velho")
 
-    def test_nove_rotas_fixas_na_ordem_com_traco_sem_dado(self):
+    def pagina(self, completo=True):
+        from nivon.terminal import boletim
+        from nivon.nucleo import config
+        from nivon.carga.fretes_informados import SERIE_SEMANAL
+        obs = [_obs("imea.frete_graos", date(2026, 12, 11), "149", "sorriso_rondonopolis"),
+               _obs("imea.frete_graos", date(2026, 12, 11), "277", "imea_sorriso_miritituba")]
+        if completo:
+            for rota in (*self.ROTAS, "sorriso|araguari_uberaba"):
+                dados_rota = [(2023, 50, 80), (2025, 50, 120), (2026, 48, 90), (2026, 49, 100), (2026, 50, 150)]
+                if rota == self.ROTAS[-1]:
+                    dados_rota = [(2026, 15, 220)]
+                for ano, sem, valor in dados_rota:
+                    dia = date.fromisocalendar(ano, sem, 5)
+                    natureza = "ESTIMADO" if rota == "sinop|itaituba" else "INFORMADO"
+                    obs.append(dict(_obs(SERIE_SEMANAL, dia, str(valor), rota), natureza=natureza))
+        dados = config.carregar()
+        frescas = {"imea", "fretes_informados"}
+        itens = boletim.montar(self.D, obs, fontes_ok_hoje=frescas, dados=dados, modulos=["fretes"])
+        e.completar_fretes(itens, obs, self.D, frescas, dados)
+        return e.render_html(itens, self.D, repeticao=False, gerado_em=AGORA,
+                             relatorio="Fretes Rodoviários", distribuicao=True)
+
+    def test_oito_rotas_fixas_na_ordem_com_traco_sem_dado(self):
         from nivon.nucleo import referencias
-        h = e.render_html(self.itens(com_historico=False), self.D, repeticao=False, gerado_em=AGORA,
-                          relatorio="Fretes Rodoviários", distribuicao=True)
+        self.assertEqual(tuple(referencias.fretes()["rotas_prioritarias"]["entidades_semanais"]), self.ROTAS)
+        h = self.pagina(False)
         tabela = h.split("<h3>Rotas prioritárias — frete de grãos (R$/t)</h3>")[1].split("</table>")[0]
-        self.assertEqual(tabela.count("<tr>"), len(referencias.ROTAS_PRIORITARIAS))
-        destinos = ["Rondonópolis", "Dom Aquino", "Itiquira", "Alto Araguaia", "Uberaba", "Paranaguá",
-                    "Santos/Guarujá", "Miritituba (Itaituba/PA)", "Porto Velho"]
-        pos = [tabela.index(f"<td class='dst'>{x}</td>") for x in destinos]
-        self.assertEqual(pos, sorted(pos))
-        # sem dado: traço, não zero (km sem referência também é traço)
-        self.assertIn("<td class='dst'>Dom Aquino</td><td class='c'>—</td><td class='c pr'>—</td>", tabela)
-        self.assertIn("<td class='dst'>Rondonópolis</td><td class='c'>612</td><td class='c pr'>160,00 "
-                      "<span class='ref'>12/12</span></td>", tabela)
+        self.assertEqual(tabela.count("<tr>"), 8)
+        self.assertIn("<td class='dst'>Rondonópolis</td><td class='c'>612</td><td class='c pr'>150,00", tabela)
+        self.assertIn("<td class='dst'>Rondonópolis</td><td class='c'>—</td><td class='c pr'>—</td>", tabela)
+        self.assertIn("260,00", tabela)
+        self.assertIn("ESTIMADO", h)
         self.assertNotIn(">0,00<", tabela)
         self.assertNotIn("MDF-e", h)
-        # mapa: rota com cotação em linha cheia; sem cotação, tracejada e identificada
-        self.assertIn("aria-label='Rotas prioritárias de frete e frete de hoje'", h)
-        self.assertIn("sem cotação", h)
-        self.assertIn("7 de 9 rotas sem cotação hoje.", h)
+        self.assertIn("aria-label='Rotas prioritárias de frete da semana'", h)
+        self.assertIn("6 de 8 rotas sem cotação na semana.", h)
+        self.assertEqual(tabela.count("<td class='c'>—</td></tr>"), 8)
 
     def test_duas_paginas_tabela_mapa_e_sazonalidade(self):
-        h = e.render_html(self.itens(), self.D, repeticao=False, gerado_em=AGORA, relatorio="Fretes Rodoviários",
-                          distribuicao=True)
-        for bloco in ("Frete de grãos nas rotas prioritárias", "Frete mensal ao longo do ano", "Análise de fretes",
-                      "Média 2022–2025"):
+        import re
+        h = self.pagina()
+        for bloco in ("Frete de grãos nas rotas prioritárias", "Frete semanal ao longo do ano", "Análise de fretes",
+                      "Média 2023, 2025", "Semana 50 · 07/12 a 13/12/2026", "(Atualizado em 10/04/2026)"):
             self.assertIn(bloco, h)
-        # um só nome do período de comparação no cabeçalho da coluna
-        self.assertIn("<td class='c'>vs. média<br><span class='ref'>dez. 2022–2025</span></td>", h)
-        self.assertNotIn("Histórico de preços por origem", h)   # reformulação 17/12: saiu
-        # sazonalidade: a linha é a tabela informada até o último mês; a cotação IMEA é ponto separado
-        self.assertIn("2026 (tabela até jul/26)", h)
-        self.assertIn("Cotação atual (12/12)", h)
-        # TIA/TIUB nunca preenche Sorriso → Uberaba, mesmo com o histórico araguari_uberaba carregado
-        tabela = h.split("<h3>Rotas prioritárias — frete de grãos (R$/t)</h3>")[1].split("</table>")[0]
-        self.assertIn("<td class='dst'>Uberaba</td><td class='c'>1.552</td><td class='c pr'>—</td><td class='c'>—</td>"
-                      "<td class='c'>—</td><td class='c'>—</td>", tabela)
-        # análise só com fato da tabela: atual contra a média do mês
-        self.assertIn("Abaixo da média: Sorriso → Rondonópolis (−", h)
+        tabela = h.split("<table class='tab frt'>")[1].split("</table>")[0]
+        pares = [(o, d) for o in ("Sorriso", "Campo Novo do Parecis")
+                 for d in ("Rondonópolis", "Santos/Guarujá", "Paranaguá")]
+        pares += [("Sinop", "Miritituba (Itaituba/PA)"), ("Sapezal", "Porto Velho")]
+        self.assertEqual(re.findall("<tr><td>(.*?)</td><td class='dst'>(.*?)</td>", tabela), pares)
+        self.assertEqual(re.findall("aria-label='Frete semanal (.*?)'", h), [f"{o} → {d}" for o, d in pares])
+        self.assertNotIn("Uberaba", h)
+        self.assertNotIn("Histórico de preços por origem", h)
+        self.assertIn("+50,0%</td><td class='c up'>+25,0%</td><td class='c up'>+50,0%", tabela)
+        self.assertIn("2 anos", tabela)
+        self.assertIn("Acima da média", h)
+        self.assertIn(" C", h.split("aria-label='Frete semanal ")[1].split("</svg>")[0])
+        self.assertEqual(tabela.split("Sapezal")[1].count(">—</td>"), 3)
         r = pdf_de(h)
         if r is None:
             self.skipTest("WeasyPrint ausente")
         paginas, menor, textos = r
         self.assertEqual(paginas, 2)
-        self.assertIn("FRETE MENSAL AO LONGO DO ANO", textos[1])
+        self.assertIn("FRETE SEMANAL AO LONGO DO ANO", textos[1])
         self.assertGreaterEqual(round(menor, 1), 7.5)
 
 
 class SazonalFrete(unittest.TestCase):
+    def test_curva_monotona_sem_ultrapassar_extremos_nem_ligar_lacunas(self):
+        pts = [(0, 1), (3, 10), (6, 11), (9, 2), (12, 2), None, (18, 3)]
+        curva = e._curva_frete(pts)
+        self.assertEqual(curva.count("M"), 2)
+        trechos = curva.split(" M")[0].split(" C")[1:]
+        self.assertEqual(len(trechos), 4)
+        for (x, y), (xf, yf), trecho in zip(pts, pts[1:], trechos):
+            x1, y1, x2, y2, x3, y3 = map(float, trecho.split())
+            self.assertEqual((x1, x2, x3, y3), (x + 1, xf - 1, xf, yf))
+            alturas = [y, y1, y2, yf]
+            self.assertEqual(alturas, sorted(alturas, reverse=y > yf))
+
+    def test_semana_53_na_virada_nao_usa_semana_52_do_ano_anterior(self):
+        from nivon.carga.fretes_informados import SERIE_SEMANAL
+        item = dict(data_edicao=date(2027, 1, 5), item=SERIE_SEMANAL, entidade="sorriso|rondonopolis",
+                    valor=Decimal(150), historico=[(date(2027, 1, 1), Decimal(150)),
+                                                  (date(2026, 12, 25), Decimal(120)),
+                                                  (date(2025, 12, 26), Decimal(100))])
+        h = e._tabela_fretes([item], str)
+        self.assertIn("Semana 53 · 28/12 a 03/01/2027", h)
+        self.assertIn("+25,0%</td><td class='c'>—</td><td class='c'>—</td>", h)
+
     def test_legenda_da_media_cita_so_os_anos_que_entram(self):
-        h = {date(a, m, 1): 100 + a - 2000 for a in (2019, 2021, 2022, 2023) for m in range(1, 13)}
-        h.update({date(2026, m, 1): 130 for m in range(1, 8)})
+        h = {date.fromisocalendar(a, m, 5): 100 + a - 2000 for a in (2019, 2021, 2022, 2023) for m in range(1, 13)}
+        h.update({date.fromisocalendar(2026, m, 5): 130 for m in range(1, 8)})
         g = e.grafico_sazonal(h, 2026, "x")
         self.assertIn("Média 2019, 2021–2023", g)
         self.assertNotIn("2019–2023", g)

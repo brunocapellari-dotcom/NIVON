@@ -122,18 +122,24 @@ class Gerar(unittest.TestCase):
         self.assertGreaterEqual(e.LIMITE_BYTES, 1_600_000_000)
         self.assertLessEqual(e.LIMITE_BYTES, 5_000_000_000)  # teto de custo: ~US$ 0,03 por consulta
 
-    def test_modo_teste_gera_todos_os_relatorios_fora_do_boletim_do_dia(self):
+    def test_modo_teste_gera_relatorios_aprovados_sem_mensais_fora_do_boletim_do_dia(self):
         sab = date(2026, 12, 5)  # sábado: a grade normal não teria relatório nenhum
         obs = [o("clima.chuva_7d", sab, "35.2", "Sorriso"), o("dolar_fechamento.usd_brl_17h", sab, "5.6", "BRL=X")]
+        obs.extend([o(e.SERIE_SEMANAL, date(2026, 11, 27), "150", "sorriso|rondonopolis"),
+                    o(e.SERIE_SEMANAL, date(2026, 4, 10), "220", "sapezal|porto_velho")])
         cod, arq, saude = self.rodar(obs, ["--data", "2026-12-05", "--todos-modulos"])
         self.assertEqual(cod, 0)
         self.assertTrue(arq)
         self.assertTrue(all(k.startswith("boletim/teste/") for k in arq))
         indice = arq["boletim/teste/ultimo.html"][0]
         self.assertIn("Edição de TESTE", indice)
-        for slug in ("mercado", "clima", "hidrologia", "portos", "safra_eua_argentina"):
+        for slug in ("exportacao", "fluxo_rodoviario", "especial_mensal"):
+            self.assertNotIn(f"boletim/teste/{slug}.html", arq)
+            self.assertNotIn(f"/{slug}.html", indice)
+        for slug in ("mercado", "clima", "hidrologia", "portos", "safra_eua_argentina", "fretes"):
             self.assertIn(f"bucket-teste/boletim/teste/{slug}.html", indice)
         self.assertIn("Edição de TESTE", arq["boletim/teste/clima.html"][0])
+        self.assertIn("(Atualizado em 10/04/2026)", arq["boletim/teste/fretes.html"][0])
         self.assertEqual(saude, [])  # teste não entra em saude_fontes
 
     def test_natal_no_job_repete_a_vespera_marcada(self):

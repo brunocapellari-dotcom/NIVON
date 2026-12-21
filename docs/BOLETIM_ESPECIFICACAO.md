@@ -16,7 +16,7 @@ O catálogo legível por máquina é o arquivo único `config/fontes.yaml` (font
 |---|---|
 | Todos | Resumo de Mercado + Hidrologia (fixos) |
 | Segunda | Meteorologia (INMET/CPTEC/Agritempo) + Rodovias BR-163/BR-364 (DNIT/PRF) |
-| Terça | Line-up dos portos Santos, Paranaguá, Barcarena, Itaqui, Santarém e Rio Grande (por produto, com tempo de espera); ritmo de exportação Secex; diesel ANP S-10/S-500 (MT, PA, RO, MS, GO, MG, SP, PR); fretes de 9 rotas prioritárias (Sorriso→Rondonópolis, Santos, Paranaguá, Uberaba, Dom Aquino, Itiquira, Alto Araguaia; Sinop→Miritituba; Sapezal→Porto Velho) (frete de mercado, variação semanal, piso ANTT R$/t, pedágio) |
+| Terça | Line-up dos portos Santos, Paranaguá, Barcarena, Itaqui, Santarém e Rio Grande (por produto, com tempo de espera); ritmo de exportação Secex; diesel ANP S-10/S-500 (MT, PA, RO, MS, GO, MG, SP, PR); fretes de oito rotas com variações semanais, anuais e contra a média histórica |
 | Quarta | Colheita/plantio (Conab, IMEA, DERAL) |
 | Quinta | Meteorologia |
 | Sexta | USDA Crop Progress, Bolsa de Cereales de Buenos Aires, USDA Export Sales |
@@ -34,12 +34,16 @@ Cada relatório sai no dia em que a fonte já publicou o dado novo. Fonte canôn
 | Line-up dos portos | ter | agências/autoridades atualizam no início da semana |
 | Exportação (Secex + ANEC) e fertilizantes | ter | Secex semanal sai na segunda; ANEC na terça |
 | Combustíveis (ANP) | ter | levantamento semanal publicado na sexta/segunda |
-| **Fretes** | ter | IMEA (frete atual), tabela mensal do Bruno (histórico) e MDF-e (volume da rota) |
+| **Fretes** | ter | Frete de grãos IMEA e histórico semanal informado |
 | Plantio e Colheita (Conab progresso, mapas por produto) | qua | Conab publica na segunda/terça |
 | Safra EUA/Argentina | sex | Crop Progress (seg), Export Sales (qui), MAGyP (qui) |
 | Especial mensal + **Fluxo rodoviário (MDF-e)** | dia 15 | WASDE, Conab, IMEA comercialização, ANTT SIADE e painel MDF-e (mês fechado) |
 
-**Fretes (terça):** uma tabela por origem (Sorriso, Sinop, Sapezal, Querência, Rondonópolis) com frete atual IMEA, mesmo mês do ano anterior e média do mesmo mês nos anos anteriores (tabela "MT Históricos" informada pelo Bruno, PDF privado em `gs://nivon-data-raw-2026/entrada/fretes/`, nunca no GitHub) e volume MDF-e da rota no último mês. Códigos da tabela: TRO = Rondonópolis, STOS = Santos, TIA = Araguari, TIA / TIUB = corredor agregado Araguari/Uberaba (sem rateio entre as cidades), PVH/MTBA = Porto Velho (Sapezal) ou Miritituba/Itaituba (Sorriso e Sinop), TIPA = Palmeirante. CSV semanal opcional no contrato de `config/fretes_rotas.yaml` (série `frete_mercado`).
+**Fretes (terça)** usa a semana ISO da publicação de sexta (segunda a domingo antes da edição). A tabela traz origem, destino, km, frete em R$/t com número e intervalo da semana e variações percentuais contra a semana anterior, a mesma semana do ano anterior e a média da mesma semana de todos os anos anteriores disponíveis, com a contagem por rota. Vale uma publicação por semana, a última. Sem base ou distância, mostrar “—”. Sem cotação na semana, mostrar o último preço com data e deixar as variações em branco com “—”. A segunda página traz curvas monotônicas por semana, interrompidas nas lacunas.
+
+A série `fretes_informados.frete_semanal` já segue `imea_frete_v1`. Para publicações ausentes na planilha, aplicar ao IMEA o arredondamento para cima em múltiplos de R$ 5/t. Sinop → Miritituba é ESTIMADO a partir de Sorriso → Miritituba menos R$ 20/t.
+
+**Modo de teste** (`--todos-modulos`) inclui os relatórios aprovados independentemente do dia, excluindo o especial mensal e os módulos com `especial_mensal` em `dias`.
 
 **Fluxo rodoviário (dia 15):** painel MDF-e da ANTT, origem só em MT/RO/PA, produtos soja, milho e farelo, destinos Rondonópolis, Dom Aquino, Alto Araguaia, Itiquira, Itaituba (Miritituba), Santarém, Porto Velho, Rio Verde, São Simão (GO), Araguari, Uberaba, Santos/Guarujá, Paranaguá, São Francisco do Sul, Barcarena e Palmeirante.
 
@@ -47,7 +51,7 @@ Cada relatório sai no dia em que a fonte já publicou o dado novo. Fonte canôn
 
 **Hidrologia (diária):** estações ANA 16030000 Itacoatiara, 15400000 Porto Velho, 17730000 Itaituba e 17900000 Santarém.
 
-**Rotas de frete:** Sorriso→Rondonópolis, Sorriso→Santos, Sorriso→Paranaguá, Sorriso→Uberaba, Sinop→Miritituba e Sapezal→Porto Velho.
+**Rotas de frete** seguem a ordem de `rotas_prioritarias.entidades_semanais`. Primeiro Sorriso, depois Campo Novo do Parecis, ambos para Rondonópolis, Santos/Guarujá e Paranaguá nessa ordem. Seguem Sinop → Miritituba (Itaituba) e Sapezal → Porto Velho.
 
 ## Situação em 03/12/2026 (28 itens)
 
