@@ -131,11 +131,14 @@ class MD5SoParaIntegridade(unittest.TestCase):
     def test_todo_md5_declara_que_nao_e_seguranca(self):
         import re
         raiz=Path(__file__).resolve().parents[1]
-        chamada=re.compile(r"hashlib\.md5\((?![^)]*usedforsecurity=False)[^)]*\)")
-        faltando=[f"{a.relative_to(raiz)}:{n}"
-                  for pasta in ("src","scripts","tests") for a in sorted((raiz/pasta).rglob("*.py"))
-                  for n,linha in enumerate(a.read_text(encoding="utf-8").splitlines(),1)
-                  if chamada.search(linha)]
+        # Arquivo inteiro (chamada quebrada em várias linhas) e espaços livres em volta do "=".
+        chamada=re.compile(r"hashlib\.md5\((?![^)]*usedforsecurity\s*=\s*False)[^)]*\)")
+        faltando=[]
+        for pasta in ("src","scripts","tests"):
+            for a in sorted((raiz/pasta).rglob("*.py")):
+                texto=a.read_text(encoding="utf-8")
+                faltando+=[f"{a.relative_to(raiz)}:{texto.count(chr(10),0,m.start())+1}"
+                           for m in chamada.finditer(texto)]
         self.assertEqual(faltando,[])
 
 if __name__=="__main__":
