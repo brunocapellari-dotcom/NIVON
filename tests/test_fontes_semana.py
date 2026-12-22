@@ -2,6 +2,7 @@
 import json
 import unittest
 from datetime import date, datetime, timedelta, timezone
+from urllib.parse import urlsplit
 
 from nivon.carga.executar_fonte import ADAPTADORES, coletar, origem_carga
 from nivon.fontes import bcb, usda
@@ -32,7 +33,7 @@ class Usda(unittest.TestCase):
         self.assertNotIn("psd_soja_BR_2025", sem)
         self.assertNotIn("psd_soja_CH_2026", sem)
         self.assertIn("crop_progress_edicoes", sem)  # Crop Progress pelo ESMIS: não precisa de chave
-        self.assertLess(sum(1 for x in sem.values() if "api.fas.usda.gov" in x.url), 30)
+        self.assertLess(sum(1 for x in sem.values() if urlsplit(x.url).hostname == "api.fas.usda.gov"), 30)
 
     def test_esr_soma_destinos_e_publicacao_so_na_ultima_semana(self):
         p = {p.chave: p for p in usda.pedidos(AGORA, {})}
