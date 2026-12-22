@@ -4,6 +4,7 @@ Fonte de verdade para decisões do proprietário durante a reorganização. Regi
 
 | Data | Decisão do proprietário | Consequência e estado |
 |---|---|---|
+| 22/12/2026 | Bruno · #403 · Completar o histórico de fretes com a planilha semanal. | A visão `nivon_core.frete_imea` identifica a fonte e usa a planilha sem novo ajuste só quando falta publicação do IMEA para a rota e a data. |
 | 25/10/2026 | Não utilizar Vercel no NIVON. | Google Cloud é o destino exclusivo de execução; remoção do legado é trabalho técnico **pendente**. |
 | 26/10/2026 | Concentrar o NIVON em Google Cloud; GitHub para versionamento e gestão. | Sem frontends ou bancos paralelos como novas fontes canônicas. |
 | 26/10/2026 | Retirar Neon como base de operação. | Migração e reconciliação com BigQuery **pendentes**; não desligar nem apagar dados sem autorização. |

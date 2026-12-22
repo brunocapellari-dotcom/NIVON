@@ -77,8 +77,11 @@ class TestHomologacao(unittest.TestCase):
         linha = dict(origem="sinop", destino="itaituba", data=dt.date(), semana_iso=53, ano_iso=2020,
                      mes=1, ano=2021, natureza="ESTIMADO", tipo_registro="calculado_spread",
                      unidade="R$/t", valor_original=277, valor_arredondado=280, valor=260,
-                     spread=-20, regra=f.REGRA_FRETE)
+                     spread=-20, regra=f.REGRA_FRETE, fonte="imea")
         self.assertEqual(comparar(registros, [linha]), (1, []))
+        semanal = dict(linha, fonte="fretes_informados", valor_original=None)
+        self.assertEqual(comparar(registros, [semanal]), (1, []))
+        self.assertTrue(comparar(registros, [dict(linha, valor_original=None)])[1])
         ruim = dict(linha, spread=-15, ano_iso=2021, valor_arredondado=275)
         total, erros = comparar(registros, [linha, ruim, dict(linha, origem="outra")])
         self.assertEqual(total, 3)

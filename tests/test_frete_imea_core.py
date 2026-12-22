@@ -48,6 +48,14 @@ class Core(unittest.TestCase):
         inserir("sapezal_porto_velho", "2021-01-02", None, 2)
         inserir("sapezal_porto_velho", "2021-01-02", None, 2)
         inserir("outra_rota", "2021-01-02", 200)
+        def semanal(ent, dia, valor, coleta):
+            campos = dict(fonte="fretes_informados", serie="fretes_informados.frete_semanal",
+                          entidade=ent, regra="imea_frete_v1")
+            con.execute("INSERT INTO raw VALUES (?, ?, ?, ?, ?, 'R$/t', 'x', 'INFORMADO', "
+                        "'FRETES_INFORMADOS_SEMANAL_XLSX')", (json.dumps(campos), dia, dia, coleta, valor))
+
+        for dia in ("2021-01-01", "2021-01-02"):
+            semanal("sapezal|porto_velho", dia, 300, 3)
         linhas = con.execute(sql.rstrip(";\n") + " ORDER BY data").fetchall()
         self.assertEqual(len(linhas), 12)
         for origem in ("sorriso", "campo_novo_do_parecis"):
@@ -58,6 +66,21 @@ class Core(unittest.TestCase):
         self.assertEqual([r["valor"] for r in sinop], [260, 245, 275, 280])
         self.assertEqual((sinop[0]["ano_iso"], sinop[0]["semana_iso"]), (2020, 53))
         self.assertEqual((sinop[0]["natureza"], sinop[0]["tipo_registro"]), ("ESTIMADO", "calculado_spread"))
+
+        self.assertEqual({r["fonte"] for r in linhas}, {"imea"})
+        semanal("sinop|itaituba", "2025-01-01", 250, 2)
+        semanal("sinop|itaituba", "2025-01-01", 240, 1)
+        semanal("sorriso|paranagua", "2025-01-02", 162, 1)
+        novas = [r for r in con.execute(sql) if r["data"].startswith("2025")]
+        self.assertEqual(len(novas), 2)
+        for r in novas:
+            self.assertEqual(r["fonte"], "fretes_informados")
+            self.assertIsNone(r["valor_original"])
+        campos = ("entidade", "valor", "valor_arredondado", "spread", "origem_original", "natureza", "tipo_registro")
+        self.assertEqual({tuple(r[k] for k in campos) for r in novas}, {
+            ("imea_sorriso_miritituba", 250, 270, -20, "sorriso", "ESTIMADO", "calculado_spread"),
+            ("sorriso_paranagua", 162, 162, None, "sorriso", "INFORMADO", "observado_arredondado"),
+        })
 
     def test_contingencia_independente_por_rota(self):
         d = date(2026, 12, 15)

@@ -45,7 +45,7 @@ Cada relatório sai no dia em que a fonte já publicou o dado novo. Fonte canôn
 
 **Fretes (terça)** usa a semana ISO da publicação de sexta (segunda a domingo antes da edição). A tabela traz origem, destino, km, frete em R$/t com número e intervalo da semana e variações percentuais contra a semana anterior, a mesma semana do ano anterior e a média da mesma semana de todos os anos anteriores disponíveis, com a contagem por rota. Vale uma publicação por semana, a última. Sem base ou distância, mostrar “—”. Sem cotação na semana, mostrar o último preço com data e deixar as variações em branco com “—”. A segunda página traz curvas monotônicas por semana, interrompidas nas lacunas.
 
-A série `fretes_informados.frete_semanal` já segue `imea_frete_v1`. Para publicações ausentes na planilha, aplicar ao IMEA o arredondamento para cima em múltiplos de R$ 5/t. Sinop → Miritituba é ESTIMADO a partir de Sorriso → Miritituba menos R$ 20/t.
+Por rota e data, `nivon_core.frete_imea` usa a publicação mais recente do IMEA (`imea`), mesmo com valor nulo. O frete do IMEA é arredondado para cima em múltiplos de R$ 5/t. Sinop → Miritituba é ESTIMADO a partir de Sorriso → Miritituba menos R$ 20/t. Só na ausência de publicação do IMEA entra a última versão de `fretes_informados.frete_semanal` (`fretes_informados`), já ajustada pela regra `imea_frete_v1`, sem repetir arredondamento ou spread.
 
 **Modo de teste** (`--todos-modulos`) inclui os relatórios aprovados independentemente do dia, excluindo o especial mensal e os módulos com `especial_mensal` em `dias`.
 
