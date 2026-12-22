@@ -276,6 +276,13 @@ class Lineup(unittest.TestCase):
         campos = r["portos.navios|paranagua|importacao|fertilizantes|2026-12-03"]["campos"]
         self.assertEqual(campos["mercadorias"], ["CLORETO DE POTASSIO", "UREIA"])
 
+    def test_appa_sem_cabecalho_falha_e_secao_vazia_vale(self):
+        raw = appa({"PROGRAMADOS": [], "AO LARGO": [], "ESPERADOS": []})
+        self.assertEqual(lineup_portos._navios_appa(raw.decode()), [])
+        for alterado in (raw.replace(b"Previsto", b"Volume"), raw.replace(b"Previsto", b"Volume", 1)):
+            with self.assertRaisesRegex(ErroFonte, "cabeçalho"):
+                lineup_portos.normalizar(self.PS["paranagua"], alterado, AGORA)
+
     def test_classificar_ingles_e_fluxo_inferido(self):
         C = lineup_portos.classificar
         self.assertEqual(C("Corn", "LOADING"), ("exportacao", "milho"))
