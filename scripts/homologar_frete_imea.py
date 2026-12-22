@@ -40,8 +40,12 @@ def comparar(planilha, linhas):
         spread = campos["spread_rs_t"]
         esperado = {k: campos[k] for k in ("semana_iso", "ano_iso", "mes", "ano", "regra", "tipo_registro")}
         esperado.update(valor=Decimal(registro["valor"]), unidade=registro["unidade"],
-                        natureza=registro["natureza"], spread=Decimal(spread) if spread else None,
-                        valor_arredondado=fretes.frete_arredondado(linha["valor_original"]))
+                        natureza=registro["natureza"], spread=Decimal(spread) if spread else None)
+        if linha["fonte"] == "fretes_informados":
+            esperado["valor_original"] = None
+            esperado["valor_arredondado"] = esperado["valor"] - (esperado["spread"] or 0)
+        else:
+            esperado["valor_arredondado"] = fretes.frete_arredondado(linha["valor_original"])
         diferentes = [k for k, v in esperado.items() if linha[k] != v]
         if linha["valor_arredondado"] is None or linha["valor_arredondado"] + (linha["spread"] or 0) != linha["valor"]:
             diferentes.append("cálculo")
