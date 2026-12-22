@@ -1,0 +1,63 @@
+name: Publicar
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publicar-producao
+  cancel-in-progress: false
+
+jobs:
+  guarda:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      sha: ${{ steps.commit.outputs.sha }}
+    steps:
+      - name: Exigir main e aprovação configurada em producao
+        id: commit
+        env:
+          TOKEN: ${{ github.token }}
+          REFERENCIA: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          [[ "$REFERENCIA" == refs/heads/main ]]
+          api=https://api.github.com/repos/brunocapellari-dotcom/NIVON
+          curl -fsS --max-time 20 -H "Authorization: Bearer $TOKEN" "$api/environments/producao" |
+            jq -e '.can_admins_bypass == false and any(.protection_rules[];
+              .type == "required_reviewers" and (.reviewers | type == "array" and
+              any(.[]; .reviewer.login == "brunocapellari-dotcom")))' >/dev/null
+          sha=$(curl -fsS --max-time 20 -H "Authorization: Bearer $TOKEN" \
+            "$api/commits/feat/refatoracao-arquitetura-nivon" | jq -er '.sha | select(type == "string")')
+          [[ $sha =~ ^[0-9a-f]{40}$ ]]
+          printf 'Commit para aprovação [%s](https://github.com/brunocapellari-dotcom/NIVON/commit/%s)\n' "$sha" "$sha" >> "$GITHUB_STEP_SUMMARY"
+          printf 'sha=%s\n' "$sha" >> "$GITHUB_OUTPUT"
+
+  publicar:
+    needs: guarda
+    timeout-minutes: 40
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    environment: producao
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ needs.guarda.outputs.sha }}
+          persist-credentials: false
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
+        with:
+          project_id: nivon-data
+          workload_identity_provider: ${{ vars.NIVON_GCP_PROVIDER }}
+          service_account: nivon-publicador@nivon-data.iam.gserviceaccount.com
+      - run: bash scripts/publicar_jobs.sh
+        timeout-minutes: 30
+      - if: failure() || cancelled()
+        run: bash scripts/publicar_jobs.sh reverter
