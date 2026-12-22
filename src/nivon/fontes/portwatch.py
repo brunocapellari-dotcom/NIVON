@@ -91,7 +91,7 @@ def normalizar(pedido: Pedido, raw: bytes, agora: datetime) -> list[dict]:
     except ValueError as exc:
         raise ErroFonte("PortWatch: JSON inválido") from exc
     if not isinstance(resp, dict) or "error" in resp:
-        erro = resp.get("error") if isinstance(resp, dict) else ""
+        erro = resp.get("error") if isinstance(resp, dict) else resp
         cota = isinstance(erro, dict) and erro.get("code") == 429
         raise ErroFonte(f"PortWatch: erro do serviço {str(erro)[:120]}", codigo="TEMPORARIO" if cota else None)
     if resp.get("exceededTransferLimit"):

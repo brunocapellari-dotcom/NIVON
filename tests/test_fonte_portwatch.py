@@ -91,6 +91,11 @@ class PortWatch(unittest.TestCase):
             else:
                 self.assertEqual((len(esperas), out["falhas"], len(out["registros"])), (2, {}, 2))
 
+    def test_json_que_nao_e_objeto_aparece_na_mensagem(self):
+        (p,) = pw.pedidos(AGORA)
+        with self.assertRaisesRegex(ErroFonte, "manutencao"):
+            pw.normalizar(p, b'["manutencao"]', AGORA)
+
     def test_retentativas_cabem_no_teto_da_etapa(self):
         # pior caso de um pedido em baixar(): 4 x 40 s + 3 esperas de 60 s; mais 60 s para a carga
         self.assertLessEqual(pw.PRAZO_S + pw.PAUSA_S + 340 + 60, coletor.TIMEOUT_ETAPA_S)
