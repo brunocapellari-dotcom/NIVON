@@ -36,18 +36,31 @@ e='[[:space:]]*&&[[:space:]]*'
 [[ $condicao =~ ^[[:space:]]*($chave_repo$e$chave_ref|$chave_ref$e$chave_repo)[[:space:]]*$ ]] ||
   parar "Condição WIF divergente. Confira repositório e main."
 
+curl -fsS --max-time 20 "https://api.github.com/repos/$repo" |
+  jq -e '.owner.id == 304934265 and .id == 1420796509' >/dev/null ||
+  parar "Confira os IDs do proprietário e do repositório no GitHub."
+
 curl -fsS --max-time 20 "https://api.github.com/repos/$repo/environments/producao" |
-  jq -e 'any(.protection_rules[]; .type == "required_reviewers" and (.reviewers | type == "array" and length > 0))' >/dev/null ||
-  parar "Confira a API do GitHub e configure Bruno como revisor obrigatório em producao."
+  jq -e '.can_admins_bypass == false and any(.protection_rules[];
+    .type == "required_reviewers" and (.reviewers | type == "array" and
+    any(.[]; .reviewer.login == "brunocapellari-dotcom")))' >/dev/null ||
+  parar "Exija Bruno como revisor em producao e desative a exceção para administradores."
 
 existente=$(gcloud iam service-accounts list --project="$projeto" --filter="email=$conta" --format='value(email)')
 if [[ -z $existente ]]; then
   gcloud iam service-accounts create nivon-publicador --project="$projeto" --quiet
+  for tentativa in {1..6}; do
+    if gcloud iam service-accounts describe "$conta" --project="$projeto" --format=none 2>/dev/null; then
+      break
+    fi
+    ((tentativa < 6)) || parar "Conta ainda indisponível. Repita o preparo após a propagação."
+    sleep 3
+  done
 elif [[ $existente != "$conta" ]]; then
   parar "Conta divergente."
 fi
 
-assunto="principal://iam.googleapis.com/$pool/subject/repo:$repo:environment:producao"
+assunto="principal://iam.googleapis.com/$pool/subject/repo:brunocapellari-dotcom@304934265/NIVON@1420796509:environment:producao"
 vincular() {
   local papel=$1 identidade=$2
   shift 2

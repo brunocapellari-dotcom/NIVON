@@ -14,9 +14,9 @@ O preparo usa o provedor já indicado por `NIVON_GCP_PROVIDER`. Se falhar, confi
 
 ## A cada publicação
 
-Em **Actions → Publicar → Run workflow**, escolha `main` e confirme. Confira as alterações na branch `feat/refatoracao-arquitetura-nivon` antes de tocar em **Review deployments → producao → Approve and deploy**. O código publicado será o topo dessa branch no momento do checkout, depois da aprovação. Evite mudanças nela durante a publicação.
+Em **Actions → Publicar → Run workflow**, escolha `main` e confirme. Abra o resumo de **guarda** e confira o link do commit de `feat/refatoracao-arquitetura-nivon`. Ao tocar em **Review deployments → producao → Approve and deploy**, você autoriza a publicação do SHA exibido antes da aprovação, mesmo que a branch avance. Se algum job já usa a etiqueta dessa revisão, a publicação reutiliza a imagem sem reenviá-la.
 
-Acompanhe o resumo da execução. O teste gera uma edição de teste. Em caso de falha após iniciar as atualizações, o script tenta restaurar os dois jobs. Não cancele no meio.
+Acompanhe o resumo da execução. O teste gera uma edição de teste. Em caso de falha, cancelamento ou tempo esgotado no passo de publicação, um passo separado tenta restaurar os dois jobs se houver estado salvo. Confira o resultado da reversão. Uma execução já iniciada no Cloud Run pode continuar após o cancelamento. Se o runner parar ou o prazo do job acabar antes da reversão, confira os dois jobs e restaure manualmente se necessário.
 
 ## Voltar ou desligar
 
