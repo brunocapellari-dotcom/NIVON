@@ -70,7 +70,7 @@ A PR fica em rascunho até os testes passarem.
 - Tudo privado: nunca `allUsers`/`allAuthenticatedUsers`; site só por IAP.
 - Sem chave JSON de conta de serviço; GitHub → GCP só por WIF/OIDC; menor privilégio.
 - **O repositório é público:** nunca credenciais, tokens, dados privados, PDFs ou RAW reais em código, testes, issues, PRs ou logs.
-- Não crie workflow novo do GitHub Actions; a coleta roda no Cloud Run Job + Cloud Scheduler.
+- Não crie workflow novo do GitHub Actions, salvo o botão manual Publicar aprovado pelo Bruno na #408; a coleta roda no Cloud Run Job + Cloud Scheduler.
 
 **Dados**
 - Natureza sempre rotulada e nunca misturada: `OBSERVADO`, `INFORMADO`, `ESTIMADO`, `PROJETADO`, `INFERIDO` (`src/nivon/fontes/base.py`). Número calculado por nós nunca sai como `OBSERVADO`.

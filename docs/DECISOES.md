@@ -4,6 +4,7 @@ Fonte de verdade para decisões do proprietário durante a reorganização. Regi
 
 | Data | Decisão do proprietário | Consequência e estado |
 |---|---|---|
+| 22/12/2026 | Bruno autorizou o sexto workflow, Publicar (#408), com conta própria e aprovação a cada execução. | Somente disparo manual na main, WIF restrito ao ambiente producao e imagem da branch de refatoração. Ativação depende do preparo e de uma segunda PR só com o workflow na main. |
 | 25/10/2026 | Não utilizar Vercel no NIVON. | Google Cloud é o destino exclusivo de execução; remoção do legado é trabalho técnico **pendente**. |
 | 26/10/2026 | Concentrar o NIVON em Google Cloud; GitHub para versionamento e gestão. | Sem frontends ou bancos paralelos como novas fontes canônicas. |
 | 26/10/2026 | Retirar Neon como base de operação. | Migração e reconciliação com BigQuery **pendentes**; não desligar nem apagar dados sem autorização. |
