@@ -208,6 +208,8 @@ def _navios_appa(html: str) -> list[dict]:
         secao = t.linhas[0][0].strip().upper()
         if secao not in SECOES_APPA:
             continue
+        if not any(exig <= {chave(c) for c in l} for l in t.linhas):
+            raise ErroFonte(f"APPA: cabeçalho não reconhecido na seção {secao}")
         secoes.add(secao)
         for r in registros(t, exig):
             fluxo = {"exp": "exportacao", "imp": "importacao"}.get(r["sentido"].strip().lower())

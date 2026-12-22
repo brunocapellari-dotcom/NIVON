@@ -27,7 +27,7 @@ class Stored:
     def __init__(self,raw,metadata):
         self.size=len(raw)
         self.metadata=metadata
-        self.md5_hash=base64.b64encode(hashlib.md5(raw).digest()).decode()
+        self.md5_hash=base64.b64encode(hashlib.md5(raw,usedforsecurity=False).digest()).decode()
 
 
 class BlobRepetido(Blob):
@@ -124,6 +124,22 @@ class ArquivoRawTest(unittest.TestCase):
         for bucket in ("http://localhost","GOOGLE_SECRET",".abc","not/valid","gg"):
             with self.subTest(bucket=bucket),self.assertRaises(ErroArquivoCloud):
                 preparar_manifesto(banco=self.db,raw_dir=self.raw,bucket=bucket)
+
+
+class MD5SoParaIntegridade(unittest.TestCase):
+    """MD5 só confere integridade do GCS; toda chamada declara usedforsecurity=False (Bandit B324)."""
+    def test_todo_md5_declara_que_nao_e_seguranca(self):
+        import re
+        raiz=Path(__file__).resolve().parents[1]
+        # Arquivo inteiro (chamada quebrada em várias linhas) e espaços livres em volta do "=".
+        chamada=re.compile(r"hashlib\.md5\((?![^)]*usedforsecurity\s*=\s*False)[^)]*\)")
+        faltando=[]
+        for pasta in ("src","scripts","tests"):
+            for a in sorted((raiz/pasta).rglob("*.py")):
+                texto=a.read_text(encoding="utf-8")
+                faltando+=[f"{a.relative_to(raiz)}:{texto.count(chr(10),0,m.start())+1}"
+                           for m in chamada.finditer(texto)]
+        self.assertEqual(faltando,[])
 
 if __name__=="__main__":
     unittest.main()

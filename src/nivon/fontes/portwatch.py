@@ -34,6 +34,11 @@ HISTORICO_MIN = date(2019, 1, 1)  # início da série PortWatch
 JANELA_DIAS = 45                  # coleta diária: cobre a defasagem e revisões recentes
 MAX_REGISTROS = 1000              # maxRecordCount do serviço; acima disso o pedido é dividido
 PAUSA_S = 2  # carga histórica = 48 pedidos seguidos; o ArcGIS público limita a taxa (08/12: parcial)
+# Cota por minuto do serviço, dividida por todos os usuários: vem como HTTP 200 com erro 429 no JSON.
+RETENTATIVAS = 6
+ESPERA_RETENTATIVA_S = 65  # o serviço pede 60 s
+ORCAMENTO_RETENTATIVA_S = 480
+PRAZO_S = 480  # carga histórica com cota estourada sai PARCIAL e grava o que veio, sem bater no teto da etapa
 # portid PortWatch -> (porto NIVON, nome esperado no registro; troca de nome vira ErroFonte)
 PORTOS = {
     "port2099": ("itacoatiara", "Itacoatiara"),
@@ -86,7 +91,9 @@ def normalizar(pedido: Pedido, raw: bytes, agora: datetime) -> list[dict]:
     except ValueError as exc:
         raise ErroFonte("PortWatch: JSON inválido") from exc
     if not isinstance(resp, dict) or "error" in resp:
-        raise ErroFonte(f"PortWatch: erro do serviço {str(resp.get('error') if isinstance(resp, dict) else '')[:120]}")
+        erro = resp.get("error") if isinstance(resp, dict) else resp
+        cota = isinstance(erro, dict) and erro.get("code") == 429
+        raise ErroFonte(f"PortWatch: erro do serviço {str(erro)[:120]}", codigo="TEMPORARIO" if cota else None)
     if resp.get("exceededTransferLimit"):
         raise ErroFonte("PortWatch: resposta truncada (acima do limite de registros)")
     feats = resp.get("features")
