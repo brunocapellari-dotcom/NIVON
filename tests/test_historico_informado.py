@@ -261,6 +261,37 @@ class Carga(unittest.TestCase):
                 runner=lambda cmd, **kw: subprocess.CompletedProcess(cmd, codigo))
             self.assertEqual((r["status"], r["codigo_saida"]), ("PARCIAL", 75))
 
+    def test_prazo_esgotado_diz_qual_arquivo_e_fase_travaram(self):
+        import contextlib
+        import io
+        import os
+        import time
+        from unittest.mock import patch
+        from nivon.carga import cadeia_observacoes, coletor
+
+        def travar(**kwargs):
+            time.sleep(4)
+
+        saida = io.StringIO()
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.dict(os.environ, NIVON_FONTES_BOLETIM_WRITE_APPROVED="true",
+                       NIVON_BQ_PROJECT="p", NIVON_BQ_DATASET="d", NIVON_GCS_BUCKET="b"),
+            patch.object(coletor, "TIMEOUT_ETAPA_S", 61),
+            patch.object(cadeia_observacoes, "preflight", PRE),
+            patch.object(h, "feitos_gcs", return_value=set()),
+            patch.object(h, "objetos_entrada", return_value=[("entrada/grande.xls", b"grande")]),
+            patch.object(h, "identificar", return_value=("cepea", planilha())),
+            patch.object(cadeia_observacoes, "carregar", travar),
+            patch.object(h, "marcar_gcs"),
+            contextlib.redirect_stdout(saida),
+        ):
+            self.assertEqual(h.main(["--base", tmp, "--executar"]), 75)
+        r = json.loads(saida.getvalue().strip().splitlines()[-1])
+        self.assertEqual(r["status"], "PARCIAL")
+        self.assertEqual(r["falhas"], {"adiados": "prazo da etapa esgotado"})
+        self.assertEqual(r["em_andamento"], {"arquivo": "entrada/grande.xls", "fase": "carga"})
+
     def test_orcamento_de_tempo_adia_o_resto_e_a_rodada_sai_parcial(self):
         tempos = iter([0, 0, 700, 700])
         r = h.executar(base="/tmp/x", projeto="p", dataset="d", bucket="b", agora=AGORA, preflight=PRE,
