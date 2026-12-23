@@ -38,6 +38,7 @@ class FakeClient:
         self.stage_bytes=len(payload)
         self.referencias_stage = [json.loads(linha)["referencia"] for linha in payload.splitlines()]
         assert self.stage_bytes>0 and "._nivon_stage_" in table
+        self.load_config = job_config
         return FakeJob()
     def query(self, sql, job_config=None):
         self.sql=sql
@@ -59,6 +60,8 @@ def modulos_gcp():
     bigquery.LoadJobConfig=lambda **kw: types.SimpleNamespace(**kw)
     bigquery.QueryJobConfig=lambda **kw: types.SimpleNamespace(**kw)
     bigquery.SchemaField=lambda name,t: types.SimpleNamespace(name=name,field_type=t)
+    bigquery.TimePartitioning=lambda **kw: types.SimpleNamespace(**kw)
+    bigquery.TimePartitioningType=types.SimpleNamespace(MONTH="MONTH")
     bigquery.ScalarQueryParameter=lambda name,t,value: types.SimpleNamespace(name=name,type_=t,value=value)
     bigquery.ArrayQueryParameter=lambda name,t,values: types.SimpleNamespace(name=name,type_=t,value=values)
     cloud=types.ModuleType("google.cloud")
@@ -197,6 +200,36 @@ class BigQueryMERGETest(unittest.TestCase):
                 executar_carga(arquivo=p,project_id="nivon-data",dataset_id="agro",executar=True,client=client)
             self.assertFalse([c for c in client.queries if not getattr(c,"dry_run",False)])
             self.assertTrue(client.deleted)
+
+    def test_staging_grande_nao_e_relido_inteiro_em_cada_janela(self):
+        # caso real de 20 a 23/12/2026: zip do IMEA com 49,6 MB de staging sem partição. Relido inteiro
+        # em cada MERGE, nenhuma janela cabia em 50 MB e a carga virava um MERGE por dia (~400 por rodada),
+        # estourava os 840 s e recomeçava do zero: nada depois de 05/2024 chegava ao banco.
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/"stage.jsonl"
+            base={"dataset_id":"X","fingerprint":"a"*64,"competencia":None,"publicacao":None,
+                  "coletado_em":"2026-12-22T10:00:00+00:00","unidade":"t","valor":"1",
+                  "campos":{},"snapshot_id":"b"*64,"natureza":"INFORMADO"}
+            refs=[f"{ano}-{mes:02d}-{dia:02d}" for ano in (2023,2024) for mes in range(1,13) for dia in (2,15,28)]
+            p.write_text("".join(json.dumps({**base,"identidade":f"s|{r}","referencia":r})+"\n"
+                                 for r in refs),encoding="utf-8")
+
+            def custo(cfg):  # destino: 1 MB por mês da janela; staging: só os meses da janela, se particionado
+                v={q.name:q.value for q in cfg.query_parameters}
+                de,ate=v["ref_inicio"],v["ref_fim"]
+                meses=(ate.year-de.year)*12+ate.month-de.month+1
+                particao=getattr(client.load_config,"time_partitioning",None)
+                por_data=particao is not None and (particao.type_,particao.field)==("MONTH","referencia")
+                return meses*1_000_000+(49_633_196*meses//24 if por_data else 49_633_196)
+            client=FakeClient(bytes_processados=custo)
+            with patch.dict(sys.modules,modulos_gcp()):
+                result=executar_carga(arquivo=p,project_id="nivon-data",
+                  dataset_id="agro",executar=True,client=client)
+            self.assertEqual(result["janelas_merge"],["2023-01-02..2023-12-28","2024-01-02..2024-12-28"])
+            tipos={c.name:c.field_type for c in client.load_config.schema}
+            self.assertEqual(tipos["referencia"],"DATE")  # coluna de partição do staging
+            # no destino, `referencia` continua texto AAAA-MM-DD
+            self.assertIn("CAST(S.referencia AS STRING)",client.sql)
 
     def test_mes_acima_do_teto_desce_para_dias(self):
         # caso real de 10/12/2026: 2023-01 sozinho estimava 58 MB e bloqueava conab, usda e notícias
