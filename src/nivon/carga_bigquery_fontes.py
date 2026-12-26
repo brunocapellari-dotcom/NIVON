@@ -135,13 +135,17 @@ def executar_carga(*,arquivo,project_id,dataset_id,executar=False,
         raise ErroCargaBigQuery("tabela BigQuery sem campos temporais canonicos")
     staging=f"{project_id}.{dataset_id}._nivon_stage_{uuid4().hex[:24]}"
     campos=[("dataset_id","STRING"),("identidade","STRING"),("fingerprint","STRING"),
-            ("referencia","STRING"),("competencia","STRING"),("publicacao","STRING"),
+            ("referencia","DATE"),("competencia","STRING"),("publicacao","STRING"),
             ("coletado_em","STRING"),("unidade","STRING"),("valor","STRING"),
             ("campos","JSON"),("snapshot_id","STRING"),("natureza","STRING")]
+    # Staging particionado por mês, como o destino: sem partição, cada MERGE relia o staging inteiro e um
+    # lote de ~50 MB não cabia no teto em janela nenhuma (IMEA, 12/2026: ~400 MERGEs de um dia por rodada).
     job_config=bigquery.LoadJobConfig(
         source_format=bigquery.SourceFormat.NEWLINE_DELIMITED_JSON,
         schema=[bigquery.SchemaField(k,t) for k,t in campos],
-        write_disposition=bigquery.WriteDisposition.WRITE_TRUNCATE
+        write_disposition=bigquery.WriteDisposition.WRITE_TRUNCATE,
+        time_partitioning=bigquery.TimePartitioning(
+            type_=bigquery.TimePartitioningType.MONTH,field="referencia")
     )
     try:
         with open(arquivo,"rb") as fp:
@@ -157,7 +161,7 @@ def executar_carga(*,arquivo,project_id,dataset_id,executar=False,
                 cli.load_table_from_file(fp,staging,job_config=job_config).result(timeout=150)
         inseridos = COLS + ("data_referencia","data_publicacao","data_coleta")
         colunas = ", ".join(inseridos)
-        valores = (["S."+k for k in COLS] + [
+        valores = (["CAST(S.referencia AS STRING)" if k=="referencia" else "S."+k for k in COLS] + [
             "CAST(S.referencia AS DATE)",
             "CAST(S.publicacao AS TIMESTAMP)",
             "CAST(S.coletado_em AS TIMESTAMP)",
