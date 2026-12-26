@@ -64,7 +64,7 @@ def verificar_nuvem(*, projeto, dataset, bucket, criar_tabela=False,
                 for nome,tipo in STAGE+CANONICOS]
         tabela=bigquery.Table(args["tabela"],schema=schema)
         tabela.time_partitioning=bigquery.TimePartitioning(
-            type_=bigquery.TimePartitioningType.DAY,field="data_referencia")
+            type_=bigquery.TimePartitioningType.MONTH,field="data_referencia")
         tabela.clustering_fields=["dataset_id","identidade","fingerprint"]
         tabela.require_partition_filter=True
         tabela.description="NIVON: observacoes versionadas com origem RAW no GCS, nenhuma publicacao automatica"
@@ -76,6 +76,7 @@ def verificar_nuvem(*, projeto, dataset, bucket, criar_tabela=False,
         raise ErroCargaBigQuery("schema BigQuery divergente")
     partition=tabela.time_partitioning
     if (partition is None or partition.field!="data_referencia"
+            or partition.type_!=bigquery.TimePartitioningType.MONTH
             or getattr(tabela,"require_partition_filter",False) is not True
             or list(getattr(tabela,"clustering_fields",None) or [])
                != ["dataset_id","identidade","fingerprint"]):

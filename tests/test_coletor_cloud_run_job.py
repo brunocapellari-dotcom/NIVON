@@ -4,6 +4,7 @@ import stat
 import subprocess
 import tempfile
 import unittest
+import unittest.mock
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -23,22 +24,26 @@ class Runner:
     def __init__(self, falhar=()):
         self.falhar, self.cmds = set(falhar), []
 
-    def __call__(self, cmd, env, timeout, check):
+    def __call__(self, cmd, env, timeout, check, stdout=None):
         self.cmds.append((cmd, env))
         if cmd[2] in self.falhar:
             return subprocess.CompletedProcess(cmd, 2)
-        return subprocess.CompletedProcess(cmd, 0)
+        saida = b'{"status":"RAW_CONAB_IMUTAVEL_GCS_COM_READBACK"}' if stdout else None
+        return subprocess.CompletedProcess(cmd, 0, stdout=saida)
+
+
+BOLETIM = ("mercado", "b3", "noticias", "clima", "clima_grade", "portos", "secex", "anp", "usda", "bcb", "cepea", "imea", "imea_boletim", "conab_boletim", "antt_boletim", "argentina", "brent_eia", "enso", "cftc", "antt_mdfe", "anec", "noticias_agricolas", "ana_telemetria", "porto_santos", "porto_paranagua", "conab_dados", "conab_logistico", "conab_armazens", "anp_biocombustiveis", "ibge_sidra", "abiove", "portwatch", "wasde", "ons_hidrologia")
 
 
 class Fontes(unittest.TestCase):
     def test_fontes_do_coletor(self):
-        self.assertEqual(set(FONTES), {"ptax", "antt_ferrovia", "conab", "maritimo", "selic", "ana"})
+        self.assertEqual(set(FONTES), {"ptax", "antt_ferrovia", "conab", "fretes_informados", "historico_informado", *BOLETIM})
 
-    def test_selic_meta_432_isolada_em_pasta_propria(self):
-        cmd = FONTES["selic"].etapas(CTX)[0]
-        self.assertEqual(cmd[2], "nivon.sgs11_gcp")
-        self.assertEqual(cmd[cmd.index("--serie") + 1], "432")
-        self.assertIn("--executar", cmd)
+    def test_legados_substituidos_pelos_adaptadores(self):
+        # selic/cepea/imea legados deram lugar aos adaptadores bcb/cepea/imea (séries do catálogo)
+        self.assertNotIn("selic", FONTES)
+        for n in ("cepea", "imea"):
+            self.assertEqual(FONTES[n].etapas(CTX)[0][2], "nivon.carga.executar_fonte")
 
     def test_modulos_existem_no_repositorio(self):
         for f in FONTES.values():
@@ -79,11 +84,19 @@ class Fontes(unittest.TestCase):
     def test_gates_de_carga_so_na_ptax(self):
         gates = {"NIVON_GCP_WRITE_APPROVED": "true", "NIVON_GCP_COST_REVIEWED": "true"}
         self.assertEqual(FONTES["ptax"].env, gates)
-        for nome in ("antt_ferrovia", "conab", "maritimo", "selic", "ana"):
+        for nome in ("antt_ferrovia", "conab", *BOLETIM):
             self.assertFalse(set(gates) & set(FONTES[nome].env), nome)
 
 
 class Execucao(unittest.TestCase):
+    def test_conab_com_readback_segue_ate_carga(self):
+        runner = Runner()
+        resultado = executar_fonte(FONTES["conab"], CTX, runner=runner)
+        self.assertEqual(resultado["status"], "OK")
+        self.assertEqual([cmd[2] for cmd, _ in runner.cmds], [
+            "nivon.conab_gcp_schema", "nivon.conab_incremental", "nivon.conab_gcs_archive",
+            "nivon.agro_bigquery_stage", "nivon.agro_bigquery_loader"])
+
     def test_para_na_primeira_etapa_com_falha(self):
         r = Runner(falhar={"nivon.conab_incremental"})
         out = executar_fonte(FONTES["conab"], CTX, runner=r)
@@ -97,10 +110,11 @@ class Execucao(unittest.TestCase):
         out = executar_fonte(FONTES["ptax"], CTX, runner=lento)
         self.assertEqual((out["status"], out["codigo_saida"]), ("FALHA", 124))
 
-    def test_env_da_fonte_maritima(self):
+    def test_env_do_adaptador_so_tem_o_gate_do_boletim(self):
         r = Runner()
-        executar_fonte(FONTES["maritimo"], CTX, runner=r)
-        self.assertEqual(r.cmds[0][1]["NIVON_MARITIMO_COLETA_HABILITADA"], "true")
+        executar_fonte(FONTES["imea"], CTX, runner=r)
+        self.assertEqual(r.cmds[0][1]["NIVON_FONTES_BOLETIM_WRITE_APPROVED"], "true")
+        self.assertNotIn("NIVON_AGRO_STAGING_BIGQUERY_APPROVED", r.cmds[0][1])
 
 
 AGORA = datetime(2026, 10, 28, 17, 15, tzinfo=timezone.utc)
@@ -116,6 +130,12 @@ class Main(unittest.TestCase):
 
     def registrar(self, resultados, **kw):
         self.registros.append((resultados, kw))
+
+    def todos(self):
+        """Resultados de todas as gravações; cada gravação é de exatamente uma fonte."""
+        for resultados, _ in self.registros:
+            self.assertEqual(len(resultados), 1)
+        return [r for resultados, _ in self.registros for r in resultados]
 
     def rodar(self, argv, env=ENV, runner=None, consultar=sem_historico):
         return main(argv, env=env, runner=runner or Runner(), registrar=self.registrar,
@@ -137,17 +157,17 @@ class Main(unittest.TestCase):
         r = Runner(falhar={"scripts.ptax_bcb_bigquery_direto"})
         code = self.rodar([], runner=r)
         self.assertEqual(code, 1)
-        resultados, kw = self.registros[0]
+        resultados, kw = self.todos(), self.registros[0][1]
         self.assertEqual([x["status"] for x in resultados], ["FALHA"] + ["OK"] * (len(FONTES) - 1))
         self.assertEqual(kw["execucao_id"], "nivon-coletor-abc12")
         self.assertEqual(kw["revisao"], "deadbeef")
 
     def test_tudo_ok_retorna_zero_e_subconjunto(self):
-        self.assertEqual(self.rodar(["--fontes", "ptax,maritimo"]), 0)
-        self.assertEqual([x["fonte"] for x in self.registros[0][0]], ["ptax", "maritimo"])
+        self.assertEqual(self.rodar(["--fontes", "ptax,imea"]), 0)
+        self.assertEqual([x["fonte"] for x in self.todos()], ["ptax", "imea"])
 
     def test_fontes_invalidas_ou_duplicadas(self):
-        for f in ("cepea", "ptax,ptax", ""):
+        for f in ("inexistente", "ptax,ptax", ""):
             with self.subTest(f=f), self.assertRaises(SystemExit):
                 self.rodar(["--fontes", f])
 
@@ -159,14 +179,17 @@ class Main(unittest.TestCase):
 
     def test_so_roda_fontes_vencidas(self):
         ultimas = {"ptax": AGORA - timedelta(hours=6, minutes=1),     # 11:14 -> vencida
-                   "maritimo": AGORA - timedelta(hours=2),            # não vencida
+                   "imea": AGORA - timedelta(hours=2),                # não vencida
                    "conab": AGORA - timedelta(hours=23),              # não vencida
                    "antt_ferrovia": AGORA - timedelta(days=8),        # vencida
-                   "selic": AGORA - timedelta(hours=1),               # não vencida
-                   "ana": AGORA - timedelta(hours=1)}                 # não vencida
+                   "ana_telemetria": AGORA - timedelta(hours=1),      # não vencida
+                   "cepea": AGORA - timedelta(hours=1),               # não vencida
+                   "fretes_informados": AGORA - timedelta(hours=3),   # não vencida
+                   "historico_informado": AGORA - timedelta(hours=3)}  # não vencida
+        ultimas.update({n: AGORA for n in BOLETIM if n not in ultimas})  # acabaram de rodar
         r = Runner()
         self.assertEqual(self.rodar([], runner=r, consultar=lambda p: ultimas), 0)
-        self.assertEqual([x["fonte"] for x in self.registros[0][0]], ["ptax", "antt_ferrovia"])
+        self.assertEqual([x["fonte"] for x in self.todos()], ["ptax", "antt_ferrovia"])
         self.assertEqual({c[0][2] for c in r.cmds},
                          {"scripts.ptax_bcb_bigquery_direto", "nivon.antt_gcp_pipeline"})
 
@@ -180,20 +203,111 @@ class Main(unittest.TestCase):
         def quebrada(projeto):
             raise RuntimeError("BigQuery indisponível")
         self.assertEqual(self.rodar([], consultar=quebrada), 0)
-        self.assertEqual(len(self.registros[0][0]), len(FONTES))
+        self.assertEqual(len(self.todos()), len(FONTES))
+
+    def test_carga_historica_exige_fontes_e_ignora_intervalo(self):
+        env = {**ENV, "NIVON_HISTORICO_DESDE": "2015-01-01"}
+        with self.assertRaises(SystemExit):
+            self.rodar([], env=env)
+        ultimas = {n: AGORA for n in FONTES}
+        self.assertEqual(self.rodar([], env={**env, "NIVON_COLETOR_FONTES": "secex,bcb"},
+                                    consultar=lambda p: ultimas), 0)
+        self.assertEqual(len(self.todos()), 2)  # as duas, mesmo coletadas "agora"
+
+    def test_historico_nao_dispensa_coleta_operacional(self):
+        env = {**ENV, "NIVON_HISTORICO_DESDE": "2023-01-01", "NIVON_COLETOR_FONTES": "anp"}
+        self.assertEqual(self.rodar([], env=env), 0)
+        ultimas = {r["fonte"]: AGORA for r in self.todos()}
+        self.assertEqual(fontes_vencidas(["anp"], ultimas, AGORA), ["anp"])
+        self.assertEqual(set(ultimas), {"historico:anp"})
 
     def test_forcar_ignora_intervalo(self):
         ultimas = {n: AGORA for n in FONTES}
         self.assertEqual(self.rodar(["--forcar"], consultar=lambda p: ultimas), 0)
-        self.assertEqual(len(self.registros[0][0]), len(FONTES))
+        self.assertEqual(len(self.todos()), len(FONTES))
+
+    def test_saude_gravada_por_fonte_antes_de_morrer_no_meio(self):
+        # 3ª fonte derruba o processo (ex.: job morto): as duas primeiras já têm saúde gravada.
+        class Morre(Runner):
+            def __call__(self, cmd, env, timeout, check):
+                if cmd[2] == "nivon.carga.executar_fonte" and "bcb" in cmd:
+                    raise RuntimeError("job interrompido")
+                return super().__call__(cmd, env, timeout, check)
+        with self.assertRaises(RuntimeError):
+            self.rodar(["--fontes", "ptax,imea,bcb"], runner=Morre())
+        self.assertEqual([x["fonte"] for x in self.todos()], ["ptax", "imea"])
+        self.assertTrue(all(x["status"] == "OK" for x in self.todos()))
+
+    def test_timeout_da_terceira_registra_as_tres(self):
+        def lento_na_bcb(cmd, env, timeout, check):
+            if "bcb" in cmd:
+                raise subprocess.TimeoutExpired(cmd, timeout)
+            return subprocess.CompletedProcess(cmd, 0)
+        self.assertEqual(self.rodar(["--fontes", "ptax,imea,bcb"], runner=lento_na_bcb), 1)
+        self.assertEqual([(x["fonte"], x["status"], x["codigo_saida"]) for x in self.todos()],
+                         [("ptax", "OK", 0), ("imea", "OK", 0), ("bcb", "FALHA", 124)])
+
+    def test_falha_ao_gravar_saude_nao_bloqueia_as_outras(self):
+        chamadas = []
+
+        def registrar(resultados, **kw):
+            chamadas.append([r["fonte"] for r in resultados])
+            if resultados[0]["fonte"] == "ptax":
+                raise RuntimeError("BigQuery indisponível: token=segredo")
+        r = Runner()
+        with unittest.mock.patch("builtins.print") as impresso:
+            code = main(["--fontes", "ptax,imea"], env=ENV, runner=r, registrar=registrar,
+                        consultar_ultimas=sem_historico, agora=lambda: AGORA)
+        self.assertEqual(code, 1)  # todas as fontes OK, mas a saúde da ptax não foi gravada
+        self.assertEqual(chamadas, [["ptax"], ["imea"]])
+        self.assertIn("nivon.carga.executar_fonte", {c[0][2] for c in r.cmds})  # imea rodou
+        saida = " ".join(str(a) for c in impresso.call_args_list for a in c.args)
+        self.assertIn("SAUDE_NAO_REGISTRADA", saida)
+        self.assertNotIn("segredo", saida)  # aviso só com o tipo do erro
+
+    def test_reexecucao_registra_uma_vez_por_fonte(self):
+        for _ in range(2):
+            self.assertEqual(self.rodar(["--fontes", "ptax,imea"]), 0)
+        self.assertEqual([x["fonte"] for x in self.todos()], ["ptax", "imea"] * 2)
+        self.assertEqual({kw["execucao_id"] for _, kw in self.registros}, {"nivon-coletor-abc12"})
 
 
 class Vencimento(unittest.TestCase):
     def test_intervalos_pedidos(self):
         self.assertEqual({n: f.intervalo for n, f in FONTES.items()},
-                         {"ptax": timedelta(hours=6), "maritimo": timedelta(hours=6),
+                         {"ptax": timedelta(hours=6), "imea": timedelta(hours=24), "imea_boletim": timedelta(hours=24), "cepea": timedelta(hours=24),
                           "conab": timedelta(hours=24), "antt_ferrovia": timedelta(days=7),
-                          "selic": timedelta(hours=24), "ana": timedelta(hours=24)})
+                          "ana_telemetria": timedelta(hours=6), "bcb": timedelta(hours=6),
+                          "conab_boletim": timedelta(hours=24), "antt_boletim": timedelta(days=7),
+                          "argentina": timedelta(hours=24), "brent_eia": timedelta(hours=24), "enso": timedelta(hours=24), "cftc": timedelta(hours=24), "antt_mdfe": timedelta(hours=24), "fretes_informados": timedelta(hours=24), "historico_informado": timedelta(hours=24), "anec": timedelta(hours=24), "noticias_agricolas": timedelta(hours=1),
+                          "porto_santos": timedelta(hours=24), "porto_paranagua": timedelta(hours=24),
+                          "conab_dados": timedelta(hours=168), "conab_logistico": timedelta(hours=24), "conab_armazens": timedelta(hours=168),
+                          "anp_biocombustiveis": timedelta(hours=168), "ibge_sidra": timedelta(hours=24),
+                          "abiove": timedelta(hours=24), "portwatch": timedelta(hours=24), "wasde": timedelta(hours=24), "ons_hidrologia": timedelta(hours=24),
+                          "mercado": timedelta(hours=5), "b3": timedelta(hours=5), "noticias": timedelta(hours=1),
+                          "clima": timedelta(hours=12), "clima_grade": timedelta(hours=24), "portos": timedelta(hours=12),
+                          "secex": timedelta(hours=24), "anp": timedelta(hours=24),
+                          "usda": timedelta(hours=24)})
+
+    def test_fretes_informados_so_le_o_bucket_com_gate(self):
+        cmd = FONTES["fretes_informados"].etapas(CTX)
+        self.assertEqual(len(cmd), 1)
+        self.assertEqual(cmd[0][2], "nivon.carga.fretes_informados")
+        self.assertEqual(cmd[0][-1], "--executar")
+        self.assertEqual(FONTES["fretes_informados"].env, {"NIVON_FONTES_BOLETIM_WRITE_APPROVED": "true"})
+
+    def test_historico_informado_so_le_o_bucket_com_gate(self):
+        cmd = FONTES["historico_informado"].etapas(CTX)
+        self.assertEqual([c[2] for c in cmd], ["nivon.carga.historico_informado"])
+        self.assertEqual(cmd[0][-1], "--executar")
+        self.assertEqual(FONTES["historico_informado"].env, {"NIVON_FONTES_BOLETIM_WRITE_APPROVED": "true"})
+
+    def test_fontes_do_boletim_usam_executor_com_gate(self):
+        for n in BOLETIM:
+            cmd = FONTES[n].etapas(CTX)[0]
+            self.assertEqual(cmd[2:5], ["nivon.carga.executar_fonte", "--fonte", n])
+            self.assertEqual(cmd[-1], "--executar")
+            self.assertEqual(FONTES[n].env, {"NIVON_FONTES_BOLETIM_WRITE_APPROVED": "true"})
 
     def test_folga_da_agenda_tres_vezes_ao_dia(self):
         # Execução anterior começou 11:15:40; a próxima checagem é 17:15:10.
@@ -201,6 +315,10 @@ class Vencimento(unittest.TestCase):
         agora = datetime(2026, 10, 28, 17, 15, 10, tzinfo=timezone.utc)
         self.assertEqual(fontes_vencidas(["ptax"], {"ptax": anterior}, agora), ["ptax"])
         self.assertEqual(fontes_vencidas(["ptax"], {"ptax": agora - timedelta(hours=5)}, agora), [])
+
+    def test_sucesso_futuro_nao_suprime_coleta(self):
+        futuro = AGORA + timedelta(days=1)
+        self.assertEqual(fontes_vencidas(["ptax"], {"ptax": futuro}, AGORA), ["ptax"])
 
     def test_consulta_de_ultimas_limitada(self):
         class Cfg:
@@ -219,6 +337,7 @@ class Vencimento(unittest.TestCase):
         self.assertEqual(ultimas_execucoes_ok("nivon-data", cliente=c, sdk=SDK), {"ptax": AGORA})
         self.assertIn("status = 'OK'", c.sql)
         self.assertIn("INTERVAL 8 DAY", c.sql)
+        self.assertIn("inicio <= CURRENT_TIMESTAMP()", c.sql)
         self.assertLessEqual(c.cfg.limite, 100_000_000)
 
 
@@ -266,6 +385,7 @@ class Artefatos(unittest.TestCase):
         self.assertIn("USER 65532:65532", t)
         self.assertIn("COPY scripts ./scripts", t)
         self.assertIn('"nivon.carga.coletor"', t)
+        self.assertIn("fonts-dejavu-core fonts-lato", t)  # PDF do boletim: Lato com DejaVu de reserva
 
     def test_deploy_privado_sem_iam_amplo(self):
         t = (RAIZ / "scripts/deploy_coletor_job.sh").read_text()
@@ -277,6 +397,7 @@ class Artefatos(unittest.TestCase):
         self.assertIn('CRON="${NIVON_COLETOR_CRON:-15 6,8,9,17,23 * * *}"', t)
         # credencial só por Secret Manager, nunca em --set-env-vars
         self.assertIn("--set-secrets=", t)
+        self.assertNotIn("--clear-secrets", t)  # nunca apaga segredos já montados no job
         env_linha = [l for l in t.splitlines() if "--set-env-vars" in l][0]
         self.assertNotIn("SENHA", env_linha)
 

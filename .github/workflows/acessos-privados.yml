@@ -52,9 +52,9 @@ jobs:
           NIVON_ACCESS_MODE: ${{ inputs.modo }}
         run: |
           if [ "$NIVON_ACCESS_MODE" = "preflight" ]; then
-            python -m nivon.acessos_smoke_privado --fonte usda --preflight
+            python -m nivon.experimental.acessos_smoke_privado --fonte usda --preflight
           elif [ "$NIVON_ACCESS_MODE" = "live" ]; then
-            python -m nivon.acessos_smoke_privado --fonte usda --live
+            python -m nivon.experimental.acessos_smoke_privado --fonte usda --live
           else
             exit 2
           fi
@@ -86,9 +86,9 @@ jobs:
           NIVON_ACCESS_MODE: ${{ inputs.modo }}
         run: |
           if [ "$NIVON_ACCESS_MODE" = "preflight" ]; then
-            python -m nivon.acessos_smoke_privado --fonte ana --preflight
+            python -m nivon.experimental.acessos_smoke_privado --fonte ana --preflight
           elif [ "$NIVON_ACCESS_MODE" = "live" ]; then
-            python -m nivon.acessos_smoke_privado --fonte ana --live
+            python -m nivon.experimental.acessos_smoke_privado --fonte ana --live
           else
             exit 2
           fi
@@ -120,9 +120,9 @@ jobs:
           NIVON_INMET_DIRETORIO_PRIVADO: ${{ runner.temp }}/nivon-bdmep
         run: |
           if [ "$NIVON_ACCESS_MODE" = "preflight" ]; then
-            python -m nivon.acessos_smoke_privado --fonte inmet --preflight
+            python -m nivon.experimental.acessos_smoke_privado --fonte inmet --preflight
           elif [ "$NIVON_ACCESS_MODE" = "live" ]; then
-            python -m nivon.acessos_smoke_privado --fonte inmet --live
+            python -m nivon.experimental.acessos_smoke_privado --fonte inmet --live
           else
             exit 2
           fi

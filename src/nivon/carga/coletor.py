@@ -1,7 +1,9 @@
 """Cloud Run Job `nivon-coletor`: executa as fontes e grava a saúde no BigQuery.
 
 Uma fonte que falha não impede as demais; o job termina com código 1 se
-qualquer fonte falhou, para o Cloud Run registrar a execução como falha.
+qualquer fonte falhou (ou se a saúde de alguma não pôde ser gravada), para o
+Cloud Run registrar a execução como falha. A saúde de cada fonte é gravada logo
+que ela termina, para sobreviver a timeout/morte do job no meio da execução.
 Fail-closed: sem NIVON_COLETOR_HABILITADO=true nada é executado.
 """
 from __future__ import annotations
@@ -21,6 +23,7 @@ from nivon.carga.registro_fontes import FONTES, Contexto
 
 TABELA_SAUDE = "nivon_core.saude_fontes"
 TIMEOUT_ETAPA_S = 900
+SAIDA_HISTORICO_PARCIAL = 75
 PROJETO_ESPERADO = "nivon-data"
 EXECUCAO = re.compile(r"^[A-Za-z0-9_.:-]{1,120}$")
 # Início das execuções varia alguns minutos; sem folga, 11:15 -> 17:15 pularia a fonte de 6 h.
@@ -34,7 +37,7 @@ def ultimas_execucoes_ok(projeto, *, cliente=None, sdk=None):
     cliente = cliente or sdk.Client(project=projeto, location="southamerica-east1")
     sql = (f"SELECT fonte, MAX(inicio) AS ultima FROM `{projeto}.{TABELA_SAUDE}` "
            "WHERE status = 'OK' AND DATE(inicio) >= DATE_SUB(CURRENT_DATE(), INTERVAL 8 DAY) "
-           "GROUP BY fonte")
+           "AND inicio <= CURRENT_TIMESTAMP() GROUP BY fonte")
     cfg = sdk.QueryJobConfig(maximum_bytes_billed=100_000_000)
     return {linha["fonte"]: linha["ultima"] for linha in cliente.query(sql, job_config=cfg).result()}
 
@@ -44,7 +47,7 @@ def fontes_vencidas(nomes, ultimas, agora):
     vencidas = []
     for nome in nomes:
         ultima = ultimas.get(nome)
-        if ultima is None or agora - ultima >= FONTES[nome].intervalo - FOLGA:
+        if ultima is None or ultima > agora or agora - ultima >= FONTES[nome].intervalo - FOLGA:
             vencidas.append(nome)
     return vencidas
 
@@ -59,14 +62,32 @@ def executar_fonte(fonte, ctx, *, runner=subprocess.run, relogio=time.monotonic,
     for n, cmd in enumerate(fonte.etapas(ctx), 1):
         modulo = cmd[2] if len(cmd) > 2 else cmd[0]
         print(json.dumps({"fonte": fonte.nome, "etapa": n, "modulo": modulo}), flush=True)
+        arquivo_conab = fonte.nome == "conab" and modulo == "nivon.conab_gcs_archive"
+        opcoes = {"stdout": subprocess.PIPE} if arquivo_conab else {}
         try:
-            r = runner(cmd, env=env, timeout=TIMEOUT_ETAPA_S, check=False)
+            r = runner(cmd, env=env, timeout=TIMEOUT_ETAPA_S, check=False, **opcoes)
             codigo = r.returncode
         except subprocess.TimeoutExpired:
             codigo = 124
+        if fonte.nome == "historico_informado" and codigo == SAIDA_HISTORICO_PARCIAL:
+            status = "PARCIAL"
+            break
         if codigo != 0:
             status, etapa_falha = "FALHA", f"{n}:{modulo}"
             break
+        if arquivo_conab:
+            # O stage exige pelo menos um registro elegível.
+            try:
+                resultado = json.loads(r.stdout)
+            except (ValueError, TypeError):
+                resultado = None
+            estado = resultado.get("status") if isinstance(resultado, dict) else None
+            if estado not in ("SEM_DADO_NOVO", "RAW_CONAB_IMUTAVEL_GCS_COM_READBACK"):
+                status, etapa_falha, codigo = "FALHA", f"{n}:{modulo}", 1
+                break
+            print(json.dumps(resultado, ensure_ascii=False), flush=True)
+            if estado == "SEM_DADO_NOVO":
+                break
     return {"fonte": fonte.nome, "status": status, "etapa_falha": etapa_falha,
             "codigo_saida": codigo, "inicio": inicio.isoformat(), "fim": agora().isoformat(),
             "duracao_s": round(relogio() - t0, 3)}
@@ -104,10 +125,16 @@ def main(argv=None, *, env=None, runner=subprocess.run, registrar=registrar_saud
          consultar_ultimas=ultimas_execucoes_ok, agora=lambda: datetime.now(timezone.utc)):
     env = os.environ if env is None else env
     p = argparse.ArgumentParser(description="NIVON coletor (Cloud Run Job)")
-    p.add_argument("--fontes", default=env.get("NIVON_COLETOR_FONTES", ",".join(FONTES)))
+    p.add_argument("--fontes", default=env.get("NIVON_COLETOR_FONTES"))
     p.add_argument("--plano", action="store_true", help="só lista as etapas, sem rede")
     p.add_argument("--forcar", action="store_true", help="ignora o intervalo de cada fonte")
     a = p.parse_args(argv)
+    historico = bool(env.get("NIVON_HISTORICO_DESDE"))
+    if historico and a.fontes is None:
+        # carga histórica é pontual: fontes sempre explícitas, nunca o coletor inteiro
+        raise SystemExit("HISTORICO_EXIGE_FONTES: defina NIVON_COLETOR_FONTES ou --fontes")
+    if a.fontes is None:
+        a.fontes = ",".join(FONTES)
     nomes = [f.strip() for f in a.fontes.split(",") if f.strip()]
     if not nomes or len(set(nomes)) != len(nomes) or any(n not in FONTES for n in nomes):
         raise SystemExit("FONTES_INVALIDAS:" + a.fontes)
@@ -131,20 +158,37 @@ def main(argv=None, *, env=None, runner=subprocess.run, registrar=registrar_saud
         if not EXECUCAO.fullmatch(execucao_id):
             return 3
         vencidas = nomes
-        if not a.forcar:
+        if historico:
+            print(json.dumps({"carga_historica": {"desde": env.get("NIVON_HISTORICO_DESDE"),
+                                                  "ate": env.get("NIVON_HISTORICO_ATE"), "fontes": nomes}}))
+        if not (a.forcar or historico):  # carga histórica ignora o intervalo da fonte
             try:
                 vencidas = fontes_vencidas(nomes, consultar_ultimas(projeto), agora())
             except Exception as exc:  # consulta indisponível nunca bloqueia a coleta
                 print(json.dumps({"aviso": "SAUDE_INDISPONIVEL_RODANDO_TODAS",
                                   "erro": type(exc).__name__}))
-        resultados = [executar_fonte(FONTES[n], ctx, runner=runner) for n in vencidas]
         print(json.dumps({"puladas_nao_vencidas": [n for n in nomes if n not in vencidas]}))
+        revisao = env.get("NIVON_REVISAO", "desconhecida")
+        resultados, saude_falhou = [], []
+        for n in vencidas:
+            r = executar_fonte(FONTES[n], ctx, runner=runner)
+            # A carga de outra competência não comprova atualização da série diária.
+            if historico:
+                r["fonte"] = "historico:" + n
+            resultados.append(r)
+            # Grava a saúde assim que a fonte termina: se o job estourar o task-timeout ou
+            # morrer no meio, as fontes já concluídas ficam registradas. MERGE idempotente.
+            try:
+                registrar([r], execucao_id=execucao_id, revisao=revisao, projeto=projeto)
+            except Exception as exc:  # falha ao gravar a saúde não derruba as demais fontes
+                saude_falhou.append(n)
+                print(json.dumps({"aviso": "SAUDE_NAO_REGISTRADA", "fonte": n,
+                                  "erro": type(exc).__name__}), flush=True)
         if not resultados:
             return 0
-    registrar(resultados, execucao_id=execucao_id, revisao=env.get("NIVON_REVISAO", "desconhecida"),
-              projeto=projeto)
-    print(json.dumps({"execucao_id": execucao_id, "resultados": resultados}))
-    return 0 if all(r["status"] == "OK" for r in resultados) else 1
+    print(json.dumps({"execucao_id": execucao_id, "resultados": resultados,
+                      "saude_nao_registrada": saude_falhou}))
+    return 0 if all(r["status"] == "OK" for r in resultados) and not saude_falhou else 1
 
 
 if __name__ == "__main__":

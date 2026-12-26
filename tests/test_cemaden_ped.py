@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 from urllib.error import HTTPError
 
-from nivon.cemaden_ped import (
+from nivon.experimental.cemaden_ped import (
     ErroCemaden, construir_requisicao, normalizar_acumulados, consultar_acumulados
 )
 

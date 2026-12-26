@@ -2,7 +2,7 @@ import unittest
 from types import SimpleNamespace
 
 from nivon.antt_bigquery import DestinoBQ
-from nivon.antt_gcp_auditoria_historica import BASELINE, auditar_base, consultar
+from nivon.experimental.antt_gcp_auditoria_historica import BASELINE, auditar_base, consultar
 from nivon.transporte_multimodal import ErroTransporte
 
 

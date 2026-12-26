@@ -93,24 +93,24 @@ def verificar_publicacao(*, banco, raw_dir, bucket, arquivo_jsonl,
         raise ErroVerificacaoCloud("conteudo RAW do GCS difere do SHA original")
 
     # Uma query parametrizada, data_referencia é coluna de partição (preflight).
-    # Por segurança, limita a 30 fingerprints e 15 datasets por job.
+    # Por segurança, limita a 30 fingerprints e 15 datasets por job. Lê só os dias exatos das
+    # amostras (igualdades na coluna de partição): a faixa do primeiro ao último dia lia a tabela
+    # inteira em cargas longas (ex.: Conab 2010-2026).
     refs=sorted({r[2] for r in samples})
-    start=date.fromisoformat(refs[0])
-    end=date.fromisoformat(refs[-1])
     names=sorted({r[0] for r in samples})
     fingerprints=sorted({r[1] for r in samples})
+    dias=" OR ".join(f"data_referencia = @d{i}" for i in range(len(refs)))
     sql=(
         f"SELECT dataset_id, fingerprint, CAST(data_referencia AS STRING) referencia "
         f"FROM `{project_id}.{dataset_id}.nivon_observacoes` "
-        f"WHERE data_referencia BETWEEN @inicio AND @fim "
+        f"WHERE ({dias}) "
         f"AND dataset_id IN UNNEST(@ids) "
         f"AND fingerprint IN UNNEST(@hashes)"
     )
     config=bigquery.QueryJobConfig(
         maximum_bytes_billed=max_bytes_billed,
         query_parameters=[
-            bigquery.ScalarQueryParameter("inicio","DATE",start),
-            bigquery.ScalarQueryParameter("fim","DATE",end),
+            *(bigquery.ScalarQueryParameter(f"d{i}","DATE",date.fromisoformat(r)) for i,r in enumerate(refs)),
             bigquery.ArrayQueryParameter("ids","STRING",names),
             bigquery.ArrayQueryParameter("hashes","STRING",fingerprints),
         ],

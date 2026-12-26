@@ -164,7 +164,7 @@ def analisar_estacoes(linhas, *, competencia, uf_origem=None, limite=100, sha256
 
 def analisar_staging(pasta, *, ano, competencia, uf_origem="MT", limite=100):
     """Carrega CSV oficial revalidando SHA, origem e quantidade pelo manifest."""
-    if type(ano) is not int or not 2006<=ano<=2100 or not competencia.startswith(str(ano)+"-"):
+    if type(ano) is not int or not 2010<=ano<=2100 or not competencia.startswith(str(ano)+"-"):
         raise ErroConciliacao("ano divergente da competência")
     rows,meta=montar_lote(pasta,ano)
     if meta["registros"]!=len(rows):

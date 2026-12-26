@@ -14,7 +14,7 @@ class NotFound(Exception): pass
 def tabela(part_filter=True):
     return types.SimpleNamespace(
         schema=[types.SimpleNamespace(name=k,field_type=v) for k,v in STAGE+CANONICOS],
-        time_partitioning=types.SimpleNamespace(field="data_referencia"),
+        time_partitioning=types.SimpleNamespace(field="data_referencia",type_="MONTH"),
         clustering_fields=["dataset_id","identidade","fingerprint"],
         require_partition_filter=part_filter)
 
@@ -57,7 +57,7 @@ def sdk():
     bq.Table=lambda name,schema:types.SimpleNamespace(
         name=name,schema=schema,clustering_fields=[],
         time_partitioning=None,require_partition_filter=False)
-    bq.TimePartitioningType=types.SimpleNamespace(DAY="DAY")
+    bq.TimePartitioningType=types.SimpleNamespace(MONTH="MONTH",DAY="DAY")
     bq.TimePartitioning=lambda type_,field:types.SimpleNamespace(
         type_=type_,field=field)
     st=types.ModuleType("google.cloud.storage")
@@ -91,9 +91,16 @@ class TestPreflightSchemaRealista(unittest.TestCase):
         self.assertTrue(out["tabela_criada"])
         self.assertEqual(c.created,1)
         self.assertTrue(c.table.require_partition_filter)
+        self.assertEqual(c.table.time_partitioning.type_,"MONTH")
         self.assertEqual(c.table.clustering_fields,
                          ["dataset_id","identidade","fingerprint"])
         self.assertFalse(self.check(c)["tabela_criada"])
+
+    def test_rejeita_tabela_existente_com_particao_diaria(self):
+        diaria=tabela()
+        diaria.time_partitioning.type_="DAY"
+        with self.assertRaises(ErroCargaBigQuery):
+            self.check(FakeBQ(diaria))
 
     def test_rejeita_tabela_existente_sem_filtro(self):
         with self.assertRaises(ErroCargaBigQuery):
