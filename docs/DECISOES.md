@@ -4,6 +4,8 @@ Fonte de verdade para decisões do proprietário durante a reorganização. Regi
 
 | Data | Decisão do proprietário | Consequência e estado |
 |---|---|---|
+| 25/12/2026 | Bruno · Por enquanto o NIVON fica só com o boletim; o terminal web sai da fila. | Issues #277, #281, #287 a #290 e #300 encerradas. O código fica guardado, sem remoção, até o tema voltar. |
+| 25/12/2026 | Bruno · O botão Publicar (#408) não segue. | PRs #409 e #410 fechadas sem merge. A publicação continua pelo Cloud Shell. |
 | 22/12/2026 | Bruno · #403 · Completar o histórico de fretes com a planilha semanal. | A visão `nivon_core.frete_imea` identifica a fonte e usa a planilha sem novo ajuste só quando falta publicação do IMEA para a rota e a data. |
 | 25/10/2026 | Não utilizar Vercel no NIVON. | Google Cloud é o destino exclusivo de execução; remoção do legado é trabalho técnico **pendente**. |
 | 26/10/2026 | Concentrar o NIVON em Google Cloud; GitHub para versionamento e gestão. | Sem frontends ou bancos paralelos como novas fontes canônicas. |

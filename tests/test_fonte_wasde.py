@@ -101,6 +101,18 @@ class Pedidos(unittest.TestCase):
         (x,) = wasde.seguintes(p, raw, AGORA)
         self.assertEqual((x.url, x.contexto["divulgacao"]), (BASE + "2/wasde1126v2.xml", "2026-11-10"))
 
+    def test_lista_vazia_so_e_aceita_no_historico(self):
+        historico = wasde.pedidos(AGORA, {"NIVON_HISTORICO_DESDE": "2012-01-01"})
+        self.assertEqual(wasde.seguintes(historico[-1], self._lista(), AGORA), [])
+        with self.assertRaises(ErroFonte):
+            wasde.seguintes(wasde.pedidos(AGORA)[0], self._lista(), AGORA)
+
+    def test_diaria_sem_xml_na_ultima_edicao_nao_recua_para_a_anterior(self):
+        raw = self._lista(("2026-10-09", [BASE + "1/wasde1026.xml"]),
+                          ("2026-11-10", [BASE + "2/wasde1126.pdf"]))
+        with self.assertRaises(ErroFonte):
+            wasde.seguintes(wasde.pedidos(AGORA)[0], raw, AGORA)
+
     def test_historico_filtra_o_periodo_e_ignora_edicao_sem_xml(self):
         ps = wasde.pedidos(AGORA, {"NIVON_HISTORICO_DESDE": "2012-01-01", "NIVON_HISTORICO_ATE": "2012-12-31"})
         self.assertEqual(len(ps), wasde.PAGINAS_HISTORICO)

@@ -90,12 +90,12 @@ def seguintes(pedido: Pedido, raw: bytes, agora: datetime) -> list[Pedido]:
         edicoes = [(date.fromisoformat(r["release_datetime"][:10]), r) for r in res]
     except (ValueError, TypeError, AttributeError) as exc:
         raise ErroFonte(f"lista do ESMIS ilegível: {type(exc).__name__}") from exc
-    if not edicoes:
-        return []
     if "desde" in pedido.contexto:
         d0, d1 = date.fromisoformat(pedido.contexto["desde"]), date.fromisoformat(pedido.contexto["ate"])
         escolhidas = [(d, r) for d, r in edicoes if d0 <= d <= d1]
     else:
+        if not edicoes:
+            raise ErroFonte("ESMIS: nenhuma edição do WASDE na lista")
         escolhidas = [max(edicoes, key=lambda x: x[0])]
     out = []
     for d, r in escolhidas:
@@ -103,6 +103,8 @@ def seguintes(pedido: Pedido, raw: bytes, agora: datetime) -> list[Pedido]:
         if url:
             out.append(Pedido(f"wasde_{d:%Y%m%d}", url, XML, max_bytes=XML_MAX,
                               contexto={"tipo": "xml", "divulgacao": d.isoformat()}))
+        elif "desde" not in pedido.contexto:
+            raise ErroFonte(f"ESMIS: edição mais recente do WASDE ({d}) sem XML")
     return out
 
 

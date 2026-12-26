@@ -3,7 +3,10 @@ histórico. XML artificial, nunca cópia de dado real."""
 import unittest
 from datetime import date, datetime, timezone
 from decimal import Decimal
+from io import BytesIO
+from unittest.mock import Mock, patch
 
+from nivon.carga import executar_fonte
 from nivon.carga import edicao_boletim as eb
 from nivon.fontes import ana_telemetria as ana
 from nivon.fontes.base import ErroFonte
@@ -113,6 +116,56 @@ def texto_sala(dif_itaituba="10"):
             "ITAITUBA - RIO TAPAJÓS\nCódigo 17730000 - Área\nData Nível\n(cm)\nReferência Limite\n"
             f"02/12/2026 210 Estiagem 200 10\n03/12/2026 210 Estiagem 200 {dif_itaituba}\n"
             "ITACOATIARA - RIO AMAZONAS\nCódigo 16030000 - Área\n03/12/2026 500 Normal 450 50\n")
+
+
+class TempoDeColeta(unittest.TestCase):
+    def coletar(self, sem_resposta):
+        segundos = 0
+        chamadas = []
+        chaves = {p.url: p.chave for p in ana.pedidos(AGORA)}
+        chaves[f"https://www.gov.br{BASE_PDF}0312.pdf"] = "sala_situacao_pdf"
+
+        def avancar(s):
+            nonlocal segundos
+            segundos += s
+
+        def abrir(req, timeout):
+            chave = chaves[req.full_url]
+            chamadas.append(chave)
+            if chave in sem_resposta:
+                avancar(timeout)
+                raise TimeoutError
+            if chave == "sala_situacao":
+                raw, mime = f"<a href='{BASE_PDF}0312.pdf'>".encode(), "text/html"
+            elif chave == "sala_situacao_pdf":
+                raw, mime = b"%PDF-1.7", "application/pdf"
+            else:
+                raw, mime = xml(linha(chave, "2026-12-04 10:00:00", "297")), "text/xml"
+            resposta = BytesIO(raw)
+            resposta.headers = {"Content-Type": mime}
+            return resposta
+
+        with patch.object(executar_fonte.time, "monotonic", lambda: segundos), \
+                patch.object(ana, "_texto_pdf", return_value=texto_sala()):
+            coleta = executar_fonte.coletar(ana, agora=AGORA, env={}, abridor=Mock(open=abrir), espera=avancar)
+        return chamadas, coleta
+
+    def test_todos_sem_resposta_ainda_tenta_a_sala(self):
+        pedidos = [*ana.ESTACOES, "sala_situacao"]
+        chamadas, coleta = self.coletar(pedidos)
+        self.assertCountEqual(chamadas, pedidos * 2)
+        self.assertEqual(set(coleta["falhas"]), set(pedidos))
+        self.assertEqual(coleta["respostas"], [])
+        self.assertEqual(coleta["registros"], [])
+
+    def test_uma_estacao_sem_resposta_preserva_demais_cotas_e_sala(self):
+        chamadas, coleta = self.coletar({EST})
+        self.assertEqual(chamadas.count(EST), 2)
+        self.assertEqual(set(coleta["falhas"]), {EST})
+        self.assertIn("TimeoutError", coleta["falhas"][EST])
+        series = {r["campos"]["serie"] for r in coleta["registros"]}
+        self.assertEqual(series, {f"ana.cota_{e}" for e in ana.ESTACOES if e != EST}
+                         | {"ana.limite_17730000", "ana.limite_16030000"})
 
 
 class SalaDeSituacao(unittest.TestCase):
