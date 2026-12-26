@@ -48,8 +48,8 @@ JANELA_DIAS = 10
 HISTORICO_MIN = INICIO_HISTORICO  # piso do NIVON
 FAIXA_CM = (Decimal(-500), Decimal(3500))
 PAUSA_S = 2
-# Pedido lento: baixar() leva até ~178 s (4 x 40 s + esperas). Depois disso nenhum pedido novo começa,
-# para a etapa gravar o que veio antes do teto de 900 s do coletor (estourar perderia tudo).
+# Com dois timeouts por estação (2 x 40 s + 3 s), ainda há tempo para consultar a Sala.
+TENTATIVAS = 2
 PRAZO_S = 450
 _LINHA = re.compile(r"<DadosHidrometereologicos\b[^>]*>(.*?)</DadosHidrometereologicos>", re.S)
 # Sem linhas, o serviço devolve uma ErrorTable com o motivo (ex.: "Sem dados para esta estação ...").

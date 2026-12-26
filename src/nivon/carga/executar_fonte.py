@@ -114,6 +114,8 @@ def coletar(mod, *, agora: datetime, env=None, abridor=None, espera=None) -> dic
     if not pedidos:
         raise ErroFonte("adaptador sem pedidos para hoje")
     extra = {} if espera is None else {"espera": espera}
+    if hasattr(mod, "TENTATIVAS"):
+        extra["tentativas"] = mod.TENTATIVAS
     fila, total = list(pedidos), len(pedidos)
     pausa = getattr(mod, "PAUSA_S", 0)  # espaçamento entre pedidos ao mesmo provedor (limite de taxa)
     # Erro temporário declarado pelo adaptador (ErroFonte codigo="TEMPORARIO"): o pedido volta ao fim
