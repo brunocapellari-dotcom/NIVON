@@ -3935,32 +3935,34 @@ _DIESEL_UF = ("anp.diesel_s10", "anp.diesel_s500")
 _DIESEL_POLO = ("anp.diesel_s10_cidade", "anp.diesel_s500_cidade")
 
 
-def _semana_diesel(por, series, entidades):
-    return max((i["data_referencia"] for ent in entidades for serie in series
-                if (i := por.get((serie, ent))) and i.get("valor") is not None and i.get("data_referencia")),
-               default=None)
+def _semana_diesel(itens):
+    return max((i["data_referencia"] for i in itens
+                if i and i.get("valor") is not None and i.get("data_referencia")), default=None)
 
 
-def _comentario_diesel(por: dict, ufs: list[str], cidades: list[str]) -> str:
+def _comentario_diesel(por: dict, ufs: list[str], cidades: list[str], ref: date | None = None) -> str:
     """Regra: S-10 de MT na semana e o polo com a maior alta e a maior queda do S-10 (só fatos da tabela)."""
+    if ref is None:
+        ref = _semana_diesel(por.values())
     frases = []
     mt = por.get(("anp.diesel_s10", "MT")) or {}
     if mt.get("valor") is not None and mt.get("variacao_pct") is not None:
         data = mt.get("data_referencia")
-        ate = f" até {data:%d/%m}" if data and data != _semana_diesel(por, _DIESEL_UF, ufs) else ""
+        ate = f" até {data:%d/%m}" if data and data != ref else ""
         frases.append(f"S-10 em Mato Grosso: R$ {_num_br(_d(mt['valor']), 2)}/L, "
                       f"{_pct_txt_sinal(mt['variacao_pct'])} na semana{ate}.")
-    ref = _semana_diesel(por, _DIESEL_POLO, cidades)
+    semana = _semana_diesel(por.get((serie, c)) for c in cidades for serie in _DIESEL_POLO)
     var = [(_d(i["variacao_pct"]), c) for c in cidades
            if (i := por.get(("anp.diesel_s10_cidade", c))) and i.get("variacao_pct") is not None
-           and i.get("data_referencia") == ref and ("valor" not in i or i["valor"] is not None)]
+           and i.get("data_referencia") == semana and ("valor" not in i or i["valor"] is not None)]
     if len(var) >= 2:
+        periodo = f" (semana até {semana:%d/%m})" if semana and ref and semana < ref else ""
         var = [(v, _nome_cidade(c)) for v, c in var]
         hi, lo = _extremo(var, True, 1), _extremo(var, False, 1)
         if round(hi[0], 1) > 0:
-            frases.append(f"Maior alta entre os polos: {hi[1]}, {_pct_txt_sinal(hi[0])}.")
+            frases.append(f"Maior alta entre os polos{periodo}: {hi[1]}, {_pct_txt_sinal(hi[0])}.")
         if round(lo[0], 1) < 0:
-            frases.append(f"Maior queda: {lo[1]}, {_pct_txt_sinal(lo[0])}.")
+            frases.append(f"Maior queda{periodo}: {lo[1]}, {_pct_txt_sinal(lo[0])}.")
     return " ".join(frases)
 
 
@@ -3970,7 +3972,6 @@ def _tabela_combustiveis(lista: list[dict], e) -> str:
     por = {(i["item"], i["entidade"]): i for i in lista}
 
     def linhas_de(series, ents, nome):
-        ref = _semana_diesel(por, series, ents)
         out = []
         for ent in ents:
             cels = []
@@ -3994,13 +3995,12 @@ def _tabela_combustiveis(lista: list[dict], e) -> str:
                  key=lambda u: (u != "MT", u == "BR", u))
     cidades = sorted({i["entidade"] for i in lista if i["item"] in _DIESEL_POLO and i["entidade"]},
                      key=lambda c: (not c.startswith("MT|"), c))
-    ref = max((i["data_referencia"] for i in lista if i.get("data_referencia") and i.get("valor") is not None),
-              default=None)
+    ref = _semana_diesel(lista)
     curvas = next((i.get("curvas_diesel") for i in lista if i.get("curvas_diesel")), None)
     resto = [i for i in lista if i["item"] not in _DIESEL_UF + _DIESEL_POLO]
     estados = quadro("Estados", linhas_de(_DIESEL_UF, ufs, lambda u: "Brasil" if u == "BR" else u)
                      or ["<tr><td colspan='5'>sem dado</td></tr>"])
-    coment = _comentario(_comentario_diesel(por, ufs, cidades))
+    coment = _comentario(_comentario_diesel(por, ufs, cidades, ref))
     polos = quadro("Polos do agronegócio", linhas_de(_DIESEL_POLO, cidades, _nome_cidade)) if cidades else ""
     topo = ("<div class='faixa'>Preços por estado e município<span class='fx-d'>R$/L · Var. % contra a semana "
             "anterior</span></div>")

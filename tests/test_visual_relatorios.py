@@ -127,7 +127,7 @@ class Diesel(unittest.TestCase):
         self.assertEqual(paginas, 1)  # pacote: 1 página obrigatória com 8 UFs e 14 polos
         self.assertGreaterEqual(round(menor, 1), 7.5)
 
-    def test_datas_por_preco_e_por_quadro_em_uma_pagina(self):
+    def test_datas_por_preco_contra_subtitulo_em_uma_pagina(self):
         itens = self.itens()
         for i in itens:
             if i["item"] == "anp.diesel_s10":
@@ -145,10 +145,10 @@ class Diesel(unittest.TestCase):
             polos = h.split("<h3>Polos do agronegócio</h3>")[1].split("</table>")[0]
             self.assertIn("7,30 <span class='ref'>06/12</span></td>", estados)
             self.assertIn("7,10</td>", estados)
-            self.assertIn("7,40</td>", polos)
+            self.assertIn("7,40 <span class='ref'>05/12</span></td>", polos)
             self.assertIn("7,20 <span class='ref'>28/11</span></td>", polos)
             self.assertIn("<td class='c pr'>—</td>", polos)
-            self.assertNotIn("05/12", polos)
+            self.assertIn("7,41 <span class='ref'>21/11</span></td>", polos)
         r = pdf_de(h)
         if r is None:
             self.skipTest("WeasyPrint ausente")
@@ -157,6 +157,31 @@ class Diesel(unittest.TestCase):
         self.assertGreaterEqual(round(menor, 1), 7.5)
         self.assertIn("7,30 06/12", textos[0])
         self.assertIn("7,20 28/11", textos[0])
+
+    def test_quadro_inteiro_anterior_ao_subtitulo(self):
+        for polos_antigos in (False, True):
+            itens = self.itens()
+            for i in itens:
+                if (i["entidade"] in self.POLOS) == polos_antigos:
+                    i["data_referencia"] = date(2026, 12, 6)
+            for dist in (False, True):
+                with self.subTest(polos_antigos=polos_antigos, distribuicao=dist):
+                    h = e.render_html(itens, self.D, repeticao=False, gerado_em=AGORA, relatorio="Diesel",
+                                      distribuicao=dist, subtitulo=e.subtitulo_relatorio("combustiveis", itens))
+                    self.assertIn("semana até 13/12", h)
+                    estados, polos = h.split("<h3>Polos do agronegócio</h3>")
+                    marca = "<span class='ref'>06/12</span>"
+                    self.assertEqual(estados.count(marca), 0 if polos_antigos else 18)
+                    self.assertEqual(polos.count(marca), 28 if polos_antigos else 0)
+                    self.assertIn("−1,4% na semana." if polos_antigos else "−1,4% na semana até 06/12.", h)
+                    data = " (semana até 06/12)" if polos_antigos else ""
+                    self.assertIn(f"Maior alta entre os polos{data}: Araguaína (TO)", h)
+                    self.assertIn(f"Maior queda{data}: Cuiabá (MT)", h)
+            r = pdf_de(h)
+            if r is None:
+                self.skipTest("WeasyPrint ausente")
+            self.assertEqual(r[0], 1)
+            self.assertIn("7,40 06/12" if polos_antigos else "7,30 06/12", r[2][0])
 
     def test_comentario_data_mt_e_extremos_da_ultima_semana_dos_polos(self):
         itens = self.itens()
@@ -170,8 +195,8 @@ class Diesel(unittest.TestCase):
         por = {(i["item"], i["entidade"]): i for i in itens}
         t = e._comentario_diesel(por, ["MT"], self.POLOS)
         self.assertIn("na semana até 06/12", t)
-        self.assertIn("Maior alta entre os polos: Cruz Alta (RS)", t)
-        self.assertIn("Maior queda: Rondonópolis (MT)", t)
+        self.assertIn("Maior alta entre os polos (semana até 06/12): Cruz Alta (RS)", t)
+        self.assertIn("Maior queda (semana até 06/12): Rondonópolis (MT)", t)
         por["anp.diesel_s500_cidade", self.POLOS[1]]["data_referencia"] = self.D
         self.assertNotIn("Maior", e._comentario_diesel(por, ["MT"], self.POLOS))
 
