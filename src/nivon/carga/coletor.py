@@ -135,8 +135,10 @@ def registrar_saude(resultados, *, execucao_id, revisao, projeto, cliente=None, 
             cfg = sdk.QueryJobConfig(query_parameters=params + [P("motivo", "STRING", r.get("motivo"))],
                                      maximum_bytes_billed=100_000_000)
             cliente.query(com_motivo, job_config=cfg).result()
-        except Exception:
+        except Exception as exc:
             # O MERGE idempotente também funciona antes da migração da tabela.
+            print(json.dumps({"aviso": "MOTIVO_NAO_REGISTRADO", "fonte": r["fonte"],
+                              "erro": type(exc).__name__}), flush=True)
             cfg = sdk.QueryJobConfig(query_parameters=params, maximum_bytes_billed=100_000_000)
             cliente.query(sem_motivo, job_config=cfg).result()
     return len(resultados)

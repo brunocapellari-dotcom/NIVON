@@ -276,6 +276,15 @@ def _causa(falha: str) -> str:
     return " ".join(texto.replace("\0", " ").split())[:160] or "ErroFonte"
 
 
+def _gravar_motivo(arquivo, falhas) -> None:
+    if not arquivo or not falhas:
+        return
+    try:
+        arquivo.write_text(" | ".join(dict.fromkeys(_causa(f) for f in falhas))[:500], encoding="utf-8")
+    except OSError:
+        pass  # O coletor ainda registra a etapa e o código.
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description="NIVON: adaptador de fonte -> nivon_observacoes")
     p.add_argument("--fonte", required=True, choices=sorted(ADAPTADORES))
@@ -292,19 +301,18 @@ def main(argv=None) -> int:
     env = os.environ
     if env.get("NIVON_FONTES_BOLETIM_WRITE_APPROVED") != "true":
         raise PermissionError("gate de escrita das fontes do boletim fechado")
-    r = executar(a.fonte, base=a.base, projeto=env.get("NIVON_BQ_PROJECT"),
-                 dataset=env.get("NIVON_BQ_DATASET"), bucket=env.get("NIVON_GCS_BUCKET"))
+    try:
+        r = executar(a.fonte, base=a.base, projeto=env.get("NIVON_BQ_PROJECT"),
+                     dataset=env.get("NIVON_BQ_DATASET"), bucket=env.get("NIVON_GCS_BUCKET"))
+    except Exception as exc:  # credencial ausente, preflight ou carga: o motivo também fica gravado
+        tipo = "ErroFonte" if isinstance(exc, ErroFonte) else type(exc).__name__
+        _gravar_motivo(a.arquivo_motivo, [f"{tipo}: {exc}"])
+        raise
     # uma linha só: no Cloud Logging vira uma entrada (jsonPayload) com fonte, status e falhas juntos
     print(json.dumps(r, ensure_ascii=False, default=str))
     if a.arquivo_motivo:
-        if r["falhas"]:
-            causas = dict.fromkeys(_causa(f) for f in r["falhas"].values())
-            motivo = " | ".join(causas)[:500]
-            try:
-                a.arquivo_motivo.write_text(motivo, encoding="utf-8")
-            except OSError:
-                pass  # O coletor ainda registra a etapa e o código.
-        if r["status"] == "PARCIAL":
+        _gravar_motivo(a.arquivo_motivo, r["falhas"].values())
+        if r["status"] == "PARCIAL" and r["registros"]:  # sem nenhum registro, a fonte falhou
             from nivon.carga.coletor import SAIDA_HISTORICO_PARCIAL
             return SAIDA_HISTORICO_PARCIAL
     return 0 if r["status"] in ("OK", "SEM_DADO_NOVO") else 1

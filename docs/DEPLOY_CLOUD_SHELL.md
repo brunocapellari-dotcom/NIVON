@@ -75,7 +75,7 @@ As três primeiras janelas terminam antes do corte das 06h30 do boletim. Cada ex
 ```bash
 gcloud run jobs execute nivon-coletor --region=southamerica-east1 --wait
 bq query --use_legacy_sql=false --location=southamerica-east1 '
-SELECT fonte, status, etapa_falha, codigo_saida, ROUND(duracao_s,1) AS s, revisao, inicio
+SELECT fonte, status, motivo, etapa_falha, codigo_saida, ROUND(duracao_s,1) AS s, revisao, inicio
 FROM `nivon-data.nivon_core.saude_fontes`
 WHERE DATE(inicio) >= DATE_SUB(CURRENT_DATE(), INTERVAL 1 DAY)
 ORDER BY inicio DESC, fonte'
@@ -87,7 +87,7 @@ GROUP BY fonte, serie ORDER BY fonte, serie'
 gcloud scheduler jobs describe nivon-coletor-horario --location=southamerica-east1 --format='value(state,schedule,timeZone)'
 ```
 
-Um `status = FALHA` em `saude_fontes` mostra a etapa e o código de saída, sem expor credencial. Os logs completos ficam em:
+Um `status = FALHA` ou `PARCIAL` em `saude_fontes` mostra o motivo, a etapa e o código de saída, sem expor credencial. `PARCIAL` quer dizer que parte dos dados foi gravada. Os logs completos ficam em:
 
 ```bash
 gcloud logging read 'resource.type="cloud_run_job" AND resource.labels.job_name="nivon-coletor"' \

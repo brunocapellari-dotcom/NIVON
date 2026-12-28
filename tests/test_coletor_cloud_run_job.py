@@ -157,14 +157,14 @@ class Execucao(unittest.TestCase):
             falhas = {"https://teste.invalid/?senha=oculta":
                       "ErroFonte: falha ao baixar x: HTTP 403\nAuthorization: Bearer privado",
                       "outra": "KeyError: corpo externo token=secreto"} if status != "OK" else {}
-            resultado = {"status": status, "falhas": falhas}
+            resultado = {"status": status, "falhas": falhas, "registros": 1}
             out = executar_fonte(FONTES["bcb"], CTX, runner=rodar)
             self.assertEqual(out["status"], status)
             self.assertEqual(out["motivo"], "falha ao baixar x: HTTP 403 | KeyError" if falhas else None)
 
         falhas = {"a": "ErroFonte: tabela ausente", "b": "ErroFonte: tabela ausente"}
         falhas.update({str(i): f"ErroFonte: falha ao baixar x: HTTP {i}" for i in range(400, 480)})
-        resultado = {"status": "PARCIAL", "falhas": falhas}
+        resultado = {"status": "PARCIAL", "falhas": falhas, "registros": 1}
         out = executar_fonte(FONTES["bcb"], CTX, runner=rodar)
         self.assertEqual(len(out["motivo"]), 500)
         self.assertTrue(out["motivo"].startswith("tabela ausente | falha ao baixar x: HTTP 400"))
@@ -172,6 +172,34 @@ class Execucao(unittest.TestCase):
             out = executar_fonte(FONTES["bcb"], CTX, runner=rodar)
         self.assertEqual(out["status"], "PARCIAL")
         self.assertEqual(out["motivo"], "1:nivon.carga.executar_fonte (código 75)")
+
+    def test_parcial_sem_registro_e_falha(self):
+        from nivon.carga import executar_fonte as adaptador
+        r = {"status": "PARCIAL", "registros": 0, "falhas": {"zip": "ErroFonte: falha ao baixar zip: HTTP 403"}}
+
+        def rodar(cmd, env, **kwargs):
+            with unittest.mock.patch.dict(os.environ, env), \
+                    unittest.mock.patch.object(adaptador, "executar", return_value=r):
+                return subprocess.CompletedProcess(cmd, adaptador.main(cmd[3:]))
+        out = executar_fonte(FONTES["bcb"], CTX, runner=rodar)
+        self.assertEqual((out["status"], out["motivo"]), ("FALHA", "falha ao baixar zip: HTTP 403"))
+        self.assertTrue(out["etapa_falha"])
+
+    def test_excecao_fora_dos_pedidos_grava_motivo(self):
+        from nivon.carga import executar_fonte as adaptador
+
+        def rodar(cmd, env, **kwargs):
+            with unittest.mock.patch.dict(os.environ, env), \
+                    unittest.mock.patch.object(adaptador, "executar", side_effect=erro):
+                try:
+                    adaptador.main(cmd[3:])
+                except type(erro):
+                    return subprocess.CompletedProcess(cmd, 1)
+            self.fail("a exceção deveria subir")
+        for erro, motivo in ((adaptador.ErroFonte("credencial ausente token=privado"), "credencial ausente"),
+                             (RuntimeError("corpo externo privado"), "RuntimeError")):
+            out = executar_fonte(FONTES["bcb"], CTX, runner=rodar)
+            self.assertEqual((out["status"], out["motivo"]), ("FALHA", motivo))
 
     def test_sem_resumo_so_etapa_e_codigo(self):
         out = executar_fonte(FONTES["bcb"], CTX, runner=Runner(["nivon.carga.executar_fonte"]))
