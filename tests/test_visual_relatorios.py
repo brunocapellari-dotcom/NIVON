@@ -127,6 +127,54 @@ class Diesel(unittest.TestCase):
         self.assertEqual(paginas, 1)  # pacote: 1 página obrigatória com 8 UFs e 14 polos
         self.assertGreaterEqual(round(menor, 1), 7.5)
 
+    def test_datas_por_preco_e_por_quadro_em_uma_pagina(self):
+        itens = self.itens()
+        for i in itens:
+            if i["item"] == "anp.diesel_s10":
+                i["data_referencia"] = date(2026, 12, 6)
+            elif i["item"] == "anp.diesel_s10_cidade":
+                i["data_referencia"] = date(2026, 12, 5) if i["entidade"] == "MT|CUIABA" else date(2026, 11, 21)
+            elif i["item"] == "anp.diesel_s500_cidade":
+                i["data_referencia"] = date(2026, 11, 28)
+                if i["entidade"] == "MT|SINOP":
+                    i.update(valor=None, variacao_pct=None, data_referencia=self.D)
+        for dist in (False, True):
+            h = e.render_html(itens, self.D, repeticao=False, gerado_em=AGORA, relatorio="Diesel",
+                              distribuicao=dist, subtitulo=e.subtitulo_relatorio("combustiveis", itens))
+            estados = h.split("<h3>Estados</h3>")[1].split("</table>")[0]
+            polos = h.split("<h3>Polos do agronegócio</h3>")[1].split("</table>")[0]
+            self.assertIn("7,30 <span class='ref'>06/12</span></td>", estados)
+            self.assertIn("7,10</td>", estados)
+            self.assertIn("7,40</td>", polos)
+            self.assertIn("7,20 <span class='ref'>28/11</span></td>", polos)
+            self.assertIn("<td class='c pr'>—</td>", polos)
+            self.assertNotIn("05/12", polos)
+        r = pdf_de(h)
+        if r is None:
+            self.skipTest("WeasyPrint ausente")
+        paginas, menor, textos = r
+        self.assertEqual(paginas, 1)
+        self.assertGreaterEqual(round(menor, 1), 7.5)
+        self.assertIn("7,30 06/12", textos[0])
+        self.assertIn("7,20 28/11", textos[0])
+
+    def test_comentario_data_mt_e_extremos_da_ultima_semana_dos_polos(self):
+        itens = self.itens()
+        for i in itens:
+            if i["item"] == "anp.diesel_s10" and i["entidade"] == "MT":
+                i["data_referencia"] = date(2026, 12, 6)
+            if i["entidade"] in (self.POLOS[0], self.POLOS[-1]):
+                i["data_referencia"] = date(2026, 11, 29)
+            elif i["entidade"] in self.POLOS:
+                i["data_referencia"] = date(2026, 12, 6)
+        por = {(i["item"], i["entidade"]): i for i in itens}
+        t = e._comentario_diesel(por, ["MT"], self.POLOS)
+        self.assertIn("na semana até 06/12", t)
+        self.assertIn("Maior alta entre os polos: Cruz Alta (RS)", t)
+        self.assertIn("Maior queda: Rondonópolis (MT)", t)
+        por["anp.diesel_s500_cidade", self.POLOS[1]]["data_referencia"] = self.D
+        self.assertNotIn("Maior", e._comentario_diesel(por, ["MT"], self.POLOS))
+
     def test_sem_variacao_sem_comentario(self):
         self.assertEqual(e._comentario(""), "")
         self.assertEqual(e._comentario_diesel({}, [], []), "")
@@ -912,6 +960,28 @@ class SafraInternacional(unittest.TestCase):
                 svg, _, _ = e.grafico_compromissos(hist, D, 9)
                 eixo = ET.fromstring(svg).findall("./{*}text[@text-anchor='end']")
                 self.assertEqual([t.text for t in eixo], esperado.split())
+
+    def test_datas_por_celula_no_comercio_semanal_usda(self):
+        from nivon.terminal import boletim
+        obs = [_obs("usda.export_sales", date(2026, 11, 26), 123000, "soja"),
+               _obs("usda.embarques_semana", date(2026, 12, 3), 456000, "soja")]
+        itens = boletim.montar(D, obs, fontes_ok_hoje={"usda"}, modo="interno", modulos=["safra_eua_argentina"])
+        itens.append(dict(itens[0], item="usda.embarques_semana", entidade="milho",
+                          data_referencia=date(2026, 11, 19), valor=Decimal(0)))
+        itens.append(dict(itens[0], item="usda.export_sales", entidade="milho", data_referencia=D, valor=None))
+        for dist in (False, True):
+            h = e.render_html(itens, D, repeticao=False, gerado_em=AGORA,
+                              relatorio="Safra e Comércio Internacional", distribuicao=dist)
+            quadro = h.split("comércio exterior na semana")[1].split("</table>")[0]
+            self.assertIn("semana até 03/12/2026", quadro)
+            self.assertIn("123,0 <span class='ref'>26/11</span></td>", quadro)
+            self.assertIn("456,0</td>", quadro)
+            self.assertIn("0,0 <span class='ref'>19/11</span></td>", quadro)
+            self.assertIn("<b>Milho</b></td><td class='c'>—</td>", quadro)
+        r = pdf_de(h)
+        if r is None:
+            self.skipTest("WeasyPrint ausente")
+        self.assertIn("123,0 26/11", " ".join(r[2]))
 
     def test_variacoes_semanais_com_uma_casa(self):
         import html
