@@ -112,6 +112,36 @@ class Execucao(unittest.TestCase):
         self.assertEqual((out["status"], out["codigo_saida"]), ("FALHA", 124))
         self.assertEqual(out["motivo"], "tempo esgotado")
 
+    def test_causa_preserva_diagnostico(self):
+        from nivon.carga.executar_fonte import _causa
+
+        for mensagem in (
+            "ESMIS: edição mais recente do WASDE (2026-12-10) sem XML",
+            "ESMIS: nenhuma edição do Crop Progress com ZIP na lista",
+            "falha ao baixar esmis: ConnectionResetError",
+            "Crop Progress: ZIP sem prog_all_tables.csv",
+        ):
+            with self.subTest(mensagem=mensagem):
+                self.assertEqual(_causa("ErroFonte: " + mensagem), mensagem)
+        self.assertEqual(_causa("ErroFonte: " + "x" * 200), "x" * 160)
+        self.assertEqual(_causa("RuntimeError: HTTP 403 TimeoutError privado"), "RuntimeError")
+        self.assertEqual(_causa("3 registro(s) barrado(s): privado"),
+                         "3 registros barrados pelo contrato")
+
+    def test_causa_remove_conteudo_sensivel(self):
+        from nivon.carga.executar_fonte import _causa
+
+        for trecho in (
+            "https://teste.invalid/privado?q=oculto", "Authorization: Basic privado",
+            "Bearer privado", "token=privado", "KEY: privado", "api_key = privado",
+            "token='valor privado' senha: privado", "'privado\\",
+            "senha=privado", "secret=privado", "password=privado",
+            "access_token=privado", "X-Api-Key: privado", "client_secret=privado",
+            r"'valor com \'aspas\' privado'", '"valor privado"', "'privado truncado",
+        ):
+            with self.subTest(trecho=trecho):
+                self.assertEqual(_causa("ErroFonte: falha\nna leitura " + trecho), "falha na leitura")
+
     def test_motivo_adaptador_sem_alterar_log(self):
         from nivon.carga import executar_fonte as adaptador
 
@@ -130,14 +160,14 @@ class Execucao(unittest.TestCase):
             resultado = {"status": status, "falhas": falhas}
             out = executar_fonte(FONTES["bcb"], CTX, runner=rodar)
             self.assertEqual(out["status"], status)
-            self.assertEqual(out["motivo"], "HTTP 403 | KeyError" if falhas else None)
+            self.assertEqual(out["motivo"], "falha ao baixar x: HTTP 403 | KeyError" if falhas else None)
 
         falhas = {"a": "ErroFonte: tabela ausente", "b": "ErroFonte: tabela ausente"}
         falhas.update({str(i): f"ErroFonte: falha ao baixar x: HTTP {i}" for i in range(400, 480)})
         resultado = {"status": "PARCIAL", "falhas": falhas}
         out = executar_fonte(FONTES["bcb"], CTX, runner=rodar)
         self.assertEqual(len(out["motivo"]), 500)
-        self.assertTrue(out["motivo"].startswith("tabela ausente | HTTP 400"))
+        self.assertTrue(out["motivo"].startswith("tabela ausente | falha ao baixar x: HTTP 400"))
         with unittest.mock.patch.object(Path, "write_text", side_effect=OSError):
             out = executar_fonte(FONTES["bcb"], CTX, runner=rodar)
         self.assertEqual(out["status"], "PARCIAL")

@@ -257,26 +257,23 @@ def executar(nome: str, *, base, projeto, dataset, bucket, agora=None, env=None,
 
 
 def _causa(falha: str) -> str:
-    # Chaves, mensagens de exceção e valores rejeitados podem conter conteúdo externo.
-    if falha.startswith("sem tempo:") or "TimeoutError" in falha:
+    if falha.startswith("sem tempo:"):
         return "tempo esgotado"
-    for tipo in ("ValueError", "KeyError", "IndexError", "TypeError"):
-        if falha.startswith(tipo + ":"):
-            return tipo
-    http = re.search(r"\bHTTP [45][0-9]{2}\b", falha)
-    if http:
-        return http.group()
-    for causa in ("URLError", "SSLError", "ConnectionError", "IncompleteRead", "MIME inesperado",
-                  "resposta vazia ou acima do limite", "resposta gzip corrompida",
-                  "redirect para host não permitido", "URL fora da lista permitida",
-                  "tabela ausente", "tabela esperada", "sem linhas", "sem dados",
-                  "JSON inválido", "número inválido", "fora de faixa", "data futura",
-                  "falha ao baixar"):
-        if causa in falha:
-            return causa
-    if "registro(s) barrado(s)" in falha:
-        return "registros barrados pelo contrato"
-    return "ErroFonte: falha de validação"
+    contrato = re.match(r"([0-9]+) registro\(s\) barrado\(s\):", falha)
+    if contrato:
+        return f"{contrato[1]} registros barrados pelo contrato"
+    if not falha.startswith("ErroFonte: "):
+        return falha.partition(":")[0][:160]
+
+    texto = falha.removeprefix("ErroFonte: ")
+    # O corte em coletar pode ter removido a aspa final de um valor rejeitado.
+    texto = re.sub(r"""(['"])(?:\\(?:.|$)|(?!\1)[^\\])*(?:\1|$)""", "\0", texto, flags=re.DOTALL)
+    texto = re.sub(
+        r"\b(?:[a-z][a-z0-9+.\-]*://\S+|authorization\s*[:=]\s*(?:(?:basic|bearer)\s+)?\S*"
+        r"|bearer\s+\S+|[\w\-]*(?:token|key|senha|secret|password)\s*[:=]\s*\S*)",
+        "", texto, flags=re.IGNORECASE,
+    )
+    return " ".join(texto.replace("\0", " ").split())[:160] or "ErroFonte"
 
 
 def main(argv=None) -> int:
