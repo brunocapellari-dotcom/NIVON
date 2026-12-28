@@ -18,6 +18,7 @@ import tempfile
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from uuid import uuid4
 
 from nivon.carga.registro_fontes import FONTES, Contexto
 
@@ -59,21 +60,31 @@ def executar_fonte(fonte, ctx, *, runner=subprocess.run, relogio=time.monotonic,
     env = {**os.environ, **fonte.env, "PYTHONPATH": os.pathsep.join(
         filter(None, [str(Path.cwd()), str(Path.cwd() / "src"), os.environ.get("PYTHONPATH")]))}
     status, etapa_falha, codigo = "OK", None, 0
+    motivo = None
     for n, cmd in enumerate(fonte.etapas(ctx), 1):
         modulo = cmd[2] if len(cmd) > 2 else cmd[0]
         print(json.dumps({"fonte": fonte.nome, "etapa": n, "modulo": modulo}), flush=True)
         arquivo_conab = fonte.nome == "conab" and modulo == "nivon.conab_gcs_archive"
+        adaptador = modulo == "nivon.carga.executar_fonte"
+        if adaptador:
+            arquivo = ctx.trabalho / f"motivo-{uuid4().hex}"
+            cmd = [*cmd, "--arquivo-motivo", str(arquivo)]
         opcoes = {"stdout": subprocess.PIPE} if arquivo_conab else {}
         try:
             r = runner(cmd, env=env, timeout=TIMEOUT_ETAPA_S, check=False, **opcoes)
             codigo = r.returncode
         except subprocess.TimeoutExpired:
-            codigo = 124
-        if fonte.nome == "historico_informado" and codigo == SAIDA_HISTORICO_PARCIAL:
-            status = "PARCIAL"
-            break
+            codigo, motivo = 124, "tempo esgotado"
         if codigo != 0:
-            status, etapa_falha = "FALHA", f"{n}:{modulo}"
+            if codigo == SAIDA_HISTORICO_PARCIAL and (adaptador or fonte.nome == "historico_informado"):
+                status = "PARCIAL"
+            else:
+                status, etapa_falha = "FALHA", f"{n}:{modulo}"
+            if adaptador and not motivo:
+                try:
+                    motivo = arquivo.read_text(encoding="utf-8").strip()
+                except (OSError, UnicodeError):
+                    pass
             break
         if arquivo_conab:
             # O stage exige pelo menos um registro elegível.
@@ -88,7 +99,9 @@ def executar_fonte(fonte, ctx, *, runner=subprocess.run, relogio=time.monotonic,
             print(json.dumps(resultado, ensure_ascii=False), flush=True)
             if estado == "SEM_DADO_NOVO":
                 break
-    return {"fonte": fonte.nome, "status": status, "etapa_falha": etapa_falha,
+    if codigo and not motivo:
+        motivo = f"{n}:{modulo} (código {codigo})"
+    return {"fonte": fonte.nome, "status": status, "motivo": motivo, "etapa_falha": etapa_falha,
             "codigo_saida": codigo, "inicio": inicio.isoformat(), "fim": agora().isoformat(),
             "duracao_s": round(relogio() - t0, 3)}
 
@@ -104,11 +117,13 @@ def registrar_saude(resultados, *, execucao_id, revisao, projeto, cliente=None, 
            "AND DATE(T.inicio) = DATE(TIMESTAMP(@inicio)) "
            "WHEN MATCHED THEN UPDATE SET status=@status, etapa_falha=@etapa_falha, "
            "codigo_saida=@codigo_saida, fim=TIMESTAMP(@fim), duracao_s=@duracao_s, "
-           "registrado_em=CURRENT_TIMESTAMP() "
+           "{atualizar}registrado_em=CURRENT_TIMESTAMP() "
            "WHEN NOT MATCHED THEN INSERT (execucao_id, fonte, status, etapa_falha, codigo_saida, "
-           "inicio, fim, duracao_s, revisao, registrado_em) VALUES (@execucao_id, @fonte, @status, "
+           "inicio, fim, duracao_s, revisao, registrado_em{coluna}) VALUES (@execucao_id, @fonte, @status, "
            "@etapa_falha, @codigo_saida, TIMESTAMP(@inicio), TIMESTAMP(@fim), @duracao_s, "
-           "@revisao, CURRENT_TIMESTAMP())")
+           "@revisao, CURRENT_TIMESTAMP(){valor})")
+    com_motivo = sql.format(atualizar="motivo=@motivo, ", coluna=", motivo", valor=", @motivo")
+    sem_motivo = sql.format(atualizar="", coluna="", valor="")
     P = sdk.ScalarQueryParameter
     for r in resultados:
         params = [P("execucao_id", "STRING", execucao_id), P("fonte", "STRING", r["fonte"]),
@@ -116,8 +131,14 @@ def registrar_saude(resultados, *, execucao_id, revisao, projeto, cliente=None, 
                   P("codigo_saida", "INT64", r["codigo_saida"]),
                   P("inicio", "STRING", r["inicio"]), P("fim", "STRING", r["fim"]),
                   P("duracao_s", "FLOAT64", r["duracao_s"]), P("revisao", "STRING", revisao)]
-        cfg = sdk.QueryJobConfig(query_parameters=params, maximum_bytes_billed=100_000_000)
-        cliente.query(sql, job_config=cfg).result()
+        try:
+            cfg = sdk.QueryJobConfig(query_parameters=params + [P("motivo", "STRING", r.get("motivo"))],
+                                     maximum_bytes_billed=100_000_000)
+            cliente.query(com_motivo, job_config=cfg).result()
+        except Exception:
+            # O MERGE idempotente também funciona antes da migração da tabela.
+            cfg = sdk.QueryJobConfig(query_parameters=params, maximum_bytes_billed=100_000_000)
+            cliente.query(sem_motivo, job_config=cfg).result()
     return len(resultados)
 
 
@@ -175,7 +196,7 @@ def main(argv=None, *, env=None, runner=subprocess.run, registrar=registrar_saud
             # A carga de outra competência não comprova atualização da série diária.
             if historico:
                 r["fonte"] = "historico:" + n
-            resultados.append(r)
+            resultados.append({k: v for k, v in r.items() if k != "motivo"})
             # Grava a saúde assim que a fonte termina: se o job estourar o task-timeout ou
             # morrer no meio, as fontes já concluídas ficam registradas. MERGE idempotente.
             try:

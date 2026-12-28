@@ -256,11 +256,35 @@ def executar(nome: str, *, base, projeto, dataset, bucket, agora=None, env=None,
             "falhas": c["falhas"], "carga": resultado, "publicacao_externa": False}
 
 
+def _causa(falha: str) -> str:
+    # Chaves, mensagens de exceção e valores rejeitados podem conter conteúdo externo.
+    if falha.startswith("sem tempo:") or "TimeoutError" in falha:
+        return "tempo esgotado"
+    for tipo in ("ValueError", "KeyError", "IndexError", "TypeError"):
+        if falha.startswith(tipo + ":"):
+            return tipo
+    http = re.search(r"\bHTTP [45][0-9]{2}\b", falha)
+    if http:
+        return http.group()
+    for causa in ("URLError", "SSLError", "ConnectionError", "IncompleteRead", "MIME inesperado",
+                  "resposta vazia ou acima do limite", "resposta gzip corrompida",
+                  "redirect para host não permitido", "URL fora da lista permitida",
+                  "tabela ausente", "tabela esperada", "sem linhas", "sem dados",
+                  "JSON inválido", "número inválido", "fora de faixa", "data futura",
+                  "falha ao baixar"):
+        if causa in falha:
+            return causa
+    if "registro(s) barrado(s)" in falha:
+        return "registros barrados pelo contrato"
+    return "ErroFonte: falha de validação"
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description="NIVON: adaptador de fonte -> nivon_observacoes")
     p.add_argument("--fonte", required=True, choices=sorted(ADAPTADORES))
     p.add_argument("--base", required=True)
     p.add_argument("--executar", action="store_true")
+    p.add_argument("--arquivo-motivo", type=Path)
     a = p.parse_args(argv)
     mod = adaptador(a.fonte)
     if not a.executar:
@@ -275,6 +299,17 @@ def main(argv=None) -> int:
                  dataset=env.get("NIVON_BQ_DATASET"), bucket=env.get("NIVON_GCS_BUCKET"))
     # uma linha só: no Cloud Logging vira uma entrada (jsonPayload) com fonte, status e falhas juntos
     print(json.dumps(r, ensure_ascii=False, default=str))
+    if a.arquivo_motivo:
+        if r["falhas"]:
+            causas = dict.fromkeys(_causa(f) for f in r["falhas"].values())
+            motivo = " | ".join(causas)[:500]
+            try:
+                a.arquivo_motivo.write_text(motivo, encoding="utf-8")
+            except OSError:
+                pass  # O coletor ainda registra a etapa e o código.
+        if r["status"] == "PARCIAL":
+            from nivon.carga.coletor import SAIDA_HISTORICO_PARCIAL
+            return SAIDA_HISTORICO_PARCIAL
     return 0 if r["status"] in ("OK", "SEM_DADO_NOVO") else 1
 
 
