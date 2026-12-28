@@ -89,6 +89,21 @@ class TestHomologacao(unittest.TestCase):
             self.assertIn(motivo, " ".join(erros))
         self.assertIn("ausente no core", comparar(registros, [])[1][0])
 
+    def test_sapezal_usa_cotacao_de_campo_novo(self):
+        from scripts.homologar_frete_imea import comparar
+
+        dt = datetime(2021, 1, 1)
+        raw = _xlsx([CAB, ["Sapezal", "Porto Velho", dt, 53, 1, 2021, "R$/t", 165]])
+        registros = f.registros_xlsx(raw, sha256="x", arquivo="teste.xlsx", agora=AGORA)
+        linha = dict(origem="sapezal", destino="porto_velho", data=dt.date(), semana_iso=53, ano_iso=2020,
+                     mes=1, ano=2021, natureza="ESTIMADO", tipo_registro="referencia_outra_origem",
+                     unidade="R$/t", valor_original=161, valor_arredondado=165, valor=165,
+                     spread=None, regra=f.REGRA_FRETE, fonte="imea")
+        self.assertEqual(comparar(registros, [linha]), (1, []))
+        self.assertTrue(comparar(registros, [dict(linha, natureza="INFORMADO")])[1])
+        self.assertIn("valor", comparar(registros, [dict(linha, valor_original=171, valor_arredondado=175,
+                                                         valor=175)])[1][0])
+
 
 if __name__ == "__main__":
     unittest.main()

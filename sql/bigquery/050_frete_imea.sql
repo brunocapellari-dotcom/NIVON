@@ -21,6 +21,8 @@ WITH rotas AS (
   FROM `${PROJECT_ID}.nivon_raw.nivon_observacoes`
   JOIN rotas ON JSON_VALUE(campos, '$.entidade') = CASE
     WHEN dataset_id = 'FRETES_INFORMADOS_SEMANAL_XLSX' THEN rotas.origem || '|' || rotas.destino
+    -- Decisão de 28/12/2026: Sapezal usa a cotação publicada de Campo Novo do Parecis, sem spread.
+    WHEN rotas.entidade = 'sapezal_porto_velho' THEN 'imea_campo_novo_do_parecis_porto_velho'
     ELSE rotas.entidade END
   WHERE data_referencia >= DATE '2010-01-01'
     AND ((dataset_id IN ('IMEA_INDICADORES_BOLETIM', 'IMEA_HISTORICO_INFORMADO_XLS')
@@ -38,9 +40,11 @@ WITH rotas AS (
          CASE WHEN fonte = 'fretes_informados' THEN valor_publicado - COALESCE(spread, 0)
               ELSE CEIL(valor_publicado / CAST(5 AS NUMERIC)) * 5 END AS valor_arredondado,
          spread,
-         CASE WHEN origem = 'sinop' THEN 'sorriso' ELSE origem END AS origem_original,
-         CASE WHEN origem = 'sinop' THEN 'calculado_spread' ELSE 'observado_arredondado' END AS tipo_registro,
-         CASE WHEN origem = 'sinop' THEN 'ESTIMADO'
+         CASE WHEN origem = 'sinop' THEN 'sorriso'
+              WHEN origem = 'sapezal' AND fonte = 'imea' THEN 'campo_novo_do_parecis' ELSE origem END AS origem_original,
+         CASE WHEN origem = 'sinop' THEN 'calculado_spread'
+              WHEN origem = 'sapezal' AND fonte = 'imea' THEN 'referencia_outra_origem' ELSE 'observado_arredondado' END AS tipo_registro,
+         CASE WHEN origem = 'sinop' OR (origem = 'sapezal' AND fonte = 'imea') THEN 'ESTIMADO'
               WHEN fonte = 'fretes_informados' OR natureza_original = 'OBSERVADO' THEN 'INFORMADO' ELSE natureza_original END AS natureza
   FROM publicacoes WHERE ordem = 1
 )
