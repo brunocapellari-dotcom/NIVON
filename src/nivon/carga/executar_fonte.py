@@ -256,11 +256,41 @@ def executar(nome: str, *, base, projeto, dataset, bucket, agora=None, env=None,
             "falhas": c["falhas"], "carga": resultado, "publicacao_externa": False}
 
 
+def _causa(falha: str) -> str:
+    if falha.startswith("sem tempo:"):
+        return "tempo esgotado"
+    contrato = re.match(r"([0-9]+) registro\(s\) barrado\(s\):", falha)
+    if contrato:
+        return f"{contrato[1]} registros barrados pelo contrato"
+    if not falha.startswith("ErroFonte: "):
+        return falha.partition(":")[0][:160]
+
+    texto = falha.removeprefix("ErroFonte: ")
+    # O corte em coletar pode ter removido a aspa final de um valor rejeitado.
+    texto = re.sub(r"""(['"])(?:\\(?:.|$)|(?!\1)[^\\])*(?:\1|$)""", "\0", texto, flags=re.DOTALL)
+    texto = re.sub(
+        r"\b(?:[a-z][a-z0-9+.\-]*://\S+|authorization\s*[:=]\s*(?:(?:basic|bearer)\s+)?\S*"
+        r"|bearer\s+\S+|[\w\-]*(?:token|key|senha|secret|password)\s*[:=]\s*\S*)",
+        "", texto, flags=re.IGNORECASE,
+    )
+    return " ".join(texto.replace("\0", " ").split())[:160] or "ErroFonte"
+
+
+def _gravar_motivo(arquivo, falhas) -> None:
+    if not arquivo or not falhas:
+        return
+    try:
+        arquivo.write_text(" | ".join(dict.fromkeys(_causa(f) for f in falhas))[:500], encoding="utf-8")
+    except OSError:
+        pass  # O coletor ainda registra a etapa e o código.
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description="NIVON: adaptador de fonte -> nivon_observacoes")
     p.add_argument("--fonte", required=True, choices=sorted(ADAPTADORES))
     p.add_argument("--base", required=True)
     p.add_argument("--executar", action="store_true")
+    p.add_argument("--arquivo-motivo", type=Path)
     a = p.parse_args(argv)
     mod = adaptador(a.fonte)
     if not a.executar:
@@ -271,10 +301,20 @@ def main(argv=None) -> int:
     env = os.environ
     if env.get("NIVON_FONTES_BOLETIM_WRITE_APPROVED") != "true":
         raise PermissionError("gate de escrita das fontes do boletim fechado")
-    r = executar(a.fonte, base=a.base, projeto=env.get("NIVON_BQ_PROJECT"),
-                 dataset=env.get("NIVON_BQ_DATASET"), bucket=env.get("NIVON_GCS_BUCKET"))
+    try:
+        r = executar(a.fonte, base=a.base, projeto=env.get("NIVON_BQ_PROJECT"),
+                     dataset=env.get("NIVON_BQ_DATASET"), bucket=env.get("NIVON_GCS_BUCKET"))
+    except Exception as exc:  # credencial ausente, preflight ou carga: o motivo também fica gravado
+        tipo = "ErroFonte" if isinstance(exc, ErroFonte) else type(exc).__name__
+        _gravar_motivo(a.arquivo_motivo, [f"{tipo}: {exc}"])
+        raise
     # uma linha só: no Cloud Logging vira uma entrada (jsonPayload) com fonte, status e falhas juntos
     print(json.dumps(r, ensure_ascii=False, default=str))
+    if a.arquivo_motivo:
+        _gravar_motivo(a.arquivo_motivo, r["falhas"].values())
+        if r["status"] == "PARCIAL" and r["registros"]:  # sem nenhum registro, a fonte falhou
+            from nivon.carga.coletor import SAIDA_HISTORICO_PARCIAL
+            return SAIDA_HISTORICO_PARCIAL
     return 0 if r["status"] in ("OK", "SEM_DADO_NOVO") else 1
 
 

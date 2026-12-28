@@ -23,6 +23,8 @@ BOLETIM_CRON="${NIVON_BOLETIM_CRON:-40 9 * * *}"
 REV=$(git rev-parse --short=12 HEAD)
 [[ -z "$(git status --porcelain)" ]] || { echo ARVORE_COM_ALTERACOES_LOCAIS; exit 3; }
 bq show --format=none "$P:nivon_core.saude_fontes" || { echo TABELA_SAUDE_AUSENTE; exit 3; }
+bq query --project_id="$P" --location="$R" --nouse_legacy_sql \
+  "ALTER TABLE \`$P.nivon_core.saude_fontes\` ADD COLUMN IF NOT EXISTS motivo STRING"
 # Credenciais vêm do Secret Manager (scripts/preparar_segredos_coletor.sh), nunca de env em texto.
 # Só monta segredo de fonte ativa no coletor e que já existe; fonte sem credencial falha e aparece em saude_fontes.
 # Cada chave é testada na própria API antes de montar (valor só via stdin, nunca em argv/log).

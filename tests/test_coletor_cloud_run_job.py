@@ -1,4 +1,5 @@
 """Coletor nivon-coletor: orquestração, fail-closed e saúde idempotente (offline)."""
+import json
 import os
 import stat
 import subprocess
@@ -109,6 +110,100 @@ class Execucao(unittest.TestCase):
             raise subprocess.TimeoutExpired(cmd, timeout)
         out = executar_fonte(FONTES["ptax"], CTX, runner=lento)
         self.assertEqual((out["status"], out["codigo_saida"]), ("FALHA", 124))
+        self.assertEqual(out["motivo"], "tempo esgotado")
+
+    def test_causa_preserva_diagnostico(self):
+        from nivon.carga.executar_fonte import _causa
+
+        for mensagem in (
+            "ESMIS: edição mais recente do WASDE (2026-12-10) sem XML",
+            "ESMIS: nenhuma edição do Crop Progress com ZIP na lista",
+            "falha ao baixar esmis: ConnectionResetError",
+            "Crop Progress: ZIP sem prog_all_tables.csv",
+        ):
+            with self.subTest(mensagem=mensagem):
+                self.assertEqual(_causa("ErroFonte: " + mensagem), mensagem)
+        self.assertEqual(_causa("ErroFonte: " + "x" * 200), "x" * 160)
+        self.assertEqual(_causa("RuntimeError: HTTP 403 TimeoutError privado"), "RuntimeError")
+        self.assertEqual(_causa("3 registro(s) barrado(s): privado"),
+                         "3 registros barrados pelo contrato")
+
+    def test_causa_remove_conteudo_sensivel(self):
+        from nivon.carga.executar_fonte import _causa
+
+        for trecho in (
+            "https://teste.invalid/privado?q=oculto", "Authorization: Basic privado",
+            "Bearer privado", "token=privado", "KEY: privado", "api_key = privado",
+            "token='valor privado' senha: privado", "'privado\\",
+            "senha=privado", "secret=privado", "password=privado",
+            "access_token=privado", "X-Api-Key: privado", "client_secret=privado",
+            r"'valor com \'aspas\' privado'", '"valor privado"', "'privado truncado",
+        ):
+            with self.subTest(trecho=trecho):
+                self.assertEqual(_causa("ErroFonte: falha\nna leitura " + trecho), "falha na leitura")
+
+    def test_motivo_adaptador_sem_alterar_log(self):
+        from nivon.carga import executar_fonte as adaptador
+
+        def rodar(cmd, env, **kwargs):
+            with unittest.mock.patch.dict(os.environ, env), \
+                    unittest.mock.patch.object(adaptador, "executar", return_value=resultado), \
+                    unittest.mock.patch("builtins.print") as log:
+                codigo = adaptador.main(cmd[3:])
+                log.assert_called_once_with(json.dumps(resultado, ensure_ascii=False, default=str))
+            return subprocess.CompletedProcess(cmd, codigo)
+
+        for status in ("FALHA", "PARCIAL", "OK"):
+            falhas = {"https://teste.invalid/?senha=oculta":
+                      "ErroFonte: falha ao baixar x: HTTP 403\nAuthorization: Bearer privado",
+                      "outra": "KeyError: corpo externo token=secreto"} if status != "OK" else {}
+            resultado = {"status": status, "falhas": falhas, "registros": 1}
+            out = executar_fonte(FONTES["bcb"], CTX, runner=rodar)
+            self.assertEqual(out["status"], status)
+            self.assertEqual(out["motivo"], "falha ao baixar x: HTTP 403 | KeyError" if falhas else None)
+
+        falhas = {"a": "ErroFonte: tabela ausente", "b": "ErroFonte: tabela ausente"}
+        falhas.update({str(i): f"ErroFonte: falha ao baixar x: HTTP {i}" for i in range(400, 480)})
+        resultado = {"status": "PARCIAL", "falhas": falhas, "registros": 1}
+        out = executar_fonte(FONTES["bcb"], CTX, runner=rodar)
+        self.assertEqual(len(out["motivo"]), 500)
+        self.assertTrue(out["motivo"].startswith("tabela ausente | falha ao baixar x: HTTP 400"))
+        with unittest.mock.patch.object(Path, "write_text", side_effect=OSError):
+            out = executar_fonte(FONTES["bcb"], CTX, runner=rodar)
+        self.assertEqual(out["status"], "PARCIAL")
+        self.assertEqual(out["motivo"], "1:nivon.carga.executar_fonte (código 75)")
+
+    def test_parcial_sem_registro_e_falha(self):
+        from nivon.carga import executar_fonte as adaptador
+        r = {"status": "PARCIAL", "registros": 0, "falhas": {"zip": "ErroFonte: falha ao baixar zip: HTTP 403"}}
+
+        def rodar(cmd, env, **kwargs):
+            with unittest.mock.patch.dict(os.environ, env), \
+                    unittest.mock.patch.object(adaptador, "executar", return_value=r):
+                return subprocess.CompletedProcess(cmd, adaptador.main(cmd[3:]))
+        out = executar_fonte(FONTES["bcb"], CTX, runner=rodar)
+        self.assertEqual((out["status"], out["motivo"]), ("FALHA", "falha ao baixar zip: HTTP 403"))
+        self.assertTrue(out["etapa_falha"])
+
+    def test_excecao_fora_dos_pedidos_grava_motivo(self):
+        from nivon.carga import executar_fonte as adaptador
+
+        def rodar(cmd, env, **kwargs):
+            with unittest.mock.patch.dict(os.environ, env), \
+                    unittest.mock.patch.object(adaptador, "executar", side_effect=erro):
+                try:
+                    adaptador.main(cmd[3:])
+                except type(erro):
+                    return subprocess.CompletedProcess(cmd, 1)
+            self.fail("a exceção deveria subir")
+        for erro, motivo in ((adaptador.ErroFonte("credencial ausente token=privado"), "credencial ausente"),
+                             (RuntimeError("corpo externo privado"), "RuntimeError")):
+            out = executar_fonte(FONTES["bcb"], CTX, runner=rodar)
+            self.assertEqual((out["status"], out["motivo"]), ("FALHA", motivo))
+
+    def test_sem_resumo_so_etapa_e_codigo(self):
+        out = executar_fonte(FONTES["bcb"], CTX, runner=Runner(["nivon.carga.executar_fonte"]))
+        self.assertEqual(out["motivo"], "1:nivon.carga.executar_fonte (código 2)")
 
     def test_env_do_adaptador_so_tem_o_gate_do_boletim(self):
         r = Runner()
@@ -376,6 +471,16 @@ class Saude(unittest.TestCase):
         self.assertIn("ON T.execucao_id = S.execucao_id AND T.fonte = S.fonte", sql)
         self.assertNotIn("ptax", sql)  # valores só por parâmetro
         self.assertEqual(cfg.params["fonte"], "ptax")
+        self.assertIsNone(cfg.params["motivo"])
+        self.assertEqual(sql.count("@motivo"), 2)
+        res[0].update(status="FALHA", codigo_saida=1, motivo="HTTP 403")
+        with unittest.mock.patch.object(c, "query", side_effect=[ValueError("coluna motivo ausente"), Job()]) as consulta:
+            registrar_saude(res, execucao_id="e1", revisao="r", projeto="nivon-data", cliente=c, sdk=SDK)
+        primeira, segunda = consulta.call_args_list
+        self.assertEqual(primeira.kwargs["job_config"].params["motivo"], "HTTP 403")
+        self.assertNotIn("motivo", segunda.args[0])
+        self.assertNotIn("motivo", segunda.kwargs["job_config"].params)
+        self.assertEqual(segunda.kwargs["job_config"].params["status"], "FALHA")
         self.assertLessEqual(cfg.limite, 100_000_000)
 
 
@@ -394,6 +499,8 @@ class Artefatos(unittest.TestCase):
             self.assertNotIn(proibido, t)
         self.assertIn("NIVON_COLETOR_HABILITADO=true", t)
         self.assertIn("TABELA_SAUDE_AUSENTE", t)
+        self.assertIn("motivo STRING", (RAIZ / "database/bigquery/nivon_saude_fontes.sql").read_text())
+        self.assertLess(t.index("ADD COLUMN IF NOT EXISTS motivo STRING"), t.index("gcloud run jobs deploy"))
         self.assertIn('CRON="${NIVON_COLETOR_CRON:-15 6,8,9,17,23 * * *}"', t)
         # credencial só por Secret Manager, nunca em --set-env-vars
         self.assertIn("--set-secrets=", t)
