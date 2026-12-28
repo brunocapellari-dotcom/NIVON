@@ -53,10 +53,10 @@ def pagina_semanal(total_soja_ultima="300.000"):
     return anec._linhas(ws)
 
 
-def pagina_mensal():
+def pagina_mensal(rotulo_total="Total Products", total_abril="16.245.682"):
     ws = [w("Monthly", 334, 289), w("shipments", 387, 289), w("2026", 451, 289)]
     cab, c = cabecalho(315, ["Soybean", "Soybean Meal", "Maize", "Wheat", "DDGS", "Sorghum", "Total Products"], 173, 87)
-    ws += cab
+    ws += cab if rotulo_total else cab[:-2]
     meses = ["January", "February", "March", "April", "May", "June", "July", "August", "September",
              "October", "November*", "December"]
     for i, m in enumerate(meses):
@@ -64,11 +64,29 @@ def pagina_mensal():
         if m == "December":
             ws += linha(top, m, {6: "-"}, c)
         elif m == "April":
-            ws += linha(top, m, {0: "16.245.682", 3: "-", 6: "16.245.682"}, c)
+            ws += linha(top, m, {0: "16.245.682", 3: "-", 6: total_abril}, c)
         else:
             ws += linha(top, m, {0: "1.000.000", 2: "500.000", 6: "1.500.000"}, c)
     ws += [w("Total", 58, 471), w("of", 79, 471), w("the", 88, 471), w("Year", 102, 471)]
     return anec._linhas(ws)
+
+
+def pdf_com_espacos_sobrepostos():
+    """PDF mínimo: os espaços de uma célula caem, na posição, entre as letras de outra (semana 50/2026)."""
+    texto = (b"BT /F1 6 Tf 1 0 0 1 30 400 Tm 0.3 Tc (PORT) Tj "
+             b"1 0 0 1 90 400 Tm (Soybean meal) Tj 1 0 0 1 200 400 Tm (133.926) Tj "
+             b"1 0 0 1 20 398 Tm (" + b" " * 110 + b") Tj ET")
+    objs = [b"<</Type/Catalog/Pages 2 0 R>>", b"<</Type/Pages/Kids[3 0 R]/Count 1>>",
+            b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 842 595]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>",
+            b"<</Length %d>>stream\n%s\nendstream" % (len(texto), texto),
+            b"<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>"]
+    pdf, pos = b"%PDF-1.4\n", []
+    for n, o in enumerate(objs, 1):
+        pos.append(len(pdf))
+        pdf += b"%d 0 obj%s\nendobj\n" % (n, o)
+    tabela = b"".join(b"%010d 00000 n \n" % x for x in pos)
+    return (pdf + b"xref\n0 6\n0000000000 65535 f \n" + tabela
+            + b"trailer<</Size 6/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF" % len(pdf))
 
 
 def por(regs, serie, ent, ref):
@@ -131,6 +149,25 @@ class Leitura(unittest.TestCase):
         self.assertEqual((nov["valor"], nov["natureza"]), ("1000000", "PROJETADO"))
         self.assertEqual(por(regs, "anec.embarque_mensal", "trigo", "2026-04-01")["valor"], "0")
         self.assertFalse([r for r in regs if r["referencia"] == "2026-12-01"])  # dezembro ainda não existe
+
+    def test_espacos_de_outra_celula_nao_partem_as_palavras(self):
+        linhas = anec._paginas(pdf_com_espacos_sobrepostos())[0]
+        self.assertEqual([[x["text"] for x in ln] for ln in linhas], [["PORT", "Soybean", "meal", "133.926"]])
+
+    def test_mensal_sem_rotulo_do_total_so_vale_se_for_a_soma_dos_produtos(self):
+        self.assertEqual(anec.ler_mensal(pagina_mensal(rotulo_total=None), 2026, AGORA, {}),
+                         anec.ler_mensal(pagina_mensal(), 2026, AGORA, {}))
+        with self.assertRaisesRegex(ErroFonte, "soma do mês 4"):
+            anec.ler_mensal(pagina_mensal(rotulo_total=None, total_abril="16.300.000"), 2026, AGORA, {})
+        with self.assertRaisesRegex(ErroFonte, "não conferida no mês 4"):
+            anec.ler_mensal(pagina_mensal(rotulo_total=None, total_abril=""), 2026, AGORA, {})
+
+    def test_mensal_sem_rotulo_e_sem_numero_na_coluna_do_total_falha(self):
+        linhas = pagina_mensal(rotulo_total=None)
+        cab = next(i for i, ln in enumerate(linhas) if ln[0]["text"] == "January")
+        linhas[cab] = linhas[cab][:-1]
+        with self.assertRaisesRegex(ErroFonte, "cabeçalho de 7 colunas"):
+            anec.ler_mensal(linhas, 2026, AGORA, {})
 
     def test_semana_que_vira_o_mes(self):
         self.assertEqual([d.isoformat() for d in anec._datas_semana("(29th Nov to 05th Dec )", 2026)], ["2026-11-29"])

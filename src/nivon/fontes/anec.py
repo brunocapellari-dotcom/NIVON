@@ -11,7 +11,8 @@ Tabelas lidas pela POSIÇÃO das colunas (pdfplumber): célula vazia não desloc
   - anec.embarque_mensal: t por produto no mês; mês com "*" = estimativa pela programação
     (PROJETADO), demais INFORMADO; referência = 1º dia do mês.
 "-" na tabela = zero declarado; célula vazia = ausência (não vira registro). Layout diferente,
-coluna sem cabeçalho ou soma divergente do TOTAL = ErroFonte, nunca chute.
+coluna sem cabeçalho ou soma divergente do TOTAL = ErroFonte, nunca chute. Única exceção: a última
+coluna do quadro mensal sem rótulo (semana 50/2026) vale como total se for a soma dos produtos em todos os meses.
 """
 from __future__ import annotations
 
@@ -228,14 +229,26 @@ def ler_semanal(linhas: list[list[dict]], ano: int, agora: datetime, base: dict)
     return out
 
 
+def _centro_total(primeira: list[list[dict]], cols: list[tuple[float, str]]) -> float:
+    """Centro da coluna sem rótulo à direita dos 6 produtos, pelo último número do primeiro mês."""
+    nums = [w for ln in primeira for w in ln if RX_NUM.match(w["text"])]
+    centro = (nums[-1]["x0"] + nums[-1]["x1"]) / 2 if nums else 0
+    if centro - cols[-1][0] <= TOLERANCIA_X:
+        raise ErroFonte("ANEC mensal: cabeçalho de 7 colunas ausente")
+    return centro
+
+
 def ler_mensal(linhas: list[list[dict]], ano: int, agora: datetime, base: dict) -> list[dict]:
     titulo = next((i for i, ln in enumerate(linhas) if _norm(_texto(ln)) == f"MONTHLY SHIPMENTS {ano}"), None)
     if titulo is None:
         raise ErroFonte(f"ANEC mensal: título 'Monthly shipments {ano}' ausente")
-    cab = next((i for i in range(titulo + 1, min(titulo + 4, len(linhas))) if len(_colunas(linhas[i])) == 7), None)
+    cab = next((i for i in range(titulo + 1, min(titulo + 4, len(linhas))) if len(_colunas(linhas[i])) in (6, 7)), None)
     if cab is None:
         raise ErroFonte("ANEC mensal: cabeçalho de 7 colunas ausente")
     cols = _colunas(linhas[cab])
+    total_sem_rotulo = len(cols) == 6
+    if total_sem_rotulo:
+        cols.append((_centro_total(linhas[cab + 1:cab + 2], cols), "total"))
     if [p for _, p in cols] != ["soja", "farelo_soja", "milho", "trigo", "ddgs", "sorgo", "total"]:
         raise ErroFonte(f"ANEC mensal: colunas inesperadas {[p for _, p in cols]}")
     out, meses, mes_projetado = [], 0, None
@@ -254,7 +267,9 @@ def ler_mensal(linhas: list[list[dict]], ano: int, agora: datetime, base: dict) 
             continue  # mês ainda não começou: "-" aqui é vazio, nunca zero
         cel = _celulas(ln, cols)
         partes = [v for k, v in cel.items() if k < 6]
-        if 6 in cel and len(partes) == 6 and not _confere(sum(partes), cel[6]):
+        if total_sem_rotulo and not (partes and 6 in cel):
+            raise ErroFonte(f"ANEC mensal: coluna sem rótulo não conferida no mês {mes}")
+        if 6 in cel and (total_sem_rotulo or len(partes) == 6) and not _confere(sum(partes), cel[6]):
             raise ErroFonte(f"ANEC mensal: soma do mês {mes} != Total Products")
         for k, v in sorted(cel.items()):
             out.append(obs(fonte="anec", serie="anec.embarque_mensal", entidade=cols[k][1],
@@ -276,7 +291,9 @@ def _paginas(raw: bytes) -> list[list[list[dict]]]:
     with pdfplumber.open(io.BytesIO(raw)) as pdf:
         if len(pdf.pages) > 40:
             raise ErroFonte("ANEC: PDF com páginas demais")
-        return [_linhas(p.extract_words()) for p in pdf.pages[:6]]
+        # Na ordem do próprio PDF: por posição, os espaços de uma célula vizinha caem entre as letras de outra
+        # e partem as palavras (semana 50/2026).
+        return [_linhas(p.extract_words(use_text_flow=True)) for p in pdf.pages[:6]]
 
 
 def ler_pdf(paginas: list[list[list[dict]]], semana: int, ano: int, agora: datetime, url: str) -> list[dict]:
