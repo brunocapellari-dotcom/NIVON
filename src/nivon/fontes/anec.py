@@ -20,7 +20,7 @@ from __future__ import annotations
 import io
 import re
 import unicodedata
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 from nivon.fontes.base import ErroFonte, Pedido, obs
@@ -157,12 +157,29 @@ def _celulas(ln: list[dict], cols: list[tuple[float, str]], limite: Decimal = MA
     return out
 
 
-def _datas_semana(texto: str, ano: int) -> list[date]:
+def _fim_da_semana(ano: int, mes: int, dia: int, semana: int | None) -> date:
+    """A tabela não traz o ano. Na virada, vale o ano que deixa a data mais perto da semana da edição."""
+    if semana is None:
+        return date(ano, mes, dia)
+    edicao = date(ano, 1, 4) + timedelta(weeks=semana - 1)
+    candidatas = []
+    for a in (ano - 1, ano, ano + 1):
+        try:
+            candidatas.append(date(a, mes, dia))
+        except ValueError:  # 29/02 fora de ano bissexto
+            continue
+    fim = min(candidatas, key=lambda d: abs(d - edicao), default=None)
+    if fim is None or abs(fim - edicao) > timedelta(days=60):
+        raise ErroFonte(f"ANEC: datas da tabela longe da semana {semana}/{ano}")
+    return fim
+
+
+def _datas_semana(texto: str, ano: int, semana: int | None = None) -> list[date]:
     out = []
     for d1, m1, d2, m2 in RX_SEMANA.findall(_norm(texto)):
-        fim = date(ano, MES_CURTO[m2], int(d2))
+        fim = _fim_da_semana(ano, MES_CURTO[m2], int(d2), semana)
         ini_mes = MES_CURTO[m1 or m2]
-        ini = date(ano if ini_mes <= fim.month else ano - 1, ini_mes, int(d1))
+        ini = date(fim.year if ini_mes <= fim.month else fim.year - 1, ini_mes, int(d1))
         if not 5 <= (fim - ini).days <= 7:
             raise ErroFonte(f"ANEC: semana inválida {ini}..{fim}")
         out.append(ini)
@@ -181,11 +198,13 @@ def ler_semanal(linhas: list[list[dict]], ano: int, agora: datetime, base: dict)
     rot = sorted((w["x0"], _norm(w["text"])) for ln in acima for w in ln if _norm(w["text"]) in ("LAST", "CURRENT"))
     periodos = []  # datas da linha, da esquerda para a direita
     for ln in acima:
-        ds = _datas_semana(_texto(ln), ano)
+        ds = _datas_semana(_texto(ln), ano, base.get("semana_anec"))
         if len(ds) == 2:
             periodos = ds
     if len(rot) != 2 or len(periodos) != 2:
         raise ErroFonte("ANEC semanal: rótulos/datas das semanas não encontrados")
+    if periodos[1] - periodos[0] != timedelta(days=7):
+        raise ErroFonte(f"ANEC semanal: semanas não consecutivas {periodos[0]} e {periodos[1]}")
     meio = (cols[5][0] + cols[6][0]) / 2
     blocos = {}
     for (x, nome), ini in zip(rot, periodos):

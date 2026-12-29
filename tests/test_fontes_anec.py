@@ -1,6 +1,6 @@
 """ANEC Shipment Flow: leitura por posição de coluna, sem rede e sem o PDF real (palavras artificiais)."""
 import unittest
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from functools import partial
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -193,6 +193,24 @@ class Leitura(unittest.TestCase):
         self.assertEqual((nov["valor"], nov["natureza"]), ("1000000", "PROJETADO"))
         self.assertEqual(por(regs, "anec.embarque_mensal", "trigo", "2026-04-01")["valor"], "0")
         self.assertFalse([r for r in regs if r["referencia"] == "2026-12-01"])  # dezembro ainda não existe
+
+    def test_semanas_na_virada_do_ano(self):
+        for texto, semana, ano, esperado in (
+            ("(20th to 26th Dec )(27th Dec to 02nd Jan )", 51, 2026, ["2026-12-20", "2026-12-27"]),
+            ("(27th Dec to 02nd Jan )(03rd to 09th Jan )", 52, 2026, ["2026-12-27", "2027-01-03"]),
+            ("(27th Dec to 02nd Jan )(03rd to 09th Jan )", 1, 2027, ["2026-12-27", "2027-01-03"]),
+            ("(20th to 26th Dec )(27th Dec to 02nd Jan )", 1, 2027, ["2026-12-20", "2026-12-27"]),
+            ("(13th to 19th Dec )(20th to 26th Dec )", 50, 2026, ["2026-12-13", "2026-12-20"]),
+        ):
+            with self.subTest(texto=texto, semana=semana, ano=ano):
+                self.assertEqual([d.isoformat() for d in anec._datas_semana(texto, ano, semana)], esperado)
+        with self.assertRaises(ErroFonte):
+            anec._datas_semana("(06th to 12th Jun )", 2026, 50)
+
+    def test_semanal_exige_semanas_consecutivas(self):
+        with patch.object(anec, "_datas_semana", return_value=[date(2025, 12, 27), date(2026, 12, 20)]):
+            with self.assertRaisesRegex(ErroFonte, "não consecutivas"):
+                anec.ler_semanal(pagina_semanal(), 2026, AGORA, {})
 
     def test_semana_que_vira_o_mes(self):
         self.assertEqual([d.isoformat() for d in anec._datas_semana("(29th Nov to 05th Dec )", 2026)], ["2026-11-29"])
