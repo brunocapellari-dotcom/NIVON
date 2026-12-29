@@ -1163,7 +1163,7 @@
           "nota": "Sem valor (null). consolidar() usa releaseTimeStamp como data_publicacao só da semana mais recente da safra; semanas anteriores ficam sem data (nunca inventada)."
         }
       },
-      "nota": "ESR e PSD com chave api.data.gov (agrobr-usda-api-key). Crop Progress sem chave desde 10/12/2026: ZIP semanal do NASS no arquivo público ESMIS (esmis.nal.usda.gov, publicação CropProg), linha nacional; trigo separado em inverno/primavera."
+      "nota": "ESR e PSD com chave api.data.gov (agrobr-usda-api-key). Crop Progress sem chave, com consulta diária de 01/04 a 07/12 inclusive: ZIP semanal do NASS no arquivo público ESMIS (esmis.nal.usda.gov, publicação CropProg), linha nacional; trigo separado em inverno/primavera."
     },
     "argentina": {
       "nome": "MAGyP Estimaciones Agrícolas (Informe Semanal oficial)",
@@ -1428,7 +1428,7 @@
       "nota": "07/12/2026, decisão do Bruno: ABIOVE autorizou o uso dos dados e a leitura automática do painel. Leitura pela consulta pública do Power BI ('Publicar na Web'), como antt_mdfe. Anos fechados = medida ajustada (100% da indústria, ESTIMADO); ano corrente = reportado pelas associadas (cobertura parcial, INFORMADO). Nunca somar as duas medidas. Só Brasil (sem UF)."
     },
     "wasde": {
-      "nome": "USDA WASDE como publicado em cada relatório mensal (arquivo ESMIS, XML de cada edição)",
+      "nome": "USDA WASDE como publicado em cada relatório mensal (XML do USDA e histórico do ESMIS)",
       "direito_uso": "aberto_oficial",
       "situacao": "ativa",
       "coletor": [
@@ -1443,7 +1443,7 @@
           "rotulo": "WASDE oferta e demanda: soja, farelo, óleo, milho, trigo e algodão em Mundo, EUA, Brasil, Argentina e China, como saiu em cada relatório"
         }
       },
-      "nota": "10/12/2026: XML público de cada edição no ESMIS (sem chave), jul/2010 em diante. Point-in-time: data_referencia = data de divulgação; nunca sobrescreve o relatório anterior. A série revisada fica em usda.wasde_* (PSD da FAS); não misturar. O CSV 'Historical WASDE Report Data' de www.usda.gov recusa o User-Agent do coletor (HTTP 403) e não é usado. Out/2025 não houve WASDE (paralisação do governo dos EUA)."
+      "nota": "Diária pela página WASDE Report de www.usda.gov (data de divulgação e XML). Histórico no ESMIS (esmis.nal.usda.gov) desde jul/2010. Ambos sem chave e sem troca de canal em caso de falha. Point-in-time: data_referencia = data de divulgação; nunca sobrescreve o relatório anterior. A série revisada fica em usda.wasde_* (PSD da FAS); não misturar. O CSV 'Historical WASDE Report Data' de www.usda.gov recusa o User-Agent do coletor (HTTP 403) e não é usado. Out/2025 não houve WASDE (paralisação do governo dos EUA)."
     },
 
     "portwatch": {

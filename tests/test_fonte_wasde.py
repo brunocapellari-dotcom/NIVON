@@ -1,8 +1,11 @@
-"""WASDE como publicado (ESMIS): XML artificial no formato das edições, sem rede."""
+"""WASDE como publicado (USDA e ESMIS): XML artificial no formato das edições, sem rede."""
 import json
 import unittest
 from datetime import date, datetime, timezone
+from unittest.mock import Mock
+from urllib.error import HTTPError
 
+from nivon.carga.executar_fonte import coletar
 from nivon.fontes import wasde
 from nivon.fontes.base import ErroFonte, Pedido
 
@@ -93,9 +96,47 @@ class Pedidos(unittest.TestCase):
     def _lista(self, *edicoes):
         return json.dumps({"results": [{"release_datetime": f"{d}T12:00:00+0000", "files": f} for d, f in edicoes]}).encode()
 
-    def test_diaria_pega_so_a_edicao_mais_recente_e_prefere_v2(self):
-        (p,) = wasde.pedidos(AGORA, {})
-        self.assertEqual(p.url, wasde.ESMIS_LISTA.format(p=0))
+    TITULO = b"<h3>December 2026 WASDE Report (Release time: 12:00 PM ET, December 10)</h3>"
+    LINK = b'<a href="https://www.usda.gov/oce/commodity/wasde/wasde1226.xml">XML</a>'
+    ANTERIOR = b"<h3>November 2026 WASDE Report</h3>" + LINK.replace(b"1226", b"1126")
+
+    def test_diaria_equivale_ao_historico(self):
+        agora = AGORA.replace(day=29)
+        (p,) = wasde.pedidos(agora)
+        self.assertTrue(p.url.startswith("https://www.usda.gov/"))
+        pagina = self.TITULO + self.LINK + self.ANTERIOR
+        self.assertEqual(wasde.normalizar(p, pagina, agora), [])
+        (x,) = wasde.seguintes(p, pagina, agora)
+        self.assertEqual(x.url, "https://www.usda.gov/oce/commodity/wasde/wasde1226.xml")
+        self.assertEqual(x.contexto["divulgacao"], "2026-12-10")
+        h = wasde.pedidos(agora, {"NIVON_HISTORICO_DESDE": "2026-12-01"})[0]
+        (y,) = wasde.seguintes(h, self._lista(("2026-12-10", [BASE + "1/wasde1226.xml"])), agora)
+        xml = _xml("December 2026").replace(b'"Nov"', b'"Dec"')
+        self.assertEqual(wasde.normalizar(x, xml, agora), wasde.normalizar(y, xml, agora))
+        for mes in ("November 2026", "December 2025"):
+            with self.assertRaises(ErroFonte):
+                wasde.normalizar(x, _xml(mes), agora)
+
+    def test_pagina_incompleta_ambigua_ou_incoerente(self):
+        (p,) = wasde.pedidos(AGORA)
+        t, l = self.TITULO, self.LINK
+        for html in (b"", l, t, t + l + l, (t + l) * 2, t.replace(b"10)", b"32)") + l,
+                     b"<h3>January 2027 WASDE Report</h3>" + t + l,
+                     t.replace(b"December 10", b"November 10") + l,
+                     t + l.replace(b"1226", b"1225"), t + l.replace(b"www.usda.gov", b"exemplo.invalid")):
+            with self.subTest(html=html), self.assertRaises(ErroFonte):
+                wasde.seguintes(p, html, AGORA)
+
+    def test_recusa_do_editor_preserva_motivo_sem_recorrer_ao_esmis(self):
+        abridor = Mock()
+        abridor.open.side_effect = HTTPError("", 403, "Forbidden", {}, None)
+        c = coletar(wasde, agora=AGORA, env={}, abridor=abridor)
+        abridor.open.assert_called_once()
+        self.assertIn("HTTP 403", next(iter(c["falhas"].values())))
+        self.assertEqual(c["registros"], [])
+
+    def test_esmis_pega_so_a_edicao_mais_recente_e_prefere_v2(self):
+        p = Pedido("l", wasde.ESMIS_LISTA.format(p=0), wasde.JSON, contexto={"tipo": "lista"})
         raw = self._lista(("2026-10-09", [BASE + "1/wasde1026.xml"]),
                           ("2026-11-10", [BASE + "2/wasde1126.pdf", BASE + "2/wasde1126.xml", BASE + "2/wasde1126v2.xml"]))
         (x,) = wasde.seguintes(p, raw, AGORA)
@@ -108,8 +149,7 @@ class Pedidos(unittest.TestCase):
             wasde.seguintes(wasde.pedidos(AGORA)[0], self._lista(), AGORA)
 
     def test_diaria_sem_xml_na_ultima_edicao_nao_recua_para_a_anterior(self):
-        raw = self._lista(("2026-10-09", [BASE + "1/wasde1026.xml"]),
-                          ("2026-11-10", [BASE + "2/wasde1126.pdf"]))
+        raw = self.TITULO + self.ANTERIOR
         with self.assertRaises(ErroFonte):
             wasde.seguintes(wasde.pedidos(AGORA)[0], raw, AGORA)
 

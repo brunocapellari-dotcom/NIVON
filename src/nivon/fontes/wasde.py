@@ -1,16 +1,10 @@
-"""WASDE como publicado em cada relatório mensal (USDA, arquivo ESMIS, XML oficial de cada edição).
+"""WASDE como publicado em cada relatório mensal (XML oficial do USDA).
 
-Fonte: ESMIS (esmis.nal.usda.gov), o mesmo arquivo público do Crop Progress, sem chave. A lista
-`findByIdentifier/wasde` traz cada edição com seus arquivos; desde jul/2010 há um XML por edição, com
-as tabelas exatamente como saíram naquele dia. É a vintage (point-in-time): o que o mercado sabia
-em cada divulgação, sem as revisões posteriores. A série revisada oficial continua no PSD da FAS
-(nivon.fontes.usda, usda.wasde_*). São evidências distintas e não se misturam.
-
-O CSV "Historical WASDE Report Data" do site www.usda.gov recusa o User-Agent do coletor (HTTP 403)
-e não é usado; o recusado não é contornado.
-
-Diária: primeira página da lista -> XML da edição mais recente. Histórica
-(NIVON_HISTORICO_DESDE/ATE): páginas da lista até 2010 -> um XML por edição do período.
+Diária: a página WASDE Report de www.usda.gov informa a data de divulgação e o link do XML.
+Histórica (NIVON_HISTORICO_DESDE/ATE): a lista findByIdentifier/wasde do ESMIS aponta para
+os XMLs desde julho de 2010. Uma falha não troca o canal de coleta.
+Cada edição preserva o que o mercado sabia naquele dia. A série revisada fica separada no
+PSD da FAS (nivon.fontes.usda, usda.wasde_*).
 
 Recorte: tabelas "World ... Supply and Use" de soja, farelo, óleo, milho, trigo e algodão, regiões
 Mundo, EUA, Brasil, Argentina e China. Série wasde.mundial, entidade produto|regiao|atributo|ano_safra.
@@ -25,13 +19,16 @@ import re
 import unicodedata
 import xml.etree.ElementTree as ET
 from datetime import date, datetime
+from html.parser import HTMLParser
 
 from nivon.fontes.base import ErroFonte, Pedido, decimal, obs, periodo_historico
 
 NOME = "wasde"
 DATASET = "USDA_WASDE_VINTAGE"
-HOSTS = frozenset({"esmis.nal.usda.gov"})
+HOSTS = frozenset({"www.usda.gov", "esmis.nal.usda.gov"})
 SERIES = frozenset({"wasde.mundial"})
+PAGINA = ("https://www.usda.gov/about-usda/general-information/staff-offices/"
+          "office-chief-economist/commodity-markets/wasde-report")
 ESMIS_LISTA = "https://esmis.nal.usda.gov/api/v1/release/findByIdentifier/wasde?latest=true&page={p}"
 RX_XML = re.compile(r"^https://esmis\.nal\.usda\.gov/sites/default/release-files/[A-Za-z0-9/_.-]+\.xml$")
 HISTORICO_MIN = date(2010, 7, 1)  # primeiro XML no ESMIS (jul/2010)
@@ -63,11 +60,65 @@ def _slug(s: str) -> str:
 def pedidos(agora: datetime, env=None) -> list[Pedido]:
     hist = periodo_historico(env or {}, HISTORICO_MIN, agora.date())
     if not hist:
-        return [Pedido("wasde_edicoes_0", ESMIS_LISTA.format(p=0), JSON, contexto={"tipo": "lista"})]
+        return [Pedido("wasde_pagina", PAGINA, ("text/html",), contexto={"tipo": "pagina"})]
     desde, ate = max(hist[0], HISTORICO_MIN), min(hist[1], agora.date())
     return [Pedido(f"wasde_edicoes_{p}", ESMIS_LISTA.format(p=p), JSON,
                    contexto={"tipo": "lista", "desde": desde.isoformat(), "ate": ate.isoformat()})
             for p in range(PAGINAS_HISTORICO)]
+
+
+class _Pagina(HTMLParser):
+    """Agrupa os XMLs por título para não usar o link da edição anterior."""
+
+    def __init__(self):
+        super().__init__()
+        self.secoes = []
+        self.no_titulo = False
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "h3":
+            self.secoes.append(([], []))
+            self.no_titulo = True
+        elif tag == "a" and self.secoes:
+            url = dict(attrs).get("href") or ""
+            if url.lower().endswith(".xml"):
+                self.secoes[-1][1].append(url)
+
+    def handle_data(self, data):
+        if self.no_titulo:
+            self.secoes[-1][0].append(data)
+
+    def handle_endtag(self, tag):
+        if tag == "h3":
+            self.no_titulo = False
+
+
+def _edicao_atual(raw: bytes) -> Pedido:
+    pagina = _Pagina()
+    pagina.feed(raw.decode("utf-8", errors="replace"))
+    pagina.close()
+    secoes = [(_txt("".join(t)), links) for t, links in pagina.secoes]
+    edicoes = [(t, links) for t, links in secoes if "release time" in t.lower()]
+    if len(edicoes) != 1:
+        raise ErroFonte("WASDE: divulgação ausente ou ambígua na página do USDA")
+    titulo, links = edicoes[0]
+    m = re.fullmatch(r"([a-z]+) (\d{4}) WASDE Report \(Release time: \d{1,2}:\d{2} [AP]M ET, \1 (\d{1,2})\)",
+                     titulo, re.IGNORECASE)
+    if not m:
+        raise ErroFonte("WASDE: data de divulgação ilegível na página do USDA")
+    try:
+        d = date(int(m[2]), MESES.index(m[1].lower()) + 1, int(m[3]))
+    except ValueError as exc:
+        raise ErroFonte("WASDE: data de divulgação inválida na página do USDA") from exc
+    for outro, _ in secoes:
+        anterior = re.fullmatch(r"([a-z]+) (\d{4}) WASDE Report", outro, re.IGNORECASE)
+        if anterior and anterior[1].lower() in MESES:
+            if (int(anterior[2]), MESES.index(anterior[1].lower()) + 1) >= (d.year, d.month):
+                raise ErroFonte("WASDE: edição mais recente sem data ou ambígua")
+    if links != [f"https://www.usda.gov/oce/commodity/wasde/wasde{d:%m%y}.xml"]:
+        raise ErroFonte(f"WASDE {d}: link XML ausente, ambíguo ou divergente na página do USDA")
+    return Pedido(f"wasde_{d:%Y%m%d}", links[0], XML, max_bytes=XML_MAX,
+                  contexto={"tipo": "xml", "divulgacao": d.isoformat()})
 
 
 def _xml_da_edicao(r: dict) -> str | None:
@@ -82,6 +133,8 @@ def _xml_da_edicao(r: dict) -> str | None:
 
 
 def seguintes(pedido: Pedido, raw: bytes, agora: datetime) -> list[Pedido]:
+    if pedido.contexto.get("tipo") == "pagina":
+        return [_edicao_atual(raw)]
     if pedido.contexto.get("tipo") != "lista":
         return []
     try:
@@ -130,7 +183,7 @@ def _celulas(e, ctx: dict, out: list) -> None:
         _celulas(f, c, out)
 
 
-def ler_xml(raw: bytes, divulgacao: date, agora: datetime) -> list[dict]:
+def ler_xml(raw: bytes, divulgacao: date, agora: datetime, *, diaria=False) -> list[dict]:
     try:
         raiz = ET.fromstring(raw)
     except ET.ParseError as exc:
@@ -145,6 +198,8 @@ def ler_xml(raw: bytes, divulgacao: date, agora: datetime) -> list[dict]:
         rm = _txt(rep.attrib.get("Report_Month")).lower().split(" ")
         if not rm or rm[0] not in MESES:
             raise ErroFonte(f"WASDE {divulgacao}: mês do relatório ilegível")
+        if diaria and rm != [MESES[divulgacao.month - 1], str(divulgacao.year)]:
+            raise ErroFonte(f"WASDE {divulgacao}: mês ou ano do XML diverge da página")
         mes_rel = rm[0]
         meses_rel.add(mes_rel)
         unidade = _txt(rep.attrib.get("sub_report_subtitle")).strip("()").strip()
@@ -186,6 +241,7 @@ def ler_xml(raw: bytes, divulgacao: date, agora: datetime) -> list[dict]:
 
 
 def normalizar(pedido: Pedido, raw: bytes, agora: datetime) -> list[dict]:
-    if pedido.contexto.get("tipo") == "lista":
+    if pedido.contexto.get("tipo") in ("pagina", "lista"):
         return []
-    return ler_xml(raw, date.fromisoformat(pedido.contexto["divulgacao"]), agora)
+    return ler_xml(raw, date.fromisoformat(pedido.contexto["divulgacao"]), agora,
+                   diaria=pedido.url.startswith("https://www.usda.gov/"))

@@ -10,15 +10,17 @@ Tabelas lidas pela POSIÇÃO das colunas (pdfplumber): célula vazia não desloc
     e semana corrente pela programação de navios (PROJETADO); referência = início da semana.
   - anec.embarque_mensal: t por produto no mês; mês com "*" = estimativa pela programação
     (PROJETADO), demais INFORMADO; referência = 1º dia do mês.
-"-" na tabela = zero declarado; célula vazia = ausência (não vira registro). Layout diferente,
-coluna sem cabeçalho ou soma divergente do TOTAL = ErroFonte, nunca chute.
+"-" na tabela = zero declarado; célula vazia = ausência (não vira registro).
+Só se admite "Total Products" sem título após os seis produtos mensais na ordem esperada,
+com uma única coluna alinhada cuja soma confere em cada mês com valores e no total anual.
+Outras colunas sem título ou somas divergentes geram ErroFonte.
 """
 from __future__ import annotations
 
 import io
 import re
 import unicodedata
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 from nivon.fontes.base import ErroFonte, Pedido, obs
@@ -109,11 +111,11 @@ def _texto(ln: list[dict]) -> str:
     return " ".join(w["text"] for w in ln)
 
 
-def _valor(t: str) -> Decimal:
+def _valor(t: str, limite: Decimal = MAX_T) -> Decimal:
     if t == "-":
         return Decimal(0)
     v = Decimal(t.replace(".", ""))
-    if v > MAX_T:
+    if v > limite:
         raise ErroFonte(f"ANEC: tonelagem fora de faixa {t}")
     return v
 
@@ -140,7 +142,7 @@ def _colunas(ln: list[dict]) -> list[tuple[float, str]]:
     return cols
 
 
-def _celulas(ln: list[dict], cols: list[tuple[float, str]]) -> dict[int, Decimal]:
+def _celulas(ln: list[dict], cols: list[tuple[float, str]], limite: Decimal = MAX_T) -> dict[int, Decimal]:
     out = {}
     for w in ln:
         if not RX_NUM.match(w["text"]):
@@ -151,16 +153,33 @@ def _celulas(ln: list[dict], cols: list[tuple[float, str]]) -> dict[int, Decimal
             raise ErroFonte(f"ANEC: número {w['text']} fora de qualquer coluna (x={centro:.0f})")
         if idx in out:
             raise ErroFonte(f"ANEC: dois números na mesma coluna ({w['text']})")
-        out[idx] = _valor(w["text"])
+        out[idx] = _valor(w["text"], limite)
     return out
 
 
-def _datas_semana(texto: str, ano: int) -> list[date]:
+def _fim_da_semana(ano: int, mes: int, dia: int, semana: int | None) -> date:
+    """A tabela não traz o ano. Na virada, vale o ano que deixa a data mais perto da semana da edição."""
+    if semana is None:
+        return date(ano, mes, dia)
+    edicao = date(ano, 1, 4) + timedelta(weeks=semana - 1)
+    candidatas = []
+    for a in (ano - 1, ano, ano + 1):
+        try:
+            candidatas.append(date(a, mes, dia))
+        except ValueError:  # 29/02 fora de ano bissexto
+            continue
+    fim = min(candidatas, key=lambda d: abs(d - edicao), default=None)
+    if fim is None or abs(fim - edicao) > timedelta(days=60):
+        raise ErroFonte(f"ANEC: datas da tabela longe da semana {semana}/{ano}")
+    return fim
+
+
+def _datas_semana(texto: str, ano: int, semana: int | None = None) -> list[date]:
     out = []
     for d1, m1, d2, m2 in RX_SEMANA.findall(_norm(texto)):
-        fim = date(ano, MES_CURTO[m2], int(d2))
+        fim = _fim_da_semana(ano, MES_CURTO[m2], int(d2), semana)
         ini_mes = MES_CURTO[m1 or m2]
-        ini = date(ano if ini_mes <= fim.month else ano - 1, ini_mes, int(d1))
+        ini = date(fim.year if ini_mes <= fim.month else fim.year - 1, ini_mes, int(d1))
         if not 5 <= (fim - ini).days <= 7:
             raise ErroFonte(f"ANEC: semana inválida {ini}..{fim}")
         out.append(ini)
@@ -179,11 +198,13 @@ def ler_semanal(linhas: list[list[dict]], ano: int, agora: datetime, base: dict)
     rot = sorted((w["x0"], _norm(w["text"])) for ln in acima for w in ln if _norm(w["text"]) in ("LAST", "CURRENT"))
     periodos = []  # datas da linha, da esquerda para a direita
     for ln in acima:
-        ds = _datas_semana(_texto(ln), ano)
+        ds = _datas_semana(_texto(ln), ano, base.get("semana_anec"))
         if len(ds) == 2:
             periodos = ds
     if len(rot) != 2 or len(periodos) != 2:
         raise ErroFonte("ANEC semanal: rótulos/datas das semanas não encontrados")
+    if periodos[1] - periodos[0] != timedelta(days=7):
+        raise ErroFonte(f"ANEC semanal: semanas não consecutivas {periodos[0]} e {periodos[1]}")
     meio = (cols[5][0] + cols[6][0]) / 2
     blocos = {}
     for (x, nome), ini in zip(rot, periodos):
@@ -228,14 +249,46 @@ def ler_semanal(linhas: list[list[dict]], ano: int, agora: datetime, base: dict)
     return out
 
 
+def _comprovar_total(linhas: list[list[dict]], cols: list[tuple[float, str]]) -> float:
+    centro = None
+    for ln in linhas:
+        rotulo = _norm(" ".join(w["text"] for w in ln if not RX_NUM.match(w["text"])))
+        anual = rotulo == "TOTAL OF THE YEAR"
+        centros = [(w["x0"] + w["x1"]) / 2 for w in ln if RX_NUM.match(w["text"])]
+        if anual and (not centros or centro is None):
+            break
+        if not centros:
+            continue
+        extras = [x for x in centros if x > cols[-1][0] + TOLERANCIA_X]
+        if len(extras) != 1:
+            raise ErroFonte("ANEC mensal: esperada uma coluna sem título à direita de sorgo")
+        if centro is None:
+            centro = extras[0]
+        cel = _celulas(ln, cols + [(centro, "total")], limite=12 * MAX_T if anual else MAX_T)
+        total = cel.pop(6, None)
+        if total is None or not _confere(sum(cel.values(), Decimal(0)), total):
+            raise ErroFonte("ANEC mensal: total sem título ausente ou divergente")
+        if anual:
+            if cel:
+                return centro
+            break
+    raise ErroFonte("ANEC mensal: cabeçalho de 7 colunas ausente e sem confirmação anual")
+
+
 def ler_mensal(linhas: list[list[dict]], ano: int, agora: datetime, base: dict) -> list[dict]:
     titulo = next((i for i, ln in enumerate(linhas) if _norm(_texto(ln)) == f"MONTHLY SHIPMENTS {ano}"), None)
     if titulo is None:
         raise ErroFonte(f"ANEC mensal: título 'Monthly shipments {ano}' ausente")
-    cab = next((i for i in range(titulo + 1, min(titulo + 4, len(linhas))) if len(_colunas(linhas[i])) == 7), None)
+    candidatos = range(titulo + 1, min(titulo + 4, len(linhas)))
+    cab = next((i for i in candidatos if len(_colunas(linhas[i])) == 7), None)
+    if cab is None:
+        cab = next((i for i in candidatos if _norm(_texto(linhas[i])) ==
+                    "SOYBEAN SOYBEAN MEAL MAIZE WHEAT DDGS SORGHUM"), None)
     if cab is None:
         raise ErroFonte("ANEC mensal: cabeçalho de 7 colunas ausente")
     cols = _colunas(linhas[cab])
+    if len(cols) == 6:
+        cols.append((_comprovar_total(linhas[cab + 1:], cols), "total"))
     if [p for _, p in cols] != ["soja", "farelo_soja", "milho", "trigo", "ddgs", "sorgo", "total"]:
         raise ErroFonte(f"ANEC mensal: colunas inesperadas {[p for _, p in cols]}")
     out, meses, mes_projetado = [], 0, None
@@ -276,7 +329,11 @@ def _paginas(raw: bytes) -> list[list[list[dict]]]:
     with pdfplumber.open(io.BytesIO(raw)) as pdf:
         if len(pdf.pages) > 40:
             raise ErroFonte("ANEC: PDF com páginas demais")
-        return [_linhas(p.extract_words()) for p in pdf.pages[:6]]
+        # Inclinações mínimas fazem o pdfplumber classificar letras da tabela horizontal como giradas.
+        return [
+            _linhas(p.extract_words(line_dir_rotated="ttb", char_dir_rotated="ltr", x_tolerance=1.5))
+            for p in pdf.pages[:6]
+        ]
 
 
 def ler_pdf(paginas: list[list[list[dict]]], semana: int, ano: int, agora: datetime, url: str) -> list[dict]:
