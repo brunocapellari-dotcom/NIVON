@@ -276,7 +276,11 @@ def _paginas(raw: bytes) -> list[list[list[dict]]]:
     with pdfplumber.open(io.BytesIO(raw)) as pdf:
         if len(pdf.pages) > 40:
             raise ErroFonte("ANEC: PDF com páginas demais")
-        return [_linhas(p.extract_words()) for p in pdf.pages[:6]]
+        # Inclinações mínimas fazem o pdfplumber classificar letras da tabela horizontal como giradas.
+        return [
+            _linhas(p.extract_words(line_dir_rotated="ttb", char_dir_rotated="ltr", x_tolerance=1.5))
+            for p in pdf.pages[:6]
+        ]
 
 
 def ler_pdf(paginas: list[list[list[dict]]], semana: int, ano: int, agora: datetime, url: str) -> list[dict]:

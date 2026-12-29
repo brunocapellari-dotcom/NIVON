@@ -1,6 +1,9 @@
 """ANEC Shipment Flow: leitura por posição de coluna, sem rede e sem o PDF real (palavras artificiais)."""
 import unittest
 from datetime import datetime, timezone
+from functools import partial
+from types import SimpleNamespace
+from unittest.mock import patch
 
 from nivon.fontes import anec
 from nivon.fontes.base import ErroFonte, Pedido
@@ -107,6 +110,26 @@ class Descoberta(unittest.TestCase):
 
 
 class Leitura(unittest.TestCase):
+    def test_extracao_horizontal_com_caracteres_marcados_como_girados(self):
+        from pdfplumber.utils import extract_words
+
+        with patch("pdfplumber.open") as abrir:
+            pdf = abrir.return_value.__enter__.return_value
+            for vertical in (True, False):
+                caracteres = [
+                    dict(w(letra, inicio + 3.3 * i, 10, 3), bottom=16, doctop=10, upright=not vertical)
+                    for inicio, texto in [(0, "PORT"), (25, "7.123"), (43, "456")]
+                    for i, letra in enumerate(texto)
+                ]
+                pdf.pages = [SimpleNamespace(extract_words=partial(extract_words, caracteres))]
+                self.assertEqual(anec._texto(anec._paginas(b"")[0][0]), "PORT 7.123 456")
+
+    def test_mensal_sem_cabecalho_do_total_falha(self):
+        linhas = pagina_mensal()
+        del linhas[1][-2:]
+        with self.assertRaisesRegex(ErroFonte, "cabeçalho de 7 colunas ausente"):
+            anec.ler_mensal(linhas, 2026, AGORA, {})
+
     def test_numero_partido_e_juntado(self):
         ln = anec._linhas([w("1", 193, 351, 3), w("5.768.042", 196, 351, 31)])
         self.assertEqual([x["text"] for x in ln[0]], ["15.768.042"])
