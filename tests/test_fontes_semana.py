@@ -17,6 +17,14 @@ def por_id(regs):
 
 
 class Usda(unittest.TestCase):
+    def test_temporada_crop_progress_preserva_fas(self):
+        for mes, dia, ativo in [(3, 31, False), (4, 1, True), (12, 7, True), (12, 8, False)]:
+            with self.subTest(mes=mes, dia=dia):
+                ps = usda.pedidos(AGORA.replace(month=mes, day=dia))
+                self.assertEqual([p.url for p in ps if "esmis." in p.url], [usda.ESMIS_LISTA] if ativo else [])
+                self.assertTrue(any(p.chave.startswith("esr_soja_") for p in ps))
+                self.assertTrue(any(p.chave.startswith("psd_soja_") for p in ps))
+
     def test_pedidos_anos_safra_e_chaves(self):
         ps = {p.chave: p for p in usda.pedidos(AGORA, {"AGROBR_USDA_API_KEY": "k" * 40})}
         self.assertIn("esr_soja_2027", ps)            # safra 2026/27 começa em setembro
