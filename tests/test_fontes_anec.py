@@ -1,6 +1,9 @@
 """ANEC Shipment Flow: leitura por posição de coluna, sem rede e sem o PDF real (palavras artificiais)."""
 import unittest
 from datetime import datetime, timezone
+from functools import partial
+from types import SimpleNamespace
+from unittest.mock import patch
 
 from nivon.fontes import anec
 from nivon.fontes.base import ErroFonte, Pedido
@@ -71,6 +74,16 @@ def pagina_mensal():
     return anec._linhas(ws)
 
 
+def mensal_sem_titulo_total():
+    linhas = pagina_mensal()
+    del linhas[1][-2:]
+    _, centros = cabecalho(315, PROD + ["Total Products"], 173, 87)
+    linhas[2][1]["text"] = "11.000.000"
+    linhas[2][-1]["text"] = "11.500.001"  # arredondamento aceito
+    linhas[-1] += linha(471, "", {0: "36.245.682", 2: "5.000.000", 6: "41.245.682"}, centros)
+    return linhas
+
+
 def por(regs, serie, ent, ref):
     return next(r for r in regs if r["campos"]["serie"] == serie and r["campos"]["entidade"] == ent
                 and r["referencia"] == ref)
@@ -107,6 +120,55 @@ class Descoberta(unittest.TestCase):
 
 
 class Leitura(unittest.TestCase):
+    def test_extracao_horizontal_com_caracteres_marcados_como_girados(self):
+        from pdfplumber.utils import extract_words
+
+        with patch("pdfplumber.open") as abrir:
+            pdf = abrir.return_value.__enter__.return_value
+            for vertical in (True, False):
+                caracteres = [
+                    dict(w(letra, inicio + 3.3 * i, 10, 3), bottom=16, doctop=10, upright=not vertical)
+                    for inicio, texto in [(0, "PORT"), (25, "7.123"), (43, "456")]
+                    for i, letra in enumerate(texto)
+                ]
+                pdf.pages = [SimpleNamespace(extract_words=partial(extract_words, caracteres))]
+                self.assertEqual(anec._texto(anec._paginas(b"")[0][0]), "PORT 7.123 456")
+
+    def test_mensal_sem_cabecalho_do_total_falha(self):
+        linhas = pagina_mensal()
+        del linhas[1][-2:]
+        with self.assertRaisesRegex(ErroFonte, "cabeçalho de 7 colunas ausente"):
+            anec.ler_mensal(linhas, 2026, AGORA, {})
+
+    def test_mensal_total_sem_titulo_com_prova(self):
+        regs = anec.ler_mensal(mensal_sem_titulo_total(), 2026, AGORA, {})
+        total = por(regs, "anec.embarque_mensal", "total", "2026-01-01")
+        self.assertEqual(total["valor"], "11500001")
+        self.assertFalse(any(r["campos"]["entidade"] == "farelo_soja" for r in regs))
+        self.assertEqual(len(regs), 33)
+
+    def test_mensal_total_sem_titulo_exige_somas_e_alinhamento(self):
+        for caso in ("mês divergente", "ano divergente", "total ausente", "coluna extra",
+                     "desalinhado", "ordem errada", "sem linha anual"):
+            with self.subTest(caso=caso):
+                linhas = mensal_sem_titulo_total()
+                if caso == "mês divergente":
+                    linhas[6][-1]["text"] = "1.600.000"
+                elif caso == "ano divergente":
+                    linhas[-1][-1]["text"] = "42.245.682"
+                elif caso == "total ausente":
+                    linhas[6].pop()
+                elif caso == "coluna extra":
+                    linhas[6].append(w("1", 800, 375))
+                elif caso == "desalinhado":
+                    linhas[6][-1] = w("1.500.000", 800, 375)
+                elif caso == "ordem errada":
+                    linhas[1][-1]["text"], linhas[1][-2]["text"] = "DDGS", "Sorghum"
+                else:
+                    linhas.pop()
+                with self.assertRaises(ErroFonte):
+                    anec.ler_mensal(linhas, 2026, AGORA, {})
+
     def test_numero_partido_e_juntado(self):
         ln = anec._linhas([w("1", 193, 351, 3), w("5.768.042", 196, 351, 31)])
         self.assertEqual([x["text"] for x in ln[0]], ["15.768.042"])
