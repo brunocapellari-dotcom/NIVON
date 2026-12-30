@@ -121,3 +121,5 @@ class Revisao(unittest.TestCase):
             [(slug, pagina)] = pdf.call_args.args[0]
             self.assertEqual(slug, "fretes")
             self.assertNotIn(CHAVE, pagina)
+            self.assertIn("Sem cotação na semana", pagina)
+            self.assertEqual(pagina.count("Sem dados semanais"), 8)

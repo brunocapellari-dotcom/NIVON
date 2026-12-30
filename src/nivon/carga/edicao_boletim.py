@@ -220,7 +220,7 @@ def consultar_observacoes(projeto, dataset, d: date, series: list[str], longas: 
     frete = "imea.frete_graos"
     out = []
     if frete in series:
-        janela = janelas.pop(frete, janelas.get(SERIE_SEMANAL, JANELA_DIAS))
+        janela = max(janelas.pop(frete, 0), janelas.pop(SERIE_SEMANAL, 0)) or JANELA_DIAS
         # A visão já escolhe a vintage e trata cada publicação, inclusive a anterior.
         consulta = (f"SELECT entidade, data, valor, natureza FROM `{projeto}.nivon_core.frete_imea` "
                     "WHERE data BETWEEN DATE_SUB(@d, INTERVAL @janela DAY) AND @d")
@@ -230,7 +230,7 @@ def consultar_observacoes(projeto, dataset, d: date, series: list[str], longas: 
         for r in cliente.query(consulta, job_config=cfg).result():
             out.append({"serie": frete, "entidade": r["entidade"], "data_referencia": r["data"],
                         "valor": r["valor"], "natureza": r["natureza"], "campos": {}})
-        series = [serie for serie in series if serie != frete]
+        series = [serie for serie in series if serie not in (frete, SERIE_SEMANAL)]
         if not series:
             return out
     cfg = sdk.QueryJobConfig(
@@ -953,9 +953,7 @@ figure.mapa figcaption span{display:block;color:var(--nivon-texto-2);font-size:.
         "table.dsl td{padding:2.2pt 5pt}table.dsl td.c{text-align:center;font-variant-numeric:tabular-nums}"
         "table.dsl td.pr{font-weight:700}table.dsl tr.n1 td{font-size:9pt;border-bottom:0}"
         ".cols.dsl{margin-top:4pt}"
-        # fretes: destino alinhado à direita (como no pacote), números centralizados; página nova por bloco
-        "table.frt td.c{text-align:center;font-variant-numeric:tabular-nums}table.frt td.pr{font-weight:700}"
-        "table.frt td.dst{text-align:left;font-weight:700}table.lup2{table-layout:fixed}table.lup2 td.nm{width:30%;font-weight:700;white-space:normal}table.lup2 td.nm .ref{display:block;font-weight:400}table.lup2 td.b{font-weight:700}table.lup2 tr.tot td{background:var(--nivon-cab-tabela);font-weight:700}table.lup2 td.sd{color:var(--nivon-texto-2);font-style:italic}table.lup4 td.nm{width:23%}table.lup4 tr td{text-align:center;padding:1.6pt 2pt}table.lup4 td.g0{border-left:1px solid var(--nivon-borda)}.cols.frt1 .col:first-child figure.mapa{margin:0}table.frt td.dst .ref{display:block;font-weight:400}table.frt td{padding:3pt 6pt}"
+        "table.lup2{table-layout:fixed}table.lup2 td.nm{width:30%;font-weight:700;white-space:normal}table.lup2 td.nm .ref{display:block;font-weight:400}table.lup2 td.b{font-weight:700}table.lup2 tr.tot td{background:var(--nivon-cab-tabela);font-weight:700}table.lup2 td.sd{color:var(--nivon-texto-2);font-style:italic}table.lup4 td.nm{width:23%}table.lup4 tr td{text-align:center;padding:1.6pt 2pt}table.lup4 td.g0{border-left:1px solid var(--nivon-borda)}"
         # rios: faixa de leitura, tabela com a 1ª linha em negrito, comentário dentro do cartão
         ".leit{background:var(--nivon-cab-tabela);padding:4pt 9pt;font-size:9pt}.leit>span{display:inline-block;"
         "margin-right:14pt}.cartao.rio .rg{padding:0 8pt}.cartao.rio .coment{margin:4pt 8pt 8pt}"
@@ -970,7 +968,6 @@ figure.mapa figcaption span{display:block;color:var(--nivon-texto-2);font-size:.
         ".barra .exp,.lgb i.exp{background:#286143}.barra .imp,.lgb i.imp{background:#507E9F}"
         ".lgb{margin:5pt 8pt 2pt;font-size:8.5pt;font-weight:700;color:var(--nivon-texto)}"
         ".lgb i{display:inline-block;width:10pt;height:8pt;margin:0 4pt 0 10pt;vertical-align:-1pt}"
-        "table.frt.hst{table-layout:fixed}table.frt.hst td:first-child{width:40%}table.frt.hst tr.c2 td.v{text-align:center}"
         "table.cot .ref{font-size:.68rem;font-weight:400}"
         # plantio e colheita: bloco por cultura inteiro na mesma página; tabela nacional com números centralizados
         ".cult{break-inside:avoid}.cult .mapas{margin-top:4pt}.cult .coment{margin:6pt 0 0}"
@@ -4122,35 +4119,63 @@ def _tabela_fluxo(lista: list[dict], e) -> str:
     return "".join(partes)
 
 
+def _rotas_frete():
+    from nivon.nucleo import referencias
+    grupos = {}
+    for chave in referencias.fretes()["rotas_prioritarias"]["entidades_semanais"]:
+        grupos.setdefault(chave.split("|")[1], []).append(chave)
+    return [rota for grupo in grupos.values() for rota in grupo]
+
+
+def _rota_frete(entidade):
+    from nivon.carga.fretes_informados import ROTAS_IMEA
+    if entidade in ROTAS_IMEA:
+        return "|".join(ROTAS_IMEA[entidade])
+    if entidade and entidade.startswith("imea_campo_novo_do_parecis_"):
+        destino = entidade.removeprefix("imea_campo_novo_do_parecis_")
+        return "campo_novo_do_parecis|" + ("santos_guaruja" if destino == "santos" else destino)
+
+
+def _inicio_frete(d):
+    return d - timedelta(days=d.weekday() + 7)
+
+
 def atualizar_fretes(itens, obs, d, dados, frescas):
-    """Aplica a contingência por rota, sem o corte relativo de sete dias entre entidades."""
+    """Mantém a contingência por rota e a natureza de cada publicação da visão."""
     serie = "imea.frete_graos"
-    if not any(i["item"] == serie for i in itens):
-        return
-    rotas = {}
-    for o in boletim._validas(obs, serie, d):
-        rotas.setdefault(o["entidade"], []).append(o)
-    if not rotas:
-        return
-    itens[:] = [i for i in itens if i["item"] != serie]
-    for rota in rotas.values():
-        ultima = max(o["data_referencia"] for o in rota)
-        ok = frescas if (d - ultima).days <= 10 else frescas - {"imea"}
-        itens.extend(i for i in boletim.montar(d, rota, fontes_ok_hoje=ok, dados=dados, modulos=["fretes"])
-                     if i["item"] == serie)
+    rotas = _rotas_frete()
+    grupos = {}
+    for o in obs:
+        if (o["serie"] == serie and o["data_referencia"] <= d and o.get("situacao", "VALIDO") == "VALIDO"
+                and _rota_frete(o.get("entidade")) in rotas):
+            grupos.setdefault(o["entidade"], []).append(o)
+    itens[:] = [i for i in itens if i["item"] != SERIE_SEMANAL]
+    inicio = _inicio_frete(d)
+    cotadas = set()
+    if grupos:
+        itens[:] = [i for i in itens if i["item"] != serie]
+    for entidade, grupo in grupos.items():
+        validas = boletim._validas(grupo, serie, d)
+        ultima = max((o["data_referencia"] for o in validas), default=None)
+        ok = frescas if ultima and (d - ultima).days <= 10 else frescas - {"imea"}
+        item = next(i for i in boletim.montar(d, grupo, fontes_ok_hoje=ok, dados=dados, modulos=["fretes"])
+                    if i["item"] == serie)
+        # O histórico genérico descarta nulos, mas uma publicação nula substitui a anterior da semana.
+        item["entidade"] = entidade
+        item["historico"] = [(o["data_referencia"], _d(o["valor"])) for o in grupo]
+        item["naturezas"] = {o["data_referencia"]: o.get("natureza") for o in grupo}
+        itens.append(item)
+        if _semanas_frete(item, inicio + timedelta(days=6)).get(inicio.isocalendar()[:2]) is not None:
+            cotadas.add(_rota_frete(entidade))
+    faltam = [rota for rota in rotas if rota not in cotadas]
+    if faltam:
+        print(json.dumps({"aviso": "PEDIR_FRETE_AO_BRUNO", "semana": inicio.strftime("%G-W%V"), "rotas": faltam}))
 
 
-def completar_fretes(itens, obs, d, frescas, dados):
-    """Recupera rotas antigas que o corte geral de sete dias exclui da publicação corrente."""
-    atualizar_fretes(itens, obs, d, dados, frescas)
-    presentes = {i["entidade"] for i in itens if i["item"] == SERIE_SEMANAL}
-    antigas = {}
-    for o in boletim._validas(obs, SERIE_SEMANAL, d):
-        if o.get("entidade") and o["entidade"] not in presentes:
-            antigas.setdefault(o["entidade"], []).append(o)
-    for grupo in antigas.values():
-        itens.extend(i for i in boletim.montar(d, grupo, fontes_ok_hoje=frescas, dados=dados, modulos=["fretes"])
-                     if i["item"] == SERIE_SEMANAL)
+def _semanas_frete(item, fim):
+    historico = item.get("historico") or [(item.get("data_referencia"), item.get("valor"))]
+    return {dia.isocalendar()[:2]: _d(valor) for dia, valor in sorted(historico, key=lambda p: p[0])
+            if dia and dia <= fim}
 
 
 def _curva_frete(pontos):
@@ -4201,60 +4226,157 @@ def _periodo_anos(anos) -> str:
     return ", ".join(trechos)
 
 
-def grafico_sazonal(h: dict, ano: int, aria: str) -> str:
-    """Uma publicação por semana ISO, sem interpolar semanas ausentes."""
-    semanas = {k.isocalendar()[:2]: float(h[k]) for k in sorted(h)}
+def _series_frete(semanas, ano, anos_usados):
     linhas = {"ant": {}, "atual": {}, "media": {}}
-    anos_usados = set()
-    for m in range(1, 54):
-        for chave, a in (("ant", ano - 1), ("atual", ano)):
-            if (a, m) in semanas:
-                linhas[chave][m] = semanas[a, m]
-        base = {a: v for (a, n), v in semanas.items() if n == m and a < ano}
-        if base:
+    historico = {}
+    for (a, m), valor in semanas.items():
+        if valor is None:
+            continue
+        if a in (ano, ano - 1):
+            linhas["atual" if a == ano else "ant"][m] = valor
+        if a < ano:
+            historico.setdefault(m, {})[a] = valor
+    for m, base in historico.items():
+        if len(base) >= 2:
             linhas["media"][m] = sum(base.values()) / len(base)
             anos_usados.update(base)
-    valores = [v for ln in linhas.values() for v in ln.values()]
+    return linhas
+
+
+def grafico_sazonal(linhas, ano, numero, aria):
+    """Curvas semanais com ponto isolado nas semanas sem vizinhas."""
+    valores = [float(v) for linha in linhas.values() for v in linha.values()]
     if not valores:
-        return "<p>Sem dados semanais</p>"
-    passo = _passo_eixo(min(valores), max(valores))
+        return f"<div class='vazio' role='img' aria-label='{aria}'>Sem dados semanais</div>"
+    passo = max(1, _passo_eixo(min(valores), max(valores)))
     lo, hi = math.floor(min(valores) / passo) * passo, math.ceil(max(valores) / passo) * passo
     if hi == lo:
-        hi = lo + passo
-    W, H, L, R, T, B = 340, 132, 34, 10, 8, 110
+        hi += passo
+    W, H, L, R, T, B = 340, 181, 36, 43, 10, 160
     x = lambda m: L + (m - 1) * (W - L - R) / 52  # noqa: E731
-    y = lambda v: B - (v - lo) * (B - T) / (hi - lo)  # noqa: E731
-    t = _SVG_TXT
-    g = [f"<svg class='graf' xmlns='http://www.w3.org/2000/svg' viewBox='0 0 {W} {H}' width='{W}' height='{H}' "
-         f"role='img' aria-label='{html.escape(aria, quote=True)}'>"]
+    y = lambda v: B - (float(v) - lo) * (B - T) / (hi - lo)  # noqa: E731
+    t = f"{_SVG_TXT} font-size='11' fill='#52695d'"
+    g = [f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 {W} {H}' width='100%' "
+         f"role='img' aria-label='{aria}'>"]
     v = lo
     while v <= hi + 1e-9:
-        g.append(f"<line x1='{L}' x2='{W - R}' y1='{y(v):.1f}' y2='{y(v):.1f}' stroke='#e6ece7'/>"
-                 f"<text x='{L - 5}' y='{y(v) + 3:.1f}' text-anchor='end' {t} font-size='10' fill='#586B60'>"
-                 f"{_num_br(Decimal(str(v)), 0)}</text>")
+        g.append(f"<line x1='{L}' x2='{W - R}' y1='{y(v):.1f}' y2='{y(v):.1f}' stroke='#dfe8e1'/>"
+                 f"<text x='{L - 5}' y='{y(v) + 4:.1f}' text-anchor='end' {t}>{_num_br(v, 0)}</text>")
         v += passo
-    for m in range(1, 54, 4):
-        g.append(f"<text x='{x(m):.1f}' y='{H - 6}' text-anchor='middle' {t} font-size='10' fill='#586B60'>"
-                 f"{m}</text>")
+    for mes in range(1, 13, 2):
+        semana = date(ano, mes, 7).isocalendar().week
+        g.append(f"<text x='{x(semana):.1f}' y='{H - 5}' {t}>{_MESES[mes-1].lower()}</text>")
     for chave, cor, larg in COR_SAZONAL:
         ln = linhas[chave]
+        if not ln:
+            continue
         pts = [(x(m), y(ln[m])) if m in ln else None for m in range(1, 54)]
+        tracejado = " stroke-dasharray='5 3'" if chave == "media" else ""
         g.append(f"<path d='{_curva_frete(pts)}' fill='none' stroke='{cor}' stroke-width='{larg}' "
-                 "stroke-linejoin='round'/>")
-        g.extend(f"<circle cx='{px:.1f}' cy='{py:.1f}' r='{1.6 if chave == 'atual' else 1.1}' fill='{cor}'/>"
-                 for p in pts if p for px, py in (p,))
-    g.append("</svg>")
-    rot = {"ant": str(ano - 1), "atual": str(ano),
-           "media": f"Média {_periodo_anos(anos_usados)}" if anos_usados else ""}
-    leg = "".join(f"<span><i style='background:{cor};height:{3 if c == 'atual' else 2}px'></i>{rot[c]}</span>"
-                  for c, cor, _ in COR_SAZONAL if linhas[c] and rot[c])
-    return "".join(g) + f"<div class='leg'>{leg}</div>"
+                 f"stroke-linejoin='round'{tracejado}/>")
+        for m in ln:
+            if m - 1 not in ln and m + 1 not in ln:
+                g.append(f"<circle cx='{x(m):.1f}' cy='{y(ln[m]):.1f}' r='2' fill='{cor}'/>")
+        if chave == "atual" and numero in ln:
+            py = y(ln[numero])
+            g.append(f"<circle cx='{x(numero):.1f}' cy='{py:.1f}' r='3.5' fill='white' stroke='{cor}' stroke-width='2'/>"
+                     f"<text x='{W-3}' y='{py+4:.1f}' text-anchor='end' {_SVG_TXT} font-size='11' "
+                     f"font-weight='bold' fill='{cor}'>{_num_br(ln[numero], 0)}</text>")
+    return "".join(g) + "</svg>"
 
 
-def _nome_destino(dest: str) -> str:
-    from nivon.carga.fretes_informados import NOMES_DESTINO
-    from nivon.fontes.antt_mdfe import DESTINOS_BOLETIM
-    return NOMES_DESTINO.get(dest) or DESTINOS_BOLETIM.get(dest, (dest.replace("_", " ").title(),))[0]
+def _manchete_fretes(cotacoes):
+    if not cotacoes:
+        return "Sem cotação na semana"
+    comparaveis = [(v, nome) for v, nome in cotacoes if v is not None]
+    n = len(comparaveis)
+    if not n:
+        return "Sem comparação semanal disponível"
+    altas = sum(v > 0 for v, _ in comparaveis)
+    quedas = sum(v < 0 for v, _ in comparaveis)
+    total = "1 rota" if n == 1 else f"{n} rotas"
+    if not altas and not quedas:
+        return f"Frete estável em {total}"
+    if altas == quedas:
+        inicio = "1 rota sobe e 1 cai" if altas == 1 else f"{altas} rotas sobem e {quedas} caem"
+        v, nome = max(comparaveis, key=lambda p: abs(p[0]))
+        fim = "tem a maior alta" if v > 0 else "tem a maior queda"
+    else:
+        alta = altas > quedas
+        _, nome = (max if alta else min)(comparaveis, key=lambda p: p[0])
+        quantas = total if n == 1 else f"{max(altas, quedas)} das {total}"
+        inicio = f"Frete {'sobe' if alta else 'cai'} em {quantas}"
+        fim = "puxa a alta" if alta else "puxa a queda"
+    classe = " class='longa'" if len(nome) + len(fim) > 39 else ""
+    return f"{inicio};<br><span{classe}>{nome}</span> {fim}"
+
+
+def _cor_frete(v):
+    if not v:
+        return "#52695d"
+    return "#197440" if v > 0 else "#bd3038"
+
+
+def _variacao_frete(v, barra=False):
+    if v is None:
+        return "—"
+    cor = _cor_frete(v)
+    sinal = "▲ " if v > 0 else "▼ " if v < 0 else ""
+    texto = _pct_txt_sinal(v) if v or barra else "estável"
+    saida = f"<b style='color:{cor}'>{sinal}{texto}</b>"
+    if barra:
+        largura = min(50, abs(v) * 10)
+        inicio = 50 if v >= 0 else 50 - largura
+        saida += f"<div class='barra'><i style='background:{cor};left:{inicio}%;width:{largura}%'></i></div>"
+    return saida
+
+
+_COORD_FRETE = {"campo_novo_do_parecis": (-13.66, -57.89), "sorriso": (-12.54, -55.72),
+                "sinop": (-11.86, -55.51), "sapezal": (-13.54, -58.81), "rondonopolis": (-16.47, -54.64),
+                "paranagua": (-25.52, -48.51), "santos_guaruja": (-23.96, -46.33),
+                "itaituba": (-4.27, -55.98), "porto_velho": (-8.76, -63.90)}
+
+
+def _mapa_fretes(rotas):
+    # Recorte da malha em coordenadas do SVG de 430 x 386.
+    x0, y0 = mapa_br.projetar(-1.6, -67.8)
+    k = 1.46
+    pontos = {nome: ((x - x0)*k, (y - y0)*k) for nome, coords in _COORD_FRETE.items()
+              for x, y in [mapa_br.projetar(*coords)]}
+    g = ["<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 430 386' width='430' height='386' "
+         "role='img' aria-label='Rotas prioritárias de frete da semana'>",
+         f"<g transform='scale({k}) translate({-x0} {-y0})'>"]
+    g.extend(f"<path d='{d}' fill='{'#cfe1d3' if uf == 'MT' else '#edf0e9'}' stroke='white' stroke-width='.8'/>"
+             for uf, d in mapa_br.CONTORNO.items())
+    g.append("</g>")
+    etiquetas = {"porto_velho": (55, 59), "itaituba": (237, 43), "rondonopolis": (274, 222),
+                 "santos_guaruja": (357, 298), "paranagua": (201, 359)}
+    destinos = {}
+    for origem, dest, nome, v in rotas:
+        x, y = pontos[origem]
+        a, b = pontos[dest]
+        curva = -.12 if origem == "campo_novo_do_parecis" else .12
+        g.append(f"<path d='M{x:.1f} {y:.1f} Q{(x+a)/2+curva*(b-y):.1f} {(y+b)/2-curva*(a-x):.1f} "
+                 f"{a:.1f} {b:.1f}' fill='none' stroke='{_cor_frete(v)}' stroke-width='1.8' stroke-dasharray='5 3'/>")
+        destinos.setdefault((dest, nome), []).append(v)
+    t = f"{_SVG_TXT} font-size='11' font-weight='bold' fill='#20332a'"
+    for origem, nome, dx, dy in [("sinop", "Sinop", 7, 0), ("sorriso", "Sorriso", 8, 10),
+                                  ("sapezal", "Sapezal", -6, 2), ("campo_novo_do_parecis", "C. N. Parecis", -6, 14)]:
+        x, y = pontos[origem]
+        g.append(f"<circle cx='{x}' cy='{y}' r='3.4' fill='#20332a'/>"
+                 f"<text x='{x+dx}' y='{y+dy}' text-anchor='{'end' if dx < 0 else 'start'}' {t}>{nome}</text>")
+    for (dest, nome), variacoes in destinos.items():
+        x, y = pontos[dest]
+        a, b = etiquetas[dest]
+        largura = 134 if len(variacoes) > 1 else 96
+        texto = " / ".join(f"<tspan fill='{_cor_frete(v)}'>{_pct_txt_sinal(v) if v is not None else '—'}</tspan>"
+                           for v in variacoes)
+        g.append(f"<circle cx='{x}' cy='{y}' r='5' fill='white' stroke='#20332a' stroke-width='2'/>"
+                 f"<circle cx='{x}' cy='{y}' r='2' fill='#20332a'/>"
+                 f"<rect x='{a-largura/2}' y='{b-16}' width='{largura}' height='33' rx='9' fill='white' stroke='#20332a'/>"
+                 f"<text x='{a}' y='{b-3}' text-anchor='middle' {t}>{nome}</text>"
+                 f"<text x='{a}' y='{b+11}' text-anchor='middle' {t}>{texto}</text>")
+    return "".join(g) + "</svg>"
 
 
 def _var_frete(atual, base) -> tuple[str, Decimal | None]:
@@ -4268,176 +4390,136 @@ def _var_frete(atual, base) -> tuple[str, Decimal | None]:
     return f"<td class='c {cls}'>{_pct_txt_sinal(var)}</td>", var
 
 
-# posição aproximada (lat, lon; referência geográfica pública) das pontas das rotas no mapa de fretes
-_COORD_FRETE = {"campo_novo_do_parecis": (-13.66, -57.89), "sorriso": (-12.54, -55.72), "sinop": (-11.86, -55.51), "sapezal": (-13.54, -58.81),
-                "rondonopolis": (-16.47, -54.64), "dom_aquino": (-15.81, -54.92), "itiquira": (-17.21, -54.15),
-                "alto_araguaia": (-17.31, -53.22), "uberaba": (-19.75, -47.93), "paranagua": (-25.52, -48.51),
-                "santos": (-23.96, -46.33), "miritituba": (-4.27, -55.98), "porto_velho": (-8.76, -63.90)}
-# lado do rótulo de cada destino (d/e/a/b) e deslocamento em unidades de texto, onde os pontos apertam
-_ROT_FRETE = {"rondonopolis": ("e", 4), "dom_aquino": ("d", -14), "itiquira": ("e", 28), "alto_araguaia": ("d", 6),
-              "uberaba": ("b", 0), "paranagua": ("e", 0), "santos": ("d", 0), "miritituba": ("d", 0),
-              "porto_velho": ("b", 0)}
+_CSS_FRETES = """
+@page{size:A4;margin:61px 0 40px;background:#f1f7f2;
+ @bottom-right{content:counter(page) "/" counter(pages);padding-right:38px;
+ font: bold 11px 'DejaVu Sans';color:#52695d}}
+body{margin:0;background:#f1f7f2}
+@media print{body{background:none}header{position:fixed;top:-61px;left:0;right:0}nav{display:none}}
+header{padding:0 38px;background:#153d2b;color:white;border-bottom:4px solid #c9a633;
+ height:57px;line-height:57px;font:14px/57px 'DejaVu Sans'}
+header strong{font-size:22px;letter-spacing:2px;margin-right:12px}
+header b{float:right;color:#ffeaa5;border:1px solid #c9a633;border-radius:20px;
+ font:bold 13px/27px 'DejaVu Sans';padding:0 13px;margin-top:14px}
+nav{padding:6px 38px;font:14px sans-serif}
+.frt{font:13px/1.2 'DejaVu Sans',sans-serif;color:#20332a;width:718px;margin:auto;padding-top:18px}
+.frt h1,.frt h2,.frt h3,.frt p{margin:0}
+.frt h1{font-size:30px;line-height:1.14;letter-spacing:-.6px}
+.frt h1 span{color:#256143}.frt h1 .longa{font-size:25px}
+.frt p,.frt small,.frt aside{color:#52695d;font-size:12px}
+.frt p{margin:6px 0 9px}
+.frt .painel,.frt .graficos{display:grid;grid-template-columns:430px 274px;gap:14px}
+.frt article,.frt .quadro,.frt figure{border:1px solid #d7e4da;border-radius:12px;background:white}
+.frt article{padding:9px 13px;margin:11px 0}
+.frt article strong{font-size:25px;display:block;color:#20332a}
+.frt aside p{font-size:11px;line-height:1.35;margin-top:15px}
+.frt h3{font-size:20px;margin:14px 0 8px}
+.frt h3 small,.frt td small{font-weight:400}
+.frt .quadro{padding:6px 13px}
+.frt table{width:100%;border-collapse:collapse;text-align:right;table-layout:fixed}
+.frt th{font-size:10.5px;color:#52695d;text-transform:uppercase;border-bottom:2px solid #286143}
+.frt th,.frt td{padding:0 4px 0 0;height:45px}
+.frt th:first-child,.frt td:first-child{text-align:left;padding-left:4px;width:21%}
+.frt th:nth-child(2){width:15%}.frt th:nth-child(3){width:14%}
+.frt td{font-weight:bold;text-align:right}.frt .up{color:#197440}.frt .dn{color:#bd3038}.frt .nt{color:#52695d}
+.frt td:first-child{font-size:12px;font-weight:400;color:#52695d}
+.frt td:first-child b{font-size:13px;color:#20332a}
+.frt td:nth-child(2){font-size:15px}
+.frt tr.fio td{border-top:1px solid #cfe1d3}
+.frt .barra{height:4px;background:#e5ede7;margin:5px 0 0 auto;width:75px;border-radius:3px}
+.frt .barra:before{content:"";display:block;position:relative;left:50%;top:-1px;height:6px;border-left:1px solid #52695d}
+.frt .barra i{display:block;height:4px;position:relative;top:-6px;border-radius:3px}
+.frt.ano{break-before:page}
+.frt h2{font-size:27px}
+.frt .legenda{color:#52695d;font-size:12px;margin-bottom:9px}
+.frt .legenda i{display:inline-block;width:20px;margin:0 5px 2px 12px}
+.frt .legenda i:first-child{margin-left:0}
+.frt .graficos{grid-template-columns:354px 354px;gap:10px}
+.frt figure{margin:0;height:211px;break-inside:avoid}
+.frt figcaption{font-size:11.5px;font-weight:bold;margin:8px 9px 2px;display:flex;flex-direction:row-reverse;justify-content:space-between}
+.frt figcaption b{white-space:nowrap}
+.frt figure svg{display:block;width:344px;height:183px;margin:auto}
+.frt .vazio{text-align:center;line-height:180px;color:#52695d}
+"""
 
 
-def _mapa_fretes(rotas: list[tuple[str, str, str, Decimal | None]]) -> str:
-    """Rotas prioritárias em linha reta (não é o traçado da estrada): origem -> destino, com o frete semanal no
-    rótulo do destino. Rota sem cotação: linha tracejada cinza e "—" (nunca zero)."""
-    caixa = (-67.0, -38.5, -2.5, -27.0)  # lon oeste, lon leste, lat norte, lat sul
-    x0, y0 = mapa_br.projetar(caixa[2], caixa[0])
-    x1, y1 = mapa_br.projetar(caixa[3], caixa[1])
-    w, h = x1 - x0, y1 - y0
-    k = 6 * 62 / w  # texto ~8,5 pt no mapa de 62% da largura
-    t = _SVG_TXT
-    p = [f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='{x0:.1f} {y0:.1f} {w:.1f} {h:.1f}' width='100%' "
-         "role='img' aria-label='Rotas prioritárias de frete da semana'>"
-         f"<rect x='{x0:.1f}' y='{y0:.1f}' width='{w:.1f}' height='{h:.1f}' fill='#EAF1F3'/>"]
-    p += [f"<path d='{d}' fill='{'#E4EADF' if uf == 'MT' else '#F1EFE7'}' stroke='#c9d3cb' "
-          f"stroke-width='{1 / k:.2f}'/>" for uf, d in mapa_br.CONTORNO.items()]
-    origens = set()
-    for orig, dest, _, v in rotas:
-        (xa, ya), (xb, yb) = mapa_br.projetar(*_COORD_FRETE[orig]), mapa_br.projetar(*_COORD_FRETE[dest])
-        estilo = (f"stroke='#286143' stroke-width='{1.8 / k:.2f}'" if v is not None else
-                  f"stroke='#9AA79F' stroke-width='{1.2 / k:.2f}' stroke-dasharray='{4 / k:.2f} {3 / k:.2f}'")
-        p.append(f"<line x1='{xa:.2f}' y1='{ya:.2f}' x2='{xb:.2f}' y2='{yb:.2f}' {estilo}/>")
-        origens.add(orig)
-    destinos = set()
-    for orig, dest, nome, v in rotas:
-        if dest in destinos:
-            continue
-        destinos.add(dest)
-        x, y = mapa_br.projetar(*_COORD_FRETE[dest])
-        lado, dy0 = _ROT_FRETE.get(dest, ("d", 0))
-        dx, dy, anc = {"d": (7, -1, "start"), "e": (-7, -1, "end"), "a": (0, -16, "middle"),
-                       "b": (0, 12, "middle")}[lado]
-        val = f"R$ {_num_br(v, 0)}/t" if v is not None else "sem cotação"
-        if sum(d == dest for _, d, _, _ in rotas) > 1:
-            val = "ver tabela por origem"
-        tx = x + dx / k
-        p.append(f"<circle cx='{x:.2f}' cy='{y:.2f}' r='{3 / k:.2f}' fill='{'#286143' if v is not None else '#fff'}' "
-                 f"stroke='#286143' stroke-width='{1.2 / k:.2f}'/><text x='{tx:.2f}' y='{y + (dy + dy0) / k:.2f}' "
-                 f"text-anchor='{anc}' {t} font-size='{9 / k:.2f}' fill='#20332A'><tspan font-weight='700'>"
-                 f"{html.escape(nome)}</tspan><tspan x='{tx:.2f}' dy='{10 / k:.2f}' fill='#586B60'>{val}</tspan></text>")
-    for orig in sorted(origens):
-        x, y = mapa_br.projetar(*_COORD_FRETE[orig])
-        from nivon.carga.fretes_informados import ORIGENS
-        esq = orig == "sapezal"  # Sapezal à esquerda: à direita ficam as linhas que saem de Sorriso
-        dy = 12 if orig == "campo_novo_do_parecis" else -4
-        p.append(f"<rect x='{x - 3.2 / k:.2f}' y='{y - 3.2 / k:.2f}' width='{6.4 / k:.2f}' height='{6.4 / k:.2f}' "
-                 f"fill='#C9A633' stroke='#fff' stroke-width='{1 / k:.2f}'/><text x='{x + (-6 if esq else 6) / k:.2f}' "
-                 f"y='{y + dy / k:.2f}' text-anchor='{'end' if esq else 'start'}' {t} font-size='{9 / k:.2f}' font-weight='700' fill='#805B13'>"
-                 f"{html.escape(ORIGENS.get(orig, 'Campo Novo do Parecis'))}</text>")
-    p.append("</svg>")
-    return ("<figure class='mapa'>" + "".join(p) + "<figcaption><span>Linha reta entre origem e destino (não é o "
-            "traçado da estrada) · tracejado = rota sem cotação na semana</span></figcaption></figure>")
+def _cartoes_fretes(cotacoes, anuais, ano):
+    partes = []
+    for tipo, sinal in (("alta", 1), ("queda", -1)):
+        grupo = [(v, nome) for v, nome in cotacoes if v is not None and v * sinal > 0]
+        if grupo:
+            v, nome = max(grupo, key=lambda p: p[0] * sinal)
+            rotulo = "única" if len(grupo) == 1 else "maior"
+            partes.append(f"<article><strong style='color:{_cor_frete(v)}'>{_pct_txt_sinal(v)}</strong>"
+                          f"{rotulo} {tipo}: {nome}</article>")
+        else:
+            partes.append(f"<article><strong>Sem {tipo}</strong>nas rotas comparáveis</article>")
+    placar = f"{sum(v > 0 for v in anuais)} de {len(anuais)}" if anuais else "—"
+    partes.append(f"<article><strong>{placar}</strong>rotas acima da mesma semana de {ano-1}</article>")
+    partes.append("<p>No mapa, o primeiro percentual é de Sorriso e o segundo, de Campo Novo do Parecis. "
+                  "As linhas ligam origem e destino, sem indicar o traçado da estrada.</p>")
+    return "".join(partes)
 
 
 def _tabela_fretes(lista: list[dict], e) -> str:
-    """Semana da publicação, anterior à edição de terça."""
-    from nivon.carga.fretes_informados import ORIGENS, ROTAS_IMEA
-    from nivon.nucleo import referencias
-    if not lista:
-        return _secao("Fretes", "🚚", ["—"], ["<tr><td>sem dado</td></tr>"])
-    d = lista[0]["data_edicao"]
-    inicio = d - timedelta(days=d.weekday() + 7)
+    from nivon.carga.fretes_informados import ORIGENS
+    inicio = _inicio_frete(lista[0]["data_edicao"])
     fim = inicio + timedelta(days=6)
     ano, numero, _ = inicio.isocalendar()
-    periodo = f"Semana {numero} · {inicio:%d/%m} a {fim:%d/%m/%Y}"
-    hist, imea = {}, {}
-    for i in lista:
-        if i["valor"] is None or not i.get("entidade"):
-            continue
-        entidade = i["entidade"]
-        if i["item"] == "imea.frete_graos" and entidade in ROTAS_IMEA:
-            entidade = "|".join(ROTAS_IMEA[entidade])
-            imea[entidade] = i
-        elif i["item"] != SERIE_SEMANAL:
-            continue
-        for dia, valor in i.get("historico") or [(i["data_referencia"], i["valor"])]:
-            if dia > fim or valor is None:
-                continue
-            if i["item"] == SERIE_SEMANAL:
-                hist.setdefault(entidade, {})[dia] = valor
-            else:
-                hist.setdefault(entidade, {}).setdefault(dia, valor)
-    cfg = referencias.fretes()
-    ids = {rota: rid for rid, rota in ROTAS_IMEA.items() if rid in cfg["rotas"]}
-    ids["sinop", "itaituba"] = "sinop_miritituba"
-    posteriores = []
-    linhas, comparacoes, no_mapa, semana, blocos = [], [], [], [], []
-    for chave in cfg["rotas_prioritarias"]["entidades_semanais"]:
+    anterior = (inicio - timedelta(days=7)).isocalendar()[:2]
+    itens = {_rota_frete(i.get("entidade")): i for i in lista if i["item"] == "imea.frete_graos"}
+    linhas, mapa, cotacoes, anuais, graficos = [], [], [], [], []
+    anos = set()
+    for chave in _rotas_frete():
         origem, dest = chave.split("|")
-        nome_o = ORIGENS.get(origem, "Campo Novo do Parecis")
-        nome_d = _nome_destino(dest)
+        nome_o = e(ORIGENS.get(origem, "C. Novo do Parecis"))
+        nome_d = e({"santos_guaruja": "Santos", "itaituba": "Miritituba", "rondonopolis": "Rondonópolis",
+                    "paranagua": "Paranaguá", "porto_velho": "Porto Velho"}[dest])
         nome = f"{nome_o} → {nome_d}"
-        rid = ids.get((origem, dest))
-        km = cfg["rotas"].get(rid, {}).get("distancia_km")
-        h = hist.get(chave, {})
-        ref = max(h, default=None)
-        por_semana = {k.isocalendar()[:2]: h[k] for k in sorted(h)}
-        atual = por_semana.get((ano, numero))
-        base = [v for (a, n), v in por_semana.items() if n == numero and a < ano]
-        media = sum(base) / len(base) if base else None
-        anterior = (inicio - timedelta(days=7)).isocalendar()[:2]
-        c_sem, var_sem = _var_frete(atual, por_semana.get(anterior))
-        c_ant, _ = _var_frete(atual, por_semana.get((ano - 1, numero)))
-        c_med, var_med = _var_frete(atual, media)
-        if var_med is not None:
-            comparacoes.append((var_med, nome))
-            anos = "1 ano" if len(base) == 1 else f"{len(base)} anos"
-            c_med = c_med.replace("</td>", f" <span class='ref'>({anos})</span></td>")
-        if var_sem is not None:
-            semana.append((var_sem, nome))
-        ponta = {"santos_guaruja": "santos", "itaituba": "miritituba"}.get(dest, dest)
-        no_mapa.append((origem, ponta, nome_d, atual))
-        preco = _num_br(h[ref]) if ref else "—"
-        cotacao = imea.get(chave)
-        if not ref and cotacao and cotacao["data_referencia"] > fim:
-            estimado = " (estimado)" if cotacao["natureza"] == "ESTIMADO" else ""
-            posteriores.append(f"{nome} em {cotacao['data_referencia']:%d/%m}: {_num_br(cotacao['valor'])}{estimado}")
-        if ref and cotacao and ref == cotacao["data_referencia"] and cotacao.get("etiqueta"):
-            preco += f"<br><span class='ref'>({e(cotacao['etiqueta'])})</span>"
-        elif ref and ref < inicio:
-            preco += f"<br><span class='ref'>(Atualizado em {ref:%d/%m/%Y})</span>"
-        linhas.append(f"<tr><td>{e(nome_o)}</td><td class='dst'>{e(nome_d)}</td>"
-                      f"<td class='c'>{_num_br(Decimal(km), 0) if km else '—'}</td>"
-                      f"<td class='c pr'>{preco}</td>{c_sem}{c_ant}{c_med}</tr>")
-        g = grafico_sazonal(h, ano, f"Frete semanal {nome}")
-        blocos.append(f"<div class='mp' style='break-inside:avoid'><h4 class='sub'>{e(nome)} — R$/t</h4>{g}</div>")
-    tabela = ("<section class='cartao'><h3>Rotas prioritárias — frete de grãos (R$/t)</h3><table class='tab frt'>"
-              "<tr class='c2'><td>Origem</td><td class='dst'>Destino</td><td class='c'>Km</td>"
-              f"<td class='c'>Frete da semana (R$/t)<br><span class='ref'>{periodo}</span></td>"
-              "<td class='c'>vs. semana<br>anterior</td><td class='c'>vs. mesma semana<br>do ano anterior</td>"
-              "<td class='c'>vs. média histórica<br>da mesma semana</td></tr>"
-              + "".join(linhas) + "</table></section>")
-    frases = []
-    if semana:
-        hi, lo = _extremo(semana, True, 1), _extremo(semana, False, 1)
-        if round(hi[0], 1) > 0:
-            frases.append(f"Maior alta contra a semana anterior: {hi[1]}, {_pct_txt_sinal(hi[0])}.")
-        if round(lo[0], 1) < 0:
-            frases.append(f"Maior queda: {lo[1]}, {_pct_txt_sinal(lo[0])}.")
-    acima = [f"{r} ({_pct_txt_sinal(v)})" for v, r in sorted(comparacoes, reverse=True) if v > 0]
-    abaixo = [f"{r} ({_pct_txt_sinal(v)})" for v, r in sorted(comparacoes) if v < 0]
-    if acima:
-        frases.append(f"Acima da média da semana: {', '.join(acima)}.")
-    if abaixo:
-        frases.append(f"Abaixo da média: {', '.join(abaixo)}.")
-    sem_cot = sum(1 for *_, v in no_mapa if v is None)
-    if posteriores:
-        frases.append("Após o fechamento da semana (R$/t): " + ", ".join(posteriores) + ".")
-    if sem_cot:
-        frases.append(f"{sem_cot} de {len(no_mapa)} rotas sem cotação na semana.")
-    partes = [f"<div class='faixa'>Frete de grãos nas rotas prioritárias<span class='fx-d'>{periodo}</span></div>",
-              tabela,
-              "<div class='mapas'><div class='mp' style='width:62%'>" + _mapa_fretes(no_mapa) + "</div>"
-              "<div class='mp' style='width:38%'>" + _comentario(" ".join(frases), "Análise de fretes") + "</div></div>",
-              "<p class='fn'>— indica distância, cotação ou base de comparação indisponível. A média inclui os anos "
-              "anteriores com publicação na mesma semana ISO. Valores INFORMADOS, arredondados para cima em R$ 5/t. "
-              "Sinop → Miritituba é ESTIMADO pelo frete de Sorriso menos R$ 20/t.</p>",
-              "<div class='faixa qp'>Frete semanal ao longo do ano<span class='fx-d'>Semana ISO · R$/t</span></div>",
-              "".join("<div class='mapas'>" + "".join(blocos[k:k + 2]) + "</div>"
-                      for k in range(0, len(blocos), 2))]
-    return "".join(partes)
+        item = itens.get(chave, {})
+        semanas = _semanas_frete(item, fim)
+        series = _series_frete(semanas, ano, anos)
+        atual = series["atual"].get(numero)
+        ant = series["ant"].get(numero)
+        media = series["media"].get(numero)
+        semanal = boletim._variacao(atual, semanas.get(anterior))
+        c_anual, anual = _var_frete(atual, ant)
+        if anual is not None:
+            anuais.append(anual)
+        preco = "<small>sem cotação</small>"
+        if atual is not None:
+            cotacoes.append((semanal, nome))
+            naturezas = item.get("naturezas", {})
+            dia = max((d for d in naturezas if inicio <= d <= fim), default=None)
+            natureza = naturezas.get(dia, item.get("natureza"))
+            preco = "R$ " + _num_br(atual, 2 if atual % 1 else 0)
+            if natureza == "ESTIMADO":
+                preco += " <small>est.</small>"
+        fio = " class='fio'" if mapa and mapa[-1][1] != dest else ""
+        mapa.append((origem, dest, nome_d, semanal))
+        linhas.append(f"<tr{fio}><td><b>{nome_o}</b><br>→ {nome_d}</td><td>{preco}</td>"
+                      f"<td>{_variacao_frete(semanal, barra=True)}</td>"
+                      f"<td>{_num_br(ant, 0) if ant is not None else '—'}</td>"
+                      f"{c_anual}<td>{_num_br(media, 0) if media is not None else '—'}</td>"
+                      f"{_var_frete(atual, media)[0]}</tr>")
+        svg = grafico_sazonal(series, ano, numero, f"Frete semanal {nome}")
+        graficos.append(f"<figure><figcaption><span>{_variacao_frete(semanal)}</span><span>{nome}</span></figcaption>{svg}</figure>")
+    rotulos = {"atual": str(ano), "ant": str(ano-1), "media": f"Média {_periodo_anos(anos) or 'histórica'}"}
+    legenda = "".join(f"<i style='border-top:3px {'dashed' if c == 'media' else 'solid'} {cor}'></i>{rotulos[c]}"
+                      for c, cor, _ in (COR_SAZONAL[2], *COR_SAZONAL[:2]))
+    return (f"<header><b>Frete da semana #{numero} · {inicio:%d/%m} a {fim:%d/%m/%Y}</b>"
+            "<strong>NIVON</strong>Fretes Rodoviários</header>"
+            f"<section class='frt'><h1>{_manchete_fretes(cotacoes)}</h1>"
+            "<p>Grãos saindo de Mato Grosso · variação contra a semana anterior</p>"
+            f"<div class='painel'>{_mapa_fretes(mapa)}<aside>{_cartoes_fretes(cotacoes, anuais, ano)}</aside></div>"
+            "<h3>Termômetro dos corredores <small>· R$/t</small></h3>"
+            "<div class='quadro'><table><thead><tr><th>Origem<br>→ destino</th><th>Frete da<br>semana</th>"
+            f"<th>Vs. semana<br>anterior</th><th>Mesma sem.<br>{ano-1}</th><th>Vs.<br>{ano-1}</th>"
+            "<th>Média da<br>mesma sem.</th><th>Vs.<br>média</th></tr></thead>"
+            f"<tbody>{''.join(linhas)}</tbody></table></div></section>"
+            "<section class='frt ano'><h2>Frete no ano, rota por rota</h2>"
+            "<p>R$/t, por semana · a variação ao lado do nome é contra a semana anterior</p>"
+            f"<div class='legenda'>{legenda}</div><div class='graficos'>{''.join(graficos)}</div></section>")
 
 
 TABELAS = {"clima": _tabela_clima, "fretes": _tabela_fretes, "fluxo_rodoviario": _tabela_fluxo, "portos": _tabela_portos, "safra_brasil": _tabela_conab,
@@ -4471,7 +4553,6 @@ SUBTITULO = {"mercado": "Inteligência de mercado e agronegócio",
              "portos": "Programação de navios nos portos",
              "exportacao": "Exportações do agronegócio e importação de fertilizantes",
              "combustiveis": "Preços médios de revenda",
-             "fretes": "Cotações recentes e sazonalidade histórica",
              "safra_brasil": "Progresso das lavouras",
              "safra_eua_argentina": "Lavouras, vendas e embarques — EUA e Argentina",
              "fluxo_rodoviario": "Cargas rodoviárias com origem em Mato Grosso",
@@ -4674,6 +4755,22 @@ def render_html(itens: list[dict], d: date, *, repeticao: bool, gerado_em: datet
     subtitulo: linha abaixo do título no cabeçalho (`subtitulo_relatorio`)."""
     e = html.escape  # todo texto vindo de fonte é UNTRUSTED_EXTERNAL
     titulo = f"{relatorio} — {d:%d/%m/%Y}" if relatorio else f"Boletim NIVON — {d:%d/%m/%Y}"
+    if not itens and relatorio == _MODULOS["fretes"]:
+        itens = [{"modulo": "fretes", "item": "imea.frete_graos", "data_edicao": d}]
+    if itens and all(i["modulo"] == "fretes" for i in itens):
+        nav = []
+        if not distribuicao:
+            if indice_url:
+                nav.append(f"<a href='{e(indice_url, quote=True)}'>← Todos os relatórios do dia</a>")
+            if teste:
+                nav.append("Edição de TESTE")
+            if repeticao:
+                nav.append(f"Sem edição hoje. Dados de {d:%d/%m/%Y}.")
+        links = f"<nav>{' · '.join(nav)}</nav>" if nav else ""
+        return ("<!doctype html><html lang='pt-BR'><head><meta charset='utf-8'>"
+                "<meta name='viewport' content='width=device-width,initial-scale=1'>"
+                f"<title>{e(titulo)}</title><style>{_CSS_FRETES}</style></head>"
+                f"<body>{links}{_tabela_fretes(itens, e)}</body></html>")
     cab = (e(relatorio) if relatorio
            else "Resumo estratégico <span>do agronegócio</span>")
     if distribuicao:
@@ -4938,7 +5035,7 @@ def main(argv=None, *, env=None, consultar=consultar_observacoes, ultimas=ultima
             frescas = set()
         itens = boletim.montar(d, obs, fontes_ok_hoje=frescas, dados=dados, modulos=modulos)
         if "fretes" in modulos:
-            completar_fretes(itens, obs, d, frescas, dados)
+            atualizar_fretes(itens, obs, d, dados, frescas)
         anexar_curvas(itens, lambda est: curvas(projeto, dataset, d, est))
         anexar_normais(itens, lambda: normais(projeto, dataset, d))
         anexar_evolucao(itens, lambda ents: evolucao(projeto, dataset, d, ents))

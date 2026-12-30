@@ -254,27 +254,24 @@ class Relatorio(unittest.TestCase):
 
     def test_terca_frete_atual_contra_historico_e_volume_mdfe(self):
         from nivon.terminal import boletim
-        rota = "sorriso|rondonopolis"
         obs = [o("imea.frete_graos", date(2026, 12, 5), "150", "sorriso_rondonopolis"),
-               o(f.SERIE_SEMANAL, date(2026, 11, 28), "125", rota),
-               o(f.SERIE_SEMANAL, date.fromisocalendar(2025, 49, 6), "120", rota),
-               o(f.SERIE_SEMANAL, date.fromisocalendar(2024, 49, 6), "100", rota),
-               o(f.SERIE_SEMANAL, date.fromisocalendar(2023, 49, 6), "110", rota),
+               o("imea.frete_graos", date(2026, 11, 28), "125", "sorriso_rondonopolis"),
+               o("imea.frete_graos", date.fromisocalendar(2025, 49, 6), "120", "sorriso_rondonopolis"),
+               o("imea.frete_graos", date.fromisocalendar(2024, 49, 6), "100", "sorriso_rondonopolis"),
+               o("imea.frete_graos", date.fromisocalendar(2023, 49, 6), "110", "sorriso_rondonopolis"),
                o("antt_mdfe.rota_t", date(2026, 10, 1), "227702", "sorriso|rondonopolis", nome="sorriso → Rondonópolis")]
         itens = boletim.montar(self.D, obs, fontes_ok_hoje={"imea", "fretes_informados", "antt_mdfe"},
                                modo="interno", modulos=["fretes"])
         html = e.render_html(itens, self.D, repeticao=False, gerado_em=AGORA)
-        self.assertIn("Frete semanal ao longo do ano", html)
-        self.assertIn("<td class='c pr'>150,00</td>"
-                      "<td class='c up'>+20,0%</td>"
-                      "<td class='c up'>+25,0%</td>"
-                      "<td class='c up'>+36,4% <span class='ref'>(3 anos)</span></td>", html)
-        tabela = html.split("<table class='tab frt'>")[1].split("</table>")[0]
+        self.assertIn("Frete no ano, rota por rota", html)
+        tabela = html.split("<table>")[1].split("</table>")[0]
+        for texto in ("<td>R$ 150</td>", "+20,0%", "<td>120</td>", "+25,0%", "<td>110</td>", "+36,4%"):
+            self.assertIn(texto, tabela)
         self.assertNotIn("MDF-e", tabela)
         self.assertNotIn("227.702", tabela)
         self.assertNotIn("MDF-e Out", html)                   # volume MDF-e fora da tabela de preço (pacote 16/12)
         self.assertNotIn(">228<", html)
-        self.assertLess(html.index("Rondonópolis"), html.index("Miritituba (Itaituba/PA)"))
+        self.assertLess(html.index("Rondonópolis"), html.index("Miritituba"))
         self.assertNotIn("ainda não carregada", html)
 
     @patch.dict(f.ORIGENS, {"sorriso": "Sorriso <1 & MT"})
@@ -284,12 +281,10 @@ class Relatorio(unittest.TestCase):
                o("antt_mdfe.rota_t", date(2026, 10, 1), "400", "sorriso|rondonopolis")]
         itens = boletim.montar(self.D, obs, fontes_ok_hoje={"imea", "antt_mdfe"}, modo="interno", modulos=["fretes"])
         html = e.render_html(itens, self.D, repeticao=False, gerado_em=AGORA)
-        self.assertIn("7 de 8 rotas sem cotação na semana.", html)
-        self.assertIn("— indica distância, cotação ou base de comparação indisponível.", html)
-        self.assertIn("<td>Sorriso &lt;1 &amp; MT</td>", html)
+        self.assertEqual(html.count("sem cotação</small>"), 7)
+        self.assertIn("<b>Sorriso &lt;1 &amp; MT</b>", html)
         self.assertNotIn("Sorriso <1 & MT", html)
         self.assertNotIn("><1<", html)
-        self.assertEqual(html.count("<td class='c'>—</td>" * 3 + "</tr>"), 8)
 
 
 if __name__ == "__main__":

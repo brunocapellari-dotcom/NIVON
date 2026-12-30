@@ -125,8 +125,8 @@ class Gerar(unittest.TestCase):
     def test_modo_teste_gera_relatorios_aprovados_sem_mensais_fora_do_boletim_do_dia(self):
         sab = date(2026, 12, 5)  # sábado: a grade normal não teria relatório nenhum
         obs = [o("clima.chuva_7d", sab, "35.2", "Sorriso"), o("dolar_fechamento.usd_brl_17h", sab, "5.6", "BRL=X")]
-        obs.extend([o(e.SERIE_SEMANAL, date(2026, 11, 27), "150", "sorriso|rondonopolis"),
-                    o(e.SERIE_SEMANAL, date(2026, 4, 10), "220", "sapezal|porto_velho")])
+        obs.extend([o("imea.frete_graos", date(2026, 11, 27), "150", "sorriso_rondonopolis"),
+                    o("imea.frete_graos", date(2026, 4, 10), "220", "sapezal_porto_velho")])
         cod, arq, saude = self.rodar(obs, ["--data", "2026-12-05", "--todos-modulos"])
         self.assertEqual(cod, 0)
         self.assertTrue(arq)
@@ -139,7 +139,10 @@ class Gerar(unittest.TestCase):
         for slug in ("mercado", "clima", "hidrologia", "portos", "safra_eua_argentina", "fretes"):
             self.assertIn(f"bucket-teste/boletim/teste/{slug}.html", indice)
         self.assertIn("Edição de TESTE", arq["boletim/teste/clima.html"][0])
-        self.assertIn("(Atualizado em 10/04/2026)", arq["boletim/teste/fretes.html"][0])
+        fretes = arq["boletim/teste/fretes.html"][0]
+        self.assertIn("R$ 150", fretes)
+        self.assertEqual(fretes.count("sem cotação"), 7)
+        self.assertNotIn("R$ 220", fretes)
         self.assertEqual(saude, [])  # teste não entra em saude_fontes
 
     def test_natal_no_job_repete_a_vespera_marcada(self):
