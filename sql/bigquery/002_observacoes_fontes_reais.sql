@@ -18,7 +18,7 @@ CREATE TABLE IF NOT EXISTS `${PROJECT_ID}.${DATASET_ID}.nivon_observacoes` (
   snapshot_id STRING NOT NULL,
   natureza STRING NOT NULL
 )
-PARTITION BY data_referencia
+PARTITION BY DATE_TRUNC(data_referencia, MONTH)
 CLUSTER BY dataset_id, identidade, fingerprint
 OPTIONS (
   require_partition_filter=TRUE,

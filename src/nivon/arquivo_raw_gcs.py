@@ -7,6 +7,7 @@ arquivos que não estejam na árvore RAW permitida e não aceita URLs externas.
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import json
 import re
@@ -103,6 +104,20 @@ def preparar_manifesto(*, banco, raw_dir, bucket, limite=MAX_OBJECTS,
             "bytes_total":sum(x["bytes"] for x in itens), "executado":False}
 
 
+def _mesmo_objeto(blob, item) -> bool:
+    """Objeto do bucket é exatamente o RAW do manifesto (o MD5 do GCS é conferido quando existe)."""
+    meta = blob.metadata
+    if (blob.size != item["bytes"] or not isinstance(meta, dict) or meta.get("sha256") != item["sha256"]
+            or meta.get("snapshot_id") != item["snapshot_id"]):
+        return False
+    md5 = getattr(blob, "md5_hash", None)
+    if isinstance(md5, str):
+        bruto = Path(item["arquivo_local"]).read_bytes()
+        local = base64.b64encode(hashlib.md5(bruto, usedforsecurity=False).digest()).decode()
+        return md5 == local
+    return True
+
+
 def arquivar_gcs(*, banco, raw_dir, bucket, executar=False, client=None,
                  fonte_dataset=None, snapshot_ids=None):
     manifest = preparar_manifesto(banco=banco, raw_dir=raw_dir, bucket=bucket,
@@ -126,9 +141,7 @@ def arquivar_gcs(*, banco, raw_dir, bucket, executar=False, client=None,
                     "origem":item["origem"]}
         existe = recipiente.get_blob(item["objeto"])
         if existe is not None:
-            if (existe.size != item["bytes"] or not isinstance(existe.metadata,dict) or
-                    existe.metadata.get("sha256") != item["sha256"] or
-                    existe.metadata.get("snapshot_id") != item["snapshot_id"]):
+            if not _mesmo_objeto(existe, item):
                 raise ErroArquivoCloud("objeto existente diverge do SHA/tamanho")
             ja_existiam += 1
             continue
@@ -139,8 +152,17 @@ def arquivar_gcs(*, banco, raw_dir, bucket, executar=False, client=None,
                 checksum="crc32c", timeout=90)
             novos += 1
         except Exception as exc:
-            # Uma corrida de uploads simultâneos deve continuar fail-closed,
-            # não substituir um RAW que possa ter sido criado por terceiro.
+            # A biblioteca repete o envio quando a resposta se perde; a repetição recebe 412
+            # (if_generation_match=0) porque o 1º envio já criou o objeto. Só conta como gravado
+            # se o objeto no bucket for este RAW (tamanho, MD5, SHA e snapshot); qualquer outra
+            # coisa, inclusive corrida com terceiro, continua fail-closed e nada é sobrescrito.
+            try:
+                depois = recipiente.get_blob(item["objeto"])
+            except Exception:  # noqa: BLE001 - sem confirmação o envio segue como falha (abaixo)
+                depois = None
+            if depois is not None and _mesmo_objeto(depois, item):
+                novos += 1
+                continue
             raise ErroArquivoCloud(
                 "falha GCS ao gravar RAW imutavel; verificar permisos/custo/rede"
             ) from exc

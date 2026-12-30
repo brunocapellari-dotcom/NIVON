@@ -14,8 +14,21 @@ import tempfile
 from datetime import datetime, timezone, date
 from pathlib import Path
 
+from nivon.nucleo.periodo import MES_INICIO_HISTORICO, observacao_anterior_ao_inicio
+
 _MAX_BYTES = 25_000_000
 _ID = re.compile(r"^[A-Z][A-Z0-9_]{2,90}$")
+
+
+# A evidência completa permanece em campos_json e no snapshot. Uma edição
+# do arquivo inteiro não transforma as linhas intactas em novas revisões.
+_CARGAS_DE_ARQUIVO = {
+    "FRETES_INFORMADOS_HISTORICO_PDF", "FRETES_INFORMADOS_SEMANAL_CSV",
+    "CEPEA_HISTORICO_INFORMADO_XLS", "IMEA_HISTORICO_INFORMADO_XLS",
+    "CEPEA_PREMIO_HISTORICO_INFERIDO",
+}
+_METADADOS_COLETA = {"data_coleta", "coletado_em"}
+_METADADOS_ARQUIVO = {"arquivo", "arquivo_sha256", "origem_cepea_arquivo", "origem_cepea_sha256"}
 
 
 class ErroIngestao(ValueError):
@@ -146,8 +159,27 @@ def gravar_lote(*, banco, diretorio_bruto, dataset_id, origem, raw, tipo,
             referencia = str(row["referencia"])
             if not re.fullmatch(r"\d{4}-\d{2}(-\d{2})?", referencia):
                 raise ErroIngestao("referencia invalida")
+            if observacao_anterior_ao_inicio(row):
+                continue
             texto = json.dumps(campos,sort_keys=True,ensure_ascii=False,allow_nan=False,separators=(",",":"))
-            fingerprint = hashlib.sha256((identidade+"|"+referencia+"|"+texto).encode()).hexdigest()
+            metadados = _METADADOS_COLETA
+            if dataset_id in _CARGAS_DE_ARQUIVO:
+                metadados = metadados | _METADADOS_ARQUIVO
+            # Fingerprint = campos sem metadados voláteis + valor + unidade + natureza
+            # (colunas do ledger, fora de campos). Fórmula única para todo dataset:
+            # antes, sem metadados de coleta em campos, só o JSON de campos entrava e
+            # uma revisão de valor/unidade/natureza colidia com a versão antiga no
+            # MERGE (dataset_id, identidade, fingerprint) e se perdia (ED-03).
+            # Efeito: datasets que já tinham data_coleta/coletado_em em campos ou são
+            # cargas de arquivo mantêm o fingerprint; os demais ganham uma versão
+            # extra (mesmo conteúdo) na primeira recoleta de cada identidade.
+            conteudo = {k: v for k, v in campos.items() if k not in metadados}
+            texto_fingerprint = json.dumps(
+                [conteudo, None if row.get("valor") is None else str(row["valor"]),
+                 row.get("unidade"), row["natureza"]],
+                sort_keys=True, ensure_ascii=False, allow_nan=False, separators=(",", ":"),
+            )
+            fingerprint = hashlib.sha256((identidade+"|"+referencia+"|"+texto_fingerprint).encode()).hexdigest()
             cur=db.execute("""INSERT OR IGNORE INTO observacoes
               (dataset_id,identidade,fingerprint,referencia,competencia,publicacao,coletado_em,unidade,valor,campos_json,snapshot_id,natureza)
               VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
@@ -189,11 +221,11 @@ def exportar_jsonl(*, banco, destino, dataset_id=None, competencia=None,
         sql="""SELECT dataset_id,identidade,fingerprint,referencia,
                     competencia,publicacao,coletado_em,unidade,valor,
                     campos_json,snapshot_id,natureza FROM observacoes
-                    WHERE (? IS NULL OR dataset_id=?)
+                    WHERE referencia>=? AND (? IS NULL OR dataset_id=?)
                       AND (? IS NULL OR competencia=?)
                       AND (? IS NULL OR referencia>=?)
                       AND (? IS NULL OR referencia<=?)"""
-        parametros=[dataset_id,dataset_id,competencia,competencia,
+        parametros=[MES_INICIO_HISTORICO,dataset_id,dataset_id,competencia,competencia,
                     referencia_inicio,referencia_inicio,referencia_fim,referencia_fim]
         if snapshot_ids is not None:
             sql += " AND snapshot_id IN (" + ",".join("?" for _ in snapshot_ids) + ")"
@@ -206,6 +238,8 @@ def exportar_jsonl(*, banco, destino, dataset_id=None, competencia=None,
                 d=dict(zip(("dataset_id","identidade","fingerprint","referencia","competencia",
                    "publicacao","coletado_em","unidade","valor","campos","snapshot_id","natureza"),x))
                 d["campos"]=json.loads(d["campos"])
+                if observacao_anterior_ao_inicio(d):
+                    continue
                 fp.write(json.dumps(d,ensure_ascii=False,sort_keys=True)+"\n")
                 n+=1
         return {"arquivo":str(path),"observacoes":n,"destino":"STAGING_JSONL_NAO_ENVIADO"}

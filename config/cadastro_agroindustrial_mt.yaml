@@ -1,0 +1,4934 @@
+{
+ "versao": "2026-12-11.2",
+ "descricao": "Cadastro agroindustrial de MT (esmagadoras de soja, etanol de milho/flex, biodiesel): evidências de capacidade com classificação de homologação. Valores ausentes = null, nunca zero. Nada é somado ou convertido aqui.",
+ "origem": {
+  "arquivos": [
+   "NIVON_agroindustrial_evidencias_2026-12-11.csv",
+   "NIVON_agroindustrial_lacunas_2026-12-11.csv"
+  ],
+  "producao": "pesquisa assistida externa (ChatGPT); UNTRUSTED_EXTERNAL até conferência",
+  "linhas_evidencias": 345,
+  "linhas_lacunas": 337,
+  "relacao": "o CSV de lacunas é subconjunto exato do de evidências (337 de 345 linhas iguais)",
+  "verificado_por": "NIVON, 11/12/2026: páginas reabertas e PDFs primários lidos quando indicado em verificacao"
+ },
+ "regras": {
+  "corte_t_dia": 500,
+  "converter_t_ano_para_t_dia": false,
+  "janela_operacional_anos": 3,
+  "classes": [
+   "HOMOLOGADO_OPERACIONAL",
+   "HOMOLOGADO_HISTORICO",
+   "HOMOLOGADO_PROJETADO",
+   "REALIZADO",
+   "PENDENTE",
+   "DIVERGENTE",
+   "QUARENTENA",
+   "ABAIXO_DO_CORTE"
+  ],
+  "publicavel": [
+   "HOMOLOGADO_OPERACIONAL",
+   "HOMOLOGADO_HISTORICO",
+   "HOMOLOGADO_PROJETADO",
+   "REALIZADO"
+  ],
+  "nao_somar": "anual com diário, futuro com existente, anidro com hidratado, alternativas de coproduto, fases de projeto",
+  "linha_csv": "índice da linha de dados (base 0, sem o cabeçalho) no CSV de evidências",
+  "datas": "dia não impresso na fonte = null; ano ou safra vão em periodo; t sem período = 't'",
+  "titularidade": "cnpj_anp vem da capacidade autorizada ANP (anp_bio.capacidade_etanol_m3d, competência 2026-10); a capacidade ANP fica no BigQuery, não é copiada aqui"
+ },
+ "unidades": {
+  "3tentos_porto_alegre_do_norte": {
+   "nome": "3tentos Porto Alegre do Norte",
+   "empresa": "3tentos",
+   "municipio": "Porto Alegre do Norte",
+   "uf": "MT",
+   "tipo_planta": "etanol_milho",
+   "status_csv": [
+    "operacional"
+   ],
+   "cnpj_csv": [],
+   "cnpj_anp": [
+    "94813102007778"
+   ]
+  },
+  "3tentos_vera": {
+   "nome": "3tentos Vera",
+   "empresa": "3tentos",
+   "municipio": "Vera",
+   "uf": "MT",
+   "tipo_planta": "esmagadora_soja",
+   "status_csv": [
+    "operacional"
+   ],
+   "cnpj_csv": [],
+   "cnpj_anp": []
+  },
+  "adm_antiga_campo_novo": {
+   "nome": "ADM antiga Campo Novo",
+   "empresa": "ADM",
+   "municipio": "Campo Novo do Parecis",
+   "uf": "MT",
+   "tipo_planta": "esmagadora_soja",
+   "status_csv": [],
+   "cnpj_csv": [],
+   "cnpj_anp": []
+  },
+  "adm_rondonopolis": {
+   "nome": "ADM Rondonópolis",
+   "empresa": "ADM",
+   "municipio": "Rondonópolis",
+   "uf": "MT",
+   "tipo_planta": "esmagadora_soja",
+   "status_csv": [],
+   "cnpj_csv": [],
+   "cnpj_anp": []
+  },
+  "agrenco_antiga_alto_araguaia": {
+   "nome": "Agrenco antiga Alto Araguaia",
+   "empresa": "Agrenco",
+   "municipio": "Alto Araguaia",
+   "uf": "MT",
+   "tipo_planta": "esmagadora_soja",
+   "status_csv": [],
+   "cnpj_csv": [],
+   "cnpj_anp": []
+  },
+  "agroflex_ipiranga": {
+   "nome": "Agroflex Ipiranga",
+   "empresa": "Agroflex",
+   "municipio": "Ipiranga do Norte",
+   "uf": "MT",
+   "tipo_planta": "etanol_milho",
+   "status_csv": [],
+   "cnpj_csv": [],
+   "cnpj_anp": []
+  },
+  "ald_nova_marilandia": {
+   "nome": "ALD Nova Marilândia",
+   "empresa": "ALD Bioenergia Deciolândia",
+   "municipio": "Nova Marilândia",
+   "uf": "MT",
+   "tipo_planta": "etanol_milho",
+   "status_csv": [
+    "em expansão"
+   ],
+   "cnpj_csv": [],
+   "cnpj_anp": [
+    "23887964000107"
+   ]
+  },
+  "alvorada_canarana": {
+   "nome": "Alvorada Canarana",
+   "empresa": "Alvorada Bioenergia",
+   "municipio": "Canarana",
+   "uf": "MT",
+   "tipo_planta": "etanol_milho",
+   "status_csv": [
+    "operacional"
+   ],
+   "cnpj_csv": [],
+   "cnpj_anp": [
+    "04854422004091"
+   ]
+  },
+  "amaggi_lucas": {
+   "nome": "Amaggi Lucas",
+   "empresa": "Amaggi",
+   "municipio": "Lucas do Rio Verde",
+   "uf": "MT",
+   "tipo_planta": "esmagadora_soja",
+   "status_csv": [
+    "operacional"
+   ],
+   "cnpj_csv": [],
+   "cnpj_anp": []
+  },
+  "aysu_sorriso": {
+   "nome": "Aysú Sorriso",
+   "empresa": "Aysú",
+   "municipio": "Sorriso",
+   "uf": "MT",
+   "tipo_planta": "etanol_milho",
+   "status_csv": [],
+   "cnpj_csv": [],
+   "cnpj_anp": [
+    "10921675000127"
+   ]
+  },
+  "be8_alto_araguaia": {
+   "nome": "BE8 Alto Araguaia",
+   "empresa": "BE8",
+   "municipio": "Alto Araguaia",
+   "uf": "MT",
+   "tipo_planta": "biodiesel",
+   "status_csv": [],
+   "cnpj_csv": [],
+   "cnpj_anp": []
+  },
+  "be8_nova_marilandia": {
+   "nome": "BE8 Nova Marilândia",
+   "empresa": "BE8",
+   "municipio": "Nova Marilândia",
+   "uf": "MT",
+   "tipo_planta": "biodiesel",
+   "status_csv": [],
+   "cnpj_csv": [],
+   "cnpj_anp": []
+  },
+  "bioflex_pocone": {
+   "nome": "Bioflex Poconé",
+   "empresa": "Bioflex",
+   "municipio": "Poconé",
+   "uf": "MT",
+   "tipo_planta": "etanol_milho",
+   "status_csv": [],
+   "cnpj_csv": [],
+   "cnpj_anp": []
+  },
+  "bunge_nova_mutum": {
+   "nome": "Bunge Nova Mutum",
+   "empresa": "Bunge",
+   "municipio": "Nova Mutum",
+   "uf": "MT",
+   "tipo_planta": "esmagadora_soja",
+   "status_csv": [
+    "operacional"
+   ],
+   "cnpj_csv": [],
+   "cnpj_anp": []
+  },
+  "bunge_rondonopolis": {
+   "nome": "Bunge Rondonópolis",
+   "empresa": "Bunge",
+   "municipio": "Rondonópolis",
+   "uf": "MT",
+   "tipo_planta": "esmagadora_soja",
+   "status_csv": [],
+   "cnpj_csv": [],
+   "cnpj_anp": []
+  },
+  "buriti_sorriso": {
+   "nome": "Buriti Sorriso",
+   "empresa": "Destilaria Buriti",
+   "municipio": "Sorriso",
+   "uf": "MT",
+   "tipo_planta": "etanol_flex",
+   "status_csv": [],
+   "cnpj_csv": [],
+   "cnpj_anp": []
+  },
+  "caramuru_biocen_nova_ubirata": {
+   "nome": "Caramuru / Biocen Nova Ubiratã",
+   "empresa": "Caramuru / Biocen",
+   "municipio": "Nova Ubiratã",
+   "uf": "MT",
+   "tipo_planta": "etanol_milho",
+   "status_csv": [
+    "planejada"
+   ],
+   "cnpj_csv": [],
+   "cnpj_anp": []
+  },
+  "caramuru_sorriso": {
+   "nome": "Caramuru Sorriso",
+   "empresa": "Caramuru",
+   "municipio": "Sorriso",
+   "uf": "MT",
+   "tipo_planta": "esmagadora_soja",
+   "status_csv": [
+    "operacional"
+   ],
+   "cnpj_csv": [],
+   "cnpj_anp": []
+  },
+  "cargill_primavera": {
+   "nome": "Cargill Primavera",
+   "empresa": "Cargill",
+   "municipio": "Primavera do Leste",
+   "uf": "MT",
+   "tipo_planta": "esmagadora_soja",
+   "status_csv": [],
+   "cnpj_csv": [],
+   "cnpj_anp": []
+  },
+  "clarion_root_cuiaba": {
+   "nome": "Clarion / Root Cuiabá",
+   "empresa": "Root Brasil / Clarion a reconciliar",
+   "municipio": "Cuiabá",
+   "uf": "MT",
+   "tipo_planta": "esmagadora_soja",
+   "status_csv": [],
+   "cnpj_csv": [],
+   "cnpj_anp": []
+  },
+  "cofco_rondonopolis": {
+   "nome": "COFCO Rondonópolis",
+   "empresa": "COFCO",
+   "municipio": "Rondonópolis",
+   "uf": "MT",
+   "tipo_planta": "esmagadora_soja",
+   "status_csv": [
+    "em expansão"
+   ],
+   "cnpj_csv": [
+    "06315338022864"
+   ],
+   "cnpj_anp": []
+  },
+  "coopercotton_itiquira": {
+   "nome": "Coopercotton Itiquira",
+   "empresa": "Coopercotton",
+   "municipio": "Itiquira",
+   "uf": "MT",
+   "tipo_planta": "etanol_milho",
+   "status_csv": [],
+   "cnpj_csv": [],
+   "cnpj_anp": []
+  },
+  "delta_cuiaba": {
+   "nome": "Delta Cuiabá",
+   "empresa": "Delta",
+   "municipio": "Cuiabá",
+   "uf": "MT",
+   "tipo_planta": "biodiesel",
+   "status_csv": [],
+   "cnpj_csv": [],
+   "cnpj_anp": []
+  },
+  "dual_campo_novo": {
+   "nome": "Dual Campo Novo",
+   "empresa": "Dual",
+   "municipio": "Campo Novo do Parecis",
+   "uf": "MT",
+   "tipo_planta": "esmagadora_soja",
+   "status_csv": [],
+   "cnpj_csv": [],
+   "cnpj_anp": []
+  },
+  "dual_pedra_preta": {
+   "nome": "Dual Pedra Preta",
+   "empresa": "Dual",
+   "municipio": "Pedra Preta",
+   "uf": "MT",
+   "tipo_planta": "esmagadora_soja",
+   "status_csv": [],
+   "cnpj_csv": [],
+   "cnpj_anp": []
+  },
+  "etamil_coprodia_campo_novo": {
+   "nome": "Etamil / Coprodia Campo Novo",
+   "empresa": "Etamil / Coprodia",
+   "municipio": "Campo Novo do Parecis",
+   "uf": "MT",
+   "tipo_planta": "etanol_flex",
+   "status_csv": [],
+   "cnpj_csv": [],
+   "cnpj_anp": [
+    "15043391000107"
+   ]
+  },
+  "evermat_sinop": {
+   "nome": "Evermat Sinop",
+   "empresa": "Evermat",
+   "municipio": "Sinop",
+   "uf": "MT",
+   "tipo_planta": "etanol_milho",
+   "status_csv": [],
+   "cnpj_csv": [],
+   "cnpj_anp": [
+    "50259360000180"
+   ]
+  },
+  "fermap_ipiranga": {
+   "nome": "Fermap Ipiranga",
+   "empresa": "Fermap",
+   "municipio": "Ipiranga do Norte",
+   "uf": "MT",
+   "tipo_planta": "etanol_flex",
+   "status_csv": [],
+   "cnpj_csv": [],
+   "cnpj_anp": [
+    "31987903000131"
+   ]
+  },
+  "fs_campo_novo": {
+   "nome": "FS Campo Novo",
+   "empresa": "FS",
+   "municipio": "Campo Novo do Parecis",
+   "uf": "MT",
+   "tipo_planta": "etanol_milho",
+   "status_csv": [
+    "em construção"
+   ],
+   "cnpj_csv": [],
+   "cnpj_anp": []
+  },
+  "fs_lucas": {
+   "nome": "FS Lucas",
+   "empresa": "FS",
+   "municipio": "Lucas do Rio Verde",
+   "uf": "MT",
+   "tipo_planta": "etanol_milho",
+   "status_csv": [
+    "operacional"
+   ],
+   "cnpj_csv": [],
+   "cnpj_anp": [
+    "20003699000150"
+   ]
+  },
+  "fs_nova_mutum": {
+   "nome": "FS Nova Mutum",
+   "empresa": "FS",
+   "municipio": "Nova Mutum",
+   "uf": "MT",
+   "tipo_planta": "etanol_milho",
+   "status_csv": [],
+   "cnpj_csv": [],
+   "cnpj_anp": []
+  },
+  "fs_nova_ubirata": {
+   "nome": "FS Nova Ubiratã",
+   "empresa": "FS",
+   "municipio": "Nova Ubiratã",
+   "uf": "MT",
+   "tipo_planta": "etanol_milho",
+   "status_csv": [],
+   "cnpj_csv": [],
+   "cnpj_anp": []
+  },
+  "fs_primavera": {
+   "nome": "FS Primavera",
+   "empresa": "FS",
+   "municipio": "Primavera do Leste",
+   "uf": "MT",
+   "tipo_planta": "etanol_milho",
+   "status_csv": [
+    "operacional"
+   ],
+   "cnpj_csv": [],
+   "cnpj_anp": [
+    "46710597000240"
+   ]
+  },
+  "fs_querencia": {
+   "nome": "FS Querência",
+   "empresa": "FS",
+   "municipio": "Querência",
+   "uf": "MT",
+   "tipo_planta": "etanol_milho",
+   "status_csv": [
+    "em construção"
+   ],
+   "cnpj_csv": [],
+   "cnpj_anp": []
+  },
+  "fs_sorriso": {
+   "nome": "FS Sorriso",
+   "empresa": "FS",
+   "municipio": "Sorriso",
+   "uf": "MT",
+   "tipo_planta": "etanol_milho",
+   "status_csv": [
+    "operacional"
+   ],
+   "cnpj_csv": [],
+   "cnpj_anp": [
+    "20003699000231"
+   ]
+  },
+  "inpasa_nova_mutum": {
+   "nome": "Inpasa Nova Mutum",
+   "empresa": "Inpasa",
+   "municipio": "Nova Mutum",
+   "uf": "MT",
+   "tipo_planta": "etanol_milho",
+   "status_csv": [
+    "operacional"
+   ],
+   "cnpj_csv": [],
+   "cnpj_anp": [
+    "29316596000468"
+   ]
+  },
+  "inpasa_rondonopolis": {
+   "nome": "Inpasa Rondonópolis",
+   "empresa": "Inpasa",
+   "municipio": "Rondonópolis",
+   "uf": "MT",
+   "tipo_planta": "etanol_milho",
+   "status_csv": [
+    "em construção"
+   ],
+   "cnpj_csv": [],
+   "cnpj_anp": []
+  },
+  "inpasa_sinop": {
+   "nome": "Inpasa Sinop",
+   "empresa": "Inpasa",
+   "municipio": "Sinop",
+   "uf": "MT",
+   "tipo_planta": "etanol_milho",
+   "status_csv": [
+    "operacional"
+   ],
+   "cnpj_csv": [],
+   "cnpj_anp": [
+    "29316596000115"
+   ]
+  },
+  "jaciara_bioenergia": {
+   "nome": "Jaciara Bioenergia",
+   "empresa": "Millenium / Jaciara Bioenergia",
+   "municipio": "Jaciara",
+   "uf": "MT",
+   "tipo_planta": "etanol_milho",
+   "status_csv": [
+    "planejada"
+   ],
+   "cnpj_csv": [],
+   "cnpj_anp": []
+  },
+  "jbs_campo_verde": {
+   "nome": "JBS Campo Verde",
+   "empresa": "JBS",
+   "municipio": "Campo Verde",
+   "uf": "MT",
+   "tipo_planta": "biodiesel",
+   "status_csv": [],
+   "cnpj_csv": [],
+   "cnpj_anp": []
+  },
+  "ldc_alto_araguaia": {
+   "nome": "LDC Alto Araguaia",
+   "empresa": "Louis Dreyfus Company",
+   "municipio": "Alto Araguaia",
+   "uf": "MT",
+   "tipo_planta": "esmagadora_soja",
+   "status_csv": [],
+   "cnpj_csv": [],
+   "cnpj_anp": []
+  },
+  "libra_sao_jose_do_rio_claro": {
+   "nome": "Libra São José do Rio Claro",
+   "empresa": "Destilaria Libra",
+   "municipio": "São José do Rio Claro",
+   "uf": "MT",
+   "tipo_planta": "etanol_flex",
+   "status_csv": [],
+   "cnpj_csv": [],
+   "cnpj_anp": [
+    "00297598000122"
+   ]
+  },
+  "manto_azul_primavera": {
+   "nome": "Manto Azul Primavera",
+   "empresa": "Manto Azul",
+   "municipio": "Primavera do Leste",
+   "uf": "MT",
+   "tipo_planta": "etanol_milho",
+   "status_csv": [],
+   "cnpj_csv": [],
+   "cnpj_anp": [
+    "32765581000149"
+   ]
+  },
+  "oleoplan_lucas": {
+   "nome": "Oleoplan Lucas",
+   "empresa": "Oleoplan",
+   "municipio": "Lucas do Rio Verde",
+   "uf": "MT",
+   "tipo_planta": "biodiesel",
+   "status_csv": [],
+   "cnpj_csv": [],
+   "cnpj_anp": []
+  },
+  "olvepar_safras_carbon_cuiaba": {
+   "nome": "Olvepar / Safras / Carbon Cuiabá",
+   "empresa": "Olvepar / Safras / Carbon",
+   "municipio": "Cuiabá",
+   "uf": "MT",
+   "tipo_planta": "esmagadora_soja",
+   "status_csv": [
+    "paralisada"
+   ],
+   "cnpj_csv": [],
+   "cnpj_anp": []
+  },
+  "parecis_celena_campo_novo": {
+   "nome": "Parecis / Celena Campo Novo",
+   "empresa": "Parecis / Celena",
+   "municipio": "Campo Novo do Parecis",
+   "uf": "MT",
+   "tipo_planta": "esmagadora_soja",
+   "status_csv": [],
+   "cnpj_csv": [],
+   "cnpj_anp": []
+  },
+  "parecis_diamantino": {
+   "nome": "Parecis Diamantino",
+   "empresa": "Parecis Bioenergia",
+   "municipio": "Diamantino",
+   "uf": "MT",
+   "tipo_planta": "etanol_milho",
+   "status_csv": [],
+   "cnpj_csv": [],
+   "cnpj_anp": []
+  },
+  "porto_seguro_jaciara": {
+   "nome": "Porto Seguro Jaciara",
+   "empresa": "Porto Seguro",
+   "municipio": "Jaciara",
+   "uf": "MT",
+   "tipo_planta": "etanol_flex",
+   "status_csv": [],
+   "cnpj_csv": [],
+   "cnpj_anp": [
+    "11689292000219"
+   ]
+  },
+  "queiroz_alto_araguaia": {
+   "nome": "Queiroz Alto Araguaia",
+   "empresa": "Grupo Queiroz",
+   "municipio": "Alto Araguaia",
+   "uf": "MT",
+   "tipo_planta": "esmagadora_soja",
+   "status_csv": [
+    "operacional"
+   ],
+   "cnpj_csv": [],
+   "cnpj_anp": []
+  },
+  "rrp_tapurah": {
+   "nome": "RRP Tapurah",
+   "empresa": "RRP Energia",
+   "municipio": "Tapurah",
+   "uf": "MT",
+   "tipo_planta": "etanol_milho",
+   "status_csv": [
+    "operacional"
+   ],
+   "cnpj_csv": [
+    "51911372000100"
+   ],
+   "cnpj_anp": [
+    "51911372000100"
+   ]
+  },
+  "safras_bioenergia_sorriso": {
+   "nome": "Safras Bioenergia Sorriso",
+   "empresa": "Safras Bioenergia",
+   "municipio": "Sorriso",
+   "uf": "MT",
+   "tipo_planta": "etanol_milho",
+   "status_csv": [],
+   "cnpj_csv": [],
+   "cnpj_anp": []
+  },
+  "sperafico_cobrazem_cuiaba": {
+   "nome": "Sperafico / Cobrazem Cuiabá",
+   "empresa": "Sperafico / Cobrazem",
+   "municipio": "Cuiabá",
+   "uf": "MT",
+   "tipo_planta": "esmagadora_soja",
+   "status_csv": [],
+   "cnpj_csv": [],
+   "cnpj_anp": []
+  },
+  "taua_nova_mutum": {
+   "nome": "Tauá Nova Mutum",
+   "empresa": "Tauá",
+   "municipio": "Nova Mutum",
+   "uf": "MT",
+   "tipo_planta": "esmagadora_soja",
+   "status_csv": [],
+   "cnpj_csv": [],
+   "cnpj_anp": []
+  },
+  "taua_possivel_segunda_planta": {
+   "nome": "Tauá possível segunda planta",
+   "empresa": "Tauá",
+   "municipio": "Nova Mutum",
+   "uf": "MT",
+   "tipo_planta": "esmagadora_soja",
+   "status_csv": [],
+   "cnpj_csv": [],
+   "cnpj_anp": []
+  },
+  "usimat_campos_de_julio": {
+   "nome": "Usimat Campos de Júlio",
+   "empresa": "Usimat",
+   "municipio": "Campos de Júlio",
+   "uf": "MT",
+   "tipo_planta": "etanol_flex",
+   "status_csv": [],
+   "cnpj_csv": [],
+   "cnpj_anp": [
+    "07670089000142"
+   ]
+  }
+ },
+ "evidencias": [
+  {
+   "id": "E000",
+   "linha_csv": 0,
+   "unidade": "adm_rondonopolis",
+   "indicador": "esmagamento_soja",
+   "valor": "6500",
+   "unidade_medida": "t/dia",
+   "tipo_capacidade": "instalada",
+   "data_referencia": "2011-12-13",
+   "data_publicacao": "2011-12-13",
+   "periodo": null,
+   "fonte_nome": "SEAGRI BA – reprodução de reportagem",
+   "fonte_nivel": "d",
+   "fonte_url": "https://www.ba.gov.br/seagri/noticias/2011/12/13/biodiesel-ganha-for%C3%A7a-nos-neg%C3%B3cios-da-adm",
+   "trecho": "capacidade conjunta para 6,5 mil toneladas por dia",
+   "classificacao": "PENDENTE",
+   "motivo": "nível d (reprodução SEAGRI-BA de 2011); a página diz 'capacidade conjunta' de duas linhas do complexo; exige fonte primária atual",
+   "verificacao": {
+    "status": "conferida",
+    "em": "2026-12-11",
+    "como": "página lida: 6.500 t/dia = duas linhas de esmagamento somadas (13/12/2011)"
+   },
+   "correcoes": [],
+   "divergente_com": []
+  },
+  {
+   "id": "E002",
+   "linha_csv": 2,
+   "unidade": "bunge_rondonopolis",
+   "indicador": "esmagamento_soja",
+   "valor": "5000",
+   "unidade_medida": "t/dia",
+   "tipo_capacidade": "instalada",
+   "data_referencia": "2007-08-07",
+   "data_publicacao": "2007-08-07",
+   "periodo": null,
+   "fonte_nome": "SEAGRI BA – reprodução Valor",
+   "fonte_nivel": "d",
+   "fonte_url": "https://www.ba.gov.br/seagri/noticias/2007/08/07/bunge-investe-em-log%C3%ADstica-para-elevar-o-esmagamento-de-soja",
+   "trecho": "capacidade estática para esmagamento de 5 mil toneladas por dia",
+   "classificacao": "PENDENTE",
+   "motivo": "nível d (2007); exige fonte primária atual",
+   "verificacao": {
+    "status": "nao_conferida",
+    "em": null,
+    "como": null
+   },
+   "correcoes": [],
+   "divergente_com": []
+  },
+  {
+   "id": "E004",
+   "linha_csv": 4,
+   "unidade": "cofco_rondonopolis",
+   "indicador": "esmagamento_soja",
+   "valor": "4500",
+   "unidade_medida": "t/dia",
+   "tipo_capacidade": "instalada",
+   "data_referencia": "2026-10-29",
+   "data_publicacao": "2026-10-29",
+   "periodo": null,
+   "fonte_nome": "Prefeitura Rondonópolis – CODIPI",
+   "fonte_nivel": "b",
+   "fonte_url": "https://rondonopolis.mt.gov.br/gcom/noticias/codipi-aprova-concessao-de-incentivos-fiscais-para-investimentos-de-r-477-bilhoes/",
+   "trecho": "aumentada de 4.500 para 9.500 toneladas por dia",
+   "classificacao": "HOMOLOGADO_OPERACIONAL",
+   "motivo": "prefeitura (nível b), 29/10/2026",
+   "verificacao": {
+    "status": "conferida",
+    "em": "2026-12-11",
+    "como": "página da prefeitura lida (também cita 4.500 t/dia em 15/04/2026)"
+   },
+   "correcoes": [],
+   "divergente_com": []
+  },
+  {
+   "id": "E005",
+   "linha_csv": 5,
+   "unidade": "cofco_rondonopolis",
+   "indicador": "esmagamento_soja",
+   "valor": "9500",
+   "unidade_medida": "t/dia",
+   "tipo_capacidade": "projetada",
+   "data_referencia": "2026-10-29",
+   "data_publicacao": "2026-10-29",
+   "periodo": null,
+   "fonte_nome": "Prefeitura Rondonópolis – CODIPI",
+   "fonte_nivel": "b",
+   "fonte_url": "https://rondonopolis.mt.gov.br/gcom/noticias/codipi-aprova-concessao-de-incentivos-fiscais-para-investimentos-de-r-477-bilhoes/",
+   "trecho": "aumentada de 4.500 para 9.500 toneladas por dia",
+   "classificacao": "DIVERGENTE",
+   "motivo": "projeção 9.500 t/dia (29/10/2026) diverge de ~10.000 t/dia (15/04/2026); manter as duas",
+   "verificacao": {
+    "status": "conferida",
+    "em": "2026-12-11",
+    "como": "página lida"
+   },
+   "correcoes": [],
+   "divergente_com": [
+    "E006"
+   ]
+  },
+  {
+   "id": "E006",
+   "linha_csv": 6,
+   "unidade": "cofco_rondonopolis",
+   "indicador": "esmagamento_soja",
+   "valor": "10000",
+   "unidade_medida": "t/dia",
+   "tipo_capacidade": "projetada",
+   "data_referencia": "2026-04-14",
+   "data_publicacao": "2026-04-15",
+   "periodo": null,
+   "fonte_nome": "Prefeitura Rondonópolis – anúncio COFCO",
+   "fonte_nivel": "b",
+   "fonte_url": "https://www.rondonopolis.mt.gov.br/noticias/rondonopolis-recebera-investimento-de-mais-de-r-2-bilhoes-da-cofco/",
+   "trecho": "aproximadamente 10 mil toneladas por dia",
+   "classificacao": "DIVERGENTE",
+   "motivo": "projeção ~10.000 t/dia (pronta início de 2028) diverge de 9.500 t/dia (29/10/2026); manter as duas",
+   "verificacao": {
+    "status": "conferida",
+    "em": "2026-12-11",
+    "como": "página lida"
+   },
+   "correcoes": [],
+   "divergente_com": [
+    "E005"
+   ]
+  },
+  {
+   "id": "E007",
+   "linha_csv": 7,
+   "unidade": "3tentos_vera",
+   "indicador": "esmagamento_soja",
+   "valor": "4800",
+   "unidade_medida": "t/dia",
+   "tipo_capacidade": "instalada",
+   "data_referencia": "2025-12-31",
+   "data_publicacao": "2026-03-05",
+   "periodo": null,
+   "fonte_nome": "3tentos – Earnings Release 4Q25 p.10",
+   "fonte_nivel": "a",
+   "fonte_url": "https://api.mziq.com/mzfilemanager/v2/d/050fef26-7d75-4607-8a2b-bd8cd509d0c7/93b11f40-bea0-95ca-46af-a392906d6422?origin=2#page=10",
+   "trecho": "from 3,000 tons/day to 4,800 tons/day",
+   "classificacao": "HOMOLOGADO_OPERACIONAL",
+   "motivo": "release 4T25 da companhia (nível a)",
+   "verificacao": {
+    "status": "conferida",
+    "em": "2026-12-11",
+    "como": "PDF do release 4T25 baixado e lido (pdftotext): 'expanded its soybean processing capacity from 3,000 tons/day to 4,800 tons/day'"
+   },
+   "correcoes": [],
+   "divergente_com": []
+  },
+  {
+   "id": "E008",
+   "linha_csv": 8,
+   "unidade": "3tentos_vera",
+   "indicador": "esmagamento_soja",
+   "valor": "3000",
+   "unidade_medida": "t/dia",
+   "tipo_capacidade": "historica",
+   "data_referencia": null,
+   "data_publicacao": "2026-03-05",
+   "periodo": null,
+   "fonte_nome": "3tentos – Earnings Release 4Q25 p.10",
+   "fonte_nivel": "a",
+   "fonte_url": "https://api.mziq.com/mzfilemanager/v2/d/050fef26-7d75-4607-8a2b-bd8cd509d0c7/93b11f40-bea0-95ca-46af-a392906d6422?origin=2#page=10",
+   "trecho": "from 3,000 tons/day to 4,800 tons/day",
+   "classificacao": "HOMOLOGADO_HISTORICO",
+   "motivo": "capacidade anterior à expansão para 4.800 t/dia",
+   "verificacao": {
+    "status": "conferida",
+    "em": "2026-12-11",
+    "como": "PDF do release 4T25 baixado e lido (pdftotext): 'expanded its soybean processing capacity from 3,000 tons/day to 4,800 tons/day'"
+   },
+   "correcoes": [
+    {
+     "campo": "tipo_capacidade",
+     "de": "instalada",
+     "para": "historica",
+     "motivo": "o mesmo release diz que a planta passou de 3.000 para 4.800 t/dia"
+    }
+   ],
+   "divergente_com": []
+  },
+  {
+   "id": "E009",
+   "linha_csv": 9,
+   "unidade": "bunge_nova_mutum",
+   "indicador": "esmagamento_soja",
+   "valor": "1300000",
+   "unidade_medida": "t/ano",
+   "tipo_capacidade": "instalada",
+   "data_referencia": null,
+   "data_publicacao": "2024-12-04",
+   "periodo": null,
+   "fonte_nome": "Prefeitura Nova Mutum – Perfil socioeconômico p.44",
+   "fonte_nivel": "b",
+   "fonte_url": "https://cdn.novamutum.mt.gov.br/assets/files/OFICIALPerfi_2412111349.pdf#page=46",
+   "trecho": "Capacidade Instalada - 1,3 milhão de toneladas de soja/ano",
+   "classificacao": "HOMOLOGADO_OPERACIONAL",
+   "motivo": "Perfil Socioeconômico da prefeitura (PDF de 04/12/2024); t/ano, não convertido",
+   "verificacao": {
+    "status": "conferida",
+    "em": "2026-12-11",
+    "como": "PDF baixado e lido: 'Capacidade Instalada - 1,3 milhão de toneladas de soja/ano'"
+   },
+   "correcoes": [
+    {
+     "campo": "data_referencia",
+     "de": "2024-01-01",
+     "para": null,
+     "motivo": "dia não impresso no documento"
+    },
+    {
+     "campo": "data_publicacao",
+     "de": "2024-01-01",
+     "para": "2024-12-04",
+     "motivo": "data de criação gravada no PDF do Perfil Socioeconômico"
+    }
+   ],
+   "divergente_com": []
+  },
+  {
+   "id": "E010",
+   "linha_csv": 10,
+   "unidade": "bunge_nova_mutum",
+   "indicador": "esmagamento_soja",
+   "valor": "4000",
+   "unidade_medida": "t/dia",
+   "tipo_capacidade": "instalada",
+   "data_referencia": "2009-06-18",
+   "data_publicacao": "2009-06-19",
+   "periodo": null,
+   "fonte_nome": "Gazeta Digital",
+   "fonte_nivel": "d",
+   "fonte_url": "https://www.gazetadigital.com.br/editorias/economia/bunge-inaugura-fabrica-para-processamento-de-soja/213419",
+   "trecho": "A capacidade de processamento é de 4 mil toneladas/dia",
+   "classificacao": "PENDENTE",
+   "motivo": "nível d (2009); não comparável com 1,3 Mt/ano sem premissa de dias",
+   "verificacao": {
+    "status": "nao_conferida",
+    "em": null,
+    "como": null
+   },
+   "correcoes": [],
+   "divergente_com": []
+  },
+  {
+   "id": "E011",
+   "linha_csv": 11,
+   "unidade": "amaggi_lucas",
+   "indicador": "esmagamento_soja",
+   "valor": "3600",
+   "unidade_medida": "t/dia",
+   "tipo_capacidade": "instalada",
+   "data_referencia": "2018-10-19",
+   "data_publicacao": "2018-10-19",
+   "periodo": null,
+   "fonte_nome": "AMAGGI – Novos investimentos",
+   "fonte_nivel": "a",
+   "fonte_url": "https://www.amaggi.com.br/noticia/amaggi-investira-no-segmento-de-biodiesel-em-2019/",
+   "trecho": "capacidade passou para 3,6 mil toneladas de soja por dia",
+   "classificacao": "HOMOLOGADO_HISTORICO",
+   "motivo": "fonte da empresa (nível a), mas de 19/10/2018",
+   "verificacao": {
+    "status": "conferida",
+    "em": "2026-12-11",
+    "como": "página lida"
+   },
+   "correcoes": [],
+   "divergente_com": []
+  },
+  {
+   "id": "E012",
+   "linha_csv": 12,
+   "unidade": "cargill_primavera",
+   "indicador": "esmagamento_soja",
+   "valor": "3000",
+   "unidade_medida": "t/dia",
+   "tipo_capacidade": "instalada",
+   "data_referencia": "2009-05-26",
+   "data_publicacao": "2009-05-26",
+   "periodo": null,
+   "fonte_nome": "Diário de Cuiabá",
+   "fonte_nivel": "d",
+   "fonte_url": "https://www.diariodecuiaba.com.br/economia/cargill-inaugura-fabrica-de-r-210-milhoes-em-mt/347678",
+   "trecho": "capacidade de processar 3 mil toneladas de soja por dia",
+   "classificacao": "PENDENTE",
+   "motivo": "nível d (2009)",
+   "verificacao": {
+    "status": "nao_conferida",
+    "em": null,
+    "como": null
+   },
+   "correcoes": [],
+   "divergente_com": []
+  },
+  {
+   "id": "E014",
+   "linha_csv": 14,
+   "unidade": "cargill_primavera",
+   "indicador": "farelo",
+   "valor": "2300",
+   "unidade_medida": "t/dia",
+   "tipo_capacidade": "projetada",
+   "data_referencia": "2009-05-26",
+   "data_publicacao": "2009-05-26",
+   "periodo": null,
+   "fonte_nome": "Diário de Cuiabá",
+   "fonte_nivel": "d",
+   "fonte_url": "https://www.diariodecuiaba.com.br/economia/cargill-inaugura-fabrica-de-r-210-milhoes-em-mt/347678",
+   "trecho": "produzir 2,3 mil toneladas de farelo",
+   "classificacao": "PENDENTE",
+   "motivo": "nível d (2009); farelo projetado em 2009",
+   "verificacao": {
+    "status": "nao_conferida",
+    "em": null,
+    "como": null
+   },
+   "correcoes": [],
+   "divergente_com": []
+  },
+  {
+   "id": "E015",
+   "linha_csv": 15,
+   "unidade": "ldc_alto_araguaia",
+   "indicador": "esmagamento_soja",
+   "valor": "3000",
+   "unidade_medida": "t/dia",
+   "tipo_capacidade": "instalada",
+   "data_referencia": null,
+   "data_publicacao": null,
+   "periodo": "2021",
+   "fonte_nome": "LDC – Relatório Sustentabilidade 2021 p.73",
+   "fonte_nivel": "a",
+   "fonte_url": "https://www.ldc.com/br/wp-content/uploads/sites/3/2022/11/LDC-SR-Portuguese-A4-2021-Master-02-Digital-Single-Pages.pdf#page=73",
+   "trecho": "capacidade de esmagamento de 3 mil ton/dia.",
+   "classificacao": "HOMOLOGADO_HISTORICO",
+   "motivo": "relatório de sustentabilidade 2021 (nível a)",
+   "verificacao": {
+    "status": "conferida",
+    "em": "2026-12-11",
+    "como": "PDF lido: 'Alto Araguaia, com capacidade de esmagamento de 3 mil ton/dia'"
+   },
+   "correcoes": [
+    {
+     "campo": "data_referencia",
+     "de": "2021-01-01",
+     "para": null,
+     "motivo": "só o ano consta da fonte; 01/01 não é data impressa"
+    },
+    {
+     "campo": "periodo",
+     "de": null,
+     "para": "2021",
+     "motivo": "ano da fonte"
+    }
+   ],
+   "divergente_com": []
+  },
+  {
+   "id": "E017",
+   "linha_csv": 17,
+   "unidade": "queiroz_alto_araguaia",
+   "indicador": "esmagamento_soja",
+   "valor": "3000",
+   "unidade_medida": "t/dia",
+   "tipo_capacidade": "instalada",
+   "data_referencia": null,
+   "data_publicacao": null,
+   "periodo": null,
+   "fonte_nome": "Grupo Queiroz – Sobre",
+   "fonte_nivel": "a",
+   "fonte_url": "https://grupoqueiroz.com.br/sobre/",
+   "trecho": "capacidade de processamento de 3.000 toneladas por dia",
+   "classificacao": "PENDENTE",
+   "motivo": "página institucional sem data; município inferido (aquisição em Alto Araguaia, 2023)",
+   "verificacao": {
+    "status": "conferida",
+    "em": "2026-12-11",
+    "como": "página lida: 3.000 t/dia, sem data"
+   },
+   "correcoes": [],
+   "divergente_com": []
+  },
+  {
+   "id": "E021",
+   "linha_csv": 21,
+   "unidade": "caramuru_sorriso",
+   "indicador": "esmagamento_soja",
+   "valor": "1200",
+   "unidade_medida": "t/dia",
+   "tipo_capacidade": "instalada",
+   "data_referencia": null,
+   "data_publicacao": null,
+   "periodo": null,
+   "fonte_nome": "Caramuru – Unidades industriais Sorriso",
+   "fonte_nivel": "a",
+   "fonte_url": "https://www.caramuru.com/?page_id=654",
+   "trecho": "1.200t/dia",
+   "classificacao": "PENDENTE",
+   "motivo": "página institucional sem data",
+   "verificacao": {
+    "status": "conferida",
+    "em": "2026-12-11",
+    "como": "página lida, sem data"
+   },
+   "correcoes": [],
+   "divergente_com": []
+  },
+  {
+   "id": "E022",
+   "linha_csv": 22,
+   "unidade": "caramuru_sorriso",
+   "indicador": "spc",
+   "valor": "600",
+   "unidade_medida": "t/dia",
+   "tipo_capacidade": "instalada",
+   "data_referencia": null,
+   "data_publicacao": null,
+   "periodo": null,
+   "fonte_nome": "Caramuru – Unidades industriais Sorriso",
+   "fonte_nivel": "a",
+   "fonte_url": "https://www.caramuru.com/?page_id=654",
+   "trecho": "600t/dia",
+   "classificacao": "PENDENTE",
+   "motivo": "página institucional sem data",
+   "verificacao": {
+    "status": "conferida",
+    "em": "2026-12-11",
+    "como": "página lida, sem data"
+   },
+   "correcoes": [],
+   "divergente_com": []
+  },
+  {
+   "id": "E035",
+   "linha_csv": 35,
+   "unidade": "fs_lucas",
+   "indicador": "moagem_milho",
+   "valor": "1459572",
+   "unidade_medida": "t/safra",
+   "tipo_capacidade": "realizada",
+   "data_referencia": null,
+   "data_publicacao": null,
+   "periodo": "safra 2024/25",
+   "fonte_nome": "FS – Relatório sustentabilidade 2024/25 p.41",
+   "fonte_nivel": "a",
+   "fonte_url": "https://cdn-sites-assets.mziq.com/wp-content/uploads/sites/1010/2025/11/Caderno_Estrategico_2425_PORT-1-2-1.pdf#page=41",
+   "trecho": "1.459.572",
+   "classificacao": "REALIZADO",
+   "motivo": "Caderno de indicadores FS safra 2024/25 (nível a); milho processado, não capacidade",
+   "verificacao": {
+    "status": "conferida",
+    "em": "2026-12-11",
+    "como": "PDF lido: Lucas 1.459.572 t"
+   },
+   "correcoes": [
+    {
+     "campo": "unidade_medida",
+     "de": "t/ano",
+     "para": "t/safra",
+     "motivo": "milho processado na safra 2024/25, não no ano civil"
+    },
+    {
+     "campo": "data_referencia",
+     "de": "2025-03-01",
+     "para": null,
+     "motivo": "dia não impresso; período em 'periodo'"
+    },
+    {
+     "campo": "periodo",
+     "de": null,
+     "para": "safra 2024/25",
+     "motivo": "período impresso no caderno"
+    }
+   ],
+   "divergente_com": []
+  },
+  {
+   "id": "E036",
+   "linha_csv": 36,
+   "unidade": "fs_lucas",
+   "indicador": "moagem_milho",
+   "valor": "3700",
+   "unidade_medida": "t/dia",
+   "tipo_capacidade": "instalada",
+   "data_referencia": null,
+   "data_publicacao": null,
+   "periodo": "2025",
+   "fonte_nome": "Ary Oleofar – Brazilian corn crushing capacity 2025",
+   "fonte_nivel": "d",
+   "fonte_url": "https://www.aryoleofar.com.br/utilidades/arquivos/Crushers-Brazil-Corn-Ethanol-Plants-Ary-Oleofar-2025.pdf",
+   "trecho": "3.700",
+   "classificacao": "PENDENTE",
+   "motivo": "nível d",
+   "verificacao": {
+    "status": "nao_conferida",
+    "em": null,
+    "como": null
+   },
+   "correcoes": [
+    {
+     "campo": "data_referencia",
+     "de": "2025-01-01",
+     "para": null,
+     "motivo": "só o ano consta da fonte; 01/01 não é data impressa"
+    },
+    {
+     "campo": "periodo",
+     "de": null,
+     "para": "2025",
+     "motivo": "ano da fonte"
+    },
+    {
+     "campo": "data_publicacao",
+     "de": "2025-01-01",
+     "para": null,
+     "motivo": "copiada da data de referência inventada"
+    }
+   ],
+   "divergente_com": []
+  },
+  {
+   "id": "E037",
+   "linha_csv": 37,
+   "unidade": "fs_sorriso",
+   "indicador": "moagem_milho",
+   "valor": "2293458",
+   "unidade_medida": "t/safra",
+   "tipo_capacidade": "realizada",
+   "data_referencia": null,
+   "data_publicacao": null,
+   "periodo": "safra 2024/25",
+   "fonte_nome": "FS – Relatório sustentabilidade 2024/25 p.41",
+   "fonte_nivel": "a",
+   "fonte_url": "https://cdn-sites-assets.mziq.com/wp-content/uploads/sites/1010/2025/11/Caderno_Estrategico_2425_PORT-1-2-1.pdf#page=41",
+   "trecho": "2.293.458",
+   "classificacao": "REALIZADO",
+   "motivo": "Caderno de indicadores FS safra 2024/25 (nível a)",
+   "verificacao": {
+    "status": "conferida",
+    "em": "2026-12-11",
+    "como": "PDF lido: Sorriso 2.293.458 t"
+   },
+   "correcoes": [
+    {
+     "campo": "unidade_medida",
+     "de": "t/ano",
+     "para": "t/safra",
+     "motivo": "milho processado na safra 2024/25, não no ano civil"
+    },
+    {
+     "campo": "data_referencia",
+     "de": "2025-03-01",
+     "para": null,
+     "motivo": "dia não impresso; período em 'periodo'"
+    },
+    {
+     "campo": "periodo",
+     "de": null,
+     "para": "safra 2024/25",
+     "motivo": "período impresso no caderno"
+    }
+   ],
+   "divergente_com": []
+  },
+  {
+   "id": "E038",
+   "linha_csv": 38,
+   "unidade": "fs_sorriso",
+   "indicador": "moagem_milho",
+   "valor": "6000",
+   "unidade_medida": "t/dia",
+   "tipo_capacidade": "instalada",
+   "data_referencia": null,
+   "data_publicacao": null,
+   "periodo": "2025",
+   "fonte_nome": "Ary Oleofar – Brazilian corn crushing capacity 2025",
+   "fonte_nivel": "d",
+   "fonte_url": "https://www.aryoleofar.com.br/utilidades/arquivos/Crushers-Brazil-Corn-Ethanol-Plants-Ary-Oleofar-2025.pdf",
+   "trecho": "6.000",
+   "classificacao": "PENDENTE",
+   "motivo": "nível d",
+   "verificacao": {
+    "status": "nao_conferida",
+    "em": null,
+    "como": null
+   },
+   "correcoes": [
+    {
+     "campo": "data_referencia",
+     "de": "2025-01-01",
+     "para": null,
+     "motivo": "só o ano consta da fonte; 01/01 não é data impressa"
+    },
+    {
+     "campo": "periodo",
+     "de": null,
+     "para": "2025",
+     "motivo": "ano da fonte"
+    },
+    {
+     "campo": "data_publicacao",
+     "de": "2025-01-01",
+     "para": null,
+     "motivo": "copiada da data de referência inventada"
+    }
+   ],
+   "divergente_com": []
+  },
+  {
+   "id": "E039",
+   "linha_csv": 39,
+   "unidade": "fs_primavera",
+   "indicador": "moagem_milho",
+   "valor": "1679718",
+   "unidade_medida": "t/safra",
+   "tipo_capacidade": "realizada",
+   "data_referencia": null,
+   "data_publicacao": null,
+   "periodo": "safra 2024/25",
+   "fonte_nome": "FS – Relatório sustentabilidade 2024/25 p.41",
+   "fonte_nivel": "a",
+   "fonte_url": "https://cdn-sites-assets.mziq.com/wp-content/uploads/sites/1010/2025/11/Caderno_Estrategico_2425_PORT-1-2-1.pdf#page=41",
+   "trecho": "1.679.718",
+   "classificacao": "REALIZADO",
+   "motivo": "Caderno de indicadores FS safra 2024/25 (nível a)",
+   "verificacao": {
+    "status": "conferida",
+    "em": "2026-12-11",
+    "como": "PDF lido: Primavera 1.679.718 t"
+   },
+   "correcoes": [
+    {
+     "campo": "unidade_medida",
+     "de": "t/ano",
+     "para": "t/safra",
+     "motivo": "milho processado na safra 2024/25, não no ano civil"
+    },
+    {
+     "campo": "data_referencia",
+     "de": "2025-03-01",
+     "para": null,
+     "motivo": "dia não impresso; período em 'periodo'"
+    },
+    {
+     "campo": "periodo",
+     "de": null,
+     "para": "safra 2024/25",
+     "motivo": "período impresso no caderno"
+    }
+   ],
+   "divergente_com": []
+  },
+  {
+   "id": "E040",
+   "linha_csv": 40,
+   "unidade": "fs_primavera",
+   "indicador": "moagem_milho",
+   "valor": "5000",
+   "unidade_medida": "t/dia",
+   "tipo_capacidade": "instalada",
+   "data_referencia": null,
+   "data_publicacao": null,
+   "periodo": "2025",
+   "fonte_nome": "Ary Oleofar – Brazilian corn crushing capacity 2025",
+   "fonte_nivel": "d",
+   "fonte_url": "https://www.aryoleofar.com.br/utilidades/arquivos/Crushers-Brazil-Corn-Ethanol-Plants-Ary-Oleofar-2025.pdf",
+   "trecho": "5.000",
+   "classificacao": "PENDENTE",
+   "motivo": "nível d",
+   "verificacao": {
+    "status": "nao_conferida",
+    "em": null,
+    "como": null
+   },
+   "correcoes": [
+    {
+     "campo": "data_referencia",
+     "de": "2025-01-01",
+     "para": null,
+     "motivo": "só o ano consta da fonte; 01/01 não é data impressa"
+    },
+    {
+     "campo": "periodo",
+     "de": null,
+     "para": "2025",
+     "motivo": "ano da fonte"
+    },
+    {
+     "campo": "data_publicacao",
+     "de": "2025-01-01",
+     "para": null,
+     "motivo": "copiada da data de referência inventada"
+    }
+   ],
+   "divergente_com": []
+  },
+  {
+   "id": "E041",
+   "linha_csv": 41,
+   "unidade": "fs_lucas",
+   "indicador": "ddg",
+   "valor": null,
+   "unidade_medida": "t/ano",
+   "tipo_capacidade": null,
+   "data_referencia": null,
+   "data_publicacao": null,
+   "periodo": null,
+   "fonte_nome": "FS – Onde estamos",
+   "fonte_nivel": "a",
+   "fonte_url": "https://www.fs.agr.br/sobre-a-fs/onde-estamos/",
+   "trecho": "498 milhões de toneladas de DDG’s por ano.",
+   "classificacao": "QUARENTENA",
+   "motivo": "texto da fonte diz '498 milhões de toneladas de DDG por ano' (impossível); não inferir 'mil'",
+   "verificacao": {
+    "status": "conferida",
+    "em": "2026-12-11",
+    "como": "página lida: valor literal confirmado, sem data"
+   },
+   "correcoes": [],
+   "divergente_com": []
+  },
+  {
+   "id": "E042",
+   "linha_csv": 42,
+   "unidade": "fs_sorriso",
+   "indicador": "oleo_milho",
+   "valor": "28000",
+   "unidade_medida": "t/ano",
+   "tipo_capacidade": "instalada",
+   "data_referencia": null,
+   "data_publicacao": null,
+   "periodo": null,
+   "fonte_nome": "FS – Onde estamos",
+   "fonte_nivel": "a",
+   "fonte_url": "https://www.fs.agr.br/sobre-a-fs/onde-estamos/",
+   "trecho": "28 mil toneladas de óleo de milho",
+   "classificacao": "PENDENTE",
+   "motivo": "página 'onde estamos' sem data",
+   "verificacao": {
+    "status": "conferida",
+    "em": "2026-12-11",
+    "como": "página lida, sem data"
+   },
+   "correcoes": [],
+   "divergente_com": []
+  },
+  {
+   "id": "E043",
+   "linha_csv": 43,
+   "unidade": "fs_primavera",
+   "indicador": "ddg",
+   "valor": "570000",
+   "unidade_medida": "t/ano",
+   "tipo_capacidade": "instalada",
+   "data_referencia": null,
+   "data_publicacao": null,
+   "periodo": null,
+   "fonte_nome": "FS – Onde estamos",
+   "fonte_nivel": "a",
+   "fonte_url": "https://www.fs.agr.br/sobre-a-fs/onde-estamos/",
+   "trecho": "570 mil toneladas de DDG’s por ano.",
+   "classificacao": "PENDENTE",
+   "motivo": "página 'onde estamos' sem data",
+   "verificacao": {
+    "status": "conferida",
+    "em": "2026-12-11",
+    "como": "página lida, sem data"
+   },
+   "correcoes": [],
+   "divergente_com": []
+  },
+  {
+   "id": "E044",
+   "linha_csv": 44,
+   "unidade": "fs_primavera",
+   "indicador": "oleo_milho",
+   "valor": "18000",
+   "unidade_medida": "t/ano",
+   "tipo_capacidade": "instalada",
+   "data_referencia": null,
+   "data_publicacao": null,
+   "periodo": null,
+   "fonte_nome": "FS – Onde estamos",
+   "fonte_nivel": "a",
+   "fonte_url": "https://www.fs.agr.br/sobre-a-fs/onde-estamos/",
+   "trecho": "18 mil toneladas de óleo de milho",
+   "classificacao": "PENDENTE",
+   "motivo": "página 'onde estamos' sem data",
+   "verificacao": {
+    "status": "nao_conferida",
+    "em": null,
+    "como": null
+   },
+   "correcoes": [],
+   "divergente_com": []
+  },
+  {
+   "id": "E045",
+   "linha_csv": 45,
+   "unidade": "inpasa_sinop",
+   "indicador": "moagem_milho",
+   "valor": "4600000",
+   "unidade_medida": "t",
+   "tipo_capacidade": "instalada",
+   "data_referencia": "2026-03-17",
+   "data_publicacao": "2026-03-18",
+   "periodo": null,
+   "fonte_nome": "Prefeitura Sinop – visita Inpasa",
+   "fonte_nivel": "b",
+   "fonte_url": "https://www.sinop.mt.gov.br/portal/noticias/0/3/13165/prefeitura-de-sinop-recebe-vereadores-de-rondonopolis-e-reforca-protagonismo-do-municipio-como-referencia-em-desenvolvimento",
+   "trecho": "capacidade de processamento de cerca de 4,6 milhões de toneladas de milho",
+   "classificacao": "PENDENTE",
+   "motivo": "página conferida, mas valor aproximado ('cerca de') e sem período: não homologa como t/ano",
+   "verificacao": {
+    "status": "conferida",
+    "em": "2026-12-11",
+    "como": "página lida: ~4,6 Mt/ano"
+   },
+   "correcoes": [
+    {
+     "campo": "unidade_medida",
+     "de": "t/ano",
+     "para": "t",
+     "motivo": "a fonte não diz o período (por ano); não inferir"
+    }
+   ],
+   "divergente_com": []
+  },
+  {
+   "id": "E046",
+   "linha_csv": 46,
+   "unidade": "inpasa_sinop",
+   "indicador": "moagem_milho",
+   "valor": "12000",
+   "unidade_medida": "t/dia",
+   "tipo_capacidade": "instalada",
+   "data_referencia": null,
+   "data_publicacao": null,
+   "periodo": "2025",
+   "fonte_nome": "Ary Oleofar – Brazilian corn crushing capacity 2025",
+   "fonte_nivel": "d",
+   "fonte_url": "https://www.aryoleofar.com.br/utilidades/arquivos/Crushers-Brazil-Corn-Ethanol-Plants-Ary-Oleofar-2025.pdf",
+   "trecho": "12.000",
+   "classificacao": "PENDENTE",
+   "motivo": "nível d",
+   "verificacao": {
+    "status": "nao_conferida",
+    "em": null,
+    "como": null
+   },
+   "correcoes": [
+    {
+     "campo": "data_referencia",
+     "de": "2025-01-01",
+     "para": null,
+     "motivo": "só o ano consta da fonte; 01/01 não é data impressa"
+    },
+    {
+     "campo": "periodo",
+     "de": null,
+     "para": "2025",
+     "motivo": "ano da fonte"
+    },
+    {
+     "campo": "data_publicacao",
+     "de": "2025-01-01",
+     "para": null,
+     "motivo": "copiada da data de referência inventada"
+    }
+   ],
+   "divergente_com": []
+  },
+  {
+   "id": "E047",
+   "linha_csv": 47,
+   "unidade": "inpasa_nova_mutum",
+   "indicador": "moagem_milho",
+   "valor": "2000000",
+   "unidade_medida": "t/ano",
+   "tipo_capacidade": "instalada",
+   "data_referencia": null,
+   "data_publicacao": "2024-12-04",
+   "periodo": null,
+   "fonte_nome": "Prefeitura Nova Mutum – Perfil socioeconômico p.44",
+   "fonte_nivel": "b",
+   "fonte_url": "https://cdn.novamutum.mt.gov.br/assets/files/OFICIALPerfi_2412111349.pdf#page=46",
+   "trecho": "Processamento de milho: 2.000.000 ton/ano",
+   "classificacao": "HOMOLOGADO_OPERACIONAL",
+   "motivo": "Perfil Socioeconômico da prefeitura (PDF de 04/12/2024)",
+   "verificacao": {
+    "status": "conferida",
+    "em": "2026-12-11",
+    "como": "PDF lido: 'Processamento de milho: 2.000.000 ton/ano'"
+   },
+   "correcoes": [
+    {
+     "campo": "data_referencia",
+     "de": "2024-01-01",
+     "para": null,
+     "motivo": "dia não impresso no documento"
+    },
+    {
+     "campo": "data_publicacao",
+     "de": "2024-01-01",
+     "para": "2024-12-04",
+     "motivo": "data de criação gravada no PDF do Perfil Socioeconômico"
+    }
+   ],
+   "divergente_com": []
+  },
+  {
+   "id": "E048",
+   "linha_csv": 48,
+   "unidade": "inpasa_nova_mutum",
+   "indicador": "ddgs",
+   "valor": "470000",
+   "unidade_medida": "t/ano",
+   "tipo_capacidade": "instalada",
+   "data_referencia": null,
+   "data_publicacao": "2024-12-04",
+   "periodo": null,
+   "fonte_nome": "Prefeitura Nova Mutum – Perfil socioeconômico p.44",
+   "fonte_nivel": "b",
+   "fonte_url": "https://cdn.novamutum.mt.gov.br/assets/files/OFICIALPerfi_2412111349.pdf#page=46",
+   "trecho": "Produção de DDGS: 470.000 ton/ano",
+   "classificacao": "HOMOLOGADO_OPERACIONAL",
+   "motivo": "Perfil Socioeconômico da prefeitura (PDF de 04/12/2024)",
+   "verificacao": {
+    "status": "conferida",
+    "em": "2026-12-11",
+    "como": "PDF lido: 'Produção de DDGS: 470.000 ton/ano'"
+   },
+   "correcoes": [
+    {
+     "campo": "data_referencia",
+     "de": "2024-01-01",
+     "para": null,
+     "motivo": "dia não impresso no documento"
+    },
+    {
+     "campo": "data_publicacao",
+     "de": "2024-01-01",
+     "para": "2024-12-04",
+     "motivo": "data de criação gravada no PDF do Perfil Socioeconômico"
+    }
+   ],
+   "divergente_com": []
+  },
+  {
+   "id": "E049",
+   "linha_csv": 49,
+   "unidade": "inpasa_nova_mutum",
+   "indicador": "moagem_milho",
+   "valor": "5700",
+   "unidade_medida": "t/dia",
+   "tipo_capacidade": "instalada",
+   "data_referencia": null,
+   "data_publicacao": null,
+   "periodo": "2025",
+   "fonte_nome": "Ary Oleofar – Brazilian corn crushing capacity 2025",
+   "fonte_nivel": "d",
+   "fonte_url": "https://www.aryoleofar.com.br/utilidades/arquivos/Crushers-Brazil-Corn-Ethanol-Plants-Ary-Oleofar-2025.pdf",
+   "trecho": "5.700",
+   "classificacao": "PENDENTE",
+   "motivo": "nível d",
+   "verificacao": {
+    "status": "nao_conferida",
+    "em": null,
+    "como": null
+   },
+   "correcoes": [
+    {
+     "campo": "data_referencia",
+     "de": "2025-01-01",
+     "para": null,
+     "motivo": "só o ano consta da fonte; 01/01 não é data impressa"
+    },
+    {
+     "campo": "periodo",
+     "de": null,
+     "para": "2025",
+     "motivo": "ano da fonte"
+    },
+    {
+     "campo": "data_publicacao",
+     "de": "2025-01-01",
+     "para": null,
+     "motivo": "copiada da data de referência inventada"
+    }
+   ],
+   "divergente_com": []
+  },
+  {
+   "id": "E050",
+   "linha_csv": 50,
+   "unidade": "3tentos_porto_alegre_do_norte",
+   "indicador": "moagem_milho",
+   "valor": "2800",
+   "unidade_medida": "t/dia",
+   "tipo_capacidade": "instalada",
+   "data_referencia": "2026-05-20",
+   "data_publicacao": "2026-05-20",
+   "periodo": null,
+   "fonte_nome": "3tentos – comunicado CVM",
+   "fonte_nivel": "a",
+   "fonte_url": "https://www.rad.cvm.gov.br/ENETCONSULTA/frmDownloadDocumento.aspx?CodigoInstituicao=1&Tela=99&descTipo=IPE&numProtocolo=1524852&numSequencia=1049558&numVersao=1",
+   "trecho": "processar 2.800 toneladas de milho por dia",
+   "classificacao": "HOMOLOGADO_OPERACIONAL",
+   "motivo": "comunicado CVM (nível a); ANP SPC Nº 253 de 19/05/2026",
+   "verificacao": {
+    "status": "conferida",
+    "em": "2026-12-11",
+    "como": "PDF CVM lido: 2.800 t/dia de milho; 1.275 m³/d hidratado + 1.215 m³/d anidro iguais à ANP"
+   },
+   "correcoes": [],
+   "divergente_com": []
+  },
+  {
+   "id": "E051",
+   "linha_csv": 51,
+   "unidade": "3tentos_porto_alegre_do_norte",
+   "indicador": "ddgs",
+   "valor": "785",
+   "unidade_medida": "t/dia",
+   "tipo_capacidade": "instalada",
+   "data_referencia": "2026-05-20",
+   "data_publicacao": "2026-05-20",
+   "periodo": null,
+   "fonte_nome": "3tentos – comunicado CVM",
+   "fonte_nivel": "a",
+   "fonte_url": "https://www.rad.cvm.gov.br/ENETCONSULTA/frmDownloadDocumento.aspx?CodigoInstituicao=1&Tela=99&descTipo=IPE&numProtocolo=1524852&numSequencia=1049558&numVersao=1",
+   "trecho": "785 toneladas por dia de DDGS",
+   "classificacao": "HOMOLOGADO_OPERACIONAL",
+   "motivo": "comunicado CVM (nível a)",
+   "verificacao": {
+    "status": "conferida",
+    "em": "2026-12-11",
+    "como": "PDF CVM lido: 785 t/dia de DDGS"
+   },
+   "correcoes": [],
+   "divergente_com": []
+  },
+  {
+   "id": "E052",
+   "linha_csv": 52,
+   "unidade": "3tentos_porto_alegre_do_norte",
+   "indicador": "oleo_milho",
+   "valor": "50",
+   "unidade_medida": "t/dia",
+   "tipo_capacidade": "instalada",
+   "data_referencia": "2026-05-20",
+   "data_publicacao": "2026-05-20",
+   "periodo": null,
+   "fonte_nome": "3tentos – comunicado CVM",
+   "fonte_nivel": "a",
+   "fonte_url": "https://www.rad.cvm.gov.br/ENETCONSULTA/frmDownloadDocumento.aspx?CodigoInstituicao=1&Tela=99&descTipo=IPE&numProtocolo=1524852&numSequencia=1049558&numVersao=1",
+   "trecho": "50 toneladas diárias de óleo de milho",
+   "classificacao": "HOMOLOGADO_OPERACIONAL",
+   "motivo": "comunicado CVM (nível a)",
+   "verificacao": {
+    "status": "conferida",
+    "em": "2026-12-11",
+    "como": "PDF CVM lido: 50 t/dia de óleo de milho"
+   },
+   "correcoes": [],
+   "divergente_com": []
+  },
+  {
+   "id": "E053",
+   "linha_csv": 53,
+   "unidade": "alvorada_canarana",
+   "indicador": "moagem_milho",
+   "valor": "525000",
+   "unidade_medida": "t/ano",
+   "tipo_capacidade": "instalada",
+   "data_referencia": null,
+   "data_publicacao": null,
+   "periodo": null,
+   "fonte_nome": "Agrícola Alvorada – início de operação",
+   "fonte_nivel": "a",
+   "fonte_url": "https://agricolaalvorada.com.br/imprensa/com-autorizacao-da-anp-alvorada-bioenergia-comeca-a-operar",
+   "trecho": "525 mil toneladas de milho por ano",
+   "classificacao": "PENDENTE",
+   "motivo": "valor conferido, mas a página não mostra data (só 'terça (13)')",
+   "verificacao": {
+    "status": "conferida",
+    "em": "2026-12-11",
+    "como": "página lida: 525 mil t/ano, data não visível"
+   },
+   "correcoes": [
+    {
+     "campo": "data_referencia",
+     "de": "2026-01-13",
+     "para": null,
+     "motivo": "data inferida, não impressa na página"
+    }
+   ],
+   "divergente_com": []
+  },
+  {
+   "id": "E054",
+   "linha_csv": 54,
+   "unidade": "alvorada_canarana",
+   "indicador": "ddgs",
+   "valor": "157000",
+   "unidade_medida": "t",
+   "tipo_capacidade": "projetada",
+   "data_referencia": null,
+   "data_publicacao": null,
+   "periodo": null,
+   "fonte_nome": "Agrícola Alvorada – início de operação",
+   "fonte_nivel": "a",
+   "fonte_url": "https://agricolaalvorada.com.br/imprensa/com-autorizacao-da-anp-alvorada-bioenergia-comeca-a-operar",
+   "trecho": "157 mil toneladas de farelo DDGS",
+   "classificacao": "DIVERGENTE",
+   "motivo": "DDGS projetado 157 mil t/ano diverge de 147 mil t/ano (Agência Gov, 2024)",
+   "verificacao": {
+    "status": "conferida",
+    "em": "2026-12-11",
+    "como": "página lida: 157 mil t, sem data"
+   },
+   "correcoes": [
+    {
+     "campo": "data_referencia",
+     "de": "2026-01-13",
+     "para": null,
+     "motivo": "data inferida, não impressa na página"
+    },
+    {
+     "campo": "unidade_medida",
+     "de": "t/ano",
+     "para": "t",
+     "motivo": "a fonte não diz o período (por ano); não inferir"
+    }
+   ],
+   "divergente_com": [
+    "E124"
+   ]
+  },
+  {
+   "id": "E055",
+   "linha_csv": 55,
+   "unidade": "alvorada_canarana",
+   "indicador": "oleo_milho",
+   "valor": "8000",
+   "unidade_medida": "t/ano",
+   "tipo_capacidade": "projetada",
+   "data_referencia": null,
+   "data_publicacao": null,
+   "periodo": null,
+   "fonte_nome": "Agrícola Alvorada – início de operação",
+   "fonte_nivel": "a",
+   "fonte_url": "https://agricolaalvorada.com.br/imprensa/com-autorizacao-da-anp-alvorada-bioenergia-comeca-a-operar",
+   "trecho": "8 mil toneladas de óleo bruto de milho",
+   "classificacao": "PENDENTE",
+   "motivo": "página sem data",
+   "verificacao": {
+    "status": "conferida",
+    "em": "2026-12-11",
+    "como": "página lida: 8 mil t, sem data"
+   },
+   "correcoes": [
+    {
+     "campo": "data_referencia",
+     "de": "2026-01-13",
+     "para": null,
+     "motivo": "data inferida, não impressa na página"
+    }
+   ],
+   "divergente_com": []
+  },
+  {
+   "id": "E056",
+   "linha_csv": 56,
+   "unidade": "ald_nova_marilandia",
+   "indicador": "moagem_milho",
+   "valor": "335000",
+   "unidade_medida": "t/ano",
+   "tipo_capacidade": "instalada",
+   "data_referencia": "2026-04-16",
+   "data_publicacao": "2026-04-16",
+   "periodo": null,
+   "fonte_nome": "BNDES – ampliação ALD",
+   "fonte_nivel": "b",
+   "fonte_url": "https://agenciadenoticias.bndes.gov.br/noticia/BNDES-apoia-ampliacao-de-usina-de-etanol-de-milho-em-MT-com-R%24-5753-milhoes/",
+   "trecho": "processamento de milho atual de 335 mil para 900 mil toneladas/ano",
+   "classificacao": "HOMOLOGADO_OPERACIONAL",
+   "motivo": "BNDES (nível b), 16/04/2026",
+   "verificacao": {
+    "status": "conferida",
+    "em": "2026-12-11",
+    "como": "página lida: de 335 mil para 900 mil t/ano"
+   },
+   "correcoes": [],
+   "divergente_com": []
+  },
+  {
+   "id": "E057",
+   "linha_csv": 57,
+   "unidade": "ald_nova_marilandia",
+   "indicador": "moagem_milho",
+   "valor": "900000",
+   "unidade_medida": "t/ano",
+   "tipo_capacidade": "projetada",
+   "data_referencia": "2026-04-16",
+   "data_publicacao": "2026-04-16",
+   "periodo": null,
+   "fonte_nome": "BNDES – ampliação ALD",
+   "fonte_nivel": "b",
+   "fonte_url": "https://agenciadenoticias.bndes.gov.br/noticia/BNDES-apoia-ampliacao-de-usina-de-etanol-de-milho-em-MT-com-R%24-5753-milhoes/",
+   "trecho": "processamento de milho atual de 335 mil para 900 mil toneladas/ano",
+   "classificacao": "HOMOLOGADO_PROJETADO",
+   "motivo": "BNDES (nível b), 16/04/2026",
+   "verificacao": {
+    "status": "conferida",
+    "em": "2026-12-11",
+    "como": "página lida"
+   },
+   "correcoes": [],
+   "divergente_com": []
+  },
+  {
+   "id": "E058",
+   "linha_csv": 58,
+   "unidade": "ald_nova_marilandia",
+   "indicador": "moagem_milho",
+   "valor": "1000",
+   "unidade_medida": "t/dia",
+   "tipo_capacidade": "instalada",
+   "data_referencia": null,
+   "data_publicacao": null,
+   "periodo": "2025",
+   "fonte_nome": "Ary Oleofar – Brazilian corn crushing capacity 2025",
+   "fonte_nivel": "d",
+   "fonte_url": "https://www.aryoleofar.com.br/utilidades/arquivos/Crushers-Brazil-Corn-Ethanol-Plants-Ary-Oleofar-2025.pdf",
+   "trecho": "1.000",
+   "classificacao": "PENDENTE",
+   "motivo": "nível d (apresentação de terceiro)",
+   "verificacao": {
+    "status": "nao_conferida",
+    "em": null,
+    "como": null
+   },
+   "correcoes": [
+    {
+     "campo": "data_referencia",
+     "de": "2025-01-01",
+     "para": null,
+     "motivo": "só o ano consta da fonte; 01/01 não é data impressa"
+    },
+    {
+     "campo": "periodo",
+     "de": null,
+     "para": "2025",
+     "motivo": "ano da fonte"
+    },
+    {
+     "campo": "data_publicacao",
+     "de": "2025-01-01",
+     "para": null,
+     "motivo": "copiada da data de referência inventada"
+    }
+   ],
+   "divergente_com": []
+  },
+  {
+   "id": "E059",
+   "linha_csv": 59,
+   "unidade": "etamil_coprodia_campo_novo",
+   "indicador": "moagem_milho",
+   "valor": "700",
+   "unidade_medida": "t/dia",
+   "tipo_capacidade": "instalada",
+   "data_referencia": null,
+   "data_publicacao": null,
+   "periodo": "2025",
+   "fonte_nome": "Ary Oleofar – Brazilian corn crushing capacity 2025",
+   "fonte_nivel": "d",
+   "fonte_url": "https://www.aryoleofar.com.br/utilidades/arquivos/Crushers-Brazil-Corn-Ethanol-Plants-Ary-Oleofar-2025.pdf",
+   "trecho": "700",
+   "classificacao": "PENDENTE",
+   "motivo": "nível d",
+   "verificacao": {
+    "status": "nao_conferida",
+    "em": null,
+    "como": null
+   },
+   "correcoes": [
+    {
+     "campo": "data_referencia",
+     "de": "2025-01-01",
+     "para": null,
+     "motivo": "só o ano consta da fonte; 01/01 não é data impressa"
+    },
+    {
+     "campo": "periodo",
+     "de": null,
+     "para": "2025",
+     "motivo": "ano da fonte"
+    },
+    {
+     "campo": "data_publicacao",
+     "de": "2025-01-01",
+     "para": null,
+     "motivo": "copiada da data de referência inventada"
+    }
+   ],
+   "divergente_com": []
+  },
+  {
+   "id": "E060",
+   "linha_csv": 60,
+   "unidade": "usimat_campos_de_julio",
+   "indicador": "moagem_milho",
+   "valor": "1700",
+   "unidade_medida": "t/dia",
+   "tipo_capacidade": "instalada",
+   "data_referencia": null,
+   "data_publicacao": null,
+   "periodo": "2025",
+   "fonte_nome": "Ary Oleofar – Brazilian corn crushing capacity 2025",
+   "fonte_nivel": "d",
+   "fonte_url": "https://www.aryoleofar.com.br/utilidades/arquivos/Crushers-Brazil-Corn-Ethanol-Plants-Ary-Oleofar-2025.pdf",
+   "trecho": "1.700",
+   "classificacao": "PENDENTE",
+   "motivo": "nível d",
+   "verificacao": {
+    "status": "nao_conferida",
+    "em": null,
+    "como": null
+   },
+   "correcoes": [
+    {
+     "campo": "data_referencia",
+     "de": "2025-01-01",
+     "para": null,
+     "motivo": "só o ano consta da fonte; 01/01 não é data impressa"
+    },
+    {
+     "campo": "periodo",
+     "de": null,
+     "para": "2025",
+     "motivo": "ano da fonte"
+    },
+    {
+     "campo": "data_publicacao",
+     "de": "2025-01-01",
+     "para": null,
+     "motivo": "copiada da data de referência inventada"
+    }
+   ],
+   "divergente_com": []
+  },
+  {
+   "id": "E061",
+   "linha_csv": 61,
+   "unidade": "libra_sao_jose_do_rio_claro",
+   "indicador": "moagem_milho",
+   "valor": "1300",
+   "unidade_medida": "t/dia",
+   "tipo_capacidade": "instalada",
+   "data_referencia": null,
+   "data_publicacao": null,
+   "periodo": "2025",
+   "fonte_nome": "Ary Oleofar – Brazilian corn crushing capacity 2025",
+   "fonte_nivel": "d",
+   "fonte_url": "https://www.aryoleofar.com.br/utilidades/arquivos/Crushers-Brazil-Corn-Ethanol-Plants-Ary-Oleofar-2025.pdf",
+   "trecho": "1.300",
+   "classificacao": "PENDENTE",
+   "motivo": "nível d; ANP registra o titular em recuperação judicial",
+   "verificacao": {
+    "status": "nao_conferida",
+    "em": null,
+    "como": null
+   },
+   "correcoes": [
+    {
+     "campo": "data_referencia",
+     "de": "2025-01-01",
+     "para": null,
+     "motivo": "só o ano consta da fonte; 01/01 não é data impressa"
+    },
+    {
+     "campo": "periodo",
+     "de": null,
+     "para": "2025",
+     "motivo": "ano da fonte"
+    },
+    {
+     "campo": "data_publicacao",
+     "de": "2025-01-01",
+     "para": null,
+     "motivo": "copiada da data de referência inventada"
+    }
+   ],
+   "divergente_com": []
+  },
+  {
+   "id": "E062",
+   "linha_csv": 62,
+   "unidade": "porto_seguro_jaciara",
+   "indicador": "moagem_milho",
+   "valor": "700",
+   "unidade_medida": "t/dia",
+   "tipo_capacidade": "instalada",
+   "data_referencia": null,
+   "data_publicacao": null,
+   "periodo": "2025",
+   "fonte_nome": "Ary Oleofar – Brazilian corn crushing capacity 2025",
+   "fonte_nivel": "d",
+   "fonte_url": "https://www.aryoleofar.com.br/utilidades/arquivos/Crushers-Brazil-Corn-Ethanol-Plants-Ary-Oleofar-2025.pdf",
+   "trecho": "700",
+   "classificacao": "PENDENTE",
+   "motivo": "nível d",
+   "verificacao": {
+    "status": "nao_conferida",
+    "em": null,
+    "como": null
+   },
+   "correcoes": [
+    {
+     "campo": "data_referencia",
+     "de": "2025-01-01",
+     "para": null,
+     "motivo": "só o ano consta da fonte; 01/01 não é data impressa"
+    },
+    {
+     "campo": "periodo",
+     "de": null,
+     "para": "2025",
+     "motivo": "ano da fonte"
+    },
+    {
+     "campo": "data_publicacao",
+     "de": "2025-01-01",
+     "para": null,
+     "motivo": "copiada da data de referência inventada"
+    }
+   ],
+   "divergente_com": []
+  },
+  {
+   "id": "E064",
+   "linha_csv": 64,
+   "unidade": "rrp_tapurah",
+   "indicador": "moagem_milho",
+   "valor": "1100",
+   "unidade_medida": "t/dia",
+   "tipo_capacidade": "realizada",
+   "data_referencia": "2025-10-21",
+   "data_publicacao": "2025-10-27",
+   "periodo": null,
+   "fonte_nome": "Jornal Caiabis",
+   "fonte_nivel": "d",
+   "fonte_url": "https://www.caiabisonline.com.br/noticia/20561/rrp-energia-inicia-produo-de-etanol-e-ddgs-de-milho-em-tapurah/",
+   "trecho": "O consumo é de 1.100 toneladas de milho por dia",
+   "classificacao": "PENDENTE",
+   "motivo": "nível d (jornal local)",
+   "verificacao": {
+    "status": "nao_conferida",
+    "em": null,
+    "como": null
+   },
+   "correcoes": [],
+   "divergente_com": []
+  },
+  {
+   "id": "E065",
+   "linha_csv": 65,
+   "unidade": "rrp_tapurah",
+   "indicador": "moagem_milho",
+   "valor": "3100",
+   "unidade_medida": "t/dia",
+   "tipo_capacidade": "projetada",
+   "data_referencia": "2025-10-27",
+   "data_publicacao": "2025-10-27",
+   "periodo": null,
+   "fonte_nome": "Jornal Caiabis",
+   "fonte_nivel": "d",
+   "fonte_url": "https://www.caiabisonline.com.br/noticia/20561/rrp-energia-inicia-produo-de-etanol-e-ddgs-de-milho-em-tapurah/",
+   "trecho": "3.100 toneladas de milho/dia",
+   "classificacao": "PENDENTE",
+   "motivo": "nível d (jornal local)",
+   "verificacao": {
+    "status": "nao_conferida",
+    "em": null,
+    "como": null
+   },
+   "correcoes": [],
+   "divergente_com": []
+  },
+  {
+   "id": "E067",
+   "linha_csv": 67,
+   "unidade": "rrp_tapurah",
+   "indicador": "moagem_milho",
+   "valor": "1000000",
+   "unidade_medida": "t/ano",
+   "tipo_capacidade": "instalada",
+   "data_referencia": null,
+   "data_publicacao": null,
+   "periodo": null,
+   "fonte_nome": "Bioind MT – associados",
+   "fonte_nivel": "c",
+   "fonte_url": "https://bioind-mt.com/associados-2/",
+   "trecho": "capacidade para processar 1 milhão de toneladas de milho anualmente",
+   "classificacao": "PENDENTE",
+   "motivo": "nível c sem data",
+   "verificacao": {
+    "status": "nao_conferida",
+    "em": null,
+    "como": null
+   },
+   "correcoes": [],
+   "divergente_com": []
+  },
+  {
+   "id": "E068",
+   "linha_csv": 68,
+   "unidade": "rrp_tapurah",
+   "indicador": "ddgs",
+   "valor": "358000",
+   "unidade_medida": "t",
+   "tipo_capacidade": "projetada",
+   "data_referencia": "2026-03-31",
+   "data_publicacao": "2026-03-31",
+   "periodo": null,
+   "fonte_nome": "BNDES – RRP",
+   "fonte_nivel": "b",
+   "fonte_url": "https://agenciadenoticias.bndes.gov.br/noticia/BNDES-financia-usina-de-etanol-de-milho-em-Mato-Grosso-com-R%24-1-bi",
+   "trecho": "358 mil toneladas de grãos de destilaria secos com solúveis (DDGS)",
+   "classificacao": "PENDENTE",
+   "motivo": "página conferida, mas sem período: não homologa como t/ano",
+   "verificacao": {
+    "status": "conferida",
+    "em": "2026-12-11",
+    "como": "página lida: 358 mil t de DDGS e mais de 1 Mt de milho/ano"
+   },
+   "correcoes": [
+    {
+     "campo": "unidade_medida",
+     "de": "t/ano",
+     "para": "t",
+     "motivo": "a fonte não diz o período (por ano); não inferir"
+    }
+   ],
+   "divergente_com": []
+  },
+  {
+   "id": "E069",
+   "linha_csv": 69,
+   "unidade": "rrp_tapurah",
+   "indicador": "tancagem",
+   "valor": "30000",
+   "unidade_medida": "m3",
+   "tipo_capacidade": "instalada",
+   "data_referencia": "2025-10-21",
+   "data_publicacao": "2025-10-27",
+   "periodo": null,
+   "fonte_nome": "Jornal Caiabis",
+   "fonte_nivel": "d",
+   "fonte_url": "https://www.caiabisonline.com.br/noticia/20561/rrp-energia-inicia-produo-de-etanol-e-ddgs-de-milho-em-tapurah/",
+   "trecho": "dois tanques com capacidade para 30 milhões de litro",
+   "classificacao": "PENDENTE",
+   "motivo": "nível d (jornal local)",
+   "verificacao": {
+    "status": "nao_conferida",
+    "em": null,
+    "como": null
+   },
+   "correcoes": [],
+   "divergente_com": []
+  },
+  {
+   "id": "E071",
+   "linha_csv": 71,
+   "unidade": "fs_campo_novo",
+   "indicador": "moagem_milho",
+   "valor": "1300000",
+   "unidade_medida": "t",
+   "tipo_capacidade": "projetada",
+   "data_referencia": null,
+   "data_publicacao": null,
+   "periodo": null,
+   "fonte_nome": "FS RI – Investimentos de Projetos",
+   "fonte_nivel": "a",
+   "fonte_url": "https://www.fs.agr.br/informacoes-aos-investidores/investiments/",
+   "trecho": "Milho: 1,3 milhão de toneladas",
+   "classificacao": "DIVERGENTE",
+   "motivo": "RI da FS sem data: 1,3 Mt/ano; BNDES (15/06/2026) diz 1,2 Mt/ano",
+   "verificacao": {
+    "status": "conferida",
+    "em": "2026-12-11",
+    "como": "página lida: 'Em construção', conclusão dez/2026"
+   },
+   "correcoes": [
+    {
+     "campo": "unidade_medida",
+     "de": "t/ano",
+     "para": "t",
+     "motivo": "a fonte não diz o período (por ano); não inferir"
+    }
+   ],
+   "divergente_com": [
+    "E075"
+   ]
+  },
+  {
+   "id": "E072",
+   "linha_csv": 72,
+   "unidade": "fs_campo_novo",
+   "indicador": "oleo_milho",
+   "valor": "26000",
+   "unidade_medida": "t/ano",
+   "tipo_capacidade": "projetada",
+   "data_referencia": null,
+   "data_publicacao": null,
+   "periodo": null,
+   "fonte_nome": "FS RI – Investimentos de Projetos",
+   "fonte_nivel": "a",
+   "fonte_url": "https://www.fs.agr.br/informacoes-aos-investidores/investiments/",
+   "trecho": "Óleo de milho: 26 mil toneladas",
+   "classificacao": "PENDENTE",
+   "motivo": "RI sem data",
+   "verificacao": {
+    "status": "conferida",
+    "em": "2026-12-11",
+    "como": "página lida, sem data"
+   },
+   "correcoes": [],
+   "divergente_com": []
+  },
+  {
+   "id": "E073",
+   "linha_csv": 73,
+   "unidade": "fs_querencia",
+   "indicador": "moagem_milho",
+   "valor": "1300000",
+   "unidade_medida": "t/ano",
+   "tipo_capacidade": "projetada",
+   "data_referencia": null,
+   "data_publicacao": null,
+   "periodo": null,
+   "fonte_nome": "FS RI – Investimentos de Projetos",
+   "fonte_nivel": "a",
+   "fonte_url": "https://www.fs.agr.br/informacoes-aos-investidores/investiments/",
+   "trecho": "Milho: 1,3 milhão de toneladas",
+   "classificacao": "PENDENTE",
+   "motivo": "RI sem data",
+   "verificacao": {
+    "status": "conferida",
+    "em": "2026-12-11",
+    "como": "página lida: conclusão jul/2027, sem data de publicação"
+   },
+   "correcoes": [],
+   "divergente_com": []
+  },
+  {
+   "id": "E074",
+   "linha_csv": 74,
+   "unidade": "fs_querencia",
+   "indicador": "oleo_milho",
+   "valor": "26000",
+   "unidade_medida": "t/ano",
+   "tipo_capacidade": "projetada",
+   "data_referencia": null,
+   "data_publicacao": null,
+   "periodo": null,
+   "fonte_nome": "FS RI – Investimentos de Projetos",
+   "fonte_nivel": "a",
+   "fonte_url": "https://www.fs.agr.br/informacoes-aos-investidores/investiments/",
+   "trecho": "Óleo de milho: 26 mil toneladas",
+   "classificacao": "PENDENTE",
+   "motivo": "RI sem data",
+   "verificacao": {
+    "status": "conferida",
+    "em": "2026-12-11",
+    "como": "página lida, sem data"
+   },
+   "correcoes": [],
+   "divergente_com": []
+  },
+  {
+   "id": "E075",
+   "linha_csv": 75,
+   "unidade": "fs_campo_novo",
+   "indicador": "moagem_milho",
+   "valor": "1200000",
+   "unidade_medida": "t",
+   "tipo_capacidade": "projetada",
+   "data_referencia": "2026-06-15",
+   "data_publicacao": "2026-06-15",
+   "periodo": null,
+   "fonte_nome": "BNDES – FS Campo Novo",
+   "fonte_nivel": "b",
+   "fonte_url": "https://agenciadenoticias.bndes.gov.br/noticia/BNDES-financia-nova-planta-de-etanol-de-milho-da-FS-em-Mato-Grosso",
+   "trecho": "até 1,2 milhão de toneladas de milho",
+   "classificacao": "DIVERGENTE",
+   "motivo": "BNDES 1,2 Mt/ano (15/06/2026) diverge de 1,3 Mt/ano no RI da FS",
+   "verificacao": {
+    "status": "conferida",
+    "em": "2026-12-11",
+    "como": "página lida"
+   },
+   "correcoes": [
+    {
+     "campo": "unidade_medida",
+     "de": "t/ano",
+     "para": "t",
+     "motivo": "a fonte não diz o período (por ano); não inferir"
+    }
+   ],
+   "divergente_com": [
+    "E071"
+   ]
+  },
+  {
+   "id": "E076",
+   "linha_csv": 76,
+   "unidade": "fs_campo_novo",
+   "indicador": "moagem_milho",
+   "valor": "2400000",
+   "unidade_medida": "t",
+   "tipo_capacidade": "projetada",
+   "data_referencia": "2026-06-15",
+   "data_publicacao": "2026-06-15",
+   "periodo": null,
+   "fonte_nome": "BNDES – FS Campo Novo",
+   "fonte_nivel": "b",
+   "fonte_url": "https://agenciadenoticias.bndes.gov.br/noticia/BNDES-financia-nova-planta-de-etanol-de-milho-da-FS-em-Mato-Grosso",
+   "trecho": "2,4 milhões de toneladas de milho",
+   "classificacao": "PENDENTE",
+   "motivo": "página conferida, mas sem período; 2ª fase (não somar à 1ª): não homologa como t/ano",
+   "verificacao": {
+    "status": "conferida",
+    "em": "2026-12-11",
+    "como": "página lida: 2,4 Mt na segunda fase"
+   },
+   "correcoes": [
+    {
+     "campo": "unidade_medida",
+     "de": "t/ano",
+     "para": "t",
+     "motivo": "a fonte não diz o período (por ano); não inferir"
+    }
+   ],
+   "divergente_com": []
+  },
+  {
+   "id": "E077",
+   "linha_csv": 77,
+   "unidade": "fs_campo_novo",
+   "indicador": "ddg",
+   "valor": "390000",
+   "unidade_medida": "t/ano",
+   "tipo_capacidade": "projetada",
+   "data_referencia": "2026-06-15",
+   "data_publicacao": "2026-06-15",
+   "periodo": null,
+   "fonte_nome": "BNDES – FS Campo Novo",
+   "fonte_nivel": "b",
+   "fonte_url": "https://agenciadenoticias.bndes.gov.br/noticia/BNDES-financia-nova-planta-de-etanol-de-milho-da-FS-em-Mato-Grosso",
+   "trecho": "390 mil toneladas por ano de DDG",
+   "classificacao": "HOMOLOGADO_PROJETADO",
+   "motivo": "BNDES (nível b), 15/06/2026",
+   "verificacao": {
+    "status": "conferida",
+    "em": "2026-12-11",
+    "como": "página lida: 390 mil t de DDG"
+   },
+   "correcoes": [],
+   "divergente_com": []
+  },
+  {
+   "id": "E081",
+   "linha_csv": 81,
+   "unidade": "inpasa_rondonopolis",
+   "indicador": "ddgs",
+   "valor": "490000",
+   "unidade_medida": "t",
+   "tipo_capacidade": "projetada",
+   "data_referencia": "2026-04-23",
+   "data_publicacao": "2026-04-23",
+   "periodo": null,
+   "fonte_nome": "Prefeitura Rondonópolis – obras Inpasa",
+   "fonte_nivel": "b",
+   "fonte_url": "https://www.rondonopolis.mt.gov.br/noticias/obras-da-inpasa-ja-estao-em-ritmo-acelerado-em-rondonopolis/",
+   "trecho": "490 mil toneladas de DDGS",
+   "classificacao": "PENDENTE",
+   "motivo": "página conferida, mas sem período: não homologa como t/ano",
+   "verificacao": {
+    "status": "conferida",
+    "em": "2026-12-11",
+    "como": "página lida: 2 Mt de grãos e 490 mil t de DDGS"
+   },
+   "correcoes": [
+    {
+     "campo": "unidade_medida",
+     "de": "t/ano",
+     "para": "t",
+     "motivo": "a fonte não diz o período (por ano); não inferir"
+    }
+   ],
+   "divergente_com": []
+  },
+  {
+   "id": "E082",
+   "linha_csv": 82,
+   "unidade": "caramuru_biocen_nova_ubirata",
+   "indicador": "moagem_milho",
+   "valor": "605000",
+   "unidade_medida": "t/ano",
+   "tipo_capacidade": "projetada",
+   "data_referencia": "2024-08-20",
+   "data_publicacao": "2024-08-20",
+   "periodo": null,
+   "fonte_nome": "Caramuru – Fato relevante via MZ Group",
+   "fonte_nivel": "a",
+   "fonte_url": "https://mzgroup.com.br/fatosrelevantes/fato-relevante-projeto-iowa/",
+   "trecho": "605 mil toneladas de milho por ano",
+   "classificacao": "HOMOLOGADO_PROJETADO",
+   "motivo": "fato relevante (nível a), 20/08/2024; início previsto fim do 1S2026",
+   "verificacao": {
+    "status": "conferida",
+    "em": "2026-12-11",
+    "como": "página lida: 605 mil t/ano"
+   },
+   "correcoes": [],
+   "divergente_com": []
+  },
+  {
+   "id": "E083",
+   "linha_csv": 83,
+   "unidade": "caramuru_biocen_nova_ubirata",
+   "indicador": "oleo_milho",
+   "valor": "12000",
+   "unidade_medida": "t/ano",
+   "tipo_capacidade": "projetada",
+   "data_referencia": "2024-08-20",
+   "data_publicacao": "2024-08-20",
+   "periodo": null,
+   "fonte_nome": "Caramuru – Fato relevante via MZ Group",
+   "fonte_nivel": "a",
+   "fonte_url": "https://mzgroup.com.br/fatosrelevantes/fato-relevante-projeto-iowa/",
+   "trecho": "12 mil toneladas ao ano de óleo de milho",
+   "classificacao": "PENDENTE",
+   "motivo": "mesmo fato relevante; valor não conferido por nós",
+   "verificacao": {
+    "status": "nao_conferida",
+    "em": null,
+    "como": null
+   },
+   "correcoes": [],
+   "divergente_com": []
+  },
+  {
+   "id": "E084",
+   "linha_csv": 84,
+   "unidade": "caramuru_biocen_nova_ubirata",
+   "indicador": "ddgs",
+   "valor": "175000",
+   "unidade_medida": "t/ano",
+   "tipo_capacidade": "projetada",
+   "data_referencia": "2024-08-20",
+   "data_publicacao": "2024-08-20",
+   "periodo": null,
+   "fonte_nome": "Caramuru – Fato relevante via MZ Group",
+   "fonte_nivel": "a",
+   "fonte_url": "https://mzgroup.com.br/fatosrelevantes/fato-relevante-projeto-iowa/",
+   "trecho": "175 mil toneladas anualmente de farelo seco (DDGS)",
+   "classificacao": "PENDENTE",
+   "motivo": "mesmo fato relevante; valor não conferido por nós",
+   "verificacao": {
+    "status": "nao_conferida",
+    "em": null,
+    "como": null
+   },
+   "correcoes": [],
+   "divergente_com": []
+  },
+  {
+   "id": "E085",
+   "linha_csv": 85,
+   "unidade": "parecis_diamantino",
+   "indicador": "moagem_milho",
+   "valor": "1500",
+   "unidade_medida": "t/dia",
+   "tipo_capacidade": "projetada",
+   "data_referencia": null,
+   "data_publicacao": null,
+   "periodo": "2025",
+   "fonte_nome": "Ary Oleofar – Brazilian corn crushing capacity 2025",
+   "fonte_nivel": "d",
+   "fonte_url": "https://www.aryoleofar.com.br/utilidades/arquivos/Crushers-Brazil-Corn-Ethanol-Plants-Ary-Oleofar-2025.pdf",
+   "trecho": "1.500",
+   "classificacao": "PENDENTE",
+   "motivo": "nível d; projeto",
+   "verificacao": {
+    "status": "nao_conferida",
+    "em": null,
+    "como": null
+   },
+   "correcoes": [
+    {
+     "campo": "data_referencia",
+     "de": "2025-01-01",
+     "para": null,
+     "motivo": "só o ano consta da fonte; 01/01 não é data impressa"
+    },
+    {
+     "campo": "periodo",
+     "de": null,
+     "para": "2025",
+     "motivo": "ano da fonte"
+    },
+    {
+     "campo": "data_publicacao",
+     "de": "2025-01-01",
+     "para": null,
+     "motivo": "copiada da data de referência inventada"
+    }
+   ],
+   "divergente_com": []
+  },
+  {
+   "id": "E086",
+   "linha_csv": 86,
+   "unidade": "coopercotton_itiquira",
+   "indicador": "moagem_milho",
+   "valor": "1500",
+   "unidade_medida": "t/dia",
+   "tipo_capacidade": "projetada",
+   "data_referencia": null,
+   "data_publicacao": null,
+   "periodo": "2025",
+   "fonte_nome": "Ary Oleofar – Brazilian corn crushing capacity 2025",
+   "fonte_nivel": "d",
+   "fonte_url": "https://www.aryoleofar.com.br/utilidades/arquivos/Crushers-Brazil-Corn-Ethanol-Plants-Ary-Oleofar-2025.pdf",
+   "trecho": "1.500",
+   "classificacao": "PENDENTE",
+   "motivo": "nível d; projeto",
+   "verificacao": {
+    "status": "nao_conferida",
+    "em": null,
+    "como": null
+   },
+   "correcoes": [
+    {
+     "campo": "data_referencia",
+     "de": "2025-01-01",
+     "para": null,
+     "motivo": "só o ano consta da fonte; 01/01 não é data impressa"
+    },
+    {
+     "campo": "periodo",
+     "de": null,
+     "para": "2025",
+     "motivo": "ano da fonte"
+    },
+    {
+     "campo": "data_publicacao",
+     "de": "2025-01-01",
+     "para": null,
+     "motivo": "copiada da data de referência inventada"
+    }
+   ],
+   "divergente_com": []
+  },
+  {
+   "id": "E088",
+   "linha_csv": 88,
+   "unidade": "agroflex_ipiranga",
+   "indicador": "moagem_milho",
+   "valor": "100",
+   "unidade_medida": "t/dia",
+   "tipo_capacidade": "instalada",
+   "data_referencia": null,
+   "data_publicacao": null,
+   "periodo": "2025",
+   "fonte_nome": "Ary Oleofar – Brazilian corn crushing capacity 2025",
+   "fonte_nivel": "d",
+   "fonte_url": "https://www.aryoleofar.com.br/utilidades/arquivos/Crushers-Brazil-Corn-Ethanol-Plants-Ary-Oleofar-2025.pdf",
+   "trecho": "100",
+   "classificacao": "ABAIXO_DO_CORTE",
+   "motivo": "abaixo de 500 t/dia (nível d; a ANP também mostra porte pequeno quando a unidade consta)",
+   "verificacao": {
+    "status": "nao_conferida",
+    "em": null,
+    "como": null
+   },
+   "correcoes": [
+    {
+     "campo": "data_referencia",
+     "de": "2025-01-01",
+     "para": null,
+     "motivo": "só o ano consta da fonte; 01/01 não é data impressa"
+    },
+    {
+     "campo": "periodo",
+     "de": null,
+     "para": "2025",
+     "motivo": "ano da fonte"
+    },
+    {
+     "campo": "data_publicacao",
+     "de": "2025-01-01",
+     "para": null,
+     "motivo": "copiada da data de referência inventada"
+    }
+   ],
+   "divergente_com": []
+  },
+  {
+   "id": "E089",
+   "linha_csv": 89,
+   "unidade": "fermap_ipiranga",
+   "indicador": "moagem_milho",
+   "valor": "150",
+   "unidade_medida": "t/dia",
+   "tipo_capacidade": "instalada",
+   "data_referencia": null,
+   "data_publicacao": null,
+   "periodo": "2025",
+   "fonte_nome": "Ary Oleofar – Brazilian corn crushing capacity 2025",
+   "fonte_nivel": "d",
+   "fonte_url": "https://www.aryoleofar.com.br/utilidades/arquivos/Crushers-Brazil-Corn-Ethanol-Plants-Ary-Oleofar-2025.pdf",
+   "trecho": "150",
+   "classificacao": "ABAIXO_DO_CORTE",
+   "motivo": "abaixo de 500 t/dia (nível d; a ANP também mostra porte pequeno quando a unidade consta)",
+   "verificacao": {
+    "status": "nao_conferida",
+    "em": null,
+    "como": null
+   },
+   "correcoes": [
+    {
+     "campo": "data_referencia",
+     "de": "2025-01-01",
+     "para": null,
+     "motivo": "só o ano consta da fonte; 01/01 não é data impressa"
+    },
+    {
+     "campo": "periodo",
+     "de": null,
+     "para": "2025",
+     "motivo": "ano da fonte"
+    },
+    {
+     "campo": "data_publicacao",
+     "de": "2025-01-01",
+     "para": null,
+     "motivo": "copiada da data de referência inventada"
+    }
+   ],
+   "divergente_com": []
+  },
+  {
+   "id": "E090",
+   "linha_csv": 90,
+   "unidade": "bioflex_pocone",
+   "indicador": "moagem_milho",
+   "valor": "50",
+   "unidade_medida": "t/dia",
+   "tipo_capacidade": "instalada",
+   "data_referencia": null,
+   "data_publicacao": null,
+   "periodo": "2025",
+   "fonte_nome": "Ary Oleofar – Brazilian corn crushing capacity 2025",
+   "fonte_nivel": "d",
+   "fonte_url": "https://www.aryoleofar.com.br/utilidades/arquivos/Crushers-Brazil-Corn-Ethanol-Plants-Ary-Oleofar-2025.pdf",
+   "trecho": "50",
+   "classificacao": "ABAIXO_DO_CORTE",
+   "motivo": "abaixo de 500 t/dia (nível d; a ANP também mostra porte pequeno quando a unidade consta)",
+   "verificacao": {
+    "status": "nao_conferida",
+    "em": null,
+    "como": null
+   },
+   "correcoes": [
+    {
+     "campo": "data_referencia",
+     "de": "2025-01-01",
+     "para": null,
+     "motivo": "só o ano consta da fonte; 01/01 não é data impressa"
+    },
+    {
+     "campo": "periodo",
+     "de": null,
+     "para": "2025",
+     "motivo": "ano da fonte"
+    },
+    {
+     "campo": "data_publicacao",
+     "de": "2025-01-01",
+     "para": null,
+     "motivo": "copiada da data de referência inventada"
+    }
+   ],
+   "divergente_com": []
+  },
+  {
+   "id": "E091",
+   "linha_csv": 91,
+   "unidade": "manto_azul_primavera",
+   "indicador": "moagem_milho",
+   "valor": "60",
+   "unidade_medida": "t/dia",
+   "tipo_capacidade": "instalada",
+   "data_referencia": null,
+   "data_publicacao": null,
+   "periodo": "2025",
+   "fonte_nome": "Ary Oleofar – Brazilian corn crushing capacity 2025",
+   "fonte_nivel": "d",
+   "fonte_url": "https://www.aryoleofar.com.br/utilidades/arquivos/Crushers-Brazil-Corn-Ethanol-Plants-Ary-Oleofar-2025.pdf",
+   "trecho": "60",
+   "classificacao": "ABAIXO_DO_CORTE",
+   "motivo": "abaixo de 500 t/dia (nível d; a ANP também mostra porte pequeno quando a unidade consta)",
+   "verificacao": {
+    "status": "nao_conferida",
+    "em": null,
+    "como": null
+   },
+   "correcoes": [
+    {
+     "campo": "data_referencia",
+     "de": "2025-01-01",
+     "para": null,
+     "motivo": "só o ano consta da fonte; 01/01 não é data impressa"
+    },
+    {
+     "campo": "periodo",
+     "de": null,
+     "para": "2025",
+     "motivo": "ano da fonte"
+    },
+    {
+     "campo": "data_publicacao",
+     "de": "2025-01-01",
+     "para": null,
+     "motivo": "copiada da data de referência inventada"
+    }
+   ],
+   "divergente_com": []
+  },
+  {
+   "id": "E092",
+   "linha_csv": 92,
+   "unidade": "safras_bioenergia_sorriso",
+   "indicador": "moagem_milho",
+   "valor": "300",
+   "unidade_medida": "t/dia",
+   "tipo_capacidade": "instalada",
+   "data_referencia": null,
+   "data_publicacao": null,
+   "periodo": "2025",
+   "fonte_nome": "Ary Oleofar – Brazilian corn crushing capacity 2025",
+   "fonte_nivel": "d",
+   "fonte_url": "https://www.aryoleofar.com.br/utilidades/arquivos/Crushers-Brazil-Corn-Ethanol-Plants-Ary-Oleofar-2025.pdf",
+   "trecho": "300",
+   "classificacao": "ABAIXO_DO_CORTE",
+   "motivo": "abaixo de 500 t/dia (nível d; a ANP também mostra porte pequeno quando a unidade consta)",
+   "verificacao": {
+    "status": "nao_conferida",
+    "em": null,
+    "como": null
+   },
+   "correcoes": [
+    {
+     "campo": "data_referencia",
+     "de": "2025-01-01",
+     "para": null,
+     "motivo": "só o ano consta da fonte; 01/01 não é data impressa"
+    },
+    {
+     "campo": "periodo",
+     "de": null,
+     "para": "2025",
+     "motivo": "ano da fonte"
+    },
+    {
+     "campo": "data_publicacao",
+     "de": "2025-01-01",
+     "para": null,
+     "motivo": "copiada da data de referência inventada"
+    }
+   ],
+   "divergente_com": []
+  },
+  {
+   "id": "E093",
+   "linha_csv": 93,
+   "unidade": "buriti_sorriso",
+   "indicador": "moagem_milho",
+   "valor": "75",
+   "unidade_medida": "t/dia",
+   "tipo_capacidade": "instalada",
+   "data_referencia": null,
+   "data_publicacao": null,
+   "periodo": "2025",
+   "fonte_nome": "Ary Oleofar – Brazilian corn crushing capacity 2025",
+   "fonte_nivel": "d",
+   "fonte_url": "https://www.aryoleofar.com.br/utilidades/arquivos/Crushers-Brazil-Corn-Ethanol-Plants-Ary-Oleofar-2025.pdf",
+   "trecho": "75",
+   "classificacao": "ABAIXO_DO_CORTE",
+   "motivo": "abaixo de 500 t/dia (nível d; a ANP também mostra porte pequeno quando a unidade consta)",
+   "verificacao": {
+    "status": "nao_conferida",
+    "em": null,
+    "como": null
+   },
+   "correcoes": [
+    {
+     "campo": "data_referencia",
+     "de": "2025-01-01",
+     "para": null,
+     "motivo": "só o ano consta da fonte; 01/01 não é data impressa"
+    },
+    {
+     "campo": "periodo",
+     "de": null,
+     "para": "2025",
+     "motivo": "ano da fonte"
+    },
+    {
+     "campo": "data_publicacao",
+     "de": "2025-01-01",
+     "para": null,
+     "motivo": "copiada da data de referência inventada"
+    }
+   ],
+   "divergente_com": []
+  },
+  {
+   "id": "E123",
+   "linha_csv": 123,
+   "unidade": "rrp_tapurah",
+   "indicador": "moagem_milho",
+   "valor": "1000",
+   "unidade_medida": "t/dia",
+   "tipo_capacidade": "projetada",
+   "data_referencia": null,
+   "data_publicacao": null,
+   "periodo": "2024",
+   "fonte_nome": "SUDECO – Ata 121, proposição 03/2024",
+   "fonte_nivel": "b",
+   "fonte_url": "https://www.gov.br/sudeco/pt-br/assuntos/diretoria-colegiada/atas-das-reunioes-1/121_SUDECOAtadeReunio_.pdf#page=3",
+   "trecho": "processar 1.000 t/dia de milho",
+   "classificacao": "PENDENTE",
+   "motivo": "ata SUDECO (nível b) não conferida",
+   "verificacao": {
+    "status": "nao_conferida",
+    "em": null,
+    "como": null
+   },
+   "correcoes": [
+    {
+     "campo": "data_referencia",
+     "de": "2024-01-01",
+     "para": null,
+     "motivo": "só o ano consta da fonte; 01/01 não é data impressa"
+    },
+    {
+     "campo": "periodo",
+     "de": null,
+     "para": "2024",
+     "motivo": "ano da fonte"
+    },
+    {
+     "campo": "data_publicacao",
+     "de": "2024-01-01",
+     "para": null,
+     "motivo": "copiada da data de referência inventada"
+    }
+   ],
+   "divergente_com": []
+  },
+  {
+   "id": "E124",
+   "linha_csv": 124,
+   "unidade": "alvorada_canarana",
+   "indicador": "ddgs",
+   "valor": "147000",
+   "unidade_medida": "t",
+   "tipo_capacidade": "projetada",
+   "data_referencia": "2024-10-17",
+   "data_publicacao": "2024-10-17",
+   "periodo": null,
+   "fonte_nome": "Agência Gov via BNDES",
+   "fonte_nivel": "b",
+   "fonte_url": "https://agenciagov.ebc.com.br/noticias/202410/com-r-500-mi-do-fundo-clima-bndes-apoia-usina-de-etanol-de-milho-no-mato-grosso",
+   "trecho": "147 mil toneladas de grãos secos de destilaria",
+   "classificacao": "DIVERGENTE",
+   "motivo": "DDGS projetado 147 mil t/ano (2024) diverge de 157 mil t/ano (página da empresa)",
+   "verificacao": {
+    "status": "nao_conferida",
+    "em": null,
+    "como": null
+   },
+   "correcoes": [
+    {
+     "campo": "unidade_medida",
+     "de": "t/ano",
+     "para": "t",
+     "motivo": "a fonte não diz o período (por ano); não inferir"
+    }
+   ],
+   "divergente_com": [
+    "E054"
+   ]
+  },
+  {
+   "id": "E125",
+   "linha_csv": 125,
+   "unidade": "alvorada_canarana",
+   "indicador": "oleo_milho",
+   "valor": "8000",
+   "unidade_medida": "t/ano",
+   "tipo_capacidade": "projetada",
+   "data_referencia": "2024-10-17",
+   "data_publicacao": "2024-10-17",
+   "periodo": null,
+   "fonte_nome": "Agência Gov via BNDES",
+   "fonte_nivel": "b",
+   "fonte_url": "https://agenciagov.ebc.com.br/noticias/202410/com-r-500-mi-do-fundo-clima-bndes-apoia-usina-de-etanol-de-milho-no-mato-grosso",
+   "trecho": "8 mil toneladas de óleo bruto",
+   "classificacao": "PENDENTE",
+   "motivo": "Agência Gov não conferida",
+   "verificacao": {
+    "status": "nao_conferida",
+    "em": null,
+    "como": null
+   },
+   "correcoes": [],
+   "divergente_com": []
+  }
+ ],
+ "lacunas": [
+  {
+   "linha_csv": 1,
+   "unidade": "adm_rondonopolis",
+   "indicador": "refino_oleo",
+   "fonte_url": null,
+   "observacao": "Operação histórica; sem confirmação atual. Fonte republicada, nível d. | Operação de soja citada pela ADM em agosto/2018 (dia convencional), não capacidade: www.adm.com"
+  },
+  {
+   "linha_csv": 3,
+   "unidade": "bunge_rondonopolis",
+   "indicador": "refino_oleo",
+   "fonte_url": null,
+   "observacao": "Evidência histórica, sem confirmação atual."
+  },
+  {
+   "linha_csv": 13,
+   "unidade": "cargill_primavera",
+   "indicador": "refino_oleo",
+   "fonte_url": null,
+   "observacao": "Inauguração histórica, sem capacidade recente."
+  },
+  {
+   "linha_csv": 16,
+   "unidade": "ldc_alto_araguaia",
+   "indicador": "refino_oleo",
+   "fonte_url": null,
+   "observacao": "Relatório de 2021; publicação exata não localizada; ano convencional; screenshot indisponível."
+  },
+  {
+   "linha_csv": 18,
+   "unidade": "olvepar_safras_carbon_cuiaba",
+   "indicador": "esmagamento_soja",
+   "fonte_url": "https://agfeed.com.br/negocios/carbon-participacoes-retoma-posse-de-processadora-de-soja-em-mais-um-reves-para-o-grupo-safras/",
+   "observacao": "Última evidência: parada em 2025; Carbon retomou posse, administradora da massa falida Olvepar; operação atual não comprovada. Não duplicar antiga Olvepar. | 2100 t/dia preliminar não validado."
+  },
+  {
+   "linha_csv": 19,
+   "unidade": "clarion_root_cuiaba",
+   "indicador": "esmagamento_soja",
+   "fonte_url": "https://rootbr.com.br/",
+   "observacao": "Site Root apresenta esmagadora, mas titularidade Clarion e operação recente não comprovadas."
+  },
+  {
+   "linha_csv": 20,
+   "unidade": "sperafico_cobrazem_cuiaba",
+   "indicador": "esmagamento_soja",
+   "fonte_url": "https://curyconsultores.com.br/wp-content/uploads/2024/05/05.-RMA-DEZEMBRO-2022.pdf#page=15",
+   "observacao": "RMA confirma operação industrial histórica de Cuiabá e uso dos ativos Sperafico da Amazônia pela Cobrazem; capacidade e status atual NÃO ENCONTRADO."
+  },
+  {
+   "linha_csv": 23,
+   "unidade": "dual_campo_novo",
+   "indicador": "esmagamento_soja",
+   "fonte_url": "https://dual.ind.br/sobre/",
+   "observacao": "Aquisição da fábrica em 2023, data anual convencional; capacidade e operação atual não comprovadas."
+  },
+  {
+   "linha_csv": 24,
+   "unidade": "taua_nova_mutum",
+   "indicador": "esmagamento_soja",
+   "fonte_url": null,
+   "observacao": "Paralisação não comprovada."
+  },
+  {
+   "linha_csv": 25,
+   "unidade": "taua_possivel_segunda_planta",
+   "indicador": "esmagamento_soja",
+   "fonte_url": null,
+   "observacao": "Existência e identidade não comprovadas; não somar."
+  },
+  {
+   "linha_csv": 26,
+   "unidade": "adm_antiga_campo_novo",
+   "indicador": "esmagamento_soja",
+   "fonte_url": null,
+   "observacao": "Identidade frente à Dual não reconciliada. | ADM descreveu instalação de girassol em 2018: www.adm.com ; não confirmar como soja."
+  },
+  {
+   "linha_csv": 27,
+   "unidade": "agrenco_antiga_alto_araguaia",
+   "indicador": "esmagamento_soja",
+   "fonte_url": null,
+   "observacao": "Possível antecessora Queiroz; não somar."
+  },
+  {
+   "linha_csv": 28,
+   "unidade": "dual_pedra_preta",
+   "indicador": "esmagamento_soja",
+   "fonte_url": "https://dual.ind.br/sobre/",
+   "observacao": "Site confirma fábrica de óleo em 2021 e projeto biodiesel 2023; soja não comprovada."
+  },
+  {
+   "linha_csv": 29,
+   "unidade": "delta_cuiaba",
+   "indicador": "esmagamento_soja",
+   "fonte_url": null,
+   "observacao": "Esmagamento não comprovado."
+  },
+  {
+   "linha_csv": 30,
+   "unidade": "oleoplan_lucas",
+   "indicador": "esmagamento_soja",
+   "fonte_url": null,
+   "observacao": "Esmagamento por unidade não comprovado."
+  },
+  {
+   "linha_csv": 31,
+   "unidade": "be8_alto_araguaia",
+   "indicador": "esmagamento_soja",
+   "fonte_url": null,
+   "observacao": "Esmagamento não comprovado."
+  },
+  {
+   "linha_csv": 32,
+   "unidade": "be8_nova_marilandia",
+   "indicador": "esmagamento_soja",
+   "fonte_url": null,
+   "observacao": "Esmagamento não comprovado."
+  },
+  {
+   "linha_csv": 33,
+   "unidade": "jbs_campo_verde",
+   "indicador": "esmagamento_soja",
+   "fonte_url": null,
+   "observacao": "Esmagamento não comprovado."
+  },
+  {
+   "linha_csv": 34,
+   "unidade": "parecis_celena_campo_novo",
+   "indicador": "esmagamento_soja",
+   "fonte_url": "https://www.celena.com.br/parecis",
+   "observacao": "Multi-seeds; referência anual convencional; eventual parada e relação com Dual não confirmadas."
+  },
+  {
+   "linha_csv": 63,
+   "unidade": "evermat_sinop",
+   "indicador": "moagem_milho",
+   "fonte_url": null,
+   "observacao": "Autorização de operação identificada em maio/2026, produção efetiva não confirmada; página de capacidade sem texto na abertura. | 1250 t/dia é pista do release pré-operacional, não validado na abertur"
+  },
+  {
+   "linha_csv": 66,
+   "unidade": "rrp_tapurah",
+   "indicador": "moagem_milho",
+   "fonte_url": "https://agenciadenoticias.bndes.gov.br/noticia/BNDES-financia-usina-de-etanol-de-milho-em-Mato-Grosso-com-R%24-1-bi",
+   "observacao": "Início confirmado no site rrpbioenergia.com.br conclusão fase 2 não confirmada. | Limite inferior estrito, não valor exato; financiamento, não conclusão. | Limite >1000000 t/ano, não valor pontual."
+  },
+  {
+   "linha_csv": 70,
+   "unidade": "aysu_sorriso",
+   "indicador": "moagem_milho",
+   "fonte_url": null,
+   "observacao": "Pista 750 t/dia em 2023, página não abriu. Buriti não reconciliada. | Acesso indisponível: jknoticias.com | BLOQUEADO: leitura da página específica indisponível; causa técnica não determinada."
+  },
+  {
+   "linha_csv": 78,
+   "unidade": "fs_nova_ubirata",
+   "indicador": "moagem_milho",
+   "fonte_url": "https://www.fs.agr.br/sobre-a-fs/onde-estamos/",
+   "observacao": "Site FS classifica local como armazém, não usina."
+  },
+  {
+   "linha_csv": 79,
+   "unidade": "fs_nova_mutum",
+   "indicador": "moagem_milho",
+   "fonte_url": null,
+   "observacao": "Projeto não revalidado; não confundir com Inpasa."
+  },
+  {
+   "linha_csv": 80,
+   "unidade": "inpasa_rondonopolis",
+   "indicador": "moagem_milho",
+   "fonte_url": "https://www.rondonopolis.mt.gov.br/noticias/obras-da-inpasa-ja-estao-em-ritmo-acelerado-em-rondonopolis/",
+   "observacao": "Obras em fundação; previsão 1T2027; grãos (milho/sorgo) não exclusivamente milho. | QUARENTENA para soma de milho exclusivo: capacidade de grãos. | 2000000 t/ano de grãos totais, não milho individual;"
+  },
+  {
+   "linha_csv": 87,
+   "unidade": "jaciara_bioenergia",
+   "indicador": "moagem_milho",
+   "fonte_url": "https://www.milleniumbioenergia.com.br/unidades",
+   "observacao": "Site lista greenfield; página específica não abriu; licença/fase atual pendente. | BLOQUEADO: leitura da página específica indisponível; causa técnica não determinada."
+  },
+  {
+   "linha_csv": 94,
+   "unidade": "fs_lucas",
+   "indicador": "tancagem",
+   "fonte_url": null,
+   "observacao": "Status confirmado pelo BNDES em 15/06/2026: agenciadenoticias.bndes.gov.br | Não encontrada nesta rodada; não confundir armazenagem de grãos com tancagem de líquidos."
+  },
+  {
+   "linha_csv": 95,
+   "unidade": "fs_sorriso",
+   "indicador": "tancagem",
+   "fonte_url": null,
+   "observacao": "Status confirmado pelo BNDES em 15/06/2026: agenciadenoticias.bndes.gov.br | Não encontrada nesta rodada; não confundir armazenagem de grãos com tancagem de líquidos."
+  },
+  {
+   "linha_csv": 96,
+   "unidade": "fs_primavera",
+   "indicador": "tancagem",
+   "fonte_url": null,
+   "observacao": "Status confirmado pelo BNDES em 15/06/2026: agenciadenoticias.bndes.gov.br | Não encontrada nesta rodada; não confundir armazenagem de grãos com tancagem de líquidos."
+  },
+  {
+   "linha_csv": 97,
+   "unidade": "inpasa_sinop",
+   "indicador": "tancagem",
+   "fonte_url": null,
+   "observacao": "Prefeitura visita à planta; data exata a validar. | Não encontrada nesta rodada; não confundir armazenagem de grãos com tancagem de líquidos."
+  },
+  {
+   "linha_csv": 98,
+   "unidade": "inpasa_nova_mutum",
+   "indicador": "tancagem",
+   "fonte_url": null,
+   "observacao": "Ano do perfil municipal convencional; nova expansão não homologada como concluída. | Não encontrada nesta rodada; não confundir armazenagem de grãos com tancagem de líquidos."
+  },
+  {
+   "linha_csv": 99,
+   "unidade": "3tentos_porto_alegre_do_norte",
+   "indicador": "tancagem",
+   "fonte_url": null,
+   "observacao": "Apta a sorgo em composição com milho. | Não encontrada nesta rodada; não confundir armazenagem de grãos com tancagem de líquidos."
+  },
+  {
+   "linha_csv": 100,
+   "unidade": "alvorada_canarana",
+   "indicador": "tancagem",
+   "fonte_url": null,
+   "observacao": "Início dia 13 (terça-feira) em janeiro de 2026, confirmado em notícia contemporânea; publicação oficial sem data visível. | Não encontrada nesta rodada; não confundir armazenagem de grãos com tancagem"
+  },
+  {
+   "linha_csv": 101,
+   "unidade": "ald_nova_marilandia",
+   "indicador": "tancagem",
+   "fonte_url": null,
+   "observacao": "Operacional desde 2021; expansão financiada. | Não encontrada nesta rodada; não confundir armazenagem de grãos com tancagem de líquidos."
+  },
+  {
+   "linha_csv": 102,
+   "unidade": "etamil_coprodia_campo_novo",
+   "indicador": "tancagem",
+   "fonte_url": null,
+   "observacao": "Fonte setorial 2025; operação atual e participação efetiva do milho não confirmadas. Etamil consta NO na coluna FLEX; classificação a reconciliar. | Não encontrada nesta rodada; não confundir armazena"
+  },
+  {
+   "linha_csv": 103,
+   "unidade": "usimat_campos_de_julio",
+   "indicador": "tancagem",
+   "fonte_url": null,
+   "observacao": "Fonte setorial 2025; operação atual e participação efetiva do milho não confirmadas. Etamil consta NO na coluna FLEX; classificação a reconciliar. | Não encontrada nesta rodada; não confundir armazena"
+  },
+  {
+   "linha_csv": 104,
+   "unidade": "libra_sao_jose_do_rio_claro",
+   "indicador": "tancagem",
+   "fonte_url": null,
+   "observacao": "Fonte setorial 2025; operação atual e participação efetiva do milho não confirmadas. Etamil consta NO na coluna FLEX; classificação a reconciliar. | Não encontrada nesta rodada; não confundir armazena"
+  },
+  {
+   "linha_csv": 105,
+   "unidade": "porto_seguro_jaciara",
+   "indicador": "tancagem",
+   "fonte_url": null,
+   "observacao": "Fonte setorial 2025; operação atual e participação efetiva do milho não confirmadas. Etamil consta NO na coluna FLEX; classificação a reconciliar. | Não encontrada nesta rodada; não confundir armazena"
+  },
+  {
+   "linha_csv": 106,
+   "unidade": "evermat_sinop",
+   "indicador": "tancagem",
+   "fonte_url": null,
+   "observacao": "Autorização de operação identificada em maio/2026, produção efetiva não confirmada; página de capacidade sem texto na abertura. | Não encontrada nesta rodada; não confundir armazenagem de grãos com ta"
+  },
+  {
+   "linha_csv": 107,
+   "unidade": "aysu_sorriso",
+   "indicador": "tancagem",
+   "fonte_url": null,
+   "observacao": "Pista 750 t/dia em 2023, página não abriu. Buriti não reconciliada. | Não encontrada nesta rodada; não confundir armazenagem de grãos com tancagem de líquidos. | BLOQUEADO: leitura da página específic"
+  },
+  {
+   "linha_csv": 108,
+   "unidade": "fs_campo_novo",
+   "indicador": "tancagem",
+   "fonte_url": null,
+   "observacao": "Site RI sem data de publicação; previsão dezembro/2026; não confirma operação. | Não encontrada nesta rodada; não confundir armazenagem de grãos com tancagem de líquidos."
+  },
+  {
+   "linha_csv": 109,
+   "unidade": "fs_querencia",
+   "indicador": "tancagem",
+   "fonte_url": null,
+   "observacao": "Site RI sem data de publicação; previsão julho/2027; não confirma operação. | Não encontrada nesta rodada; não confundir armazenagem de grãos com tancagem de líquidos."
+  },
+  {
+   "linha_csv": 110,
+   "unidade": "fs_nova_ubirata",
+   "indicador": "tancagem",
+   "fonte_url": null,
+   "observacao": "Site FS classifica local como armazém, não usina. | Não encontrada nesta rodada; não confundir armazenagem de grãos com tancagem de líquidos."
+  },
+  {
+   "linha_csv": 111,
+   "unidade": "fs_nova_mutum",
+   "indicador": "tancagem",
+   "fonte_url": null,
+   "observacao": "Projeto não revalidado; não confundir com Inpasa. | Não encontrada nesta rodada; não confundir armazenagem de grãos com tancagem de líquidos."
+  },
+  {
+   "linha_csv": 112,
+   "unidade": "inpasa_rondonopolis",
+   "indicador": "tancagem",
+   "fonte_url": null,
+   "observacao": "Obras em fundação; previsão 1T2027; grãos (milho/sorgo) não exclusivamente milho. | Não encontrada nesta rodada; não confundir armazenagem de grãos com tancagem de líquidos."
+  },
+  {
+   "linha_csv": 113,
+   "unidade": "caramuru_biocen_nova_ubirata",
+   "indicador": "tancagem",
+   "fonte_url": null,
+   "observacao": "JV 51% / 49%; previsão original 1S2026 vencida, status atual não comprovado. | Não encontrada nesta rodada; não confundir armazenagem de grãos com tancagem de líquidos."
+  },
+  {
+   "linha_csv": 114,
+   "unidade": "parecis_diamantino",
+   "indicador": "tancagem",
+   "fonte_url": null,
+   "observacao": "Projeto em tabela setorial 2025; fase atual não confirmada. | Não encontrada nesta rodada; não confundir armazenagem de grãos com tancagem de líquidos."
+  },
+  {
+   "linha_csv": 115,
+   "unidade": "coopercotton_itiquira",
+   "indicador": "tancagem",
+   "fonte_url": null,
+   "observacao": "Projeto em tabela setorial 2025; fase atual não confirmada. | Não encontrada nesta rodada; não confundir armazenagem de grãos com tancagem de líquidos."
+  },
+  {
+   "linha_csv": 116,
+   "unidade": "jaciara_bioenergia",
+   "indicador": "tancagem",
+   "fonte_url": null,
+   "observacao": "Site lista greenfield; página específica não abriu; licença/fase atual pendente. | Não encontrada nesta rodada; não confundir armazenagem de grãos com tancagem de líquidos. | BLOQUEADO: leitura da pág"
+  },
+  {
+   "linha_csv": 117,
+   "unidade": "agroflex_ipiranga",
+   "indicador": "tancagem",
+   "fonte_url": null,
+   "observacao": "Abaixo do corte segundo fonte setorial 2025; atualidade e eventual mudança de titularidade não validadas. | Não encontrada nesta rodada; não confundir armazenagem de grãos com tancagem de líquidos."
+  },
+  {
+   "linha_csv": 118,
+   "unidade": "fermap_ipiranga",
+   "indicador": "tancagem",
+   "fonte_url": null,
+   "observacao": "Abaixo do corte segundo fonte setorial 2025; atualidade e eventual mudança de titularidade não validadas. | Não encontrada nesta rodada; não confundir armazenagem de grãos com tancagem de líquidos."
+  },
+  {
+   "linha_csv": 119,
+   "unidade": "bioflex_pocone",
+   "indicador": "tancagem",
+   "fonte_url": null,
+   "observacao": "Abaixo do corte segundo fonte setorial 2025; atualidade e eventual mudança de titularidade não validadas. | Não encontrada nesta rodada; não confundir armazenagem de grãos com tancagem de líquidos."
+  },
+  {
+   "linha_csv": 120,
+   "unidade": "manto_azul_primavera",
+   "indicador": "tancagem",
+   "fonte_url": null,
+   "observacao": "Abaixo do corte segundo fonte setorial 2025; atualidade e eventual mudança de titularidade não validadas. | Não encontrada nesta rodada; não confundir armazenagem de grãos com tancagem de líquidos."
+  },
+  {
+   "linha_csv": 121,
+   "unidade": "safras_bioenergia_sorriso",
+   "indicador": "tancagem",
+   "fonte_url": null,
+   "observacao": "Abaixo do corte segundo fonte setorial 2025; atualidade e eventual mudança de titularidade não validadas. | Não encontrada nesta rodada; não confundir armazenagem de grãos com tancagem de líquidos."
+  },
+  {
+   "linha_csv": 122,
+   "unidade": "buriti_sorriso",
+   "indicador": "tancagem",
+   "fonte_url": null,
+   "observacao": "Abaixo do corte segundo fonte setorial 2025; atualidade e eventual mudança de titularidade não validadas. | Não encontrada nesta rodada; não confundir armazenagem de grãos com tancagem de líquidos."
+  },
+  {
+   "linha_csv": 126,
+   "unidade": "adm_rondonopolis",
+   "indicador": "farelo",
+   "fonte_url": null,
+   "observacao": "Operação histórica; sem confirmação atual. Fonte republicada, nível d. | Não localizado valor individual nesta pesquisa."
+  },
+  {
+   "linha_csv": 127,
+   "unidade": "adm_rondonopolis",
+   "indicador": "oleo_soja",
+   "fonte_url": null,
+   "observacao": "Operação histórica; sem confirmação atual. Fonte republicada, nível d. | Não localizado valor individual nesta pesquisa."
+  },
+  {
+   "linha_csv": 128,
+   "unidade": "bunge_rondonopolis",
+   "indicador": "farelo",
+   "fonte_url": null,
+   "observacao": "Evidência histórica, sem confirmação atual. | Não localizado valor individual nesta pesquisa."
+  },
+  {
+   "linha_csv": 129,
+   "unidade": "bunge_rondonopolis",
+   "indicador": "oleo_soja",
+   "fonte_url": null,
+   "observacao": "Evidência histórica, sem confirmação atual. | Não localizado valor individual nesta pesquisa."
+  },
+  {
+   "linha_csv": 130,
+   "unidade": "cofco_rondonopolis",
+   "indicador": "farelo",
+   "fonte_url": null,
+   "observacao": "Operacional com expansão anunciada; início efetivo das obras não confirmado. | Não localizado valor individual nesta pesquisa."
+  },
+  {
+   "linha_csv": 131,
+   "unidade": "cofco_rondonopolis",
+   "indicador": "oleo_soja",
+   "fonte_url": null,
+   "observacao": "Operacional com expansão anunciada; início efetivo das obras não confirmado. | Não localizado valor individual nesta pesquisa."
+  },
+  {
+   "linha_csv": 132,
+   "unidade": "cofco_rondonopolis",
+   "indicador": "refino_oleo",
+   "fonte_url": null,
+   "observacao": "Operacional com expansão anunciada; início efetivo das obras não confirmado. | Não localizado valor individual nesta pesquisa."
+  },
+  {
+   "linha_csv": 133,
+   "unidade": "3tentos_vera",
+   "indicador": "farelo",
+   "fonte_url": null,
+   "observacao": "Release 4T25 confirma ampliação concluída; referência mensal do fechamento do trimestre. | Não localizado valor individual nesta pesquisa."
+  },
+  {
+   "linha_csv": 134,
+   "unidade": "3tentos_vera",
+   "indicador": "oleo_soja",
+   "fonte_url": null,
+   "observacao": "Release 4T25 confirma ampliação concluída; referência mensal do fechamento do trimestre. | Não localizado valor individual nesta pesquisa."
+  },
+  {
+   "linha_csv": 135,
+   "unidade": "3tentos_vera",
+   "indicador": "refino_oleo",
+   "fonte_url": null,
+   "observacao": "Release 4T25 confirma ampliação concluída; referência mensal do fechamento do trimestre. | Não localizado valor individual nesta pesquisa."
+  },
+  {
+   "linha_csv": 136,
+   "unidade": "bunge_nova_mutum",
+   "indicador": "farelo",
+   "fonte_url": null,
+   "observacao": "Site Bunge confirma operação de esmagamento e transporte de farelo a TRO; data da notícia não localizada. | Não localizado valor individual nesta pesquisa."
+  },
+  {
+   "linha_csv": 137,
+   "unidade": "bunge_nova_mutum",
+   "indicador": "oleo_soja",
+   "fonte_url": null,
+   "observacao": "Site Bunge confirma operação de esmagamento e transporte de farelo a TRO; data da notícia não localizada. | Não localizado valor individual nesta pesquisa."
+  },
+  {
+   "linha_csv": 138,
+   "unidade": "bunge_nova_mutum",
+   "indicador": "refino_oleo",
+   "fonte_url": null,
+   "observacao": "Site Bunge confirma operação de esmagamento e transporte de farelo a TRO; data da notícia não localizada. | Não localizado valor individual nesta pesquisa."
+  },
+  {
+   "linha_csv": 139,
+   "unidade": "amaggi_lucas",
+   "indicador": "farelo",
+   "fonte_url": null,
+   "observacao": "Capacidade histórica confirmada; sem revalidação atual nesta rodada. | Não localizado valor individual nesta pesquisa."
+  },
+  {
+   "linha_csv": 140,
+   "unidade": "amaggi_lucas",
+   "indicador": "oleo_soja",
+   "fonte_url": null,
+   "observacao": "Capacidade histórica confirmada; sem revalidação atual nesta rodada. | Não localizado valor individual nesta pesquisa."
+  },
+  {
+   "linha_csv": 141,
+   "unidade": "amaggi_lucas",
+   "indicador": "refino_oleo",
+   "fonte_url": null,
+   "observacao": "Capacidade histórica confirmada; sem revalidação atual nesta rodada. | Não localizado valor individual nesta pesquisa."
+  },
+  {
+   "linha_csv": 142,
+   "unidade": "cargill_primavera",
+   "indicador": "oleo_soja",
+   "fonte_url": null,
+   "observacao": "Inauguração histórica, sem capacidade recente. | Não localizado valor individual nesta pesquisa."
+  },
+  {
+   "linha_csv": 143,
+   "unidade": "ldc_alto_araguaia",
+   "indicador": "farelo",
+   "fonte_url": null,
+   "observacao": "Relatório de 2021; publicação exata não localizada; ano convencional; screenshot indisponível. | Não localizado valor individual nesta pesquisa."
+  },
+  {
+   "linha_csv": 144,
+   "unidade": "ldc_alto_araguaia",
+   "indicador": "oleo_soja",
+   "fonte_url": null,
+   "observacao": "Relatório de 2021; publicação exata não localizada; ano convencional; screenshot indisponível. | Não localizado valor individual nesta pesquisa."
+  },
+  {
+   "linha_csv": 145,
+   "unidade": "queiroz_alto_araguaia",
+   "indicador": "farelo",
+   "fonte_url": null,
+   "observacao": "Aquisição em 2023; site atual declara atividade, sem data de publicação; origem Agrenco e CNPJ não validados. | Não localizado valor individual nesta pesquisa."
+  },
+  {
+   "linha_csv": 146,
+   "unidade": "queiroz_alto_araguaia",
+   "indicador": "oleo_soja",
+   "fonte_url": null,
+   "observacao": "Aquisição em 2023; site atual declara atividade, sem data de publicação; origem Agrenco e CNPJ não validados. | Não localizado valor individual nesta pesquisa."
+  },
+  {
+   "linha_csv": 147,
+   "unidade": "queiroz_alto_araguaia",
+   "indicador": "refino_oleo",
+   "fonte_url": null,
+   "observacao": "Aquisição em 2023; site atual declara atividade, sem data de publicação; origem Agrenco e CNPJ não validados. | Não localizado valor individual nesta pesquisa."
+  },
+  {
+   "linha_csv": 148,
+   "unidade": "olvepar_safras_carbon_cuiaba",
+   "indicador": "farelo",
+   "fonte_url": null,
+   "observacao": "Última evidência: parada em 2025; Carbon retomou posse, administradora da massa falida Olvepar; operação atual não comprovada. Não duplicar antiga Olvepar. | Não localizado valor individual nesta pesq"
+  },
+  {
+   "linha_csv": 149,
+   "unidade": "olvepar_safras_carbon_cuiaba",
+   "indicador": "oleo_soja",
+   "fonte_url": null,
+   "observacao": "Última evidência: parada em 2025; Carbon retomou posse, administradora da massa falida Olvepar; operação atual não comprovada. Não duplicar antiga Olvepar. | Não localizado valor individual nesta pesq"
+  },
+  {
+   "linha_csv": 150,
+   "unidade": "olvepar_safras_carbon_cuiaba",
+   "indicador": "refino_oleo",
+   "fonte_url": null,
+   "observacao": "Última evidência: parada em 2025; Carbon retomou posse, administradora da massa falida Olvepar; operação atual não comprovada. Não duplicar antiga Olvepar. | Não localizado valor individual nesta pesq"
+  },
+  {
+   "linha_csv": 151,
+   "unidade": "clarion_root_cuiaba",
+   "indicador": "farelo",
+   "fonte_url": null,
+   "observacao": "Site Root apresenta esmagadora, mas titularidade Clarion e operação recente não comprovadas. | Não localizado valor individual nesta pesquisa."
+  },
+  {
+   "linha_csv": 152,
+   "unidade": "clarion_root_cuiaba",
+   "indicador": "oleo_soja",
+   "fonte_url": null,
+   "observacao": "Site Root apresenta esmagadora, mas titularidade Clarion e operação recente não comprovadas. | Não localizado valor individual nesta pesquisa."
+  },
+  {
+   "linha_csv": 153,
+   "unidade": "clarion_root_cuiaba",
+   "indicador": "refino_oleo",
+   "fonte_url": null,
+   "observacao": "Site Root apresenta esmagadora, mas titularidade Clarion e operação recente não comprovadas. | Não localizado valor individual nesta pesquisa."
+  },
+  {
+   "linha_csv": 154,
+   "unidade": "sperafico_cobrazem_cuiaba",
+   "indicador": "farelo",
+   "fonte_url": null,
+   "observacao": "Não localizado valor individual nesta pesquisa."
+  },
+  {
+   "linha_csv": 155,
+   "unidade": "sperafico_cobrazem_cuiaba",
+   "indicador": "oleo_soja",
+   "fonte_url": null,
+   "observacao": "Não localizado valor individual nesta pesquisa."
+  },
+  {
+   "linha_csv": 156,
+   "unidade": "sperafico_cobrazem_cuiaba",
+   "indicador": "refino_oleo",
+   "fonte_url": null,
+   "observacao": "Não localizado valor individual nesta pesquisa."
+  },
+  {
+   "linha_csv": 157,
+   "unidade": "caramuru_sorriso",
+   "indicador": "farelo",
+   "fonte_url": null,
+   "observacao": "Site institucional lista unidade industrial; data de publicação e última operação efetiva não localizadas. | Não localizado valor individual nesta pesquisa."
+  },
+  {
+   "linha_csv": 158,
+   "unidade": "caramuru_sorriso",
+   "indicador": "oleo_soja",
+   "fonte_url": null,
+   "observacao": "Site institucional lista unidade industrial; data de publicação e última operação efetiva não localizadas. | Não localizado valor individual nesta pesquisa."
+  },
+  {
+   "linha_csv": 159,
+   "unidade": "caramuru_sorriso",
+   "indicador": "refino_oleo",
+   "fonte_url": null,
+   "observacao": "Site institucional lista unidade industrial; data de publicação e última operação efetiva não localizadas. | Não localizado valor individual nesta pesquisa."
+  },
+  {
+   "linha_csv": 160,
+   "unidade": "dual_campo_novo",
+   "indicador": "farelo",
+   "fonte_url": null,
+   "observacao": "Aquisição da fábrica em 2023, data anual convencional; capacidade e operação atual não comprovadas. | Não localizado valor individual nesta pesquisa."
+  },
+  {
+   "linha_csv": 161,
+   "unidade": "dual_campo_novo",
+   "indicador": "oleo_soja",
+   "fonte_url": null,
+   "observacao": "Aquisição da fábrica em 2023, data anual convencional; capacidade e operação atual não comprovadas. | Não localizado valor individual nesta pesquisa."
+  },
+  {
+   "linha_csv": 162,
+   "unidade": "dual_campo_novo",
+   "indicador": "refino_oleo",
+   "fonte_url": null,
+   "observacao": "Aquisição da fábrica em 2023, data anual convencional; capacidade e operação atual não comprovadas. | Não localizado valor individual nesta pesquisa."
+  },
+  {
+   "linha_csv": 163,
+   "unidade": "taua_nova_mutum",
+   "indicador": "farelo",
+   "fonte_url": null,
+   "observacao": "Paralisação não comprovada. | Não localizado valor individual nesta pesquisa."
+  },
+  {
+   "linha_csv": 164,
+   "unidade": "taua_nova_mutum",
+   "indicador": "oleo_soja",
+   "fonte_url": null,
+   "observacao": "Paralisação não comprovada. | Não localizado valor individual nesta pesquisa."
+  },
+  {
+   "linha_csv": 165,
+   "unidade": "taua_nova_mutum",
+   "indicador": "refino_oleo",
+   "fonte_url": null,
+   "observacao": "Paralisação não comprovada. | Não localizado valor individual nesta pesquisa."
+  },
+  {
+   "linha_csv": 166,
+   "unidade": "taua_possivel_segunda_planta",
+   "indicador": "farelo",
+   "fonte_url": null,
+   "observacao": "Existência e identidade não comprovadas; não somar. | Não localizado valor individual nesta pesquisa."
+  },
+  {
+   "linha_csv": 167,
+   "unidade": "taua_possivel_segunda_planta",
+   "indicador": "oleo_soja",
+   "fonte_url": null,
+   "observacao": "Existência e identidade não comprovadas; não somar. | Não localizado valor individual nesta pesquisa."
+  },
+  {
+   "linha_csv": 168,
+   "unidade": "taua_possivel_segunda_planta",
+   "indicador": "refino_oleo",
+   "fonte_url": null,
+   "observacao": "Existência e identidade não comprovadas; não somar. | Não localizado valor individual nesta pesquisa."
+  },
+  {
+   "linha_csv": 169,
+   "unidade": "adm_antiga_campo_novo",
+   "indicador": "farelo",
+   "fonte_url": null,
+   "observacao": "Identidade frente à Dual não reconciliada. | Não localizado valor individual nesta pesquisa."
+  },
+  {
+   "linha_csv": 170,
+   "unidade": "adm_antiga_campo_novo",
+   "indicador": "oleo_soja",
+   "fonte_url": null,
+   "observacao": "Identidade frente à Dual não reconciliada. | Não localizado valor individual nesta pesquisa."
+  },
+  {
+   "linha_csv": 171,
+   "unidade": "adm_antiga_campo_novo",
+   "indicador": "refino_oleo",
+   "fonte_url": null,
+   "observacao": "Identidade frente à Dual não reconciliada. | Não localizado valor individual nesta pesquisa."
+  },
+  {
+   "linha_csv": 172,
+   "unidade": "agrenco_antiga_alto_araguaia",
+   "indicador": "farelo",
+   "fonte_url": null,
+   "observacao": "Possível antecessora Queiroz; não somar. | Não localizado valor individual nesta pesquisa."
+  },
+  {
+   "linha_csv": 173,
+   "unidade": "agrenco_antiga_alto_araguaia",
+   "indicador": "oleo_soja",
+   "fonte_url": null,
+   "observacao": "Possível antecessora Queiroz; não somar. | Não localizado valor individual nesta pesquisa."
+  },
+  {
+   "linha_csv": 174,
+   "unidade": "agrenco_antiga_alto_araguaia",
+   "indicador": "refino_oleo",
+   "fonte_url": null,
+   "observacao": "Possível antecessora Queiroz; não somar. | Não localizado valor individual nesta pesquisa."
+  },
+  {
+   "linha_csv": 175,
+   "unidade": "dual_pedra_preta",
+   "indicador": "farelo",
+   "fonte_url": null,
+   "observacao": "Site confirma fábrica de óleo em 2021 e projeto biodiesel 2023; soja não comprovada. | Não localizado valor individual nesta pesquisa."
+  },
+  {
+   "linha_csv": 176,
+   "unidade": "dual_pedra_preta",
+   "indicador": "oleo_soja",
+   "fonte_url": null,
+   "observacao": "Site confirma fábrica de óleo em 2021 e projeto biodiesel 2023; soja não comprovada. | Não localizado valor individual nesta pesquisa."
+  },
+  {
+   "linha_csv": 177,
+   "unidade": "dual_pedra_preta",
+   "indicador": "refino_oleo",
+   "fonte_url": null,
+   "observacao": "Site confirma fábrica de óleo em 2021 e projeto biodiesel 2023; soja não comprovada. | Não localizado valor individual nesta pesquisa."
+  },
+  {
+   "linha_csv": 178,
+   "unidade": "parecis_celena_campo_novo",
+   "indicador": "farelo",
+   "fonte_url": null,
+   "observacao": "Multi-seeds; referência anual convencional; eventual parada e relação com Dual não confirmadas. | Não localizado valor individual nesta pesquisa."
+  },
+  {
+   "linha_csv": 179,
+   "unidade": "parecis_celena_campo_novo",
+   "indicador": "oleo_soja",
+   "fonte_url": null,
+   "observacao": "Multi-seeds; referência anual convencional; eventual parada e relação com Dual não confirmadas. | Não localizado valor individual nesta pesquisa."
+  },
+  {
+   "linha_csv": 180,
+   "unidade": "parecis_celena_campo_novo",
+   "indicador": "refino_oleo",
+   "fonte_url": null,
+   "observacao": "Multi-seeds; referência anual convencional; eventual parada e relação com Dual não confirmadas. | Não localizado valor individual nesta pesquisa."
+  },
+  {
+   "linha_csv": 181,
+   "unidade": "fs_lucas",
+   "indicador": "ddgs",
+   "fonte_url": null,
+   "observacao": "Status confirmado pelo BNDES em 15/06/2026: agenciadenoticias.bndes.gov.br | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 182,
+   "unidade": "fs_lucas",
+   "indicador": "wdg",
+   "fonte_url": null,
+   "observacao": "Status confirmado pelo BNDES em 15/06/2026: agenciadenoticias.bndes.gov.br | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 183,
+   "unidade": "fs_lucas",
+   "indicador": "wdgs",
+   "fonte_url": null,
+   "observacao": "Status confirmado pelo BNDES em 15/06/2026: agenciadenoticias.bndes.gov.br | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 184,
+   "unidade": "fs_lucas",
+   "indicador": "oleo_milho",
+   "fonte_url": null,
+   "observacao": "Status confirmado pelo BNDES em 15/06/2026: agenciadenoticias.bndes.gov.br | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 185,
+   "unidade": "fs_lucas",
+   "indicador": "cogeracao",
+   "fonte_url": null,
+   "observacao": "Status confirmado pelo BNDES em 15/06/2026: agenciadenoticias.bndes.gov.br | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 186,
+   "unidade": "fs_sorriso",
+   "indicador": "ddg",
+   "fonte_url": null,
+   "observacao": "Status confirmado pelo BNDES em 15/06/2026: agenciadenoticias.bndes.gov.br | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 187,
+   "unidade": "fs_sorriso",
+   "indicador": "ddgs",
+   "fonte_url": null,
+   "observacao": "Status confirmado pelo BNDES em 15/06/2026: agenciadenoticias.bndes.gov.br | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 188,
+   "unidade": "fs_sorriso",
+   "indicador": "wdg",
+   "fonte_url": null,
+   "observacao": "Status confirmado pelo BNDES em 15/06/2026: agenciadenoticias.bndes.gov.br | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 189,
+   "unidade": "fs_sorriso",
+   "indicador": "wdgs",
+   "fonte_url": null,
+   "observacao": "Status confirmado pelo BNDES em 15/06/2026: agenciadenoticias.bndes.gov.br | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 190,
+   "unidade": "fs_sorriso",
+   "indicador": "cogeracao",
+   "fonte_url": null,
+   "observacao": "Status confirmado pelo BNDES em 15/06/2026: agenciadenoticias.bndes.gov.br | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 191,
+   "unidade": "fs_primavera",
+   "indicador": "ddgs",
+   "fonte_url": null,
+   "observacao": "Status confirmado pelo BNDES em 15/06/2026: agenciadenoticias.bndes.gov.br | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 192,
+   "unidade": "fs_primavera",
+   "indicador": "wdg",
+   "fonte_url": null,
+   "observacao": "Status confirmado pelo BNDES em 15/06/2026: agenciadenoticias.bndes.gov.br | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 193,
+   "unidade": "fs_primavera",
+   "indicador": "wdgs",
+   "fonte_url": null,
+   "observacao": "Status confirmado pelo BNDES em 15/06/2026: agenciadenoticias.bndes.gov.br | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 194,
+   "unidade": "fs_primavera",
+   "indicador": "cogeracao",
+   "fonte_url": null,
+   "observacao": "Status confirmado pelo BNDES em 15/06/2026: agenciadenoticias.bndes.gov.br | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 195,
+   "unidade": "inpasa_sinop",
+   "indicador": "ddg",
+   "fonte_url": null,
+   "observacao": "Prefeitura visita à planta; data exata a validar. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 196,
+   "unidade": "inpasa_sinop",
+   "indicador": "ddgs",
+   "fonte_url": null,
+   "observacao": "Prefeitura visita à planta; data exata a validar. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 197,
+   "unidade": "inpasa_sinop",
+   "indicador": "wdg",
+   "fonte_url": null,
+   "observacao": "Prefeitura visita à planta; data exata a validar. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 198,
+   "unidade": "inpasa_sinop",
+   "indicador": "wdgs",
+   "fonte_url": null,
+   "observacao": "Prefeitura visita à planta; data exata a validar. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 199,
+   "unidade": "inpasa_sinop",
+   "indicador": "oleo_milho",
+   "fonte_url": null,
+   "observacao": "Prefeitura visita à planta; data exata a validar. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 200,
+   "unidade": "inpasa_sinop",
+   "indicador": "cogeracao",
+   "fonte_url": null,
+   "observacao": "Prefeitura visita à planta; data exata a validar. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 201,
+   "unidade": "inpasa_nova_mutum",
+   "indicador": "ddg",
+   "fonte_url": null,
+   "observacao": "Ano do perfil municipal convencional; nova expansão não homologada como concluída. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 202,
+   "unidade": "inpasa_nova_mutum",
+   "indicador": "wdg",
+   "fonte_url": null,
+   "observacao": "Ano do perfil municipal convencional; nova expansão não homologada como concluída. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 203,
+   "unidade": "inpasa_nova_mutum",
+   "indicador": "wdgs",
+   "fonte_url": null,
+   "observacao": "Ano do perfil municipal convencional; nova expansão não homologada como concluída. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 204,
+   "unidade": "inpasa_nova_mutum",
+   "indicador": "oleo_milho",
+   "fonte_url": null,
+   "observacao": "Ano do perfil municipal convencional; nova expansão não homologada como concluída. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 205,
+   "unidade": "inpasa_nova_mutum",
+   "indicador": "cogeracao",
+   "fonte_url": null,
+   "observacao": "Ano do perfil municipal convencional; nova expansão não homologada como concluída. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 206,
+   "unidade": "3tentos_porto_alegre_do_norte",
+   "indicador": "ddg",
+   "fonte_url": null,
+   "observacao": "Apta a sorgo em composição com milho. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 207,
+   "unidade": "3tentos_porto_alegre_do_norte",
+   "indicador": "wdg",
+   "fonte_url": null,
+   "observacao": "Apta a sorgo em composição com milho. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 208,
+   "unidade": "3tentos_porto_alegre_do_norte",
+   "indicador": "wdgs",
+   "fonte_url": null,
+   "observacao": "Apta a sorgo em composição com milho. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 209,
+   "unidade": "3tentos_porto_alegre_do_norte",
+   "indicador": "cogeracao",
+   "fonte_url": null,
+   "observacao": "Apta a sorgo em composição com milho. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 210,
+   "unidade": "alvorada_canarana",
+   "indicador": "ddg",
+   "fonte_url": null,
+   "observacao": "Início dia 13 (terça-feira) em janeiro de 2026, confirmado em notícia contemporânea; publicação oficial sem data visível. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 211,
+   "unidade": "alvorada_canarana",
+   "indicador": "wdg",
+   "fonte_url": null,
+   "observacao": "Início dia 13 (terça-feira) em janeiro de 2026, confirmado em notícia contemporânea; publicação oficial sem data visível. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 212,
+   "unidade": "alvorada_canarana",
+   "indicador": "wdgs",
+   "fonte_url": null,
+   "observacao": "Início dia 13 (terça-feira) em janeiro de 2026, confirmado em notícia contemporânea; publicação oficial sem data visível. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 213,
+   "unidade": "alvorada_canarana",
+   "indicador": "cogeracao",
+   "fonte_url": null,
+   "observacao": "Início dia 13 (terça-feira) em janeiro de 2026, confirmado em notícia contemporânea; publicação oficial sem data visível. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 214,
+   "unidade": "ald_nova_marilandia",
+   "indicador": "ddg",
+   "fonte_url": null,
+   "observacao": "Operacional desde 2021; expansão financiada. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 215,
+   "unidade": "ald_nova_marilandia",
+   "indicador": "ddgs",
+   "fonte_url": null,
+   "observacao": "Operacional desde 2021; expansão financiada. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 216,
+   "unidade": "ald_nova_marilandia",
+   "indicador": "wdg",
+   "fonte_url": null,
+   "observacao": "Operacional desde 2021; expansão financiada. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 217,
+   "unidade": "ald_nova_marilandia",
+   "indicador": "wdgs",
+   "fonte_url": null,
+   "observacao": "Operacional desde 2021; expansão financiada. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 218,
+   "unidade": "ald_nova_marilandia",
+   "indicador": "oleo_milho",
+   "fonte_url": null,
+   "observacao": "Operacional desde 2021; expansão financiada. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 219,
+   "unidade": "ald_nova_marilandia",
+   "indicador": "cogeracao",
+   "fonte_url": null,
+   "observacao": "Operacional desde 2021; expansão financiada. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 220,
+   "unidade": "etamil_coprodia_campo_novo",
+   "indicador": "ddg",
+   "fonte_url": null,
+   "observacao": "Fonte setorial 2025; operação atual e participação efetiva do milho não confirmadas. Etamil consta NO na coluna FLEX; classificação a reconciliar. | Não localizado valor individual; não implica inexis"
+  },
+  {
+   "linha_csv": 221,
+   "unidade": "etamil_coprodia_campo_novo",
+   "indicador": "ddgs",
+   "fonte_url": null,
+   "observacao": "Fonte setorial 2025; operação atual e participação efetiva do milho não confirmadas. Etamil consta NO na coluna FLEX; classificação a reconciliar. | Não localizado valor individual; não implica inexis"
+  },
+  {
+   "linha_csv": 222,
+   "unidade": "etamil_coprodia_campo_novo",
+   "indicador": "wdg",
+   "fonte_url": null,
+   "observacao": "Fonte setorial 2025; operação atual e participação efetiva do milho não confirmadas. Etamil consta NO na coluna FLEX; classificação a reconciliar. | Não localizado valor individual; não implica inexis"
+  },
+  {
+   "linha_csv": 223,
+   "unidade": "etamil_coprodia_campo_novo",
+   "indicador": "wdgs",
+   "fonte_url": null,
+   "observacao": "Fonte setorial 2025; operação atual e participação efetiva do milho não confirmadas. Etamil consta NO na coluna FLEX; classificação a reconciliar. | Não localizado valor individual; não implica inexis"
+  },
+  {
+   "linha_csv": 224,
+   "unidade": "etamil_coprodia_campo_novo",
+   "indicador": "oleo_milho",
+   "fonte_url": null,
+   "observacao": "Fonte setorial 2025; operação atual e participação efetiva do milho não confirmadas. Etamil consta NO na coluna FLEX; classificação a reconciliar. | Não localizado valor individual; não implica inexis"
+  },
+  {
+   "linha_csv": 225,
+   "unidade": "etamil_coprodia_campo_novo",
+   "indicador": "cogeracao",
+   "fonte_url": null,
+   "observacao": "Fonte setorial 2025; operação atual e participação efetiva do milho não confirmadas. Etamil consta NO na coluna FLEX; classificação a reconciliar. | Não localizado valor individual; não implica inexis"
+  },
+  {
+   "linha_csv": 226,
+   "unidade": "usimat_campos_de_julio",
+   "indicador": "ddg",
+   "fonte_url": null,
+   "observacao": "Fonte setorial 2025; operação atual e participação efetiva do milho não confirmadas. Etamil consta NO na coluna FLEX; classificação a reconciliar. | Não localizado valor individual; não implica inexis"
+  },
+  {
+   "linha_csv": 227,
+   "unidade": "usimat_campos_de_julio",
+   "indicador": "ddgs",
+   "fonte_url": null,
+   "observacao": "Fonte setorial 2025; operação atual e participação efetiva do milho não confirmadas. Etamil consta NO na coluna FLEX; classificação a reconciliar. | Não localizado valor individual; não implica inexis"
+  },
+  {
+   "linha_csv": 228,
+   "unidade": "usimat_campos_de_julio",
+   "indicador": "wdg",
+   "fonte_url": null,
+   "observacao": "Fonte setorial 2025; operação atual e participação efetiva do milho não confirmadas. Etamil consta NO na coluna FLEX; classificação a reconciliar. | Não localizado valor individual; não implica inexis"
+  },
+  {
+   "linha_csv": 229,
+   "unidade": "usimat_campos_de_julio",
+   "indicador": "wdgs",
+   "fonte_url": null,
+   "observacao": "Fonte setorial 2025; operação atual e participação efetiva do milho não confirmadas. Etamil consta NO na coluna FLEX; classificação a reconciliar. | Não localizado valor individual; não implica inexis"
+  },
+  {
+   "linha_csv": 230,
+   "unidade": "usimat_campos_de_julio",
+   "indicador": "oleo_milho",
+   "fonte_url": null,
+   "observacao": "Fonte setorial 2025; operação atual e participação efetiva do milho não confirmadas. Etamil consta NO na coluna FLEX; classificação a reconciliar. | Não localizado valor individual; não implica inexis"
+  },
+  {
+   "linha_csv": 231,
+   "unidade": "usimat_campos_de_julio",
+   "indicador": "cogeracao",
+   "fonte_url": null,
+   "observacao": "Fonte setorial 2025; operação atual e participação efetiva do milho não confirmadas. Etamil consta NO na coluna FLEX; classificação a reconciliar. | Não localizado valor individual; não implica inexis"
+  },
+  {
+   "linha_csv": 232,
+   "unidade": "libra_sao_jose_do_rio_claro",
+   "indicador": "ddg",
+   "fonte_url": null,
+   "observacao": "Fonte setorial 2025; operação atual e participação efetiva do milho não confirmadas. Etamil consta NO na coluna FLEX; classificação a reconciliar. | Não localizado valor individual; não implica inexis"
+  },
+  {
+   "linha_csv": 233,
+   "unidade": "libra_sao_jose_do_rio_claro",
+   "indicador": "ddgs",
+   "fonte_url": null,
+   "observacao": "Fonte setorial 2025; operação atual e participação efetiva do milho não confirmadas. Etamil consta NO na coluna FLEX; classificação a reconciliar. | Não localizado valor individual; não implica inexis"
+  },
+  {
+   "linha_csv": 234,
+   "unidade": "libra_sao_jose_do_rio_claro",
+   "indicador": "wdg",
+   "fonte_url": null,
+   "observacao": "Fonte setorial 2025; operação atual e participação efetiva do milho não confirmadas. Etamil consta NO na coluna FLEX; classificação a reconciliar. | Não localizado valor individual; não implica inexis"
+  },
+  {
+   "linha_csv": 235,
+   "unidade": "libra_sao_jose_do_rio_claro",
+   "indicador": "wdgs",
+   "fonte_url": null,
+   "observacao": "Fonte setorial 2025; operação atual e participação efetiva do milho não confirmadas. Etamil consta NO na coluna FLEX; classificação a reconciliar. | Não localizado valor individual; não implica inexis"
+  },
+  {
+   "linha_csv": 236,
+   "unidade": "libra_sao_jose_do_rio_claro",
+   "indicador": "oleo_milho",
+   "fonte_url": null,
+   "observacao": "Fonte setorial 2025; operação atual e participação efetiva do milho não confirmadas. Etamil consta NO na coluna FLEX; classificação a reconciliar. | Não localizado valor individual; não implica inexis"
+  },
+  {
+   "linha_csv": 237,
+   "unidade": "libra_sao_jose_do_rio_claro",
+   "indicador": "cogeracao",
+   "fonte_url": null,
+   "observacao": "Fonte setorial 2025; operação atual e participação efetiva do milho não confirmadas. Etamil consta NO na coluna FLEX; classificação a reconciliar. | Não localizado valor individual; não implica inexis"
+  },
+  {
+   "linha_csv": 238,
+   "unidade": "porto_seguro_jaciara",
+   "indicador": "ddg",
+   "fonte_url": null,
+   "observacao": "Fonte setorial 2025; operação atual e participação efetiva do milho não confirmadas. Etamil consta NO na coluna FLEX; classificação a reconciliar. | Não localizado valor individual; não implica inexis"
+  },
+  {
+   "linha_csv": 239,
+   "unidade": "porto_seguro_jaciara",
+   "indicador": "ddgs",
+   "fonte_url": null,
+   "observacao": "Fonte setorial 2025; operação atual e participação efetiva do milho não confirmadas. Etamil consta NO na coluna FLEX; classificação a reconciliar. | Não localizado valor individual; não implica inexis"
+  },
+  {
+   "linha_csv": 240,
+   "unidade": "porto_seguro_jaciara",
+   "indicador": "wdg",
+   "fonte_url": null,
+   "observacao": "Fonte setorial 2025; operação atual e participação efetiva do milho não confirmadas. Etamil consta NO na coluna FLEX; classificação a reconciliar. | Não localizado valor individual; não implica inexis"
+  },
+  {
+   "linha_csv": 241,
+   "unidade": "porto_seguro_jaciara",
+   "indicador": "wdgs",
+   "fonte_url": null,
+   "observacao": "Fonte setorial 2025; operação atual e participação efetiva do milho não confirmadas. Etamil consta NO na coluna FLEX; classificação a reconciliar. | Não localizado valor individual; não implica inexis"
+  },
+  {
+   "linha_csv": 242,
+   "unidade": "porto_seguro_jaciara",
+   "indicador": "oleo_milho",
+   "fonte_url": null,
+   "observacao": "Fonte setorial 2025; operação atual e participação efetiva do milho não confirmadas. Etamil consta NO na coluna FLEX; classificação a reconciliar. | Não localizado valor individual; não implica inexis"
+  },
+  {
+   "linha_csv": 243,
+   "unidade": "porto_seguro_jaciara",
+   "indicador": "cogeracao",
+   "fonte_url": null,
+   "observacao": "Fonte setorial 2025; operação atual e participação efetiva do milho não confirmadas. Etamil consta NO na coluna FLEX; classificação a reconciliar. | Não localizado valor individual; não implica inexis"
+  },
+  {
+   "linha_csv": 244,
+   "unidade": "evermat_sinop",
+   "indicador": "ddg",
+   "fonte_url": null,
+   "observacao": "Autorização de operação identificada em maio/2026, produção efetiva não confirmada; página de capacidade sem texto na abertura. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 245,
+   "unidade": "evermat_sinop",
+   "indicador": "ddgs",
+   "fonte_url": null,
+   "observacao": "Autorização de operação identificada em maio/2026, produção efetiva não confirmada; página de capacidade sem texto na abertura. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 246,
+   "unidade": "evermat_sinop",
+   "indicador": "wdg",
+   "fonte_url": null,
+   "observacao": "Autorização de operação identificada em maio/2026, produção efetiva não confirmada; página de capacidade sem texto na abertura. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 247,
+   "unidade": "evermat_sinop",
+   "indicador": "wdgs",
+   "fonte_url": null,
+   "observacao": "Autorização de operação identificada em maio/2026, produção efetiva não confirmada; página de capacidade sem texto na abertura. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 248,
+   "unidade": "evermat_sinop",
+   "indicador": "oleo_milho",
+   "fonte_url": null,
+   "observacao": "Autorização de operação identificada em maio/2026, produção efetiva não confirmada; página de capacidade sem texto na abertura. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 249,
+   "unidade": "evermat_sinop",
+   "indicador": "cogeracao",
+   "fonte_url": null,
+   "observacao": "Autorização de operação identificada em maio/2026, produção efetiva não confirmada; página de capacidade sem texto na abertura. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 250,
+   "unidade": "rrp_tapurah",
+   "indicador": "ddg",
+   "fonte_url": null,
+   "observacao": "Início confirmado no site rrpbioenergia.com.br conclusão fase 2 não confirmada. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 251,
+   "unidade": "rrp_tapurah",
+   "indicador": "wdg",
+   "fonte_url": null,
+   "observacao": "Início confirmado no site rrpbioenergia.com.br conclusão fase 2 não confirmada. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 252,
+   "unidade": "rrp_tapurah",
+   "indicador": "wdgs",
+   "fonte_url": null,
+   "observacao": "Início confirmado no site rrpbioenergia.com.br conclusão fase 2 não confirmada. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 253,
+   "unidade": "rrp_tapurah",
+   "indicador": "oleo_milho",
+   "fonte_url": null,
+   "observacao": "Início confirmado no site rrpbioenergia.com.br conclusão fase 2 não confirmada. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 254,
+   "unidade": "rrp_tapurah",
+   "indicador": "cogeracao",
+   "fonte_url": null,
+   "observacao": "Início confirmado no site rrpbioenergia.com.br conclusão fase 2 não confirmada. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 255,
+   "unidade": "aysu_sorriso",
+   "indicador": "ddg",
+   "fonte_url": null,
+   "observacao": "Pista 750 t/dia em 2023, página não abriu. Buriti não reconciliada. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 256,
+   "unidade": "aysu_sorriso",
+   "indicador": "ddgs",
+   "fonte_url": null,
+   "observacao": "Pista 750 t/dia em 2023, página não abriu. Buriti não reconciliada. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 257,
+   "unidade": "aysu_sorriso",
+   "indicador": "wdg",
+   "fonte_url": null,
+   "observacao": "Pista 750 t/dia em 2023, página não abriu. Buriti não reconciliada. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 258,
+   "unidade": "aysu_sorriso",
+   "indicador": "wdgs",
+   "fonte_url": null,
+   "observacao": "Pista 750 t/dia em 2023, página não abriu. Buriti não reconciliada. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 259,
+   "unidade": "aysu_sorriso",
+   "indicador": "oleo_milho",
+   "fonte_url": null,
+   "observacao": "Pista 750 t/dia em 2023, página não abriu. Buriti não reconciliada. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 260,
+   "unidade": "aysu_sorriso",
+   "indicador": "cogeracao",
+   "fonte_url": null,
+   "observacao": "Pista 750 t/dia em 2023, página não abriu. Buriti não reconciliada. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 261,
+   "unidade": "fs_campo_novo",
+   "indicador": "ddgs",
+   "fonte_url": null,
+   "observacao": "Site RI sem data de publicação; previsão dezembro/2026; não confirma operação. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 262,
+   "unidade": "fs_campo_novo",
+   "indicador": "wdg",
+   "fonte_url": null,
+   "observacao": "Site RI sem data de publicação; previsão dezembro/2026; não confirma operação. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 263,
+   "unidade": "fs_campo_novo",
+   "indicador": "wdgs",
+   "fonte_url": null,
+   "observacao": "Site RI sem data de publicação; previsão dezembro/2026; não confirma operação. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 264,
+   "unidade": "fs_campo_novo",
+   "indicador": "cogeracao",
+   "fonte_url": null,
+   "observacao": "Site RI sem data de publicação; previsão dezembro/2026; não confirma operação. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 265,
+   "unidade": "fs_querencia",
+   "indicador": "ddg",
+   "fonte_url": null,
+   "observacao": "Site RI sem data de publicação; previsão julho/2027; não confirma operação. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 266,
+   "unidade": "fs_querencia",
+   "indicador": "ddgs",
+   "fonte_url": null,
+   "observacao": "Site RI sem data de publicação; previsão julho/2027; não confirma operação. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 267,
+   "unidade": "fs_querencia",
+   "indicador": "wdg",
+   "fonte_url": null,
+   "observacao": "Site RI sem data de publicação; previsão julho/2027; não confirma operação. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 268,
+   "unidade": "fs_querencia",
+   "indicador": "wdgs",
+   "fonte_url": null,
+   "observacao": "Site RI sem data de publicação; previsão julho/2027; não confirma operação. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 269,
+   "unidade": "fs_querencia",
+   "indicador": "cogeracao",
+   "fonte_url": null,
+   "observacao": "Site RI sem data de publicação; previsão julho/2027; não confirma operação. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 270,
+   "unidade": "fs_nova_ubirata",
+   "indicador": "ddg",
+   "fonte_url": null,
+   "observacao": "Site FS classifica local como armazém, não usina. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 271,
+   "unidade": "fs_nova_ubirata",
+   "indicador": "ddgs",
+   "fonte_url": null,
+   "observacao": "Site FS classifica local como armazém, não usina. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 272,
+   "unidade": "fs_nova_ubirata",
+   "indicador": "wdg",
+   "fonte_url": null,
+   "observacao": "Site FS classifica local como armazém, não usina. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 273,
+   "unidade": "fs_nova_ubirata",
+   "indicador": "wdgs",
+   "fonte_url": null,
+   "observacao": "Site FS classifica local como armazém, não usina. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 274,
+   "unidade": "fs_nova_ubirata",
+   "indicador": "oleo_milho",
+   "fonte_url": null,
+   "observacao": "Site FS classifica local como armazém, não usina. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 275,
+   "unidade": "fs_nova_ubirata",
+   "indicador": "cogeracao",
+   "fonte_url": null,
+   "observacao": "Site FS classifica local como armazém, não usina. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 276,
+   "unidade": "fs_nova_mutum",
+   "indicador": "ddg",
+   "fonte_url": null,
+   "observacao": "Projeto não revalidado; não confundir com Inpasa. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 277,
+   "unidade": "fs_nova_mutum",
+   "indicador": "ddgs",
+   "fonte_url": null,
+   "observacao": "Projeto não revalidado; não confundir com Inpasa. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 278,
+   "unidade": "fs_nova_mutum",
+   "indicador": "wdg",
+   "fonte_url": null,
+   "observacao": "Projeto não revalidado; não confundir com Inpasa. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 279,
+   "unidade": "fs_nova_mutum",
+   "indicador": "wdgs",
+   "fonte_url": null,
+   "observacao": "Projeto não revalidado; não confundir com Inpasa. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 280,
+   "unidade": "fs_nova_mutum",
+   "indicador": "oleo_milho",
+   "fonte_url": null,
+   "observacao": "Projeto não revalidado; não confundir com Inpasa. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 281,
+   "unidade": "fs_nova_mutum",
+   "indicador": "cogeracao",
+   "fonte_url": null,
+   "observacao": "Projeto não revalidado; não confundir com Inpasa. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 282,
+   "unidade": "inpasa_rondonopolis",
+   "indicador": "ddg",
+   "fonte_url": null,
+   "observacao": "Obras em fundação; previsão 1T2027; grãos (milho/sorgo) não exclusivamente milho. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 283,
+   "unidade": "inpasa_rondonopolis",
+   "indicador": "wdg",
+   "fonte_url": null,
+   "observacao": "Obras em fundação; previsão 1T2027; grãos (milho/sorgo) não exclusivamente milho. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 284,
+   "unidade": "inpasa_rondonopolis",
+   "indicador": "wdgs",
+   "fonte_url": null,
+   "observacao": "Obras em fundação; previsão 1T2027; grãos (milho/sorgo) não exclusivamente milho. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 285,
+   "unidade": "inpasa_rondonopolis",
+   "indicador": "oleo_milho",
+   "fonte_url": null,
+   "observacao": "Obras em fundação; previsão 1T2027; grãos (milho/sorgo) não exclusivamente milho. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 286,
+   "unidade": "inpasa_rondonopolis",
+   "indicador": "cogeracao",
+   "fonte_url": null,
+   "observacao": "Obras em fundação; previsão 1T2027; grãos (milho/sorgo) não exclusivamente milho. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 287,
+   "unidade": "caramuru_biocen_nova_ubirata",
+   "indicador": "ddg",
+   "fonte_url": null,
+   "observacao": "JV 51% / 49%; previsão original 1S2026 vencida, status atual não comprovado. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 288,
+   "unidade": "caramuru_biocen_nova_ubirata",
+   "indicador": "wdg",
+   "fonte_url": null,
+   "observacao": "JV 51% / 49%; previsão original 1S2026 vencida, status atual não comprovado. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 289,
+   "unidade": "caramuru_biocen_nova_ubirata",
+   "indicador": "wdgs",
+   "fonte_url": null,
+   "observacao": "JV 51% / 49%; previsão original 1S2026 vencida, status atual não comprovado. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 290,
+   "unidade": "caramuru_biocen_nova_ubirata",
+   "indicador": "cogeracao",
+   "fonte_url": null,
+   "observacao": "JV 51% / 49%; previsão original 1S2026 vencida, status atual não comprovado. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 291,
+   "unidade": "parecis_diamantino",
+   "indicador": "ddg",
+   "fonte_url": null,
+   "observacao": "Projeto em tabela setorial 2025; fase atual não confirmada. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 292,
+   "unidade": "parecis_diamantino",
+   "indicador": "ddgs",
+   "fonte_url": null,
+   "observacao": "Projeto em tabela setorial 2025; fase atual não confirmada. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 293,
+   "unidade": "parecis_diamantino",
+   "indicador": "wdg",
+   "fonte_url": null,
+   "observacao": "Projeto em tabela setorial 2025; fase atual não confirmada. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 294,
+   "unidade": "parecis_diamantino",
+   "indicador": "wdgs",
+   "fonte_url": null,
+   "observacao": "Projeto em tabela setorial 2025; fase atual não confirmada. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 295,
+   "unidade": "parecis_diamantino",
+   "indicador": "oleo_milho",
+   "fonte_url": null,
+   "observacao": "Projeto em tabela setorial 2025; fase atual não confirmada. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 296,
+   "unidade": "parecis_diamantino",
+   "indicador": "cogeracao",
+   "fonte_url": null,
+   "observacao": "Projeto em tabela setorial 2025; fase atual não confirmada. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 297,
+   "unidade": "coopercotton_itiquira",
+   "indicador": "ddg",
+   "fonte_url": null,
+   "observacao": "Projeto em tabela setorial 2025; fase atual não confirmada. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 298,
+   "unidade": "coopercotton_itiquira",
+   "indicador": "ddgs",
+   "fonte_url": null,
+   "observacao": "Projeto em tabela setorial 2025; fase atual não confirmada. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 299,
+   "unidade": "coopercotton_itiquira",
+   "indicador": "wdg",
+   "fonte_url": null,
+   "observacao": "Projeto em tabela setorial 2025; fase atual não confirmada. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 300,
+   "unidade": "coopercotton_itiquira",
+   "indicador": "wdgs",
+   "fonte_url": null,
+   "observacao": "Projeto em tabela setorial 2025; fase atual não confirmada. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 301,
+   "unidade": "coopercotton_itiquira",
+   "indicador": "oleo_milho",
+   "fonte_url": null,
+   "observacao": "Projeto em tabela setorial 2025; fase atual não confirmada. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 302,
+   "unidade": "coopercotton_itiquira",
+   "indicador": "cogeracao",
+   "fonte_url": null,
+   "observacao": "Projeto em tabela setorial 2025; fase atual não confirmada. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 303,
+   "unidade": "jaciara_bioenergia",
+   "indicador": "ddg",
+   "fonte_url": null,
+   "observacao": "Site lista greenfield; página específica não abriu; licença/fase atual pendente. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 304,
+   "unidade": "jaciara_bioenergia",
+   "indicador": "ddgs",
+   "fonte_url": null,
+   "observacao": "Site lista greenfield; página específica não abriu; licença/fase atual pendente. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 305,
+   "unidade": "jaciara_bioenergia",
+   "indicador": "wdg",
+   "fonte_url": null,
+   "observacao": "Site lista greenfield; página específica não abriu; licença/fase atual pendente. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 306,
+   "unidade": "jaciara_bioenergia",
+   "indicador": "wdgs",
+   "fonte_url": null,
+   "observacao": "Site lista greenfield; página específica não abriu; licença/fase atual pendente. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 307,
+   "unidade": "jaciara_bioenergia",
+   "indicador": "oleo_milho",
+   "fonte_url": null,
+   "observacao": "Site lista greenfield; página específica não abriu; licença/fase atual pendente. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 308,
+   "unidade": "jaciara_bioenergia",
+   "indicador": "cogeracao",
+   "fonte_url": null,
+   "observacao": "Site lista greenfield; página específica não abriu; licença/fase atual pendente. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 309,
+   "unidade": "agroflex_ipiranga",
+   "indicador": "ddg",
+   "fonte_url": null,
+   "observacao": "Abaixo do corte segundo fonte setorial 2025; atualidade e eventual mudança de titularidade não validadas. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 310,
+   "unidade": "agroflex_ipiranga",
+   "indicador": "ddgs",
+   "fonte_url": null,
+   "observacao": "Abaixo do corte segundo fonte setorial 2025; atualidade e eventual mudança de titularidade não validadas. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 311,
+   "unidade": "agroflex_ipiranga",
+   "indicador": "wdg",
+   "fonte_url": null,
+   "observacao": "Abaixo do corte segundo fonte setorial 2025; atualidade e eventual mudança de titularidade não validadas. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 312,
+   "unidade": "agroflex_ipiranga",
+   "indicador": "wdgs",
+   "fonte_url": null,
+   "observacao": "Abaixo do corte segundo fonte setorial 2025; atualidade e eventual mudança de titularidade não validadas. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 313,
+   "unidade": "agroflex_ipiranga",
+   "indicador": "oleo_milho",
+   "fonte_url": null,
+   "observacao": "Abaixo do corte segundo fonte setorial 2025; atualidade e eventual mudança de titularidade não validadas. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 314,
+   "unidade": "agroflex_ipiranga",
+   "indicador": "cogeracao",
+   "fonte_url": null,
+   "observacao": "Abaixo do corte segundo fonte setorial 2025; atualidade e eventual mudança de titularidade não validadas. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 315,
+   "unidade": "fermap_ipiranga",
+   "indicador": "ddg",
+   "fonte_url": null,
+   "observacao": "Abaixo do corte segundo fonte setorial 2025; atualidade e eventual mudança de titularidade não validadas. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 316,
+   "unidade": "fermap_ipiranga",
+   "indicador": "ddgs",
+   "fonte_url": null,
+   "observacao": "Abaixo do corte segundo fonte setorial 2025; atualidade e eventual mudança de titularidade não validadas. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 317,
+   "unidade": "fermap_ipiranga",
+   "indicador": "wdg",
+   "fonte_url": null,
+   "observacao": "Abaixo do corte segundo fonte setorial 2025; atualidade e eventual mudança de titularidade não validadas. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 318,
+   "unidade": "fermap_ipiranga",
+   "indicador": "wdgs",
+   "fonte_url": null,
+   "observacao": "Abaixo do corte segundo fonte setorial 2025; atualidade e eventual mudança de titularidade não validadas. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 319,
+   "unidade": "fermap_ipiranga",
+   "indicador": "oleo_milho",
+   "fonte_url": null,
+   "observacao": "Abaixo do corte segundo fonte setorial 2025; atualidade e eventual mudança de titularidade não validadas. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 320,
+   "unidade": "fermap_ipiranga",
+   "indicador": "cogeracao",
+   "fonte_url": null,
+   "observacao": "Abaixo do corte segundo fonte setorial 2025; atualidade e eventual mudança de titularidade não validadas. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 321,
+   "unidade": "bioflex_pocone",
+   "indicador": "ddg",
+   "fonte_url": null,
+   "observacao": "Abaixo do corte segundo fonte setorial 2025; atualidade e eventual mudança de titularidade não validadas. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 322,
+   "unidade": "bioflex_pocone",
+   "indicador": "ddgs",
+   "fonte_url": null,
+   "observacao": "Abaixo do corte segundo fonte setorial 2025; atualidade e eventual mudança de titularidade não validadas. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 323,
+   "unidade": "bioflex_pocone",
+   "indicador": "wdg",
+   "fonte_url": null,
+   "observacao": "Abaixo do corte segundo fonte setorial 2025; atualidade e eventual mudança de titularidade não validadas. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 324,
+   "unidade": "bioflex_pocone",
+   "indicador": "wdgs",
+   "fonte_url": null,
+   "observacao": "Abaixo do corte segundo fonte setorial 2025; atualidade e eventual mudança de titularidade não validadas. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 325,
+   "unidade": "bioflex_pocone",
+   "indicador": "oleo_milho",
+   "fonte_url": null,
+   "observacao": "Abaixo do corte segundo fonte setorial 2025; atualidade e eventual mudança de titularidade não validadas. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 326,
+   "unidade": "bioflex_pocone",
+   "indicador": "cogeracao",
+   "fonte_url": null,
+   "observacao": "Abaixo do corte segundo fonte setorial 2025; atualidade e eventual mudança de titularidade não validadas. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 327,
+   "unidade": "manto_azul_primavera",
+   "indicador": "ddg",
+   "fonte_url": null,
+   "observacao": "Abaixo do corte segundo fonte setorial 2025; atualidade e eventual mudança de titularidade não validadas. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 328,
+   "unidade": "manto_azul_primavera",
+   "indicador": "ddgs",
+   "fonte_url": null,
+   "observacao": "Abaixo do corte segundo fonte setorial 2025; atualidade e eventual mudança de titularidade não validadas. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 329,
+   "unidade": "manto_azul_primavera",
+   "indicador": "wdg",
+   "fonte_url": null,
+   "observacao": "Abaixo do corte segundo fonte setorial 2025; atualidade e eventual mudança de titularidade não validadas. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 330,
+   "unidade": "manto_azul_primavera",
+   "indicador": "wdgs",
+   "fonte_url": null,
+   "observacao": "Abaixo do corte segundo fonte setorial 2025; atualidade e eventual mudança de titularidade não validadas. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 331,
+   "unidade": "manto_azul_primavera",
+   "indicador": "oleo_milho",
+   "fonte_url": null,
+   "observacao": "Abaixo do corte segundo fonte setorial 2025; atualidade e eventual mudança de titularidade não validadas. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 332,
+   "unidade": "manto_azul_primavera",
+   "indicador": "cogeracao",
+   "fonte_url": null,
+   "observacao": "Abaixo do corte segundo fonte setorial 2025; atualidade e eventual mudança de titularidade não validadas. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 333,
+   "unidade": "safras_bioenergia_sorriso",
+   "indicador": "ddg",
+   "fonte_url": null,
+   "observacao": "Abaixo do corte segundo fonte setorial 2025; atualidade e eventual mudança de titularidade não validadas. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 334,
+   "unidade": "safras_bioenergia_sorriso",
+   "indicador": "ddgs",
+   "fonte_url": null,
+   "observacao": "Abaixo do corte segundo fonte setorial 2025; atualidade e eventual mudança de titularidade não validadas. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 335,
+   "unidade": "safras_bioenergia_sorriso",
+   "indicador": "wdg",
+   "fonte_url": null,
+   "observacao": "Abaixo do corte segundo fonte setorial 2025; atualidade e eventual mudança de titularidade não validadas. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 336,
+   "unidade": "safras_bioenergia_sorriso",
+   "indicador": "wdgs",
+   "fonte_url": null,
+   "observacao": "Abaixo do corte segundo fonte setorial 2025; atualidade e eventual mudança de titularidade não validadas. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 337,
+   "unidade": "safras_bioenergia_sorriso",
+   "indicador": "oleo_milho",
+   "fonte_url": null,
+   "observacao": "Abaixo do corte segundo fonte setorial 2025; atualidade e eventual mudança de titularidade não validadas. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 338,
+   "unidade": "safras_bioenergia_sorriso",
+   "indicador": "cogeracao",
+   "fonte_url": null,
+   "observacao": "Abaixo do corte segundo fonte setorial 2025; atualidade e eventual mudança de titularidade não validadas. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 339,
+   "unidade": "buriti_sorriso",
+   "indicador": "ddg",
+   "fonte_url": null,
+   "observacao": "Abaixo do corte segundo fonte setorial 2025; atualidade e eventual mudança de titularidade não validadas. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 340,
+   "unidade": "buriti_sorriso",
+   "indicador": "ddgs",
+   "fonte_url": null,
+   "observacao": "Abaixo do corte segundo fonte setorial 2025; atualidade e eventual mudança de titularidade não validadas. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 341,
+   "unidade": "buriti_sorriso",
+   "indicador": "wdg",
+   "fonte_url": null,
+   "observacao": "Abaixo do corte segundo fonte setorial 2025; atualidade e eventual mudança de titularidade não validadas. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 342,
+   "unidade": "buriti_sorriso",
+   "indicador": "wdgs",
+   "fonte_url": null,
+   "observacao": "Abaixo do corte segundo fonte setorial 2025; atualidade e eventual mudança de titularidade não validadas. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 343,
+   "unidade": "buriti_sorriso",
+   "indicador": "oleo_milho",
+   "fonte_url": null,
+   "observacao": "Abaixo do corte segundo fonte setorial 2025; atualidade e eventual mudança de titularidade não validadas. | Não localizado valor individual; não implica inexistência do derivado."
+  },
+  {
+   "linha_csv": 344,
+   "unidade": "buriti_sorriso",
+   "indicador": "cogeracao",
+   "fonte_url": null,
+   "observacao": "Abaixo do corte segundo fonte setorial 2025; atualidade e eventual mudança de titularidade não validadas. | Não localizado valor individual; não implica inexistência do derivado."
+  }
+ ]
+}

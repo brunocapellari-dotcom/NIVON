@@ -245,14 +245,14 @@ def coletar_mercado_agrobr(*, dataset, produto, banco, raw_dir, executar=False,
     if dataset == "posicionamento_fundos":
         start = date.fromisoformat(inicio) if inicio else date(hoje.year, 1, 1)
         end = date.fromisoformat(fim) if fim else hoje
-        if start > end or end > hoje or (end - start).days > 370 or start.year < 2006:
+        if start > end or end > hoje or (end - start).days > 370 or start.year < 2010:
             raise ErroAgrobrMercados("janela CFTC fora dos limites")
         kwargs = {"inicio": start.isoformat(), "fim": end.isoformat(), "combinado": False}
         ano_req, uf_req = None, None
     else:
         if inicio is not None or fim is not None:
             raise ErroAgrobrMercados("datas mensais Comex requerem ano, não janela CFTC")
-        if type(ano) is not int or not 1997 <= ano <= hoje.year:
+        if type(ano) is not int or not 2010 <= ano <= hoje.year:
             raise ErroAgrobrMercados("ano Comex obrigatório fora do intervalo")
         if uf is not None and (not isinstance(uf, str) or not re.fullmatch(r"[A-Z]{2}", uf)):
             raise ErroAgrobrMercados("UF Comex inválida")

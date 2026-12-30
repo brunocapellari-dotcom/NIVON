@@ -11,6 +11,7 @@ import sqlite3
 import uuid
 from pathlib import Path
 from datetime import datetime, timezone
+from .nucleo.periodo import anterior_ao_inicio
 
 CAMPOS = {
  "capturas":[("fonte","STRING"),("hash_conteudo","STRING"),
@@ -87,6 +88,8 @@ def preparar_linhas(banco, portwatch_banco=None):
         data=json.loads(r["conteudo_json"])
         flags=data.get("flags_qualidade") or []
         ref=referencia(data.get("data_referencia"))
+        if anterior_ao_inicio(ref):
+            continue
         public=bool(r["publicavel"]) and data.get("natureza")=="INFORMADO_PELA_FONTE"
         public=public and "QUARENTENA_NAO_PUBLICAR" not in flags and r["fonte"] not in (
             "santarem_cdp","vila_conde_cdp","itacoatiara_amaggi")
@@ -98,6 +101,8 @@ def preparar_linhas(banco, portwatch_banco=None):
            situacao=data.get("status"),publicavel=public,payload_json=r["conteudo_json"]))
     flows=[]
     for r in ler_sqlite(portwatch_banco,"portwatch_diario"):
+        if anterior_ao_inicio(r["data_referencia"]):
+            continue
         data=json.loads(r["dados_json"])
         if data.get("volume_realizado_t") is not None or data.get("natureza_volume_estimado")!="ESTIMADO_MODELO_FMI":
             raise ValueError("PortWatch nunca certifica carga realizada")

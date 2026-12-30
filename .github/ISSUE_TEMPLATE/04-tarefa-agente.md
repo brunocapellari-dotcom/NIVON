@@ -1,5 +1,5 @@
 ---
-name: Tarefa para agente (Codex / Gemini / Claude)
+name: Tarefa para agente (Codex / Jules / NVIDIA / Claude)
 about: Uma etapa do PLAN.md, autossuficiente, para um agente executar ou revisar
 title: "[PLAN x.y] "
 labels: ["tipo:tarefa"]
@@ -8,7 +8,7 @@ labels: ["tipo:tarefa"]
 > Leia `AGENTS.md` antes de começar. Esta issue é tudo o que você precisa saber; se faltar algo, comente `BLOQUEADO:` e pare.
 
 **Etapa do PLAN.md:** x.y
-**Agente:** codex | gemini | claude  (use também o label `agente:...`)
+**Agente:** codex | gemini (Jules) | nvidia | claude  (use também o label `agente:...`)
 **Frente:** F1 | F2 | F3 | F4 | F5
 **Depende de:** #...
 

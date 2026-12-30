@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 from urllib.error import HTTPError
 
-from nivon.acessos_smoke_privado import executar, main, preflight
+from nivon.experimental.acessos_smoke_privado import executar, main, preflight
 
 
 class Response:
@@ -212,7 +212,7 @@ class TestAcessosPrivados(unittest.TestCase):
         import contextlib
         buf=io.StringIO()
         with (patch.dict(os.environ, {"AGROBR_USDA_API_KEY": "A"*40}),
-              patch("nivon.acessos_smoke_privado.executar",
+              patch("nivon.experimental.acessos_smoke_privado.executar",
                     side_effect=AssertionError("tentou acessar rede")),
               contextlib.redirect_stdout(buf)):
             exitcode=main(["--fonte", "usda", "--preflight"])

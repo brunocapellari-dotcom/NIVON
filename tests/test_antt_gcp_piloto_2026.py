@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from nivon.antt_bigquery import DestinoBQ
-from nivon.antt_gcp_piloto_2026 import carregar_uma_vez, conferir_limites_plano
+from nivon.experimental.antt_gcp_piloto_2026 import carregar_uma_vez, conferir_limites_plano
 from nivon.transporte_multimodal import ErroTransporte
 
 

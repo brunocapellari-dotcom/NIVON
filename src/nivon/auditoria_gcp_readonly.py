@@ -36,7 +36,7 @@ def _regiao(valor):
     return valor.strip().lower()
 
 
-def _analisar_tabela(nome, tabela, esperados, particao, *, obrigatorios, cluster):
+def _analisar_tabela(nome, tabela, esperados, particao, *, obrigatorios, cluster, granularidade=None):
     if tabela is None:
         return {"tabela":nome,"existe":False,"schema_conforme":False,
                 "particao_conforme":False,"cluster_conforme":False,
@@ -48,6 +48,8 @@ def _analisar_tabela(nome, tabela, esperados, particao, *, obrigatorios, cluster
                  if schema.get(k)!=(tipo,"REQUIRED" if k in obrigatorios else "NULLABLE"))
     part=getattr(tabela,"time_partitioning",None)
     particao_correta=part is not None and getattr(part,"field",None)==particao
+    if granularidade is not None:
+        particao_correta = particao_correta and getattr(part, "type_", None) == granularidade
     filtro=getattr(tabela,"require_partition_filter",None) is True
     ordem=tuple(getattr(tabela,"clustering_fields",None) or ())
     cluster_correto=ordem==tuple(cluster)
@@ -57,7 +59,8 @@ def _analisar_tabela(nome, tabela, esperados, particao, *, obrigatorios, cluster
             "filtro_particao_obrigatorio":filtro,
             "cluster_conforme":cluster_correto,
             "cluster_esperado":list(cluster),
-            "campo_particao_esperado":particao}
+            "campo_particao_esperado":particao,
+            "granularidade_particao_esperada":granularidade}
 
 
 def avaliar_metadados(*, projeto, dataset, bucket, local_dataset,
@@ -69,7 +72,7 @@ def avaliar_metadados(*, projeto, dataset, bucket, local_dataset,
     tabelas=[
         _analisar_tabela("nivon_observacoes",tabela_canonica,
             ESQUEMA_CANONICO,"data_referencia",
-            obrigatorios=REQUIRED_CANONICO,cluster=CLUSTER_CANONICO),
+            obrigatorios=REQUIRED_CANONICO,cluster=CLUSTER_CANONICO,granularidade="MONTH"),
         _analisar_tabela("agro_publicacoes_staging",tabela_agro,
             ESQUEMA_AGRO,"data_coleta",
             obrigatorios=REQUIRED_AGRO,cluster=CLUSTER_AGRO),

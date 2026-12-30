@@ -11,6 +11,7 @@ LEGADO = (
     ".github/workflows/portal-cloudrun-privado.yml",
     ".github/workflows/portal-interno-ci.yml",
     ".github/workflows/portal-interno-gcp.yml",
+    ".github/workflows/nivon-terminal-go-live.yml",
     "tests/terminal_publico.test.js",
     "tests/test_terminal_publico.py",
     "tests_web/mercado_portal.test.cjs",
@@ -30,7 +31,6 @@ class TestRetiradaLegadoWeb(unittest.TestCase):
             "src/nivon/portal_static/portal.css",
             "src/nivon/portal_static/portal.js",
             "infra/google_cloud/Dockerfile.terminal",
-            ".github/workflows/nivon-terminal-go-live.yml",
         ):
             with self.subTest(path=item):
                 self.assertTrue((ROOT / item).is_file())

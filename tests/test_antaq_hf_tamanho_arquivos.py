@@ -1,6 +1,6 @@
 import unittest
 from types import SimpleNamespace
-from nivon.antaq_hf_tamanho_arquivos import inspecionar_siblings,ARQUIVOS
+from nivon.experimental.antaq_hf_tamanho_arquivos import inspecionar_siblings,ARQUIVOS
 
 def itens(a,b):
     return [SimpleNamespace(rfilename=ARQUIVOS["hidrovia"],size=a),

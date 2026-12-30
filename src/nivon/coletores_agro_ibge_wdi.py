@@ -30,7 +30,7 @@ class ErroFonteAgro(ValueError):
     pass
 
 def _year(ano):
-    if type(ano)!=int or ano<1974 or ano>date.today().year:
+    if type(ano)!=int or ano<2010 or ano>date.today().year:  # piso do histórico do NIVON (15/12/2026)
         raise ErroFonteAgro("ano fora dos limites")
     return ano
 

@@ -115,7 +115,7 @@ def _safra_canada(safra):
     if not isinstance(safra,str) or not re.fullmatch(r"20\d{2}-\d{2}",safra):
         raise ErroColetor("safra canada invalida")
     a,b=safra.split("-")
-    if int(b)!=(int(a)+1)%100 or not 2000<=int(a)<=date.today().year:
+    if int(b)!=(int(a)+1)%100 or not 2010<=int(a)<=date.today().year:
         raise ErroColetor("safra canadense fora do intervalo")
     return CANADA_CSV.format(safra=safra)
 
@@ -220,7 +220,7 @@ def normalizar_ccee_pld(raw):
             if not re.fullmatch(r"[0-9]{6}",mes):
                 raise ValueError("referencia")
             ano,month=int(mes[:4]),int(mes[4:])
-            if not 2000<=ano<=date.today().year:
+            if not 2010<=ano<=date.today().year:
                 raise ValueError("ano invalido")
             day,hour,periodo=[int(str(r[k])) for k in
                            ("DIA","HORA","PERIODO_COMERCIALIZACAO")]
