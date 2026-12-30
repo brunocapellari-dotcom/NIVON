@@ -4433,7 +4433,8 @@ def _tabela_fretes(lista: list[dict], e) -> str:
               "<div class='mp' style='width:38%'>" + _comentario(" ".join(frases), "Análise de fretes") + "</div></div>",
               "<p class='fn'>— indica distância, cotação ou base de comparação indisponível. A média inclui os anos "
               "anteriores com publicação na mesma semana ISO. Valores INFORMADOS, arredondados para cima em R$ 5/t. "
-              "Sinop → Miritituba é ESTIMADO pelo frete de Sorriso menos R$ 20/t.</p>",
+              "Sinop → Miritituba é ESTIMADO pelo frete de Sorriso menos R$ 20/t. "
+              "Sapezal → Porto Velho é ESTIMADO pelo frete de Campo Novo do Parecis → Porto Velho.</p>",
               "<div class='faixa qp'>Frete semanal ao longo do ano<span class='fx-d'>Semana ISO · R$/t</span></div>",
               "".join("<div class='mapas'>" + "".join(blocos[k:k + 2]) + "</div>"
                       for k in range(0, len(blocos), 2))]

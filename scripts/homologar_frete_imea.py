@@ -46,6 +46,8 @@ def comparar(planilha, linhas):
             esperado["valor_arredondado"] = esperado["valor"] - (esperado["spread"] or 0)
         else:
             esperado["valor_arredondado"] = fretes.frete_arredondado(linha["valor_original"])
+            if linha["origem"] == "sapezal":  # a planilha não diz a origem usada; o core usa Campo Novo do Parecis
+                esperado.update(natureza="ESTIMADO", tipo_registro="referencia_outra_origem")
         diferentes = [k for k, v in esperado.items() if linha[k] != v]
         if linha["valor_arredondado"] is None or linha["valor_arredondado"] + (linha["spread"] or 0) != linha["valor"]:
             diferentes.append("cálculo")
