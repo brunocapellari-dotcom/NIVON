@@ -3518,6 +3518,11 @@ def grafico_compromissos(hist: list, ref: date, mes_inicio: int) -> tuple[str, f
     return svg, atual[ult], ant.get(ult)
 
 
+def _data_celula(i: dict, ref: date | None) -> str:
+    data = i.get("data_referencia")
+    return f" <span class='ref'>{data:%d/%m}</span>" if data and data != ref else ""
+
+
 def _tabela_safra_int(lista: list[dict], e) -> str:
     """Safra e Comércio Internacional (refeito em 17/12, 2 páginas): Argentina com mapa por província e evolução do
     país (atual x campanha anterior) das 2 culturas em andamento e quadro de todas as culturas (MAGyP); EUA com
@@ -3589,7 +3594,7 @@ def _tabela_safra_int(lista: list[dict], e) -> str:
         def cel(i):
             if not i or i["valor"] is None:
                 return "<td class='c'>—</td><td class='c'>—</td>"
-            return (f"<td class='c pr'>{_num_br(_d(i['valor']) / 1000, 1)}</td>"
+            return (f"<td class='c pr'>{_num_br(_d(i['valor']) / 1000, 1)}{_data_celula(i, ref)}</td>"
                     f"<td class='c'>{_seta(i, seta=False, casas=1) or '—'}</td>")
         linhas = [f"<tr><td class='nm'><b>{e(_CULT_INT.get(p, p.title()))}</b></td>{cel(vend.get(p))}{cel(emb.get(p))}</tr>"
                   for p in prods]
@@ -3926,22 +3931,38 @@ def _graficos_diesel(curvas: dict, hoje: date) -> str:
               "média, mínima e máxima: mesmas semanas dos anos anteriores (pesquisa por revenda desde 2023).</p>")
 
 
-def _comentario_diesel(por: dict, ufs: list[str], cidades: list[str]) -> str:
+_DIESEL_UF = ("anp.diesel_s10", "anp.diesel_s500")
+_DIESEL_POLO = ("anp.diesel_s10_cidade", "anp.diesel_s500_cidade")
+
+
+def _semana_diesel(itens):
+    return max((i["data_referencia"] for i in itens
+                if i and i.get("valor") is not None and i.get("data_referencia")), default=None)
+
+
+def _comentario_diesel(por: dict, ufs: list[str], cidades: list[str], ref: date | None = None) -> str:
     """Regra: S-10 de MT na semana e o polo com a maior alta e a maior queda do S-10 (só fatos da tabela)."""
+    if ref is None:
+        ref = _semana_diesel(por.values())
     frases = []
     mt = por.get(("anp.diesel_s10", "MT")) or {}
     if mt.get("valor") is not None and mt.get("variacao_pct") is not None:
+        data = mt.get("data_referencia")
+        ate = f" até {data:%d/%m}" if data and data != ref else ""
         frases.append(f"S-10 em Mato Grosso: R$ {_num_br(_d(mt['valor']), 2)}/L, "
-                      f"{_pct_txt_sinal(mt['variacao_pct'])} na semana.")
+                      f"{_pct_txt_sinal(mt['variacao_pct'])} na semana{ate}.")
+    semana = _semana_diesel(por.get((serie, c)) for c in cidades for serie in _DIESEL_POLO)
     var = [(_d(i["variacao_pct"]), c) for c in cidades
-           if (i := por.get(("anp.diesel_s10_cidade", c))) and i.get("variacao_pct") is not None]
+           if (i := por.get(("anp.diesel_s10_cidade", c))) and i.get("variacao_pct") is not None
+           and i.get("data_referencia") == semana and ("valor" not in i or i["valor"] is not None)]
     if len(var) >= 2:
+        periodo = f" (semana até {semana:%d/%m})" if semana and ref and semana < ref else ""
         var = [(v, _nome_cidade(c)) for v, c in var]
         hi, lo = _extremo(var, True, 1), _extremo(var, False, 1)
         if round(hi[0], 1) > 0:
-            frases.append(f"Maior alta entre os polos: {hi[1]}, {_pct_txt_sinal(hi[0])}.")
+            frases.append(f"Maior alta entre os polos{periodo}: {hi[1]}, {_pct_txt_sinal(hi[0])}.")
         if round(lo[0], 1) < 0:
-            frases.append(f"Maior queda: {lo[1]}, {_pct_txt_sinal(lo[0])}.")
+            frases.append(f"Maior queda{periodo}: {lo[1]}, {_pct_txt_sinal(lo[0])}.")
     return " ".join(frases)
 
 
@@ -3957,7 +3978,8 @@ def _tabela_combustiveis(lista: list[dict], e) -> str:
             for serie in series:
                 i = por.get((serie, ent)) or {}
                 v, var = i.get("valor"), i.get("variacao_pct")
-                cels.append("<td class='c pr'>" + ("—" if v is None else _num_br(_d(v), 2)) + "</td>")
+                preco = "—" if v is None else _num_br(_d(v), 2) + _data_celula(i, ref)
+                cels.append(f"<td class='c pr'>{preco}</td>")
                 cls = "" if var is None else " up" if var > 0 else " dn" if var < 0 else " nt"
                 cels.append(f"<td class='c{cls}'>" + ("—" if var is None else _pct_txt_sinal(var)) + "</td>")
             out.append(f"<tr><td>{e(nome(ent))}</td>{''.join(cels)}</tr>")
@@ -3969,20 +3991,22 @@ def _tabela_combustiveis(lista: list[dict], e) -> str:
                 "<tr class='c2'><td>Localidade</td><td class='c'>Preço</td><td class='c'>Var. %</td>"
                 "<td class='c'>Preço</td><td class='c'>Var. %</td></tr>" + "".join(linhas) + "</table></section>")
 
-    uf_series, cid_series = ("anp.diesel_s10", "anp.diesel_s500"), ("anp.diesel_s10_cidade", "anp.diesel_s500_cidade")
-    ufs = sorted({i["entidade"] for i in lista if i["item"] in uf_series and i["entidade"]},
+    ufs = sorted({i["entidade"] for i in lista if i["item"] in _DIESEL_UF and i["entidade"]},
                  key=lambda u: (u != "MT", u == "BR", u))
-    cidades = sorted({i["entidade"] for i in lista if i["item"] in cid_series and i["entidade"]},
+    cidades = sorted({i["entidade"] for i in lista if i["item"] in _DIESEL_POLO and i["entidade"]},
                      key=lambda c: (not c.startswith("MT|"), c))
-    ref = max((i["data_referencia"] for i in lista if i["data_referencia"]), default=None)
+    ref = _semana_diesel(lista)
     curvas = next((i.get("curvas_diesel") for i in lista if i.get("curvas_diesel")), None)
-    resto = [i for i in lista if i["item"] not in uf_series + cid_series]
-    estados = quadro("Estados", linhas_de(uf_series, ufs, lambda u: "Brasil" if u == "BR" else u)
+    resto = [i for i in lista if i["item"] not in _DIESEL_UF + _DIESEL_POLO]
+    estados = quadro("Estados", linhas_de(_DIESEL_UF, ufs, lambda u: "Brasil" if u == "BR" else u)
                      or ["<tr><td colspan='5'>sem dado</td></tr>"])
-    coment = _comentario(_comentario_diesel(por, ufs, cidades))
-    polos = quadro("Polos do agronegócio", linhas_de(cid_series, cidades, _nome_cidade)) if cidades else ""
+    coment = _comentario(_comentario_diesel(por, ufs, cidades, ref))
+    polos = quadro("Polos do agronegócio", linhas_de(_DIESEL_POLO, cidades, _nome_cidade)) if cidades else ""
     topo = ("<div class='faixa'>Preços por estado e município<span class='fx-d'>R$/L · Var. % contra a semana "
             "anterior</span></div>")
+    if "<span class='ref'>" in estados + polos:
+        topo += ("<style>@media print{table.dsl td{padding:2pt;font-size:8pt}"
+                 "table.dsl .ref{font-size:7.5pt}table.dsl td.pr{white-space:nowrap}}</style>")
     corpo = (f"<div class='cols dsl'><div class='col'>{estados}{coment}</div><div class='col'>{polos}</div></div>"
              if polos else estados + coment)
     return (topo + corpo + (_graficos_diesel(curvas, ref or date.today()) if curvas else "")
