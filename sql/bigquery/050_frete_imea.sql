@@ -15,8 +15,8 @@ WITH rotas AS (
          CAST(valor AS NUMERIC) AS valor_publicado,
          CASE WHEN origem = 'sinop' THEN -20 END AS spread, natureza AS natureza_original,
          ROW_NUMBER() OVER (
-           PARTITION BY origem, destino, data_referencia
-           ORDER BY (dataset_id = 'FRETES_INFORMADOS_SEMANAL_XLSX'), data_coleta DESC, fingerprint DESC
+           PARTITION BY origem, destino, data_referencia, JSON_VALUE(campos, '$.fonte')
+           ORDER BY data_coleta DESC, fingerprint DESC
          ) AS ordem
   FROM `${PROJECT_ID}.nivon_raw.nivon_observacoes`
   JOIN rotas ON JSON_VALUE(campos, '$.entidade') = CASE
@@ -33,6 +33,13 @@ WITH rotas AS (
           AND JSON_VALUE(campos, '$.serie') = 'fretes_informados.frete_semanal'
           AND JSON_VALUE(campos, '$.regra') = 'imea_frete_v1'))
     AND unidade = 'R$/t'
+), escolha AS (
+  -- Decisão de 29/12/2026: IMEA sem valor não é cotação; nesse caso vale o frete informado pelo Bruno.
+  SELECT *, ROW_NUMBER() OVER (
+           PARTITION BY origem, destino, data
+           ORDER BY (valor_publicado IS NULL), (fonte = 'fretes_informados')
+         ) AS prioridade
+  FROM publicacoes WHERE ordem = 1
 ), vigente AS (
   -- No frete IMEA a referência é o dia publicado. O XLS histórico não informa o timestamp.
   SELECT entidade, origem, destino, data, data_publicacao, data_coleta, unidade, fonte, valor_publicado,
@@ -46,7 +53,7 @@ WITH rotas AS (
               WHEN origem = 'sapezal' AND fonte = 'imea' THEN 'referencia_outra_origem' ELSE 'observado_arredondado' END AS tipo_registro,
          CASE WHEN origem = 'sinop' OR (origem = 'sapezal' AND fonte = 'imea') THEN 'ESTIMADO'
               WHEN fonte = 'fretes_informados' OR natureza_original = 'OBSERVADO' THEN 'INFORMADO' ELSE natureza_original END AS natureza
-  FROM publicacoes WHERE ordem = 1
+  FROM escolha WHERE prioridade = 1
 )
 SELECT entidade, origem, destino, data, data_publicacao, data_coleta, unidade, valor_original,
        valor_arredondado, spread, origem_original, tipo_registro, natureza,
