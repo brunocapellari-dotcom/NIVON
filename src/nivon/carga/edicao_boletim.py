@@ -4418,10 +4418,9 @@ nav{padding:6px 38px;font:14px sans-serif}
 .frt .quadro{padding:6px 13px}
 .frt table{width:100%;border-collapse:collapse;text-align:right;table-layout:fixed}
 .frt th{font-size:10.5px;color:#52695d;text-transform:uppercase;border-bottom:2px solid #286143}
-.frt th,.frt td{padding:0 4px;height:45px}
-.frt th:first-child,.frt td:first-child{text-align:left;width:22%}
+.frt th,.frt td{padding:0 4px 0 0;height:45px}
+.frt th:first-child,.frt td:first-child{text-align:left;padding-left:4px;width:21%}
 .frt th:nth-child(2){width:15%}.frt th:nth-child(3){width:14%}
-.frt th:nth-child(4),.frt th:nth-child(6){width:14%}
 .frt td{font-weight:bold;text-align:right}.frt .up{color:#197440}.frt .dn{color:#bd3038}.frt .nt{color:#52695d}
 .frt td:first-child{font-size:12px;font-weight:400;color:#52695d}
 .frt td:first-child b{font-size:13px;color:#20332a}
