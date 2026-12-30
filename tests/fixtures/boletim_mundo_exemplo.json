@@ -1,0 +1,12 @@
+{
+  "data": "2030-01-02",
+  "destaque": "Exemplo inventado para teste: a rota fictícia do Norte está parada.",
+  "itens": [
+    {
+      "titulo": "Rota fictícia do Norte parada",
+      "fato": "Um porto inventado suspendeu os embarques por dois dias.",
+      "agro": "Risco de atraso na chegada de adubo. Exemplo sem relação com fatos reais.",
+      "fontes": [{"nome": "Jornal Exemplo, 02/01 (em inglês)", "link": "https://example.com/noticia"}]
+    }
+  ]
+}
