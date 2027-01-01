@@ -53,7 +53,13 @@ jobs:
         run: |
           python -m venv --upgrade-deps /tmp/aud
           /tmp/aud/bin/pip install --quiet '.[gcp,excel,pdf,relatorio,qualidade]' 'pip-audit==2.10.1'
-          /tmp/aud/bin/pip-audit --skip-editable --progress-spinner off
+          # Pillow sem correção, ImageMath não usado pelo NIVON. Exceção até 31/01/2027 inclusive (UTC).
+          hoje=$(date -u +%F)
+          excecao=()
+          if [[ "$hoje" < 2027-02-01 ]]; then
+            excecao=(--ignore-vuln CVE-2026-137940)
+          fi
+          /tmp/aud/bin/pip-audit --skip-editable --progress-spinner off "${excecao[@]}"
 
   workflows:
     runs-on: ubuntu-latest

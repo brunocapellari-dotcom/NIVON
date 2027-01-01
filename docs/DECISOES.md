@@ -4,6 +4,7 @@ Fonte de verdade para decisões do proprietário durante a reorganização. Regi
 
 | Data | Decisão do proprietário | Consequência e estado |
 |---|---|---|
+| 01/01/2027 | Bruno · #434 · Exceção no `pip-audit` apenas para CVE-2026-137940 do `pillow` 13.0.0. Ainda não há versão corrigida. A falha afeta `ImageMath` e o NIVON usa apenas `Image` e `ImageDraw`. | Válida até 31/01/2027 inclusive (UTC), com expiração automática. Se sair uma versão corrigida antes, atualizar o Pillow e remover a exceção de imediato. |
 | 29/12/2026 | Bruno · #427 · Modelo de Fretes aprovado em duas páginas A4, com mapa, cartões e tabela na primeira e oito gráficos na segunda. | Regra aprovada — sem publicação do IMEA, o Claude pede o frete e vale o valor do Bruno. A visão `nivon_core.frete_imea` escolhe a fonte. Se ainda faltar cotação, a edição registra rota e semana, sem valores. |
 | 28/12/2026 | Bruno · #403 · O frete Sapezal → Porto Velho usa a cotação do IMEA para Campo Novo do Parecis → Porto Velho. | Sem spread, com o arredondamento de `imea_frete_v1`, marcado ESTIMADO e com a origem real em `origem_original`. Vale para toda a série do IMEA; as linhas da planilha semanal seguem como informadas. Pendente: reaplicar `sql/bigquery/050_frete_imea.sql` e homologar com a planilha. |
 | 25/12/2026 | Bruno · Por enquanto o NIVON fica só com o boletim; o terminal web sai da fila. | Issues #277, #281, #287 a #290 e #300 encerradas. O código fica guardado, sem remoção, até o tema voltar. |
