@@ -1,11 +1,35 @@
+import json
 import tempfile
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
-from nivon.antt_gcp_pipeline import executar_pipeline
+from nivon.antt_gcp_pipeline import executar_pipeline, main
 from nivon.transporte_multimodal import ErroTransporte
 
 
 class TestPipeline(unittest.TestCase):
+    def test_arquivo_motivo_so_em_falha(self):
+        with tempfile.TemporaryDirectory() as pasta:
+            arquivo = Path(pasta) / "motivo"
+            argv = ["antt", "--staging", pasta, "--projeto", "nivon-dados-123",
+                    "--dataset", "transporte", "--bucket", "nivon-antt",
+                    "--inicio", "2026", "--fim", "2026", "--arquivo-motivo", str(arquivo)]
+            with patch("sys.argv", argv):
+                self.assertEqual(main(), 0)
+                self.assertFalse(arquivo.exists())
+
+                erro = ErroTransporte("ANTT_FALHA_TRANSITORIA senha=oculta")
+                erro.__cause__ = TimeoutError("conteudo privado")
+                for exc, motivo in ((erro, "ANTT_FALHA_TRANSITORIA | TimeoutError"),
+                                    (OSError("caminho privado"), "OSError")):
+                    with patch("nivon.antt_gcp_pipeline.executar_pipeline", side_effect=exc), \
+                            patch("builtins.print") as log:
+                        self.assertEqual(main(), 2)
+                        log.assert_called_once_with(json.dumps(
+                            {"estado": "FALHA_FECHADA", "erro": str(exc)}, ensure_ascii=False))
+                    self.assertEqual(arquivo.read_text(encoding="utf-8"), motivo)
+
     def test_dry_run_nao_toca_rede(self):
         calls = []
         def proibido(*args, **kwargs):

@@ -12,6 +12,7 @@ from pathlib import Path
 
 from .antt_bigquery import DestinoBQ, gravar_bigquery
 from .antt_gcs import arquivar_gcs
+from .carga.executar_fonte import _gravar_motivo
 from .coleta_antt import coletar
 from .transporte_multimodal import ErroTransporte
 
@@ -56,6 +57,7 @@ def main() -> int:
     ap.add_argument("--fim", type=int, required=True)
     ap.add_argument("--live", action="store_true")
     ap.add_argument("--permitir-criar-tabela", action="store_true")
+    ap.add_argument("--arquivo-motivo", type=Path)
     a = ap.parse_args()
     if a.inicio > a.fim or a.fim-a.inicio > 25:
         ap.error("intervalo de anos invalido")
@@ -66,6 +68,10 @@ def main() -> int:
             habilitar_live=a.live,
             permitir_criar_tabela=a.permitir_criar_tabela)
     except (ErroTransporte, OSError) as exc:
+        falhas = [f"ErroFonte: {exc}" if isinstance(exc, ErroTransporte) else type(exc).__name__]
+        if exc.__cause__ is not None:
+            falhas.append(type(exc.__cause__).__name__)
+        _gravar_motivo(a.arquivo_motivo, falhas)
         print(json.dumps({"estado": "FALHA_FECHADA", "erro": str(exc)}, ensure_ascii=False))
         return 2
     # Pode conter URL de fonte, SHA e contagens; nunca inclui access token.

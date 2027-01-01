@@ -66,7 +66,8 @@ def executar_fonte(fonte, ctx, *, runner=subprocess.run, relogio=time.monotonic,
         print(json.dumps({"fonte": fonte.nome, "etapa": n, "modulo": modulo}), flush=True)
         arquivo_conab = fonte.nome == "conab" and modulo == "nivon.conab_gcs_archive"
         adaptador = modulo == "nivon.carga.executar_fonte"
-        if adaptador:
+        aceita_motivo = adaptador or modulo == "nivon.antt_gcp_pipeline"
+        if aceita_motivo:
             arquivo = ctx.trabalho / f"motivo-{uuid4().hex}"
             cmd = [*cmd, "--arquivo-motivo", str(arquivo)]
         opcoes = {"stdout": subprocess.PIPE} if arquivo_conab else {}
@@ -80,7 +81,7 @@ def executar_fonte(fonte, ctx, *, runner=subprocess.run, relogio=time.monotonic,
                 status = "PARCIAL"
             else:
                 status, etapa_falha = "FALHA", f"{n}:{modulo}"
-            if adaptador and not motivo:
+            if aceita_motivo and not motivo:
                 try:
                     motivo = arquivo.read_text(encoding="utf-8").strip()
                 except (OSError, UnicodeError):
