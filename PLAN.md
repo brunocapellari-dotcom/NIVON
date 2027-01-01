@@ -3,7 +3,7 @@
 Mantido pelo Claude (ver `CLAUDE.md`). É a única fila: o que não está aqui não está em andamento. O detalhe de cada item fica na issue.
 
 **Estado:** ⬜ a fazer · 🟡 em andamento · ⛔ bloqueado
-**Última atualização:** 28/12/2026.
+**Última atualização:** 01/01/2027.
 
 ## Como trabalhamos
 
@@ -16,20 +16,20 @@ Mantido pelo Claude (ver `CLAUDE.md`). É a única fila: o que não está aqui n
 
 | # | Item | Dono | Estado | Pronto quando |
 |---|---|---|---|---|
-| 1 | Motivo da falha em `saude_fontes` (#415) | Codex | ⛔ falta o login do Codex no ambiente | A rotina explica uma falha sem print do Cloud Shell |
-| 2 | USDA e WASDE em falha desde 25/12 | Claude | ⛔ falta o motivo no log | Três rodadas seguidas OK antes do relatório de sexta |
-| 3 | Sete dias de coleta e boletim sem intervenção | Claude confere | 🟡 | 7 boletins seguidos e nenhuma fonte do relatório parada há mais de 24 h |
+| 1 | Atraso por fonte: o boletim grava em `saude_fontes` quais séries estão velhas (#291) | Codex | 🟡 PR aberta | Dado velho aparece como atraso, não como OK |
+| 2 | Relatório de fretes no modelo aprovado (#427) e homologação (#403) | Claude | 🟡 falta publicar | Visão nova ativa no BigQuery e relatório de terça conferido |
+| 3 | Data ao lado dos valores antigos de USDA e diesel (#417) | Codex | 🟡 PR aberta | Nenhum valor antigo aparece sem data |
+
+Concluídos em 01/01/2027: motivo da falha em `saude_fontes` (#415), USDA e WASDE de volta (#420) e sete boletins seguidos sem falha (21/12 a 01/01).
 
 ## Depois, nesta ordem
 
 | # | Item | Dono | Pronto quando |
 |---|---|---|---|
-| 4 | Homologar fretes (#403) | Bruno | Relatório de terça aprovado |
-| 5 | Revisar e mesclar a #352 na `main`, e proteger a `main` (#263) | Claude revisa, Bruno decide | Existe uma base só |
-| 6 | Line-up por situação do navio (esperado, fundeado, atracado) e mês, separado da ANEC | Codex | Relatório de terça aprovado |
-| 7 | Atraso por fonte: comparar o dado com o calendário de divulgação (#291, #145) | Codex | Dado velho aparece como atraso, não como OK |
-| 8 | Passagens críticas (PortWatch) por tipo de navio | Codex | Bloco no relatório de terça |
-| 9 | Relatório mensal: exportação e fluxo rodoviário | Codex | Bruno aprovar os semanais primeiro |
+| 4 | Revisar e mesclar a #352 na `main`, e proteger a `main` (#263) | Claude revisa, Bruno decide | Existe uma base só |
+| 5 | Line-up por situação do navio (esperado, fundeado, atracado) e mês, separado da ANEC | Codex | Relatório de terça aprovado |
+| 6 | Passagens críticas (PortWatch) por tipo de navio | Codex | Bloco no relatório de terça |
+| 7 | Relatório mensal: exportação e fluxo rodoviário | Codex | Bruno aprovar os semanais primeiro |
 
 ## Guardado (não iniciar sem o Bruno priorizar)
 

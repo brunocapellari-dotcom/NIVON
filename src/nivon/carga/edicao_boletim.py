@@ -97,13 +97,7 @@ def atraso_maximo_dias(cadencia: float) -> float:
     return max(cadencia * ATRASO_FATOR_CADENCIA, cadencia + ATRASO_FOLGA_DIAS)
 
 
-def fontes_em_dia(obs: list[dict], d: date, dados) -> dict[str, bool]:
-    """{fonte: alguma série dela usada na edição tem a referência mais recente dentro do atraso da cadência}.
-
-    Só entram fontes decidíveis (série com cadência conhecida); fonte sem observação na edição, ou só com
-    séries de uma data (cadência desconhecida), fica fora e segue a regra da execução OK (comportamento antigo).
-    Regra "alguma série" (a referência mais recente das séries da fonte): uma série sazonal parada (ex.: crop
-    progress na entressafra) não derruba a fonte inteira enquanto outra série dela segue publicando."""
+def _frescor_series(obs: list[dict], d: date, dados) -> tuple[dict[str, bool], dict[str, date]]:
     meta = config.series(dados)
     datas: dict[str, list[date]] = {}
     for o in obs:
@@ -111,13 +105,47 @@ def fontes_em_dia(obs: list[dict], d: date, dados) -> dict[str, bool]:
                 and o["data_referencia"] <= d and o.get("situacao", "VALIDO") == "VALIDO"):
             datas.setdefault(o["serie"], []).append(o["data_referencia"])
     out: dict[str, bool] = {}
+    atrasadas = {}
     for serie, ds in datas.items():
         cad = cadencia_dias(ds, meta[serie])
         if cad is None:
             continue
         fonte = meta[serie]["fonte"]
-        out[fonte] = out.get(fonte, False) or (d - max(ds)).days <= atraso_maximo_dias(cad)
-    return out
+        ultima = max(ds)
+        em_dia = (d - ultima).days <= atraso_maximo_dias(cad)
+        out[fonte] = out.get(fonte, False) or em_dia
+        if not em_dia:
+            atrasadas[serie] = ultima
+    return out, {s: ref for s, ref in atrasadas.items() if not out[meta[s]["fonte"]]}
+
+
+def fontes_em_dia(obs: list[dict], d: date, dados) -> dict[str, bool]:
+    """{fonte: alguma série dela usada na edição tem a referência mais recente dentro do atraso da cadência}.
+
+    Só entram fontes decidíveis (série com cadência conhecida); fonte sem observação na edição, ou só com
+    séries de uma data (cadência desconhecida), fica fora e segue a regra da execução OK (comportamento antigo).
+    Regra "alguma série" (a referência mais recente das séries da fonte): uma série sazonal parada (ex.: crop
+    progress na entressafra) não derruba a fonte inteira enquanto outra série dela segue publicando."""
+    return _frescor_series(obs, d, dados)[0]
+
+
+def series_atrasadas(obs: list[dict], d: date, dados) -> dict[str, date]:
+    """Última referência das séries atrasadas de fontes sem nenhuma série em dia."""
+    return _frescor_series(obs, d, dados)[1]
+
+
+def _motivo_atraso(atrasadas: dict[str, date]) -> str | None:
+    if not atrasadas:
+        return None
+    motivo = "dado atrasado: "
+    for i, (serie, ref) in enumerate(sorted(atrasadas.items())):
+        item = ("; " if i else "") + f"{serie} ({ref:%d/%m/%Y})"
+        restantes = len(atrasadas) - i - 1
+        sufixo = f"; +{restantes}" if restantes else ""
+        if len(motivo + item + sufixo) > 500:
+            return motivo + ("; " if i else "") + f"+{restantes + 1}"
+        motivo += item
+    return motivo
 
 
 def fontes_frescas(ultimas: dict, agora: datetime, dados=None, obs: list[dict] | None = None,
@@ -5017,6 +5045,7 @@ def main(argv=None, *, env=None, consultar=consultar_observacoes, ultimas=ultima
                                                else dados["boletim"]["modulos"][m])["itens"], dados)}
                     | {fb for s, meta in config.series(dados).items() if (fb := meta.get("fallback"))}
                     | {lim for s, meta in config.series(dados).items() if (lim := meta.get("limite"))})
+    motivo = None
     status, codigo, gravados, resumo, etapa = "FALHA", 1, [], {}, "edicao:sem_valor"
     try:
         longas = janelas_longas(series, dados)
@@ -5024,6 +5053,10 @@ def main(argv=None, *, env=None, consultar=consultar_observacoes, ultimas=ultima
             inicio = date.fromisoformat(dados["fontes"]["fretes_informados"]["backfill_desde"])
             longas[SERIE_SEMANAL] = (d - inicio).days
         obs = consultar(projeto, dataset, d, series, longas) if series else []
+        try:
+            motivo = _motivo_atraso(series_atrasadas(obs, d, dados))
+        except Exception as exc:
+            print(json.dumps({"aviso": "ATRASO_INDISPONIVEL", "erro": type(exc).__name__}))
         try:
             ult = ultimas(projeto)
             frescas = fontes_frescas(ult, t0, dados, obs=obs, d=d)
@@ -5101,7 +5134,7 @@ def main(argv=None, *, env=None, consultar=consultar_observacoes, ultimas=ultima
         return codigo  # teste não entra em saude_fontes (não é a edição do dia)
     execucao_id = env.get("CLOUD_RUN_EXECUTION") or t0.strftime("local-%Y%m%dT%H%M%SZ")
     try:
-        registrar([{"fonte": "boletim", "status": status, "etapa_falha": etapa,
+        registrar([{"fonte": "boletim", "status": status, "etapa_falha": etapa, "motivo": motivo,
                     "codigo_saida": codigo, "inicio": t0.isoformat(), "fim": agora().isoformat(),
                     "duracao_s": round((agora() - t0).total_seconds(), 3)}],
                   execucao_id=execucao_id, revisao=env.get("NIVON_REVISAO", "desconhecida"), projeto=projeto)
