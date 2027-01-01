@@ -142,6 +142,30 @@ class Execucao(unittest.TestCase):
             with self.subTest(trecho=trecho):
                 self.assertEqual(_causa("ErroFonte: falha\nna leitura " + trecho), "falha na leitura")
 
+    def test_motivo_antt_ferrovia(self):
+        from nivon import antt_gcp_pipeline as antt
+
+        def rodar(cmd, **kwargs):
+            erro = antt.ErroTransporte("catalogo CKAN invalido token=privado")
+            with unittest.mock.patch("sys.argv", cmd[2:]), \
+                    unittest.mock.patch.object(antt, "executar_pipeline", side_effect=erro):
+                return subprocess.CompletedProcess(cmd, antt.main())
+
+        out = executar_fonte(FONTES["antt_ferrovia"], CTX, runner=rodar)
+        self.assertEqual((out["status"], out["codigo_saida"], out["motivo"]),
+                         ("FALHA", 2, "catalogo CKAN invalido"))
+
+    def test_antt_sem_motivo_mantem_etapa_e_codigo(self):
+        def rodar(cmd, **kwargs):
+            if vazio:
+                Path(cmd[cmd.index("--arquivo-motivo") + 1]).touch()
+            return subprocess.CompletedProcess(cmd, codigo)
+
+        for codigo, vazio in ((2, False), (2, True), (75, True)):
+            out = executar_fonte(FONTES["antt_ferrovia"], CTX, runner=rodar)
+            self.assertEqual(out["status"], "FALHA")
+            self.assertEqual(out["motivo"], f"1:nivon.antt_gcp_pipeline (código {codigo})")
+
     def test_motivo_adaptador_sem_alterar_log(self):
         from nivon.carga import executar_fonte as adaptador
 
