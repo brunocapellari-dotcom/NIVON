@@ -16,6 +16,8 @@
 - **Briefing:** conferir limite móvel de 24 h para notícias, fechamento anterior para cotações e unidade/dia das referências logísticas; não enviar se faltarem requisitos.
 - **Incidentes:** registrar hora, sistema, run, SHA, erro reproduzível, alcance e responsável; nunca enviar segredos nos logs.
 
+Na linha `boletim` de `nivon_core.saude_fontes`, `motivo` lista as séries atrasadas e suas últimas referências, mesmo se a coleta falhou. O aviso só inclui séries com cadência conhecida de fontes sem nenhuma série em dia. O sufixo `+N` conta as séries omitidas pelo limite de 500 caracteres. O aviso não altera o status da edição.
+
 ## Falha e recuperação — PENDENTE F2/F5
 Conservar snapshot e evidências antes de rollback, usar mecanismo efetivamente disponível e autorizado; não reiniciar cargas sem verificar idempotência. Procedimento concreto de rollback, alarmes, SLAs, comandos e contatos será escrito após infraestrutura consolidada.
 

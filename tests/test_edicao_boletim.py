@@ -87,6 +87,27 @@ class Gerar(unittest.TestCase):
                      gravar=gravar, registrar=lambda r, **k: saude.extend(r), agora=lambda: AGORA, email=enviado)
         return cod, gravados, saude
 
+    def test_motivo_mesmo_sem_execucao_ok(self):
+        obs = [o("cbot.soja_c1", date(2026, 11, dia), "1000", "ZSF27.CBT") for dia in (20, 21)]
+        saude = []
+        cod = e.main([], env=ENV, consultar=lambda *a: obs, ultimas=lambda p: {},
+                     gravar=lambda b, a: list(a), registrar=lambda r, **k: saude.extend(r),
+                     agora=lambda: AGORA, email=enviado, pdf=lambda paginas: ({"mercado": b"pdf"}, b"pdf"))
+        self.assertEqual(cod, 0)
+        self.assertEqual(saude[0]["motivo"], "dado atrasado: cbot.soja_c1 (21/11/2026)")
+        self.assertEqual(saude[0]["status"], "PARCIAL")
+        self.assertTrue(saude[0]["etapa_falha"].startswith("cobertura:"))
+
+    def test_falha_no_aviso_nao_impede_edicao(self):
+        from unittest.mock import patch
+
+        obs = [o("dolar_fechamento.usd_brl_17h", AGORA.date(), "5", "BRL=X")]
+        with patch.object(e, "series_atrasadas", side_effect=ValueError):
+            cod, arquivos, saude = self.rodar(obs)
+        self.assertEqual(cod, 0)
+        self.assertIn("boletim/ultimo.html", arquivos)
+        self.assertIsNone(saude[0]["motivo"])
+
     def test_excecoes_sem_conteudo_privado_no_log(self):
         from contextlib import redirect_stdout
         from io import StringIO
@@ -195,6 +216,7 @@ class Gerar(unittest.TestCase):
         self.assertNotIn("javascript:", html)
         self.assertIn("boletim/2026-12-07.txt", arq)
         self.assertEqual(saude[0]["fonte"], "boletim")
+        self.assertIsNone(saude[0]["motivo"])
         # poucos itens com valor na fixture: gravado e entregue, mas abaixo do mínimo de cobertura (ED-07)
         self.assertEqual(saude[0]["status"], "PARCIAL")
         self.assertTrue(saude[0]["etapa_falha"].startswith("cobertura:"), saude[0]["etapa_falha"])
@@ -948,6 +970,25 @@ class FrescorPelaSerie(unittest.TestCase):
         # mensal parada desde agosto (mais de 2 publicações perdidas): não é fresca
         velhas = [o("secex.exportacao_t", date(2026, m, 1), "1000", "soja") for m in range(1, 9)]
         self.assertNotIn("secex", e.fontes_frescas(ult, self.T, obs=velhas, d=self.D))
+
+    def test_atraso_por_serie_respeita_cadencia_e_fonte(self):
+        dados = e.config.carregar()
+        obs = [o("cbot.soja_c1", self.D - timedelta(days=n), "1") for n in (10, 11)]
+        obs.append(o("cbot.soja_c2", date(2026, 1, 1), "1"))
+        self.assertEqual(e.series_atrasadas(obs, self.D, dados), {"cbot.soja_c1": date(2026, 12, 6)})
+        # A série semanal em dia evita o aviso da série parada na mesma fonte.
+        obs.extend(o("cbot.milho_c1", self.D - timedelta(days=n), "1") for n in (7, 14))
+        self.assertEqual(e.series_atrasadas(obs, self.D, dados), {})
+
+    def test_motivo_ordena_e_corta_entre_series(self):
+        longa = "a" * 468
+        motivo = e._motivo_atraso({longa: self.D, "z": self.D})
+        self.assertEqual(len(motivo), 500)
+        self.assertEqual(motivo, f"dado atrasado: {longa} (16/12/2026); +1")
+        atrasadas = {"z": self.D, "b" * 480: self.D, "a": self.D}
+        self.assertEqual(e._motivo_atraso(atrasadas), "dado atrasado: a (16/12/2026); +2")
+        self.assertEqual(e._motivo_atraso({"z": self.D, "a": self.D}),
+                         "dado atrasado: a (16/12/2026); z (16/12/2026)")
 
     def test_cadencia_e_atraso(self):
         self.assertEqual(e.cadencia_dias([date(2026, 12, d) for d in (1, 2, 3, 4, 7, 8)]), 1.0)
