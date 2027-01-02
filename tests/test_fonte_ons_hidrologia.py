@@ -1,6 +1,7 @@
 """ONS dados hidrológicos diários (reservatórios). CSV artificial montado no teste, nunca cópia de dado real."""
 import unittest
 from datetime import UTC, date, datetime, timedelta
+from unittest.mock import patch
 
 from nivon.carga import executar_fonte as ex
 from nivon.fontes import ons_hidrologia as ons
@@ -107,6 +108,34 @@ class Normalizar(unittest.TestCase):
         for nome, raw in casos.items():
             with self.subTest(nome), self.assertRaises(ErroFonte):
                 ons.normalizar(pedido(), raw, AGORA)
+
+    def test_arquivo_do_ano_novo_ainda_sem_as_usinas(self):
+        """Nos primeiros dias de janeiro o ONS publica o arquivo com parte das usinas."""
+        p = pedido(2027, "2026-11-18", "2027-01-02")
+        so_outra = arquivo(linha("ZZZZZ", "2027-01-01"), todas=False)
+        parcial = arquivo(linha("AMUHJI", "2027-01-01"), todas=False)
+        dia2, dia7 = datetime(2027, 1, 2, 6, tzinfo=UTC), datetime(2027, 1, 7, 23, tzinfo=UTC)
+        for agora in (dia2, dia7):
+            self.assertEqual(ons.normalizar(p, so_outra, agora), [])
+            self.assertEqual({r["campos"]["entidade"] for r in ons.normalizar(p, parcial, agora)}, {"amuhji"})
+        # depois da carência, e no arquivo do ano anterior, usina ausente continua sendo falha
+        for ped, raw, agora in ((p, parcial, datetime(2027, 1, 8, tzinfo=UTC)),
+                                (pedido(), arquivo(linha("AMUHJI", "2026-12-31"), todas=False), dia2)):
+            with self.assertRaisesRegex(ErroFonte, "usinas ausentes"):
+                ons.normalizar(ped, raw, agora)
+        # na carência, as outras travas continuam valendo
+        for raw in (b"<html></html>", arquivo(linha("AMUHJI", "2026-12-31"), todas=False)):
+            with self.assertRaises(ErroFonte):
+                ons.normalizar(p, raw, dia2)
+
+    def test_coleta_na_virada_fica_sem_falha_e_mantem_o_ano_anterior(self):
+        corpos = {"res_2026": arquivo(dia="2026-12-31"),
+                  "res_2027": arquivo(linha("ZZZZZ", "2027-01-01"), todas=False)}
+        with patch.object(ex, "baixar", side_effect=lambda p, *a, **k: (corpos[p.chave], "text/csv")):
+            c = ex.coletar(ons, agora=datetime(2027, 1, 2, 6, tzinfo=UTC), env={})
+        self.assertEqual(c["falhas"], {})
+        self.assertEqual({r["referencia"] for r in c["registros"]}, {"2026-12-31"})
+        self.assertEqual(len(c["respostas"]), 2)
 
     def test_historico_respeita_desde_e_ate(self):
         raw = arquivo(linha("AMUSSN", "2026-03-01"), linha("AMUSSN", "2026-06-01"))
