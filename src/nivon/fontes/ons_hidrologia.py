@@ -21,7 +21,8 @@ destes dados.
 Coleta diária: arquivo do ano corrente, últimos RECENTES dias (o ONS revisa os dias recentes; a
 identidade serie|entidade|referência faz a revisão sobrescrever). Nos primeiros dias de janeiro o
 arquivo do ano novo pode ainda não existir: pedido opcional (404 não é falha) e o do ano anterior
-também é lido. Histórico (NIVON_HISTORICO_DESDE/ATE): um arquivo por ano, desde 2010.
+também é lido. Ele também pode nascer só com parte das usinas: até CARENCIA_VIRADA de janeiro, usina
+ausente nele não é falha. Histórico (NIVON_HISTORICO_DESDE/ATE): um arquivo por ano, desde 2010.
 O RAW guardado é o cabeçalho + as linhas das usinas lidas (bytes originais); o sha256 do arquivo
 inteiro fica na resposta.
 """
@@ -29,6 +30,8 @@ from __future__ import annotations
 
 import csv
 import io
+import json
+import sys
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
@@ -43,6 +46,7 @@ URL = "https://ons-aws-prod-opendata.s3.amazonaws.com/dataset/dados_hidrologicos
 ACEITAR = ("binary/octet-stream", "application/octet-stream", "text/csv", "text/plain")
 MAX_BYTES_ANO = 40_000_000  # arquivo anual tem ~10 MB; folga para o ONS acrescentar usinas
 RECENTES = 45
+CARENCIA_VIRADA = 7  # último dia de janeiro em que o arquivo do ano novo pode vir sem todas as usinas
 HISTORICO_MIN = INICIO_HISTORICO
 
 # id_reservatorio do ONS -> (rio, papel na rota). Ordem = ordem de exibição.
@@ -141,7 +145,9 @@ def ler(raw: bytes, agora: datetime, *, ano: int, desde: date | None = None,
                                    "data_coleta": agora.isoformat()}))
     faltam = sorted(set(RESERVATORIOS) - achados)
     if faltam:
-        raise ErroFonte(f"ONS: usinas ausentes no arquivo {ano}: {faltam}")
+        if hoje > date(ano, 1, CARENCIA_VIRADA):
+            raise ErroFonte(f"ONS: usinas ausentes no arquivo {ano}: {faltam}")
+        print(json.dumps({"aviso": "ONS_USINAS_AUSENTES_NA_VIRADA", "ano": ano, "usinas": faltam}), file=sys.stderr)
     return regs
 
 

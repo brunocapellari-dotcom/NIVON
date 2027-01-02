@@ -12,4 +12,4 @@ Preenchida por: Claude em 2026-12-18. Status: implementada (`ons_hidrologia`), a
 - **Revisões:** o ONS revisa dias recentes; a identidade série|usina|dia faz a revisão sobrescrever.
 - **Entidades:** código do reservatório do ONS (AMUSSN Santo Antônio, AMUHJI Jirau, AMUSMA São Manoel, AMUHTP Teles Pires, TOTUCU Tucuruí).
 - **Uso no NIVON:** vazão do Madeira em Porto Velho (Santo Antônio), proxy parcial do Tapajós (Teles Pires), contexto do estuário do Pará (Tucuruí); módulo de inteligência hidroviária.
-- **Riscos:** vazão 0 antes da operação da usina (tratada como ausência); mudança de layout do CSV (coleta falha fechada); vazão não é correnteza.
+- **Riscos:** vazão 0 antes da operação da usina (tratada como ausência); mudança de layout do CSV (coleta falha fechada); em janeiro o arquivo do ano novo pode vir só com parte das usinas: até 07/01 isso não é falha, depois é; vazão não é correnteza.
