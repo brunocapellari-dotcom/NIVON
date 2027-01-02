@@ -1,6 +1,9 @@
 """ONS dados hidrológicos diários (reservatórios). CSV artificial montado no teste, nunca cópia de dado real."""
+import json
 import unittest
+from contextlib import redirect_stderr
 from datetime import UTC, date, datetime, timedelta
+from io import StringIO
 from unittest.mock import patch
 
 from nivon.carga import executar_fonte as ex
@@ -131,11 +134,14 @@ class Normalizar(unittest.TestCase):
     def test_coleta_na_virada_fica_sem_falha_e_mantem_o_ano_anterior(self):
         corpos = {"res_2026": arquivo(dia="2026-12-31"),
                   "res_2027": arquivo(linha("ZZZZZ", "2027-01-01"), todas=False)}
-        with patch.object(ex, "baixar", side_effect=lambda p, *a, **k: (corpos[p.chave], "text/csv")):
+        with patch.object(ex, "baixar", side_effect=lambda p, *a, **k: (corpos[p.chave], "text/csv")), \
+                redirect_stderr(StringIO()) as log:
             c = ex.coletar(ons, agora=datetime(2027, 1, 2, 6, tzinfo=UTC), env={})
         self.assertEqual(c["falhas"], {})
         self.assertEqual({r["referencia"] for r in c["registros"]}, {"2026-12-31"})
         self.assertEqual(len(c["respostas"]), 2)
+        self.assertEqual(json.loads(log.getvalue()), {"aviso": "ONS_USINAS_AUSENTES_NA_VIRADA", "ano": 2027,
+                                                      "usinas": sorted(ons.RESERVATORIOS)})
 
     def test_historico_respeita_desde_e_ate(self):
         raw = arquivo(linha("AMUSSN", "2026-03-01"), linha("AMUSSN", "2026-06-01"))

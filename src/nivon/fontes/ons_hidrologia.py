@@ -30,6 +30,8 @@ from __future__ import annotations
 
 import csv
 import io
+import json
+import sys
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
@@ -142,8 +144,10 @@ def ler(raw: bytes, agora: datetime, *, ano: int, desde: date | None = None,
                                    "coluna_ons": col, "origem": "ONS dados abertos, dados hidrológicos diários",
                                    "data_coleta": agora.isoformat()}))
     faltam = sorted(set(RESERVATORIOS) - achados)
-    if faltam and hoje > date(ano, 1, CARENCIA_VIRADA):
-        raise ErroFonte(f"ONS: usinas ausentes no arquivo {ano}: {faltam}")
+    if faltam:
+        if hoje > date(ano, 1, CARENCIA_VIRADA):
+            raise ErroFonte(f"ONS: usinas ausentes no arquivo {ano}: {faltam}")
+        print(json.dumps({"aviso": "ONS_USINAS_AUSENTES_NA_VIRADA", "ano": ano, "usinas": faltam}), file=sys.stderr)
     return regs
 
 
